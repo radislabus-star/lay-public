@@ -130,7 +130,8 @@ fi
 export GIT_TERMINAL_PROMPT=0
 timeout 180 git -C "$source_dir" fetch --quiet --depth=1 origin "refs/tags/$tag"
 commit="$(git -C "$source_dir" rev-parse --verify 'FETCH_HEAD^{commit}')"
-git -C "$source_dir" checkout --quiet --detach "$commit"
+# Keep ignored local files when the release starts tracking their names.
+git -C "$source_dir" checkout --quiet --no-overwrite-ignore --detach "$commit"
 source_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$source_dir/Cargo.toml" | head -1)"
 [[ "$source_version" == "$version" ]] || {
     echo "Версия исходников не совпадает со стабильным релизом." >&2; exit 1;

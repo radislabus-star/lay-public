@@ -144,6 +144,18 @@
   the new evidence required before revisiting one. Use existing actors and
   capture tools; do not recreate them in another temporary script.
 
+- Use [agent-desktop for supplemental field observations](docs/development/native-diagnostics-workflow.md#supplemental-field-observations-with-agent-desktop)
+  in isolated native test sessions. Send input through the existing driver,
+  verify active window and field focus independently, and compare the raw
+  field value. Select the existing native or DOM observer for selection,
+  caret, IME appearance and unsupported clients. Keep the existing acceptance
+  requirements and timing endpoints in every receipt.
+
+- For focused diagnosis, use [the tested tools and their scope](docs/development/native-diagnostics-workflow.md#tools-for-focus-and-regression-diagnosis).
+  Use kdotool for owned Plasma 6 windows, Hypothesis for private sequence
+  generation and Perfetto for saved traces. Use cargo-mutants and Serena for
+  targeted test-quality or Rust navigation questions.
+
 - Browser input changes must use the [standard ten-field Firefox/Chrome
   protocol](tests/manual/browser_ime_standard.md). Test each affected browser
   in normal, private and fullscreen windows, with an active word and after

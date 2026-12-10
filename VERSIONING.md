@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.137`
+- `1.0.138`
+
+1.0.138 preserves ignored local files when the stable updater checks out a release and records the verified native test tools.
 
 1.0.137 updates the locked clap dependency from 4.6.7 to 4.6.9.
 

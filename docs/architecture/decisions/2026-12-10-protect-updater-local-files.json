@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "0db012996ccbdc57bd3451c3177a8384d5018b4c",
+  "change_class": "stable updater checkout protection and isolated test tooling documentation",
+  "reason": "A release checkout overwrote a local file that the updater cache ignored.",
+  "decision": "Ask Git to preserve ignored files when preparing the stable tag. Use the existing updater failure path on conflicts.",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "AGENTS.md",
+    "docs/development/native-diagnostics-workflow.md",
+    "update.sh",
+    "tests/test_update_menu.py"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Reproduce the ignored-file collision against a local release fixture, then verify the original file and checkout are preserved and the installer is never invoked. Retain the package and publication checks.",
+  "rollback": "Revert the checkout option in a later patch release if it rejects a supported updater workflow.",
+  "not_tested": "Interactive production sessions and new green claims for input delivery are outside this source and isolated-updater check."
+}

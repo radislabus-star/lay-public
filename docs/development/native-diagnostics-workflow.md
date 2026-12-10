@@ -103,6 +103,92 @@ remain selections; missing rows are visible as NOT_TESTED. Do not use a source
 test report as a native receipt. Configuration/launcher hashes missing from an
 old report remain unknown; never fill them from the currently installed setup.
 
+## Supplemental field observations with agent-desktop
+
+Use the verified `agent-desktop` 1.4.1 CLI on the development worker. Install
+it per user from the official Linux release, verify the release checksum and
+keep the companion executable beside it. The worker exposes it as
+`~/.local/bin/agent-desktop`. Run it in the test actor's isolated display and
+D-Bus session with only owned test applications and synthetic text.
+[Vercel agent-desktop 1.4.1](https://github.com/vercel-labs/agent-desktop/releases/tag/v1.4.1)
+
+```sh
+agent-desktop --version
+agent-desktop status
+agent-desktop list-windows
+agent-desktop snapshot --window-id "$window_id"
+agent-desktop get "$field_ref" --property value
+```
+
+1. Find the owned window by its ID, then take a scoped snapshot and select the
+   exact field ref. Confirm the empty value and a known nonempty value during
+   setup. Compare the raw `value` string, including trailing spaces. Treat a
+   missing value or unreadable field as an observation gap. The `text`
+   property can return the field's accessible name for an empty field.
+2. Use the existing native input driver, including RFB on the RFB stand.
+   Verify the active window through the existing native focus check and verify
+   field focus in the client. Reacquire the field ref after a window change.
+   Firefox can retain its focused field in the background. Chrome can report
+   an inactive window while its field receives input.
+3. Use a scoped snapshot when identity or field state changes. Read the
+   already identified field for repeated observations within the same window.
+   Record the CLI version, session/backend, window and field identity in the
+   existing private receipt. Keep observer timings separate from Lay timings.
+4. Use the original client observer for caret, selection, visual hint styling,
+   and the acceptance clock. If agent-desktop cannot read the field, use the
+   existing native or DOM observer. Retain `BLOCKED` when the required
+   observation is unavailable. Access to an accessibility tree alone is
+   insufficient evidence of native input or release acceptance.
+
+The pilot exercised Lay 1.0.137 in private X11 GTK3, Qt and Firefox windows.
+Chrome readback worked by explicit window ID with the staged Ubuntu 26.04
+libraries. The stock Ubuntu 22.04 accessibility bridge can abort GTK3 and
+Chrome during a snapshot. A separate GNOME/Wayland GTK3 control verified text
+readback. The tested Kitty 0.48.2 was absent from the window inventory, and Qt
+snapshots exposed neither the cursor nor selected range. Use the staged
+compatible libraries for these GTK3 and Chrome probes and retain the terminal
+or toolkit-specific observer for selection. [Linux requirements](https://github.com/vercel-labs/agent-desktop/blob/main/apps/docs/content/docs/platforms/linux.mdx)
+
+## Tools for focus and regression diagnosis
+
+Use the existing test actor and an isolated worker session for the following
+procedures. Tool outputs are additional observations in the owning receipt.
+Keep the existing browser protocol, field identities and release gates.
+
+- **kdotool 0.3.0** controls owned windows on Plasma 6/Wayland. In that private
+  session use `kdotool search --name '<test title>'`, `kdotool windowactivate
+  <window-id>`, and `kdotool getactivewindow`. Confirm the expected window ID
+  and the client's focused field before the existing driver sends any keys.
+  The pilot confirmed six transitions between native GTK3 fields on KWin
+  6.3.6. Use the already supported focus driver on Plasma 5 and GNOME.
+  [kdotool release](https://github.com/jinliu/kdotool/releases/tag/v0.3.0)
+- **Hypothesis 6.170.40** generates bounded action sequences for private
+  client or state-machine tests. Install it into a test-only Python environment
+  for the actor's interpreter. Save the minimal sequence, seed and assertions,
+  reset fixture state between examples, and replay the reduced case with the
+  existing native actor. A fault-seeded control reduced to `type -> switch
+  -> Space`. The control exercises the generator and shrinker.
+  [Stateful testing](https://hypothesis.readthedocs.io/en/latest/stateful.html)
+- **Perfetto 59.1** opens the local `trace.perfetto.json` exported by
+  `lay-diagnose.py wire`. Compare equivalent runs with exact actor and runtime
+  identities. Use `trace_processor_shell query "$trace" 'SELECT name,
+  COUNT(*) FROM slice GROUP BY name'` for a repeatable readback. The pilot read
+  all 355 paired calls in a saved native trace. Preserve gaps and the existing
+  key-to-visible clock separately. [Trace Processor](https://perfetto.dev/docs/analysis/trace-processor)
+- **cargo-mutants 27.1.0** is an opt-in tool for evaluating tests around a
+  specific Rust change. Run `cargo mutants --in-diff "$patch"` in a disposable
+  checkout under the existing resource budget and inspect surviving mutants.
+  A control crate caught all three targeted mutations. Use a host or staging
+  runtime with glibc 2.39 or later for this binary.
+  [Diff mode](https://mutants.rs/in-diff.html)
+- **Serena 2.1.0** is optional for Rust symbol definitions and references after
+  Graphify locates the owner. Launch it with the standalone rust-analyzer in a
+  disposable checkout, a private `SERENA_HOME`, `--transport stdio`,
+  `--agent-interface tools`, and the dashboard disabled. The Rust control
+  verified both definition and reference lookup. Keep the existing Codex
+  configuration and verify the returned locations in source.
+  [Serena release](https://github.com/oraios/serena/releases/tag/v2.1.0)
+
 ## Verification
 
 Run tooling tests only on the remote worker under the existing resource guard.

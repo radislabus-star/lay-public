@@ -268,6 +268,33 @@ class UpdateMenuTests(unittest.TestCase):
         self.update('--automatic', expected=1)
         self.assertEqual('local changes', (self.cache / 'Cargo.toml').read_text())
 
+    def test_checking_out_new_release_preserves_ignored_local_file(self):
+        self.update('--automatic')
+        baseline = self.git('rev-parse', 'HEAD', cwd=self.cache)
+        private_name = 'local-report.txt'
+        private_file = self.cache / private_name
+        (self.cache / '.git/info/exclude').write_text(f'/{private_name}\n')
+        private_file.write_text('keep this local report\n')
+        self.git('check-ignore', private_name, cwd=self.cache)
+
+        seed = self.base / 'second-release'
+        self.git('clone', '-q', str(self.origin), str(seed))
+        self.git('checkout', '-q', '--detach', 'v0.0.2', cwd=seed)
+        (seed / 'Cargo.toml').write_text('[package]\nname = "lay"\nversion = "0.0.3"\n')
+        (seed / private_name).write_text('tracked release report\n')
+        (seed / 'install.sh').write_text('touch "$HOME/second-install"\nexit 1\n')
+        self.git('add', '.', cwd=seed)
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                 'commit', '-qm', 'second stable release', cwd=seed)
+        self.git('tag', 'v0.0.3', cwd=seed)
+        self.git('push', '-q', 'origin', 'refs/tags/v0.0.3', cwd=seed)
+        self.api.write_text(json.dumps(dict(tag_name='v0.0.3', draft=False, prerelease=False)))
+
+        self.update('--automatic', expected=1)
+        self.assertEqual('keep this local report\n', private_file.read_text())
+        self.assertEqual(baseline, self.git('rev-parse', 'HEAD', cwd=self.cache))
+        self.assertFalse((self.home / 'second-install').exists())
+
     def test_missing_tag_and_wrong_manifest_are_errors(self):
         self.api.write_text(json.dumps(dict(tag_name='v0.0.3', draft=False, prerelease=False)))
         self.update('--automatic', expected=128)
