@@ -7,6 +7,13 @@ Admission: 2026-09-05, явное поручение пользователя:
 «„Wave стала умнее вообще“ — вот это наша задача на .67 — запиши её себе!
 после релиза66».
 
+## Аудит L1–L4 и короткая выборка, 2026-12-10
+
+[Девять групп отказов и измерения](evidence/2026-12-10-l1-l4-autocorrection-audit.md)
+содержат живой срез Space, результаты L1.1 и контекстные контроли. Короткая
+выборка охватывает все группы и показывает открытые отказы отдельно от
+основной проверки сборки. Общее качество TD-123 остаётся открытой задачей.
+
 ## Poor-input mechanics repair installed, physical pending, 2026-09-11
 
 Candidate `aec4f55310e7aded386d037176070e709523e3d4a66a231c7fdd951a24920c99` is installed with status `INSTALLED_VERIFIED_PHYSICAL_PENDING`. Installation receipt `/home/local-user/.cache/lay/development/poor-input-20260911-xoi17mif/final-mechanics-v1/installation-poor-input.json` has sha256 `706022c30e9f9bd3423db36340be6dcfe17ffdb41f1a4f87241ae88ae6af4551`; post-install runtime receipt `/home/local-user/.cache/lay/development/poor-input-20260911-xoi17mif/post-install-runtime.json` has sha256 `858931b908302163a85a92372ad3fb70b96df821870941383e2d412b87be55bb`. Physical keyboard acceptance is still `NOT_TESTED`; no general quality promotion is claimed.

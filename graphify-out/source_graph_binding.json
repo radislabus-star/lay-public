@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "e6d7f6c9bb1a8e43052e736080b5996b3d2d229af1b759401472196927e5e38f",
-  "manifest_fingerprint": "7ea25b0b69686c1bde90c8726a953cd9d433436bd9eebe5446c0940cc7de26e3",
+  "graph_fingerprint": "9d23e6834da9c0233bd47db6dc8107423b305bc50de3e4703148024e6d822cb6",
+  "manifest_fingerprint": "5b7a61373abdfb190fca8aa1d0b149a54861c6a7d707f1899a80104b9f51ab9b",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -757,7 +757,7 @@
     "src/typing_transition/candidate.rs": "85c8dfd78e59ab57162149623a657dbaa9dc4369fe38950ce206c0b3711d0f53",
     "src/typing_transition/candidate_resolution.rs": "e4849226b8823122415f6a4b675933d8eda8494aa99b9f0f51433ea6fa49f32e",
     "src/typing_transition/decision.rs": "27670435161377e64771dd7a5cf9f614e67ef8381508fc5b127f16bb10c1bcd3",
-    "src/typing_transition/decision/admission.rs": "ba93c4c3d237e715864db909a55bdbde3dfeacd756ff1b0f528367a36f6e14c6",
+    "src/typing_transition/decision/admission.rs": "45d1322ae0758903a6fddb996e7753b88770b9310582cbf84f4f483a16dd2d1e",
     "src/typing_transition/decision/agreement_order.rs": "9551b3250324f693c90362e06640532151c79a5383aa9293e5f274a2694ef596",
     "src/typing_transition/decision/agreement_order/tests.rs": "24620ca90b0f198827e70f3e289864500c75b1ab745ea34ac7ddfc9951a6d710",
     "src/typing_transition/decision/apply_policy.rs": "ba0bb8f6ad92c2847c8417de12ff34694de2f883f1533ce706bf83d60816836c",

@@ -1,0 +1,20 @@
+[
+  {"group": "l4_feedback", "id": "unrelated_feedback", "input": "ltkfq", "expect": "apply", "expected": "делай"},
+  {"group": "l4_feedback", "id": "exact_feedback", "input": "тут ltkfq", "expect": "keep"},
+  {"group": "l11_transposition", "id": "transposed_suffix", "input": "иногад", "expect": "apply", "expected": "иногда"},
+  {"group": "l11_transposition", "id": "transposition_control", "input": "рабоатет", "expect": "apply", "expected": "работает"},
+  {"group": "l11_transposition", "id": "transposition_in_context", "input": "такое происходит иногад", "expect": "apply", "expected": "такое происходит иногда"},
+  {"group": "l11_transposition", "id": "competing_noun_in_context", "input": "на ужин купили иногад", "expect": "keep_or_apply", "expected": "на ужин купили виноград"},
+  {"group": "l2_retention", "id": "missing_surface_in_field", "input": "услить", "expect": "retain", "expected": "усилить"},
+  {"group": "single_omission", "id": "settings_in_context", "input": "в меню открой настроки", "expect": "apply", "expected": "в меню открой настройки"},
+  {"group": "multiple_omissions", "id": "multiple_omissions_in_context", "input": "сигнал надо услть", "expect": "apply", "expected": "сигнал надо усилить"},
+  {"group": "multiple_omissions", "id": "multiple_omissions_ambiguous", "input": "услть", "expect": "keep"},
+  {"group": "word_boundary", "id": "glued_words", "input": "тыего", "expect": "retain", "expected": "ты его"},
+  {"group": "word_boundary", "id": "no_false_boundary_shift", "input": "что нужно услить", "expect": "keep_or_apply", "expected": "что нужно усилить"},
+  {"group": "word_boundary", "id": "verified_pair_control", "input": "должн ыбыть", "editable_pair": true, "expect": "apply", "expected": "должны быть"},
+  {"group": "l3_context", "id": "imperfective_context", "input": "мы продолжаем улучшть", "expect": "apply", "expected": "мы продолжаем улучшать"},
+  {"group": "l3_context", "id": "perfective_context", "input": "за один вечер удалось улучшть", "expect": "apply", "expected": "за один вечер удалось улучшить"},
+  {"group": "l3_context", "id": "aspect_ambiguous", "input": "нам нужно улучшть", "expect": "keep"},
+  {"group": "meaning_selection", "id": "no_wrong_meaning", "input": "медикам пришлось спсать", "expect": "keep_or_apply", "expected": "медикам пришлось спасать"},
+  {"group": "clean_word_form", "id": "preserve_instrumental", "input": "плачу криптой", "expect": "keep"}
+]

@@ -14,13 +14,13 @@
   },
   "counts": {
     "correctness": 3620,
-    "ignored": 45,
+    "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3205
+    "target": 3206
   },
   "package_fixtures": [
     {
@@ -196,6 +196,9 @@
     },
     {
       "target": "lib:lay"
+    },
+    {
+      "target": "test:autocorrect_failure_groups"
     },
     {
       "target": "test:correction_gate_metrics"
@@ -25694,6 +25697,13 @@
       "lane": "correctness",
       "name": "x11_layout::tests::maps_default_ru_en_groups",
       "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "ignored",
+      "name": "autocorrect_audit_sample",
+      "target": "test:autocorrect_failure_groups"
     },
     {
       "isolation": "target",

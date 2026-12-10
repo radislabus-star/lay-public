@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "452a967102f4e2355548e78fc6259a0b88943b9f",
+  "base": "1eeb6b76629e1942a67dfcf15096b1ae008c3b87",
   "components": [
     "tooling"
   ],
@@ -10,8 +10,13 @@
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "tests/test_update_menu.py",
-    "update.sh"
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/typing_transition/decision/admission.rs",
+    "tech_debt/123-improve-wave-restoration-quality-for-1.0.67.md",
+    "tech_debt/evidence/2026-12-10-l1-l4-autocorrection-audit.md",
+    "tests/autocorrect_failure_groups.rs",
+    "tests/fixtures/autocorrect_failure_groups.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-142-maintenance.json"
+  "decision": "docs/architecture/decisions/2026-12-10-verified-adjacent-repair-competition.json"
 }

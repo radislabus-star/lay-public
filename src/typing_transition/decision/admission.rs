@@ -1442,6 +1442,25 @@ fn stronger_unresolved_candidate_exists(
     let selected_signals = &selected_evaluation.signals;
     let selected_explanation = selected_evaluation.explanation;
     let selected_span = changed_token_span(&event.original, &selected.replacement);
+    let verified_adjacent_repair = selected.error_class == TypingErrorClass::AdjacentTransposition
+        && selected
+            .has_eligible_origin(crate::candidate_contract::CandidateOrigin::DeterministicTypo)
+        && selected.has_origin(crate::candidate_contract::CandidateOrigin::L2Surface)
+        && selected_action.verifier_passed
+        && selected_action.edit_operator == verifier::EditTransitionOperator::ReplaceCurrentWord
+        && !selected_action.left_context_changed
+        && selected_action.changed_tokens == 1
+        && selected_explanation.edit_shape == "transpose_adjacent"
+        && selected_explanation.operator_fit_milli == 1000
+        && selected_signals.l3_phrase_decision == L3ContextDisposition::NotApplicable
+        && !original_tail_has_same_script_context(event)
+        && current_and_replacement_words(event, selected).is_some_and(|(original, replacement)| {
+            cyrillic_letters_only(&original)
+                && cyrillic_letters_only(&replacement)
+                && !crate::russian_lexicon::has_clean_russian_surface_certificate(&original)
+                && crate::russian_lexicon::has_clean_russian_surface_certificate(&replacement)
+        })
+        && !lattice_has_independent_transition_evidence(candidates, evaluations);
     candidates
         .iter()
         .enumerate()
@@ -1466,6 +1485,15 @@ fn stronger_unresolved_candidate_exists(
                 return false;
             }
             let candidate_bayes = &candidate_evaluation.bayes;
+            // With no applicable context, a speculative omission stays in
+            // the lattice without vetoing an exact, corroborated repair.
+            if verified_adjacent_repair
+                && candidate.error_class == TypingErrorClass::SparseInternalMultiOmission
+                && candidate.gate.action == CandidateGateAction::SuggestOnly
+                && candidate_bayes.context_prior < CURRENT.learned_prior_floor
+            {
+                return false;
+            }
             let candidate_signals = &candidate_evaluation.signals;
             let candidate_explanation = candidate_evaluation.explanation;
             let preservation_gain = candidate_explanation

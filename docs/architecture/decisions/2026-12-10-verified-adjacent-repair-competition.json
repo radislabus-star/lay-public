@@ -1,0 +1,28 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "1eeb6b76629e1942a67dfcf15096b1ae008c3b87",
+  "change_class": "correction-only",
+  "invariants": ["C01", "C02", "C06", "C07", "C10"],
+  "reason": "In the isolated 1.0.142 frame, an eligible one-transposition repair (rank 1.070) is withheld by stronger_unresolved_transition. A competing two-omission candidate ranks 1.162 with SuggestOnly and no L3 or L4 support. Both candidates survive generation. The first refusal is in the existing correction competition.",
+  "decision": "Use the existing final competition to distinguish a verified one-token adjacent repair with corroborating L2 evidence from a speculative sparse-omission rival. Limit the precedence to input without applicable L3 evidence or preceding text in the same script. Preserve competition whenever context is available or independent state or operator evidence bears on the candidates. Keep the rival in the candidate field and retain the existing proof and edit owners.",
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/typing_transition/decision/admission.rs",
+    "tech_debt/123-improve-wave-restoration-quality-for-1.0.67.md",
+    "tech_debt/evidence/2026-12-10-l1-l4-autocorrection-audit.md",
+    "tests/autocorrect_failure_groups.rs",
+    "tests/fixtures/autocorrect_failure_groups.json"
+  ],
+  "runtime_authority_changed": true,
+  "delivery_routes_changed": false,
+  "models_changed": false,
+  "verification": "Compare the scoped baseline and candidate using the small Space corpus, a context-dependent competing-noun control, stable word and feedback controls, and the affected decision tests. Certify the release artifact on the private input stand and complete the existing locked package, CI and updater gates.",
+  "not_tested": "This preflight records no native release acceptance, measured human input latency, or improvement in other restoration groups.",
+  "rollback": "Revert the isolated competition change if an existing control changes unexpectedly or a contextually supported rival loses its veto. Preserve the candidate-generation and delivery paths."
+}
