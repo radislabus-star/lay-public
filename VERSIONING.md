@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.130`
+- `1.0.132`
+
+1.0.132 restores wrong-layout tokens whose physical keys include punctuation-shaped Russian letters before Space. The release also updates serde_json to 1.0.157.
 
 1.0.127 uses the observed left context to resolve selected missing-letter ambiguities. It also reuses edit distances and rejects unsupported expansions of an attested left word. See [release notes](docs/release-1.0.127.md).
 

@@ -1,15 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f120f5d2224ceae2269a9f6b7f7521f48c141336",
+  "base": "452b92991bc0ede98010aca9327413f125689e7f",
   "components": [
     "tooling"
   ],
   "shared_paths": [
+    "src/ime_correction.rs",
+    "src/bin/lay_daemon/typing_assist_runtime/decoder/tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-11-24-url-security-release.json"
+  "decision": "docs/architecture/decisions/2026-12-10-punctuated-space-layout-guard.json"
 }

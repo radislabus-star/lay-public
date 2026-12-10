@@ -496,15 +496,21 @@ pub fn active_layout_preserves_known_token(
     let Some(active_layout_is_ru) = active_layout_is_ru else {
         return false;
     };
-    // When the complete physical-key projection is a known Russian surface,
-    // do not let generic ASCII protection suppress the exact layout
-    // transition. This includes short words such as `yt` -> `не` as well as
-    // internal punctuation keys (`;` -> `ж`). Technical and real English
-    // tokens remain protected by the layout autoswitch classifier itself.
-    if !active_layout_is_ru
-        && crate::layout_autoswitch::correct_wrong_layout_ascii_word(token).is_some()
-    {
-        return false;
+    if !active_layout_is_ru {
+        // A completed tail carries its Space. Strip it for the layout
+        // classifier only when a punctuation-shaped key can be a letter.
+        // Plain ASCII words keep the existing English protection at Space.
+        let layout_token = token
+            .strip_suffix(' ')
+            .filter(|surface| {
+                surface
+                    .chars()
+                    .any(crate::layout_autoswitch::is_ascii_layout_letter_symbol)
+            })
+            .unwrap_or(token);
+        if crate::layout_autoswitch::correct_wrong_layout_ascii_word(layout_token).is_some() {
+            return false;
+        }
     }
     let identity = crate::word_recognizer::recognize_token(token.trim());
     if active_layout_is_ru {

@@ -1,0 +1,73 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "issue": "https://github.com/radislabus-star/lay-public/issues/84",
+  "change_class": "correction-only",
+  "base": "452b92991bc0ede98010aca9327413f125689e7f",
+  "baseline": "Clean public main and v1.0.130. Local GNOME runs the separate 1.0.131 selection experiment.",
+  "invariants": [
+    "C02",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "owner": "The active-layout lexical preservation gate in ime_correction.rs. The daemon's completed-tail decoder and active IME both call it.",
+  "first_failed_transition": "The verified Layout transition is offered a completed tail containing Space. The ASCII layout classifier refuses whitespace, while English protection strips the boundary and recognizes the remaining core. On the reporting system this rejects the chosen physical projection of 'nj to это.",
+  "reason": "A Space-terminated layout surface should retain the same punctuation-key evidence as the corresponding bare token.",
+  "decision": "Give the existing ASCII classifier the letters of a single Space-terminated surface when the surface contains an existing US key for a Russian letter, such as an apostrophe or semicolon. Keep the original text everywhere else, including the edit plan and normal English protection. Keep existing no-space classifier behavior.",
+  "alternatives": [
+    "Trimming every token advances ambiguous English words such as by and it past active-layout protection. Rejected.",
+    "Changing candidate ranking or text delivery would change wider behavior while the reported first rejection is local to the lexical preservation check. Rejected."
+  ],
+  "protected_paths": [
+    "src/ime_correction.rs",
+    "src/bin/lay_daemon/typing_assist_runtime/decoder/tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "consequences": "One bounded scan of a Space-terminated English-layout surface can enable the existing classifier. Source input, chosen replacement, verification, key ownership, layout synchronization, text output, storage, and learning reuse their existing code. Retest subsequent layout readback and preserved English and technical tokens. A failed gate does not authorize a delivery change.",
+  "rollback": "Revert the lexical guard change and its regression evidence. The active user build and the selection experiment have no dependency on this checkout.",
+  "verification": "The reported daemon rejection fails on the 1.0.130 source with the system Hunspell, then the same decoder lane passes 9 of 9 with the patch. The locked release build passes five client-visible cases in an isolated GTK3 X11 field, using real XTEST keycodes through the production daemon.",
+  "not_tested": "The reporter's Niri desktop and physical input remain untested. The five native X11 cases do not certify another compositor or Double Shift.",
+  "runtime_authority_changed": false,
+  "release_preflight": {
+    "version": "1.0.132",
+    "reason": "RustSec rejects the previous serde_json lock. The official index has a non-yanked compatible patch with unchanged normal dependencies. Publish the exact checked package after the existing release gates.",
+    "advisories": [
+      "RUSTSEC-2026-0649",
+      "RUSTSEC-2026-0650",
+      "RUSTSEC-2026-0659"
+    ],
+    "lock_delta": [
+      "serde_json 1.0.154 to 1.0.157",
+      "lay 1.0.130 to 1.0.132"
+    ]
+  },
+  "focused_verification": {
+    "baseline": "The existing daemon decoder rejects the completed layout token 'nj plus Space on v1.0.130 with NJ in the system English lexicon.",
+    "candidate": "The same decoder tests pass 9/9. Both reported words use the original edit plan and keep one trailing Space. All seven English, technical and punctuation cases remain preserved.",
+    "baseline_log": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/issue84-baseline-matched.log",
+    "candidate_log": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/issue84-decoder-patched.log"
+  },
+  "native_verification": {
+    "environment": "Separate GTK3 X11 field and the exact 1.0.132 daemon. Source layout us. The fixture waited for runtime warmup and sent fixed XKB-verified physical keycodes via XTEST.",
+    "measured": "5 of 5. Both requested conversions leave one Space and switch the next A key to Cyrillic. Three English controls preserve the exact text and the Latin A key.",
+    "timing": "23.3 ms and 24.1 ms from Space injection to visible correction under the measured warmed fixture. The sample has two observations.",
+    "first_attempt_limitation": "One earlier run sent input before warmup. The subsequent keysym-based injection generated a shifted number key for semicolon. Both fixtures are retained as failures and superseded by explicit warmup evidence and exact keycodes.",
+    "receipt": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/space-native-132.jsonl",
+    "daemon_sha256": "03428236ae9b0ad74a357c8d77f8cde43b5c0806e5d725ae65f4cef2aa5ee013"
+  },
+  "release_verification": {
+    "build": "The official locked release builder produced all ten packaged binaries and zero compiler warnings. Runtime and package source hashes match on 952 local and worker files.",
+    "source_checks": "3656 correctness and package tests passed. No known semantic or infrastructure failures.",
+    "audit": "Zero vulnerabilities or unsoundness under the current RustSec database.",
+    "build_receipt": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/artifacts-132.json",
+    "source_receipt": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/sealed-source-132.json",
+    "test_log": "/home/ubu/.cache/lay/development/github-issues-20261210-ObdnzOPw/changed-132.log"
+  }
+}

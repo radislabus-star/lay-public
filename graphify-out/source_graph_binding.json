@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "997652e0f5cab76667b39e9304b5fb562a20a01323658cb6878a809de58ea2b2",
-  "manifest_fingerprint": "7804f6c031affd00e0fcb8e3492668e26f364f1f7f03e96b1ad3134d017d6116",
+  "graph_fingerprint": "4dee7f86c8a926bd0d39eb44a6864874158ecd80b43b1acee57f9705091feb63",
+  "manifest_fingerprint": "1a670f15aa006744c2a53bc6445d8bb41ad24fd2bb164a08ea8bf40231b691df",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -154,7 +154,7 @@
     "src/bin/lay_daemon/typing_assist_runtime/decoder.rs": "f4292595dc7da08b395f105a61b498b6c76e2aae25e2035b86f750eb6bb99f0f",
     "src/bin/lay_daemon/typing_assist_runtime/decoder/gate.rs": "7847675a3e0a8c49a775461878b1d9b14dd3f72bf0b0e38ecf9d512ae5e174d4",
     "src/bin/lay_daemon/typing_assist_runtime/decoder/runtime.rs": "20b87de43b240c283810a8b53d9efaf52d2ea74bb725744c5e85d27fadd900ac",
-    "src/bin/lay_daemon/typing_assist_runtime/decoder/tests.rs": "8a202012bd9c395d3a68dd50733bd9b8e9e8f97b799d7f0384c84840ed3ca71e",
+    "src/bin/lay_daemon/typing_assist_runtime/decoder/tests.rs": "ea93c6010f928b9adbebd92183acc1f6f34b6054a980c8a342e71ecf46d4a8b2",
     "src/bin/lay_daemon/typing_assist_runtime/output.rs": "2328a38c44f7fa316ab03dcbf879ada194242dbe2bde3d6bf66023679d4f7fb4",
     "src/bin/lay_daemon/typing_assist_runtime/output/defer.rs": "a5b34cff053c894664a88e7152379098b1aeac1a0f94a319d1d3181c25f9a1a3",
     "src/bin/lay_daemon/typing_assist_runtime/output/ime.rs": "3d32776b5c13ac7cb15471b697c6d70ffd25dc3320cc09e00b3ccb9119f24793",
@@ -362,7 +362,7 @@
     "src/exact_layout_authority.rs": "88ef7a7345d938533dc4679f08e076fa34b6e027e873196d64c3c8b9f92ba9c5",
     "src/exact_layout_authority/proof.rs": "20b6ef04d650a417c6ed72c23cdbe7932411b060fa7e6062b76da71144c67197",
     "src/hot_field.rs": "b45c5ed943f24d1fd05129f19c8052ec2be114fd91baca188f00417db0869ae9",
-    "src/ime_correction.rs": "67ff03cba35066da72bab4c6e0e56aa2d413948eedeabc38c2ba752b2be89e8f",
+    "src/ime_correction.rs": "f77fa20bdb247eb701745552652971b153841830306efe3edee4531e045f0472",
     "src/input_gate.rs": "04d55926696377ac9b2b39996370ece615564d98931f61a3ea7342df0bbcc775",
     "src/keyboard.rs": "42039b247ae99635f02b07fdb349da9735661e2a88544b0dab4ee0a536a40418",
     "src/keyboard/event_words.rs": "ea250abf16587d5313a6c8535b4d71cd2c36dec1033bdbdfd02f401c7edaae0f",

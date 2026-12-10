@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3618,
+    "correctness": 3620,
     "ignored": 45,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3203
+    "target": 3205
   },
   "package_fixtures": [
     {
@@ -22913,6 +22913,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "typing_assist_runtime::candidate::decoder::tests::input_gate_keeps_clean_english_and_structured_ascii_at_space",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "typing_assist_runtime::candidate::decoder::tests::input_gate_prefers_effective_for_missing_initial_vowel_tail",
       "target": "bin:lay-daemon"
     },
@@ -22921,6 +22928,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "typing_assist_runtime::candidate::decoder::tests::input_gate_preserves_known_ascii_token_typed_on_active_english_layout",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "typing_assist_runtime::candidate::decoder::tests::input_gate_projects_punctuation_shaped_layout_letters_at_space",
       "target": "bin:lay-daemon"
     },
     {
