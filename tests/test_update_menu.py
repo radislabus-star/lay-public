@@ -391,6 +391,18 @@ class UpdateMenuTests(unittest.TestCase):
 
 
 class KdeTrayConfigTests(unittest.TestCase):
+    def test_recent_action_with_invalid_duration_can_be_displayed(self):
+        import runpy
+        tray = runpy.run_path(str(ROOT / 'scripts/lay-kde-tray.py'))
+        label = tray['recent_action_label']
+        for bad_value in (None, '', 'not measured', {}, float('inf')):
+            with self.subTest(value=bad_value):
+                action = {'kind': 'auto-replace', 'from': 'from', 'to': 'to',
+                          'elapsed_ms': bad_value}
+                self.assertEqual('Автозамена: from → to', label(action))
+        self.assertEqual('Автозамена: from → to · 12мс', label({
+            'kind': 'auto-replace', 'from': 'from', 'to': 'to', 'elapsed_ms': 12}))
+
     def test_tray_reads_and_writes_the_config_selected_by_runtime(self):
         with tempfile.TemporaryDirectory(prefix='lay-kde-config-') as directory:
             home = Path(directory)

@@ -220,7 +220,12 @@ def recent_action_label(action: dict[str, Any]) -> str:
         before = before[:19] + "..."
     if len(after) > 22:
         after = after[:19] + "..."
-    return f"{action_kind_label(action.get('kind'))}: {before} → {after} · {int(action.get('elapsed_ms', 0))}мс"
+    label = f"{action_kind_label(action.get('kind'))}: {before} → {after}"
+    try:
+        elapsed_ms = int(action.get("elapsed_ms", 0))
+    except (TypeError, ValueError, OverflowError):
+        return label
+    return f"{label} · {elapsed_ms}мс"
 
 
 def settings_script() -> Path:
