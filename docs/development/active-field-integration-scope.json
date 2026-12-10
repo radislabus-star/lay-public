@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "99ec7b0f00c9ecdc5f382a9157cec5bfd3e11ef1",
+  "base": "5bcac8efeb33145087dd8306b13ec58b5df446a1",
   "components": [
     "tooling"
   ],
@@ -11,5 +11,5 @@
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-zstd-locked-update.json"
+  "decision": "docs/architecture/decisions/2026-12-10-libc-locked-update.json"
 }
