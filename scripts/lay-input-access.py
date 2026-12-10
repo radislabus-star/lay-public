@@ -95,12 +95,17 @@ def probe(dev_root=Path("/dev"), sys_root=Path("/sys/class/input")):
     if (not readable and dev_root == Path("/dev")
             and sys_root == Path("/sys/class/input") and native_session_ready()):
         status = "NATIVE_READY"
+    desktops = (os.environ.get("XDG_CURRENT_DESKTOP", "") + ":"
+                + os.environ.get("XDG_SESSION_DESKTOP", "")).casefold().split(":")
+    gnome_wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland" and "gnome" in desktops
     return {"status": status, "keyboards": keyboards, "readable_keyboards": readable,
-            "keyboard_errors": keyboard_errors, "unknown_devices": unknown, "uinput_error": uinput}
+            "keyboard_errors": keyboard_errors, "unknown_devices": unknown, "uinput_error": uinput,
+            "gnome_wayland": gnome_wayland}
 
 
 def explanation(result):
-    return {
+    status = result["status"]
+    title, details = {
         "NATIVE_READY": ("Ввод удалённой X11-сессии доступен",
                          "Lay может получать нажатия удалённого рабочего стола без физической "
                          "клавиатуры и /dev/uinput. Права администратора не нужны. "
@@ -130,7 +135,19 @@ def explanation(result):
                           "Lay видит клавиатуру, но не может открыть /dev/uinput. "
                           "Штатная настройка загрузит модуль и применит правила доступа, "
                           "запросив права администратора. Доступ зависит от активной системной сессии."),
-    }[result["status"]]
+    }[status]
+    if not result.get("gnome_wayland"):
+        return title, details
+
+    rdp_details = ("В GNOME/Wayland сервер RDP передаёт нажатия прямо композитору. "
+                   "Демон Lay получает события от устройств клавиатуры, поэтому "
+                   "для удалённых нажатий нужен отдельный способ подключения. "
+                   "Права доступа к устройствам относятся к локальному вводу.")
+    if status == "NO_KEYBOARD":
+        return title, "Lay не нашёл устройство локальной клавиатуры.\n\n" + rdp_details
+    if status == "READY":
+        title = "Устройства локального ввода доступны"
+    return title, details + "\n\n" + rdp_details
 
 
 def setup_helper():

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.132`
+- `1.0.134`
+
+1.0.134 clarifies local keyboard readiness and the native GNOME Wayland RDP input limitation in the existing Keyboard access dialogue.
 
 1.0.132 restores wrong-layout tokens whose physical keys include punctuation-shaped Russian letters before Space. The release also updates serde_json to 1.0.157.
 

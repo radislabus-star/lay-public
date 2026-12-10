@@ -1,19 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "452b92991bc0ede98010aca9327413f125689e7f",
+  "base": "9ae127732b1458edfcf722e20b87e783006fcfe0",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "src/ime_correction.rs",
-    "src/bin/lay_daemon/typing_assist_runtime/decoder/tests.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
+    "scripts/lay-input-access.py",
+    "tests/test_input_access_diagnostic.py",
+    "README.md",
+    "README.en.md",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-punctuated-space-layout-guard.json"
+  "decision": "docs/architecture/decisions/2026-12-10-gnome-rdp-input-diagnostic.json"
 }

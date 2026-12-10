@@ -148,6 +148,9 @@ XInput2 without a keyboard connected to the host. Check readiness with
 unavailable input and offers the applicable recovery action.
 See [Lay 1.0.94](docs/release-1.0.94.md) for the tested scope.
 
+On GNOME Wayland, RDP delivers keys directly to the compositor. The **Keyboard
+access** dialogue identifies local device readiness separately from remote input.
+
 ## Update or uninstall
 
 <details>

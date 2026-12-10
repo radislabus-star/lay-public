@@ -1,0 +1,36 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9ae127732b1458edfcf722e20b87e783006fcfe0",
+  "issue": "https://github.com/radislabus-star/lay-public/issues/83",
+  "change_class": "read-only diagnosis in the existing Keyboard access action",
+  "reason": "On GNOME Wayland, a local keyboard and uinput can give READY while GNOME Remote Desktop sends the remote keys only through the compositor. With no keyboard, the existing dialogue recommends an X11 check even in the current GNOME Wayland session.",
+  "first_failed_transition": "The existing device readiness receipt reaches the menu dialogue without a session qualifier. It can describe device access as if it also covered native Wayland RDP.",
+  "decision": "Keep all access verdicts and recovery behavior. Add the recognized GNOME Wayland session to the read-only receipt and explain the RDP limitation in the same dialogue, including on a machine with readable local devices.",
+  "invariants": [
+    "C01",
+    "C04",
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "scripts/lay-input-access.py",
+    "tests/test_input_access_diagnostic.py",
+    "README.md",
+    "README.en.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "runtime_authority_changed": false,
+  "verification": {
+    "what_was_tested": "Existing menu device status, a readable local keyboard, keyboard-less GNOME Wayland, non-GNOME and X11 controls, and the original graphical diagnostic entrypoint.",
+    "measured": "The two new GNOME failure cases are red at 1.0.132. After the patch 34 targeted and integration checks pass, along with seven separate native GTK and Qt dialogue tests in an isolated X11 display.",
+    "verdict_scope": "Read-only status and the visible keyboard access dialogue.",
+    "receipt": "github-issues-20261210-ObdnzOPw/rdp-diagnostic-{baseline,patched,ui}.log"
+  },
+  "not_tested": "The runtime GNOME Remote Desktop feature is outside this diagnostic fix. Actual RDP compatibility remains a separate proof.",
+  "published_upstream_evidence": "GNOME Remote Desktop 50.2 grd-session.c sends keystrokes to the compositor via ei_device_keyboard_key.",
+  "rollback": "Revert the diagnostic text and additional receipt field. Device access and editing behavior need no migration."
+}

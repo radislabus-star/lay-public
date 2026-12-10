@@ -66,6 +66,37 @@ class InputAccessDiagnosticTests(unittest.TestCase):
         self.assertEqual(result["readable_keyboards"], 1)
         self.assertEqual(close.call_count, 2)
 
+    def test_gnome_wayland_keeps_local_readiness_distinct_from_rdp(self):
+        self.device()
+        environment = {"XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}
+        with patch.dict(os.environ, environment, clear=True):
+            result = self.probe()
+        self.assertEqual(result["status"], "READY")
+        title, details = ACCESS.explanation(result)
+        self.assertIn("локального ввода", title)
+        self.assertIn("RDP", details)
+        self.assertIn("композитору", details)
+        self.assertIsNone(ACCESS.repair_command(result))
+
+    def test_gnome_wayland_without_keyboard_explains_the_current_session(self):
+        environment = {"XDG_SESSION_TYPE": "wayland", "XDG_SESSION_DESKTOP": "gnome"}
+        with patch.dict(os.environ, environment, clear=True):
+            result = self.probe()
+        self.assertEqual(result["status"], "NO_KEYBOARD")
+        details = ACCESS.explanation(result)[1]
+        self.assertIn("RDP", details)
+        self.assertNotIn("внутри нужной X11-сессии", details)
+        self.assertIsNone(ACCESS.repair_command(result))
+
+    def test_rdp_explanation_is_scoped_to_gnome_wayland(self):
+        self.device()
+        for desktop, session in (("GNOME", "x11"), ("KDE", "wayland")):
+            environment = {"XDG_SESSION_TYPE": session, "XDG_CURRENT_DESKTOP": desktop}
+            with self.subTest(desktop=desktop, session=session), patch.dict(os.environ, environment, clear=True):
+                result = self.probe()
+            self.assertEqual(result["status"], "READY")
+            self.assertNotIn("RDP", ACCESS.explanation(result)[1])
+
     def test_existing_keyboard_with_denied_access_is_not_absent(self):
         with self.denied(self.device()):
             result = self.probe()
