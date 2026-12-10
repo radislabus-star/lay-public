@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "e32a83ed493fdd5e117d7b89dee42031dd7cacb2",
+  "change_class": "scoped update or KDE tray reliability fix",
+  "decision": "Lay 1.0.141 avoids conflicting KDE tray settings writes by using private temporary files.",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/lay-kde-tray.py",
+    "tests/test_update_menu.py"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Reproduce the previous failure and pass KdeTrayConfigTests.test_parallel_config_writes_use_distinct_temporary_files with the patch. Verify the update menu, complete locked release package and public CI.",
+  "not_tested": "Interactive production sessions and fresh native input acceptance are outside this scoped change.",
+  "rollback": "Revert this isolated change in a later patch release if its supported workflow regresses."
+}

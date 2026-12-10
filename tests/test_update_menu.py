@@ -403,6 +403,34 @@ class KdeTrayConfigTests(unittest.TestCase):
         self.assertEqual('Автозамена: from → to · 12мс', label({
             'kind': 'auto-replace', 'from': 'from', 'to': 'to', 'elapsed_ms': 12}))
 
+    def test_parallel_config_writes_use_distinct_temporary_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import runpy
+        from threading import Barrier
+        from unittest.mock import patch
+
+        tray = runpy.run_path(str(ROOT / 'scripts/lay-kde-tray.py'))
+        save = tray['save_config']
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'config.json'
+            save.__globals__['CONFIG_PATH'] = target
+            original = Path.replace
+            barrier = Barrier(2, timeout=4)
+
+            def simultaneous_replace(source, destination):
+                if destination == target:
+                    barrier.wait()
+                return original(source, destination)
+
+            configs = [{'marker': 'first'}, {'marker': 'second'}]
+            with patch.object(Path, 'replace', simultaneous_replace):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    futures = [pool.submit(save, data) for data in configs]
+                    for future in futures:
+                        future.result(timeout=6)
+            self.assertIn(json.loads(target.read_text()), configs)
+            self.assertEqual([target], list(target.parent.iterdir()))
+
     def test_tray_reads_and_writes_the_config_selected_by_runtime(self):
         with tempfile.TemporaryDirectory(prefix='lay-kde-config-') as directory:
             home = Path(directory)

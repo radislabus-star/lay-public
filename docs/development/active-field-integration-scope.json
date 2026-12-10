@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "2d0ac8a3133d62fdc3645bf9cf4c4f8debe86923",
+  "base": "e32a83ed493fdd5e117d7b89dee42031dd7cacb2",
   "components": [
     "tooling"
   ],
@@ -13,5 +13,5 @@
     "scripts/lay-kde-tray.py",
     "tests/test_update_menu.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-140-maintenance.json"
+  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-141-maintenance.json"
 }

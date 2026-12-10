@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.140`
+- `1.0.141`
+
+1.0.141 avoids conflicting KDE tray settings writes by using private temporary files.
 
 1.0.140 keeps the KDE tray menu usable when a recent action lacks a valid duration.
 
