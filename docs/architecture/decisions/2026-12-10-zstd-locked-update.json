@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "99ec7b0f00c9ecdc5f382a9157cec5bfd3e11ef1",
+  "change_class": "single locked dependency family maintenance",
+  "reason": "Review upstream PR #79 against the current supported Lay build rather than relying on its earlier CI or unrelated lockfile changes.",
+  "decision": "Pin zstd to 0.14.4 with the required transitive packages and keep the active feature profile.",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Exercise lexical package compression and reading, the full correctness and package lanes, and the locked release build.",
+  "not_tested": "No new input or field mechanism is being certified. Other platforms and optional third-party features are outside this Linux release.",
+  "public_pull_request": "https://github.com/radislabus-star/lay-public/pull/79",
+  "rollback": "Restore the previous locked dependency family in a new patch release if regressions are reported."
+}

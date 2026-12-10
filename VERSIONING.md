@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.134`
+- `1.0.135`
+
+1.0.135 updates the locked zstd dependency from 0.14.3 to 0.14.4.
 
 1.0.134 clarifies local keyboard readiness and the native GNOME Wayland RDP input limitation in the existing Keyboard access dialogue.
 

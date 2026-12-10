@@ -1,19 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "9ae127732b1458edfcf722e20b87e783006fcfe0",
+  "base": "99ec7b0f00c9ecdc5f382a9157cec5bfd3e11ef1",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-input-access.py",
-    "tests/test_input_access_diagnostic.py",
-    "README.md",
-    "README.en.md",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-gnome-rdp-input-diagnostic.json"
+  "decision": "docs/architecture/decisions/2026-12-10-zstd-locked-update.json"
 }
