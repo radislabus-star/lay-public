@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "88176929fdb77c3ba0dcfd5928c5d5448cdb8079",
+  "change_class": "single locked dependency family maintenance",
+  "reason": "Review upstream PR #82 against the current supported Lay build rather than relying on its earlier CI or unrelated lockfile changes.",
+  "decision": "Pin clap to 4.6.9 with the required transitive packages and keep the active feature profile.",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Compare the top-level CLI help/invalid-argument contract and subcommand parsing, exercise the full correctness/package lane and locked package build.",
+  "not_tested": "No new input or field mechanism is being certified. Other platforms and optional third-party features are outside this Linux release.",
+  "public_pull_request": "https://github.com/radislabus-star/lay-public/pull/82",
+  "rollback": "Restore the previous locked dependency family in a new patch release if regressions are reported."
+}

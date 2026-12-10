@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "5bcac8efeb33145087dd8306b13ec58b5df446a1",
+  "base": "88176929fdb77c3ba0dcfd5928c5d5448cdb8079",
   "components": [
     "tooling"
   ],
@@ -11,5 +11,5 @@
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-libc-locked-update.json"
+  "decision": "docs/architecture/decisions/2026-12-10-clap-locked-update.json"
 }

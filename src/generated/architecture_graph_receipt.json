@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "8fd8f9991886d33d0b0a32425eb66f2328c13b20c40d013ad6891803cf4a6a5e",
-  "graph_fingerprint": "515aa5cb6df6a101de27ae6968b3395c554d8f4577afc937fcca22e0d006d7f6",
+  "graph_binding_fingerprint": "49f14593f6c5ed8b89d63a413f6c8a056e71e03524dbc63ed40d4a5f4774f7a5",
+  "graph_fingerprint": "daad5002115be11202e8c7e4e805613ea336ad69c720a4119088adef0f74996f",
   "graph_links": 73709,
   "graph_nodes": 29005,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "f8d2f3f8e59fc1469ba66acc9410fd464dbf3384afcf32887fbb0dcc60d12f0e",
+  "source_fingerprint": "1e4d65682473740b1bf1fb369aaf8d6ce26dcd445cf5cb92b6f3baa1912b5942",
   "verdict": "PASS"
 }

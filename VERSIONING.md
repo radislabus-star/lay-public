@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.136`
+- `1.0.137`
+
+1.0.137 updates the locked clap dependency from 4.6.7 to 4.6.9.
 
 1.0.136 updates the locked libc dependency from 0.2.190 to 0.2.191.
 
