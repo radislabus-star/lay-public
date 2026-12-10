@@ -161,6 +161,18 @@ class UpdateMenuTests(unittest.TestCase):
                 self.assertFalse((self.home / 'installed').exists())
                 self.assertFalse((self.home / 'runtime-calls').exists())
 
+    def test_transient_api_failure_uses_official_latest_release(self):
+        for code in (502, 503, 504):
+            with self.subTest(code=code):
+                self.rate_limited_http(code=code)
+                result = self.update('--check')
+                self.assertIn('0.0.1 → 0.0.2', result.stdout)
+                self.assertEqual(self.http_calls(), [
+                    ['https://api.github.com/repos/radislabus-star/lay-public/releases/latest', 'GET'],
+                    ['https://github.com/radislabus-star/lay-public/releases/latest', 'HEAD']])
+                self.assertFalse(self.cache.exists())
+                self.assertFalse((self.home / 'installed').exists())
+
     def test_rate_limit_fallback_applies_the_exact_verified_tag(self):
         self.rate_limited_http()
         self.update('--automatic', input='')

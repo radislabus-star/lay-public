@@ -67,7 +67,7 @@ try:
             data = json.load(response)
     except urllib.error.HTTPError as error:
         if (source != "https://api.github.com/repos/radislabus-star/lay-public/releases/latest"
-                or error.code not in (403, 429)):
+                or error.code not in (403, 429, 502, 503, 504)):
             raise
         source = "https://github.com/radislabus-star/lay-public/releases/latest"
         print(f"GitHub API недоступен (HTTP {error.code}); проверка по официальной странице релизов.",

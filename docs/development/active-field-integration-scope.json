@@ -1,19 +1,17 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "0db012996ccbdc57bd3451c3177a8384d5018b4c",
+  "base": "537b01c6d188c7ffc9912d9b45b00ec7a6a99bf5",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "Cargo.toml",
     "Cargo.lock",
+    "Cargo.toml",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "AGENTS.md",
-    "docs/development/native-diagnostics-workflow.md",
-    "update.sh",
-    "tests/test_update_menu.py"
+    "tests/test_update_menu.py",
+    "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-protect-updater-local-files.json"
+  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-139-maintenance.json"
 }

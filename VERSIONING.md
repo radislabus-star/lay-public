@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.138`
+- `1.0.139`
+
+1.0.139 uses the verified official latest-release page after transient GitHub API errors.
 
 1.0.138 preserves ignored local files when the stable updater checks out a release and records the verified native test tools.
 
