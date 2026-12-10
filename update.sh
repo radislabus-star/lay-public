@@ -144,7 +144,6 @@ actual="$("$HOME/.local/bin/lay" --version)"
 [[ "$actual" == "lay $version" ]] || {
     echo "Установленная версия не совпадает с релизом: $actual" >&2; exit 1;
 }
-printf '%s %s\n' "$tag" "$commit" > "$state_dir/installed-release"
 # Respect a stop performed while a long build was running.
 systemctl --user try-restart lay-daemon
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
@@ -153,5 +152,6 @@ elif [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
     pkill -f "$HOME/.local/bin/lay-kde-tray" 2>/dev/null || true
     nohup "$HOME/.local/bin/lay-kde-tray" 9>&- >"$state_dir/kde-tray.log" 2>&1 &
 fi
+printf '%s %s\n' "$tag" "$commit" > "$state_dir/installed-release"
 echo "✓ установлен стабильный Lay $version"
 echo "Активный IME продолжит текущую сессию ввода; глобальный IBus не перезапускался."

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.141`
+- `1.0.142`
+
+1.0.142 records a completed stable update after the runtime refresh succeeds.
 
 1.0.141 avoids conflicting KDE tray settings writes by using private temporary files.
 

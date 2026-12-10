@@ -1100,7 +1100,7 @@ dependencies = [
 
 [[package]]
 name = "lay"
-version = "1.0.141"
+version = "1.0.142"
 dependencies = [
  "arboard",
  "async-io",

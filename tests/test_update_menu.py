@@ -267,6 +267,17 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual(['--user try-restart lay-daemon'],
                          (self.home / 'runtime-calls').read_text().splitlines())
 
+    def test_failed_runtime_refresh_does_not_replace_installed_release_receipt(self):
+        receipt = self.home / '.state/lay/installed-release'
+        receipt.parent.mkdir(parents=True)
+        previous = 'v0.0.1 previous-verified-commit\n'
+        receipt.write_text(previous)
+        self.script('systemctl', 'test "$*" != "--user try-restart lay-daemon" || exit 7')
+        result = self.update('--automatic', expected=7)
+        self.assertEqual('--update', (self.home / 'installed').read_text())
+        self.assertEqual(previous, receipt.read_text())
+        self.assertNotIn('✓ установлен стабильный Lay', result.stdout)
+
     def test_unowned_source_directory_is_not_overwritten(self):
         self.cache.mkdir(parents=True)
         (self.cache / 'important').write_text('keep')

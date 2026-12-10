@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "e32a83ed493fdd5e117d7b89dee42031dd7cacb2",
+  "base": "452a967102f4e2355548e78fc6259a0b88943b9f",
   "components": [
     "tooling"
   ],
@@ -10,8 +10,8 @@
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "scripts/lay-kde-tray.py",
-    "tests/test_update_menu.py"
+    "tests/test_update_menu.py",
+    "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-141-maintenance.json"
+  "decision": "docs/architecture/decisions/2026-12-10-lay-1-0-142-maintenance.json"
 }
