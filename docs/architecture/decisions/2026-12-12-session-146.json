@@ -1,0 +1,30 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "512b6fbeb5306a915fec8f74cc6a9c5516f11d7a",
+  "change_class": "Session tools and release metadata",
+  "title": "Lay 1.0.146 — Limit IME process control to the requesting session",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "owner": "scripts/lay-runtime-control.sh and the explicit full restart worker",
+  "reason": "The old stop and wait loops select all managed engine processes by argv. KDE :10 and GNOME :0 coexist under one uid. Waiting for or stopping a different bus can break the other session.",
+  "decision": "Filter the existing engine candidates by uid, executable, graphical endpoint and session bus for status, stop and wait. Use a pidfd before signalling. The obsolete user unit may only be stopped when the same engine is its MainPID. Do not select or restart another IBus.",
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/lay-full-restart.sh",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay_session.py",
+    "tests/test_full_restart.py",
+    "tests/tray_ui_contract.rs"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Use private process peers for the same display, a different display, and a different desktop bus. Confirm only the local child receives SIGTERM, and wait/status ignore the others. Recheck full-restart and daemon-only controls. After the first full lane located a direct-call test assumption, follow the stop helper and require its checked MainPID before service shutdown, preserving the XKB, wait and reselection order.",
+  "not_tested": "The controller checks alone do not certify native typing, terminal rendering or other clients.",
+  "rollback": "Revert the isolated controller and regression change on its parent. Preserve the existing text owners, engines and user configuration."
+}

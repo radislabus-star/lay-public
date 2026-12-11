@@ -160,29 +160,32 @@ prepare_kde_ime() {
     [ "$(timeout 1s gsettings get org.freedesktop.ibus.general use-system-keyboard-layout)" = true ]
 }
 
-stop_lay_ibus_engine() {
-    local pid exe
+session_lay_ibus_engines() {
+    local helper
+    local -a candidates
+    helper="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lay_session.py"
+    mapfile -t candidates < <(pgrep -u "$(id -u)" -f '(^|/)lay-ibus-engine --ibus( --managed)?$' || true)
+    if (( ${#candidates[@]} )); then
+        /usr/bin/python3 "$helper" "$1" "${candidates[@]}"
+    fi
+}
 
-    # Linux comm is limited to 15 bytes. Match the exact managed argv, then
-    # verify the executable so a parent shell mentioning the name is untouched.
-    while IFS= read -r pid; do
-        [ -n "$pid" ] || continue
-        exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
-        exe="${exe% (deleted)}"
-        case "$exe" in
-            */lay-ibus-engine)
-                kill -TERM "$pid" 2>/dev/null || true
-                ;;
-        esac
-    done < <(
-        pgrep -f '(^|/)lay-ibus-engine --ibus( --managed)?$' 2>/dev/null || true
-    )
+stop_lay_ibus_engine() {
+    local service_pid engines
+    engines="$(session_lay_ibus_engines list)" || return 1
+    [ -n "$engines" ] || return 0
+    service_pid="$(user_systemctl show --property=MainPID --value lay-ibus-engine.service 2>/dev/null || true)"
+    if [[ "$service_pid" =~ ^[1-9][0-9]*$ ]] && grep -Fxq "$service_pid" <<< "$engines"; then
+        user_systemctl stop lay-ibus-engine.service || return 1
+    fi
+    session_lay_ibus_engines stop
 }
 
 wait_lay_ibus_engine_stopped() {
-    local attempt
+    local attempt engines
     for attempt in $(seq 1 40); do
-        if ! pgrep -f '(^|/)lay-ibus-engine --ibus( --managed)?$' >/dev/null 2>&1; then
+        engines="$(session_lay_ibus_engines list)" || return 1
+        if [ -z "$engines" ]; then
             return 0
         fi
         sleep 0.05
@@ -274,8 +277,7 @@ start_ime() {
     sync_ibus_engine "$safe_xkb" || return 1
     sleep 0.10
 
-    user_systemctl stop lay-ibus-engine.service >/dev/null 2>&1 || true
-    stop_lay_ibus_engine
+    stop_lay_ibus_engine || return 1
     wait_lay_ibus_engine_stopped || return 1
 
     if [ "$source_already_lay" = true ]; then
@@ -293,8 +295,7 @@ start_ime() {
 
 stop_ime() {
     select_xkb
-    user_systemctl stop lay-ibus-engine.service >/dev/null 2>&1 || true
-    stop_lay_ibus_engine
+    stop_lay_ibus_engine || return 1
     select_xkb
 }
 
@@ -390,7 +391,7 @@ case "${1:-status}" in
         printf 'daemon='
         user_systemctl is-active lay-daemon.service || true
         printf 'ime_processes='
-        pgrep -c -x lay-ibus-engine || true
+        session_lay_ibus_engines list | wc -l
         printf 'gnome_layout='
         current_gnome_layout || true
         printf 'ibus_engine='

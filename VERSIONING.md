@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.145`
+- `1.0.146`
+
+1.0.146 scopes IME process counts, shutdown and waits to the desktop and D-Bus session requesting the operation.
 
 1.0.145 Keep the calling display isolated during a full restart when KDE and GNOME share a user manager.
 

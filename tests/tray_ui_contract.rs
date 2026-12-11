@@ -370,8 +370,26 @@ fn runtime_restart_preserves_visible_layout_and_global_ibus() {
         .find("sync_ibus_engine \"$safe_xkb\" || return 1")
         .expect("same-language XKB fallback");
     let stop = start
-        .find("user_systemctl stop lay-ibus-engine.service")
+        .find("stop_lay_ibus_engine || return 1")
+        .expect("session-scoped engine stop");
+    let shutdown = nearby(&runtime, "stop_lay_ibus_engine() {", 600);
+    let session = shutdown
+        .find("session_lay_ibus_engines list")
+        .expect("identify the requesting session's engines");
+    let main_pid = shutdown
+        .find("user_systemctl show --property=MainPID")
+        .expect("identify the service process");
+    let matched = shutdown
+        .find("grep -Fxq \"$service_pid\" <<< \"$engines\"; then")
+        .expect("check service membership in this session");
+    let service_stop = shutdown
+        .find("user_systemctl stop lay-ibus-engine.service || return 1")
         .expect("engine service stop");
+    let process_stop = shutdown
+        .find("session_lay_ibus_engines stop")
+        .expect("stop remaining engines in this session");
+    assert!(session < main_pid && main_pid < matched);
+    assert!(matched < service_stop && service_stop < process_stop);
     let wait = start
         .find("wait_lay_ibus_engine_stopped || return 1")
         .expect("managed engine exit wait");

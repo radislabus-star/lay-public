@@ -3,6 +3,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -28,6 +30,9 @@ if name == 'systemctl':
         print(state.get('manager_environment', ''))
         sys.exit(0)
     unit = args[-1]
+    if operation == 'show' and unit == 'lay-ibus-engine.service':
+        print(state.get('engine_unit_pid', 0))
+        sys.exit(0)
     if operation == 'show': print('loaded' if state['gnome_unit_loaded'] else 'not-found')
     if operation in ('is-active', 'is-enabled'):
         if unit == 'lay-l3-online.service':
@@ -83,6 +88,36 @@ class FullRestartTests(unittest.TestCase):
 
     def commands(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def test_only_the_calling_desktop_engine_is_counted_stopped_and_awaited(self):
+        executable = self.home / 'lay-ibus-engine'
+        shutil.copy2('/bin/bash', executable)
+        with subprocess.Popen([executable], stdin=subprocess.PIPE, env=self.env) as own, \
+                subprocess.Popen([executable], stdin=subprocess.PIPE, env=dict(self.env, DISPLAY=':401')) as other, \
+                subprocess.Popen([executable], stdin=subprocess.PIPE,
+                                 env=dict(self.env, DBUS_SESSION_BUS_ADDRESS='unix:path=/another')) as private:
+            try:
+                self.state.write_text(json.dumps(dict(kde=False, index=0, engine='lay-ime-us',
+                                                      engine_unit_pid=other.pid)))
+                finder = self.bin / 'pgrep'
+                finder.write_text(f'#!/bin/sh\nif [ "$1" = -c ]; then echo 3; exit 0; fi\n'
+                                  f'echo {own.pid}\necho {other.pid}\necho {private.pid}\n')
+                self.assertTrue(all(child.poll() is None for child in (own, other, private)))
+                controller = str(ROOT / 'scripts/lay-runtime-control.sh')
+                status = subprocess.run(['bash', controller, 'status'], env=self.env,
+                                        text=True, capture_output=True, timeout=5)
+                self.assertEqual(status.returncode, 0, status.stderr)
+                self.assertIn('ime_processes=1\n', status.stdout)
+                result = subprocess.run(['bash', '-ec', 'source "$1"\nstop_lay_ibus_engine\nwait_lay_ibus_engine_stopped',
+                                         'test', controller], env=self.env, text=True, capture_output=True, timeout=6)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(own.wait(timeout=2), -signal.SIGTERM)
+                self.assertNotIn(['systemctl', '--user', 'stop', 'lay-ibus-engine.service'], self.commands())
+                self.assertIsNone(other.poll())
+                self.assertIsNone(private.poll())
+            finally:
+                for child in (own, other, private):
+                    child.terminate()
 
     def test_both_desktops_restore_both_languages_after_fresh_global_engine(self):
         for kde in (False, True):

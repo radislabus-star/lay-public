@@ -74,7 +74,6 @@ if user_systemctl is-active --quiet lay-daemon.service; then
 fi
 user_systemctl stop lay-daemon.service
 if [ -n "$preferred" ]; then
-    user_systemctl stop lay-ibus-engine.service >/dev/null 2>&1 || true
     stop_lay_ibus_engine
     wait_lay_ibus_engine_stopped
 fi
