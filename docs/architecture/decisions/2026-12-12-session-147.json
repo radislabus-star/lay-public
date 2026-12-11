@@ -1,0 +1,28 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "3183d11e6f7d83e4b303fcf5c00e6c6477ff01a0",
+  "change_class": "Session tools and release metadata",
+  "title": "Lay 1.0.147 — Explain why inline completions are turned off",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "owner": "The Lay CLI reads the existing LayConfig verdict, lay-ime-setup reports it",
+  "reason": "The Plasma session on Mini has a Lay IBus engine selected, while the shared saved config selects uinput and disables nanda_precognition. The setup assistant looks only at the engine and toolkit connection, and can report readiness despite a disabled completion gate. The installer links the setup script directly and the tray executes it, but the file has no executable bit.",
+  "decision": "Add an exclusive read-only CLI diagnostic using the same LayConfig methods as the IME. Report the reason for disabled hints in the GUI and JSON without reading a draft, modifying settings, changing IBus, or running correction. Restore the executable permission of the existing launcher and test the symlink used by the menu.",
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/lay-ime-client-setup.py",
+    "src/main.rs",
+    "tests/test_ime_client_setup.py"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Test diagnostics against a private installed-command peer, conflicting IBus and Lay state, old CLI and enabled settings. Run the exact release CLI for uinput, disabled flag, zero weights, active defaults and conflicts.",
+  "not_tested": "The controller checks alone do not certify native typing, terminal rendering or other clients.",
+  "rollback": "Revert the isolated controller and regression change on its parent. Preserve the existing text owners, engines and user configuration."
+}

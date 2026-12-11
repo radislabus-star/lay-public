@@ -184,6 +184,18 @@ def configure(remove=False):
     return "IME clients configured. New Kitty commands and menu launches use IBus; existing windows stay open. Other session defaults apply at next login."
 
 
+def hint_status():
+    try:
+        result = subprocess.run([str(Path.home() / ".local/bin/lay"), "--hint-status"],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=2, text=True)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return "unknown"
+    value = result.stdout.strip()
+    if not result.returncode and not result.stderr.strip() and value in {"enabled", "fast-input", "prediction-off", "weights-zero"}:
+        return value
+    return "unknown"
+
+
 def status():
     """Read configuration and bus state, never claim client acceptance."""
     env = {key: os.environ.get(key) for key in MODULES}
@@ -199,6 +211,15 @@ def status():
     desktop = data / "applications/kitty.desktop"
     configured = desktop.is_file() and DESKTOP_MARKER in desktop.read_text()
     problems = []
+    hints = hint_status()
+    if hints == "fast-input":
+        problems.append("В Lay выбран «Быстрый ввод». Для подсказок выбери «Режим ввода → IME-подсказки».")
+    elif hints == "prediction-off":
+        problems.append("Подсказки в Lay выключены. Выбери «IME-подсказки» в меню режима ввода.")
+    elif hints == "weights-zero":
+        problems.append("Веса L2 и L3 равны нулю. Для подсказок нужен ненулевой вес хотя бы одного уровня.")
+    elif hints == "unknown":
+        problems.append("Не удалось проверить настройки подсказок Lay. Проверь установленную версию.")
     if conflicts:
         problems.append("Выбран другой метод ввода. Lay пока показывает подсказки через IBus.")
     if not engine:
@@ -234,7 +255,7 @@ def status():
     command_needed = bool(selected) and not env["GLFW_IM_MODULE"]
     if command_needed and not command_configured:
         problems.append("Обычная команда kitty ещё не настроена для IBus. Нажми «Настроить приложения для подсказок».")
-    return dict(engine=engine, modules=env, conflicts=conflicts,
+    return dict(engine=engine, modules=env, conflicts=conflicts, hint_status=hints,
                 kitty_launcher_configured=configured, kitty_without_ibus=kitty,
                 kitty_command_configured=command_configured,
                 kitty_command_needed=command_needed,

@@ -17,6 +17,13 @@ use lay::{config, correction_core, dict, llm, typing_assist, typing_context};
     about = "Keyboard layout switcher and typing helper"
 )]
 struct Args {
+    #[arg(
+        long,
+        exclusive = true,
+        help = "Проверить настройки подсказок без ввода текста"
+    )]
+    hint_status: bool,
+
     /// Текст для конвертации (если пусто — читаем stdin, буфер или выделение).
     text: Vec<String>,
 
@@ -82,6 +89,21 @@ impl CandidateRouteArg {
 
 fn main() {
     let args = Args::parse();
+
+    if args.hint_status {
+        let config = config::LayConfig::load();
+        let status = if config.active_nanda_precognition() {
+            "enabled"
+        } else if !config.active_text_backend().should_try_ime() {
+            "fast-input"
+        } else if !config.nanda_precognition {
+            "prediction-off"
+        } else {
+            "weights-zero"
+        };
+        println!("{status}");
+        return;
+    }
 
     let clipboard_output = args.clipboard || args.selection;
     let text = if clipboard_output {

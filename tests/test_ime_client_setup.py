@@ -251,6 +251,42 @@ class ClientSetupTests(unittest.TestCase):
         self.assertFalse(self.config.exists())
         self.assertFalse(self.desktop.exists())
 
+    def test_installed_setup_link_is_executable(self):
+        shortcut = self.home / "lay-ime-setup"
+        shortcut.symlink_to(SCRIPT)
+        self.assertTrue(os.access(shortcut, os.X_OK))
+        result = subprocess.run([shortcut, "--json"], env=self.env, text=True, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["hint_status"], "unknown")
+        self.assertFalse(self.config.exists())
+
+    def test_ime_selected_does_not_hide_disabled_completions(self):
+        binary = self.home / '.local/bin'
+        binary.mkdir(parents=True)
+        self.env.update(PATH=str(binary) + os.pathsep + self.env['PATH'],
+                        GTK_IM_MODULE='ibus', QT_IM_MODULE='ibus', XMODIFIERS='@im=ibus',
+                        GLFW_IM_MODULE='ibus')
+        ibus = binary / 'ibus'
+        ibus.write_text('#!/bin/sh\necho lay-ime-us\n')
+        ibus.chmod(0o755)
+        lay = binary / 'lay'
+        lay.write_text('#!/bin/sh\ntest "$1" = --hint-status || exit 1\necho "$VERDICT"\n')
+        lay.chmod(0o755)
+        for reason, message in [('fast-input', 'Быстрый ввод'), ('prediction-off', 'выключены'),
+                                ('weights-zero', 'L2'), ('enabled', ''), ('invalid', 'проверить')]:
+            with self.subTest(reason=reason):
+                self.env['VERDICT'] = reason
+                report = json.loads(self.run_setup('--json').stdout)
+                self.assertEqual(report['client_acceptance'], 'NOT_TESTED')
+                self.assertEqual(report['engine'], 'lay-ime-us')
+                self.assertEqual(report['hint_status'], reason if reason != 'invalid' else 'unknown')
+                if message:
+                    self.assertIn(message, '\n'.join(report['problems']))
+                else:
+                    self.assertFalse(any('выключены' in item or 'Быстрый ввод' in item
+                                         or 'проверить настройки' in item for item in report['problems']))
+        self.assertFalse(self.config.exists())
+
     def test_automatic_setup_does_not_mistake_native_session_defaults_for_failure(self):
         spec = importlib.util.spec_from_file_location("lay_ime_client_setup", SCRIPT)
         module = importlib.util.module_from_spec(spec)
