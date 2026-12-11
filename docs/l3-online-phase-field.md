@@ -38,6 +38,25 @@ CLI orchestration         src/nanda_wave/context_phase/compiler.rs
 surface evidence field    src/nanda_wave/context_phase/surface_field.rs
 ```
 
+## Space correction evidence in Lay 1.0.144
+
+Short exact word splits are retained in the existing L2 lattice. A keyboard
+geometry check prevents a distant-key substitution certificate when L1.1 has
+no grounded winner. Standalone words use the existing empty-context L3
+readout. The complete comparison retains independently attested rivals.
+
+The elapsed-time phrase and postverbal adverb evidence use the observed words
+and canonical morphology. A noun before an attested modal may supply evidence
+against an exclusively imperative candidate if an infinitive is retained in
+the same position. That conflict denies only the incompatible candidate. The
+remaining candidates use the ordinary authorization and verifier.
+
+The fixed audit improved from 11/18 to 16/18. The two missing contextual
+restorations remain open. The separate frozen 870-case run made 24 correct
+edits, 25 incorrect edits and left 821 rows unchanged. Twelve independent
+modal controls and the permanent six-case regression passed on the candidate.
+See the [release scope](architecture/decisions/2026-12-11-release-1.0.144-correction-scope.json).
+
 ## Local Proof Resource Budget (TD-119, 2026-09-05)
 
 The continuously enabled T480 online learner keeps the complete proof route but

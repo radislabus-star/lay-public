@@ -1442,6 +1442,18 @@ fn stronger_unresolved_candidate_exists(
     let selected_signals = &selected_evaluation.signals;
     let selected_explanation = selected_evaluation.explanation;
     let selected_span = changed_token_span(&event.original, &selected.replacement);
+    let compare_single_insertions = selected.origin
+        == crate::candidate_contract::CandidateOrigin::DeterministicTypo
+        && selected.error_class == TypingErrorClass::AdjacentTransposition
+        && selected_action.verifier_passed
+        && selected_explanation.edit_shape == "transpose_adjacent"
+        && matches!(
+            selected_signals.l3_phrase_decision,
+            L3ContextDisposition::NotApplicable | L3ContextDisposition::Neutral
+        )
+        && !selected_signals.l3_pairwise_certified
+        && selected_bayes.context_prior < CURRENT.learned_prior_floor
+        && selected_signals.l4_signed_milli < CURRENT.l4_strong_milli;
     let verified_adjacent_repair = selected.error_class == TypingErrorClass::AdjacentTransposition
         && selected
             .has_eligible_origin(crate::candidate_contract::CandidateOrigin::DeterministicTypo)
@@ -1496,6 +1508,18 @@ fn stronger_unresolved_candidate_exists(
             }
             let candidate_signals = &candidate_evaluation.signals;
             let candidate_explanation = candidate_evaluation.explanation;
+            let close_in_rank = candidate_signals.rank_score + CURRENT.structural_rank_proximity
+                >= selected_signals.rank_score;
+            let attested_insertion_competes = compare_single_insertions
+                && close_in_rank
+                && candidate.error_class == TypingErrorClass::MissingLetter
+                && candidate.gate.action != CandidateGateAction::KeepOriginal
+                && candidate_explanation.edit_shape == "insert_char"
+                && candidate_evaluation.action.verifier_passed
+                && candidate_evaluation.action.edit_operator
+                    == verifier::EditTransitionOperator::ReplaceCurrentWord
+                && !candidate_evaluation.action.left_context_changed
+                && replacement_has_clean_surface_certificate(candidate);
             let preservation_gain = candidate_explanation
                 .preservation_milli
                 .saturating_sub(selected_explanation.preservation_milli);
@@ -1511,9 +1535,10 @@ fn stronger_unresolved_candidate_exists(
                 verified_zero_loss_boundary_dominates(candidate_evaluation, selected_evaluation);
             candidate_bayes.risk <= selected_bayes.risk
                 && (candidate_signals.rank_score > selected_signals.rank_score
-                    || ((structurally_dominates || verified_boundary_dominates)
-                        && candidate_signals.rank_score + CURRENT.structural_rank_proximity
-                            >= selected_signals.rank_score))
+                    || (close_in_rank
+                        && (structurally_dominates
+                            || verified_boundary_dominates
+                            || attested_insertion_competes)))
         })
 }
 

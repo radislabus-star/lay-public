@@ -45,6 +45,7 @@ pub(crate) use repeated::correct_repeated_letter;
 pub(crate) use repeated::propose_repeated_letter_candidate;
 pub(crate) use substitution::correct_single_letter_substitution;
 pub(crate) use substitution::propose_single_letter_substitution_candidate;
+pub(crate) use substitution::single_substitution_pair;
 pub(crate) use transposition::correct_adjacent_transposition;
 pub(crate) use verb::correct_verb_ending_confusion;
 pub(crate) use vowel::{correct_contextual_past_tense_vowel_confusion, correct_vowel_confusion};

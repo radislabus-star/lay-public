@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.143`
+- `1.0.144`
+
+1.0.144 improves contextual evidence in Space autocorrection. See [release notes](docs/release-1.0.144.md).
 
 1.0.143 Verified adjacent-letter restoration takes precedence over an unsupported omission without applicable context.
 

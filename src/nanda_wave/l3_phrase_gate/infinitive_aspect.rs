@@ -11,6 +11,8 @@ use crate::russian_typo_candidates::inserted_char_position_for_missing_letter;
 use std::collections::BTreeSet;
 
 const PROFILES: &str = include_str!("../../../data/lexicon/russian_infinitive_aspect_context.tsv");
+const ELAPSED_TIME_UNITS: &str =
+    include_str!("../../../data/lexicon/russian_elapsed_time_units.txt");
 const MAX_READINGS: usize = 16;
 
 pub(super) fn apply(
@@ -43,7 +45,6 @@ pub(super) fn apply(
     let Some(governor) = left_words.next() else {
         return;
     };
-    let subject = left_words.next();
     let damaged_len = damaged.chars().count();
     if !(4..=32).contains(&damaged_len)
         || !damaged.chars().all(is_cyrillic_letter)
@@ -72,7 +73,7 @@ pub(super) fn apply(
     if restored.len() != 2 || has_clean_russian_surface_certificate(&damaged.to_lowercase()) {
         return;
     }
-    let Some((expected, support)) = governor_profile(&governor.to_lowercase(), subject) else {
+    let Some((expected, support)) = governor_profile(&governor.to_lowercase(), left_words) else {
         return;
     };
     let mut supported = restored.into_iter().map(|word| {
@@ -100,15 +101,99 @@ pub(super) fn apply(
     }
 }
 
-fn governor_profile(surface: &str, subject: Option<&str>) -> Option<(&'static str, usize)> {
-    let lemma_id = governor_lemma(surface, subject)?;
+fn governor_profile<'a>(
+    surface: &str,
+    before: impl Iterator<Item = &'a str> + Clone,
+) -> Option<(&'static str, usize)> {
+    let lemma_id = governor_lemma(surface, before.clone().next())?;
     PROFILES.lines().find_map(|line| {
-        let (lemma, profile) = line.split_once('\t')?;
-        let (aspect, support) = profile.split_once('\t')?;
+        let mut fields = line.split('\t');
+        let lemma = fields.next()?;
+        let aspect = fields.next()?;
         if unambiguous_verb_lemma(lemma) != Some(lemma_id) {
             return None;
         }
-        Some((aspect, support.parse().ok()?))
+        let support = fields.next()?.parse().ok()?;
+        match fields.next() {
+            None => Some((aspect, support)),
+            Some("elapsed_time") if elapsed_time_before(surface, before.clone()) => {
+                Some((aspect, support))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// A clause-local elapsed-time phrase ends immediately before a past
+/// impersonal governor. Only typed readings from the admitted L2 are used.
+fn elapsed_time_before<'a>(surface: &str, mut before: impl Iterator<Item = &'a str>) -> bool {
+    let Some(unit) = before.next() else {
+        return false;
+    };
+    let Some(governor) = cached_morphology_slot_identities_for_surface(surface, MAX_READINGS)
+    else {
+        return false;
+    };
+    if governor.is_empty()
+        || !governor.iter().all(|reading| {
+            canonical_morphology_feature_labels(reading.slot_id).is_ok_and(|labels| {
+                ["verb", "sg", "neut", "past", "perf"]
+                    .iter()
+                    .all(|label| labels.contains(label))
+            })
+        })
+    {
+        return false;
+    }
+
+    for (index, word) in before.take(3).enumerate() {
+        let word = word.to_lowercase();
+        if word == "за" {
+            let Some(unit_id) = noun_lemma(&unit.to_lowercase(), true) else {
+                return false;
+            };
+            return ELAPSED_TIME_UNITS
+                .lines()
+                .any(|lemma| noun_lemma(lemma, false) == Some(unit_id));
+        }
+        if index == 2 || !is_accusative_modifier(&word) {
+            return false;
+        }
+    }
+    false
+}
+
+fn noun_lemma(surface: &str, require_accusative: bool) -> Option<u32> {
+    let readings = cached_morphology_slot_identities_for_surface(surface, MAX_READINGS)?;
+    // The preposition and the elapsed-time slot require a noun. Other parts
+    // of speech do not introduce a second possible noun lemma in that slot.
+    let mut noun_readings = readings
+        .iter()
+        .filter(|reading| canonical_morphology_primary_pos(reading.slot_id) == 1)
+        .peekable();
+    let lemma = noun_readings.peek()?.lemma_id;
+    let mut accusative = false;
+    for reading in noun_readings {
+        if reading.lemma_id != lemma {
+            return None;
+        }
+        if require_accusative {
+            let labels = canonical_morphology_feature_labels(reading.slot_id).ok()?;
+            accusative |= labels.contains(&"acc");
+        }
+    }
+    (!require_accusative || accusative).then_some(lemma)
+}
+
+fn is_accusative_modifier(surface: &str) -> bool {
+    // Equivalent modifier readings supply the same case evidence, even when
+    // the surface also has a different reading outside this construction.
+    cached_morphology_slot_identities_for_surface(surface, MAX_READINGS).is_some_and(|readings| {
+        readings.iter().any(|reading| {
+            canonical_morphology_feature_labels(reading.slot_id).is_ok_and(|labels| {
+                labels.contains(&"acc") && (labels.contains(&"adj") || labels.contains(&"pron"))
+            })
+        })
     })
 }
 

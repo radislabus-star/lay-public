@@ -11,7 +11,9 @@ use lay::ime_correction::{
 use lay::lexical_authority_frame::{
     LexicalAuthorityConfigIdentityV1, LexicalAuthorityCoordinatesV1, LexicalAuthorityFrameV1,
 };
-use lay::nanda_wave::{send_l11_service_request, L1ServiceRequest, L1ServiceResponse};
+use lay::nanda_wave::{
+    exact_v13_status, send_l11_service_request, L1ServiceRequest, L1ServiceResponse,
+};
 use lay::text_edit::{apply_replacement_plan_to_text, authorize_backend_edit, TextEditBackend};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -227,6 +229,11 @@ fn autocorrect_audit_sample() {
         lay::typing_cpu::TypingCpu::warm_l2_for_ime(),
         "BLOCKED: canonical L2 warm-up failed"
     );
+    let v13_status = exact_v13_status();
+    assert_eq!(
+        v13_status["status"], "ready_immutable_owner",
+        "BLOCKED: the V13 typed index is unavailable or incompatible: {v13_status}"
+    );
     lay::typing_assist::warm_up();
     let config = LayConfig {
         auto_replace: true,
@@ -254,10 +261,42 @@ fn autocorrect_audit_sample() {
             if passed == total { "PASS" } else { "FAIL" }
         );
     }
+
+    check_modal_imperative_regression(&config, cases.len() as u64 + 1);
+
     let passed: usize = scores.values().map(|(passed, _)| passed).sum();
     assert_eq!(
         passed,
         cases.len(),
         "open autocorrection cases are listed above"
     );
+}
+
+fn check_modal_imperative_regression(config: &LayConfig, first_epoch: u64) {
+    let examples = [
+        ("представление надо замнть", None),
+        ("какие провода нужно замнть", None),
+        (
+            "теперь внимательно замнть",
+            Some("теперь внимательно заметь"),
+        ),
+        ("решение надо, замнть", Some("решение надо, заметь")),
+        ("представление надо заменить", None),
+        ("фонарь надо мною", None),
+    ];
+    for (index, (input, expected)) in examples.iter().enumerate() {
+        let case = Case {
+            group: "modal_imperative".into(),
+            id: index.to_string(),
+            input: (*input).into(),
+            editable_pair: false,
+            expectation: expected.map_or(Expectation::Keep, |wording| Expectation::Apply {
+                expected: wording.into(),
+            }),
+        };
+        if let Err(error) = check_case(&case, first_epoch + index as u64, config) {
+            panic!("modal imperative regression for {input:?}: {error}");
+        }
+    }
+    println!("MODAL_REGRESSION {0}/{0}", examples.len());
 }

@@ -1,0 +1,65 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "title": "Use independently attested modal slots to reject incompatible imperative readings",
+  "status": "IN_PROGRESS",
+  "base": "125f35d020190eeba3a3d0ddbb5aea5e5b3984bd",
+  "change_class": "correction-only",
+  "invariants": [
+    "C01",
+    "C02",
+    "C06",
+    "C07",
+    "C10"
+  ],
+  "owner": "L3 phrase evidence and the existing full-field TransitionDecisionCore authority evaluation",
+  "previous_scope": "docs/architecture/decisions/2026-12-11-postverbal-adverb-evidence.json",
+  "reason": "Two independent modal contexts select the same imperative form despite different retained infinitives. Both target infinitives survive in the canonical lattice. The first failed boundary is candidate admission without a witnessed mood contradiction. A noun before an observed modal within the same clause, with a retained infinitive, supplies structural evidence. The contrary reading is verified on V13 and its shape is not learned from the failing spelling.",
+  "decision": "Build a bounded grammatical contradiction for a candidate whose canonical readings are exclusively imperative. Require an unattested current token, a directly preceding trained modal surface, an accusative noun immediately to its left, and at least one retained canonical infinitive in the same word range. Use independent modal data qualified with no adjacent imperatives observed in either annotated set. Leave the entire lattice intact. Settle the typed contradiction at the existing C02 authority fork before considering alternative provenance lanes. Exclude closed-exact layout evidence. Keep existing contextual reports separate: treating a contradiction of one surface as generic evidence against every other lexical lane would disable their advisory ambiguity exception. No report grants authority to a competing infinitive.",
+  "protected_paths": [
+    "src/nanda_wave/l2/tail_scan_adapter.rs",
+    "src/nanda_wave/l2_field/productive_v1/cohort_compare.rs",
+    "src/ru_typo.rs",
+    "src/ru_typo/substitution.rs",
+    "src/typing_transition/decision/admission.rs",
+    "src/nanda_wave/context_phase/mod.rs",
+    "src/nanda_wave/context_phase/sentence.rs",
+    "docs/l3-online-phase-field.md",
+    "tech_debt/README.md",
+    "tech_debt/github-pull-requests-review-2026-12-11.md",
+    "tests/autocorrect_failure_groups.rs",
+    "tech_debt/evidence/2026-12-10-l1-l4-autocorrection-audit.md",
+    "src/nanda_wave/l3_phrase_gate/infinitive_aspect.rs",
+    "data/lexicon/russian_infinitive_aspect_context.tsv",
+    "data/lexicon/russian_elapsed_time_units.txt",
+    "src/nanda_wave/l3_phrase_gate.rs",
+    "src/nanda_wave/l3_phrase_gate/postverbal_adverb.rs",
+    "data/lexicon/russian_postverbal_adverb_context.tsv",
+    "src/typing_transition/decision.rs",
+    "src/nanda_wave/l3_phrase_gate/modal_infinitive.rs",
+    "data/lexicon/russian_modal_infinitive_context.txt"
+  ],
+  "precursor_source_sha256": {
+    "src/nanda_wave/l3_phrase_gate.rs": "5757dde5b2afdf59b518d7125203a521d8d8566ce293faa404805d96e900e40d",
+    "src/typing_transition/decision.rs": "c61b6163dc8d4bb818d451a8bc084cc8c20c5da1239cd7d49eb7f43dcb581d49"
+  },
+  "new_runtime_files": [
+    "src/nanda_wave/l3_phrase_gate/modal_infinitive.rs",
+    "data/lexicon/russian_modal_infinitive_context.txt"
+  ],
+  "consequences": {
+    "alternatives": "Changing the typo generator cannot resolve the demonstrated mood conflict because both target infinitives already survive. Treating every learned Suppress report as categorical would change existing L3 and lexical authority behavior. Use a typed independently measured contradiction in the existing L3 and C02 boundary, scoped to this construction.",
+    "lattice_and_authority": "Keep all retained surfaces and attribution. A qualifying contradiction denies the incompatible candidate and leaves other candidates under the existing common verification and authorization. A closed exact reading and an already nonneutral contextual lattice keep their original evaluation.",
+    "latency_and_resources": "The fast check looks up six fixed modal forms before bounded reads from the already loaded canonical package. Only matching clauses read object and candidate grammar. The design has no new persistent cache, package loader, worker, background model, network call, or scheduling deadline. Revalidate source timings and live tails before promotion.",
+    "identity_and_learning": "No new cache generation, publication, online updates, or feedback mutation. Reports are scoped to the current complete candidate view and the same canonical installed generation already used by correction. Known original words and unknown or mixed grammatical readings avoid the added contradiction.",
+    "failure_and_recovery": "Unavailable morphology and incomplete grammatical evidence produce no new report. No alternate write path, state handoff or installer changes. Remove the single module, generated data, typed context and C02 consumption together to roll back.",
+    "consumers_and_maintenance": "Common correction returns the same type to IME and daemon. Tests will check ordinary outputs, punctuation and correct incumbent decisions. Regenerate the data by independently counted corpus distributions before changing the scope."
+  },
+  "runtime_authority_changed": true,
+  "delivery_routes_changed": false,
+  "models_changed": false,
+  "verification": "Freeze the current source, exact eighteen and exact 870. Targeted proof uses twelve paired contexts plus controls and the 49 already authorized ordinary decisions. Verify candidate retention and no new fallback edits. Source scope, architecture graph, and window, timing and release gates are separate.",
+  "evidence": "The fixed private-model checks passed 16/18 for both L3 configurations. Preservation in the independent modal panel went from 10/12 to 12/12. All 49 earlier Space edits and four boundary controls kept their outcomes. The permanent six-case modal regression passed. The isolated compute-only replay repeated the same 870 output decisions including 24 correct and 25 incorrect edits.",
+  "heldout": "The later candidate library reproduced all 870 decisions with compact L3 and canonical V13. It kept 24 correct decisions, 25 false decisions and 821 unchanged inputs.",
+  "not_tested": "No live-client or key-to-edit latency acceptance. No installation, model publication or release.",
+  "rollback": "Remove this single context producer, its data and the typed contradiction readout. Preserve all earlier correction slices and architecture contracts."
+}

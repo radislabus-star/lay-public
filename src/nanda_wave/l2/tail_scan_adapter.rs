@@ -77,11 +77,21 @@ fn independent_boundary_center(word: &str) -> bool {
 }
 
 pub(super) fn strong_short_left_field_boundary(left: &str, right: &str) -> bool {
-    (2..=3).contains(&left.chars().count())
-        && right.chars().count() >= 4
-        && !crate::lexicon::is_ru_short_preposition(left)
-        && l2_surface_foundation_has_authority(left)
-        && (surface_motif_known_surface(right) || independent_boundary_center(right))
+    if !(2..=3).contains(&left.chars().count())
+        || crate::lexicon::is_ru_short_preposition(left)
+        || !l2_surface_foundation_has_authority(left)
+    {
+        return false;
+    }
+
+    match right.chars().count() {
+        0 | 1 => false,
+        2 | 3 => {
+            crate::phrase_lexicon::is_short_russian_function_word(left)
+                && l2_surface_foundation_has_authority(right)
+        }
+        _ => surface_motif_known_surface(right) || independent_boundary_center(right),
+    }
 }
 
 pub(super) fn boundary_split_candidates(
@@ -365,7 +375,9 @@ fn light_boundary_replacement_with_fuzzy(
         {
             continue;
         }
-        let leading_short_center = left.chars().count() <= 3 && right.chars().count() >= 3;
+        let known_left_field = strong_short_left_field_boundary(&left, &right);
+        let leading_short_center =
+            known_left_field || (left.chars().count() <= 3 && right.chars().count() >= 3);
         if !leading_short_center && !trailing_short_function {
             continue;
         }
@@ -379,7 +391,6 @@ fn light_boundary_replacement_with_fuzzy(
         let known_left_pronoun = crate::lexicon::is_ru_single_letter_pronoun(&left)
             || crate::lexicon::is_ru_short_pronoun(&left);
         let known_left_common = is_common_ru_word(&left);
-        let known_left_field = strong_short_left_field_boundary(&left, &right);
         let known_left = known_left_function
             || known_left_pronoun
             || known_left_common
@@ -399,6 +410,7 @@ fn light_boundary_replacement_with_fuzzy(
             }
         }
         if !trailing_short_function
+            && !known_left_field
             && word.chars().count() < 6
             && (!(known_left_function || known_left_pronoun) || !is_common_ru_word(&right))
         {

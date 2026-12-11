@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3620,
+    "correctness": 3621,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3206
+    "target": 3207
   },
   "package_fixtures": [
     {
@@ -10387,6 +10387,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::context_phase::sentence::tests::right_context_direction_changes_the_scene",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::context_phase::sentence::tests::structured_package_keeps_a_standalone_word_without_context_evidence",
       "target": "lib:lay"
     },
     {

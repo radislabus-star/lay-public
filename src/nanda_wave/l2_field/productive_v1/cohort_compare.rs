@@ -1061,6 +1061,30 @@ fn issue_l2_certificate(
     {
         return None;
     }
+    let witnesses = target.witnesses.witnesses();
+    let exact_substitution = witnesses.iter().any(|witness| {
+        witness.grounding_namespace == GroundingNamespaceV1::CanonicalForm
+            && witness.relation == TargetRelationV1::Substitution
+    });
+    let restored_by_l11 = witnesses.iter().any(|witness| {
+        witness.grounding_namespace == GroundingNamespaceV1::CanonicalL1Anchor
+            && witness.verdict_membership == VerdictMembershipV1::L11Winner
+    });
+    if exact_substitution && !restored_by_l11 {
+        // A lexical match across distant Russian keys can still compete
+        // in context. The exact geometric match alone grants no edit.
+        let observed = material.exact_observed().to_lowercase();
+        let replacement = bound.projected_target.to_lowercase();
+        if crate::ru_typo::single_substitution_pair(&observed, &replacement).is_some_and(
+            |(from, to)| {
+                crate::keyboard::is_cyrillic_letter(from)
+                    && crate::keyboard::is_cyrillic_letter(to)
+                    && !crate::ru_typo::are_ru_keyboard_neighbors(from, to)
+            },
+        ) {
+            return None;
+        }
+    }
     let original = original?;
     let frame_bytes = frame_identity_bytes(frame.identity());
     let mut cohort_and_preservation = Vec::with_capacity(48);

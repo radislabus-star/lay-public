@@ -1280,6 +1280,40 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn structured_package_keeps_a_standalone_word_without_context_evidence() {
+        let mut learner = OnlineContextPhaseLearner::new_with_surface_field(
+            OnlineContextPhaseConfig::production(2),
+            Arc::new(SurfaceMutationField::default()),
+        );
+        for prefix in ["сегодня начали", "сейчас выполняем", "вчера закончили"]
+        {
+            ingest_case(
+                &mut learner,
+                &format!("{prefix} тст "),
+                &format!("{prefix} тест "),
+                &[&format!("{prefix} текст ")],
+            );
+        }
+        let package = learner.snapshot();
+        assert!(package
+            .semantic_state(SentenceContextScene::anchor_hash())
+            .is_some_and(|state| state.support >= 2));
+        let contextual = super::super::readout_candidates_with_package(
+            &package,
+            "сегодня начали тст ",
+            &["сегодня начали тест ", "сегодня начали текст "],
+        );
+        assert!(contextual[0].profile_present);
+
+        let standalone =
+            super::super::readout_candidates_with_package(&package, "тст ", &["тест ", "текст "]);
+        assert_eq!(standalone.len(), 2);
+        assert!(standalone.iter().all(|result| {
+            !result.package_loaded && result.disposition == ContextPhaseDisposition::Unavailable
+        }));
+    }
+
+    #[test]
     fn projection_retains_right_context_order_and_punctuation() {
         let projection = project_candidate_lattice(
             "мы пишем код, сегодня",

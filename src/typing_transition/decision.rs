@@ -8,11 +8,11 @@ use crate::candidate_explanation::CandidateExplanation;
 use crate::config::CorrectionSafety;
 use crate::correction_bayes::BayesCandidateScore;
 use crate::correction_core::{
-    explanation_for_candidate, CorrectionDecisionSource, TypingErrorClass, TypingErrorEvent,
-    UnifiedCorrectionCandidate,
+    explanation_for_candidate, CandidateAuthorityEvidence, CorrectionDecisionSource,
+    TypingErrorClass, TypingErrorEvent, UnifiedCorrectionCandidate,
 };
 use crate::keyboard::is_cyrillic_letter;
-use crate::nanda_wave::l3_phrase_gate::L3PhraseGateDecision;
+use crate::nanda_wave::l3_phrase_gate::{self, L3PhraseGateDecision};
 use crate::nanda_wave::l4_goal_state::L4AllowedAction;
 use crate::nanda_wave::l4_hidden_state::{
     estimate_hidden_typing_state, predicted_state_id, L4HiddenCandidateInput, L4HiddenDisposition,
@@ -243,10 +243,30 @@ impl TransitionDecisionCore {
             .iter()
             .map(|candidate| candidate.replacement.as_str())
             .collect::<Vec<_>>();
-        let l3_reports = crate::nanda_wave::l3_phrase_gate::evaluate_default_candidates(
-            &event.original,
-            &replacements,
-        );
+        let mut l3_reports =
+            l3_phrase_gate::evaluate_default_candidates(&event.original, &replacements);
+        // Unary slot evidence on a rival cannot displace an existing lexical
+        // capability through the lattice-wide L4 ambiguity check.
+        if candidates.iter().all(|candidate| {
+            matches!(
+                &candidate.authority_evidence,
+                CandidateAuthorityEvidence::None
+            )
+        }) {
+            l3_phrase_gate::apply_postverbal_adverb_evidence(
+                &event.original,
+                &replacements,
+                &mut l3_reports,
+            );
+        }
+        let modal_context =
+            l3_phrase_gate::ModalInfinitiveContext::from_lattice(&event.original, &replacements)
+                .filter(|_| {
+                    l3_reports
+                        .iter()
+                        .flatten()
+                        .all(|report| report.decision == L3PhraseGateDecision::Neutral)
+                });
         let l3_ready = std::time::Instant::now();
         let owned_l2_peak_context;
         let DecisionEvidenceMode::FullField(prepared_l2_peak_context) = mode else {
@@ -348,6 +368,13 @@ impl TransitionDecisionCore {
                     candidate.gate.action,
                     CandidateGateAction::KeepOriginal | CandidateGateAction::Veto
                 ) {
+                    return None;
+                }
+                if candidate.closed_exact_layout_certificate().is_none()
+                    && modal_context
+                        .as_ref()
+                        .is_some_and(|context| context.contradicts(&candidate.replacement))
+                {
                     return None;
                 }
                 if candidate.belongs_to_canonical_l2_field()

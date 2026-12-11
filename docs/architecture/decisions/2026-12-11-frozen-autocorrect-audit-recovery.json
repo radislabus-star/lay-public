@@ -1,0 +1,37 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "title": "Recover the fixed eighteen-case Space correction proof",
+  "status": "IN_PROGRESS",
+  "base": "125f35d020190eeba3a3d0ddbb5aea5e5b3984bd",
+  "change_class": "correction-only",
+  "invariants": [
+    "C01",
+    "C02",
+    "C06",
+    "C07",
+    "C10"
+  ],
+  "owner": "Existing L2 boundary readout, frame-bound lexical certificate, L3 sentence readout and DecisionCore competition",
+  "reason": "The package-aligned sample is 11/18 at the 1.0.143 baseline. Short segmentation fails to retain its target. The L2 exact field also issues a context-neutral substitution certificate for distant keys after L1.1 abstains, bypassing the keyboard-neighbor condition used in the ordinary substitution path.",
+  "decision": "Retain exact short segments in the existing L2 short-left boundary readout. For exact single substitutions between Russian letters, reuse the existing keyboard geometry at L2 certificate issuance when there is no replayed grounded L1.1 Winner. In the existing deterministic transposition comparison, count a verified clean one-insertion rival within the existing margin if contextual evidence has not supported the transposition. A private replay with the active compact L3 package dropped one previously correct single-word transposition. In the existing L3 sentence readout, require real text or punctuation context before encoding structural sentence markers. Preserve the existing empty-context readout for a standalone word and retain all candidates and authority lanes.",
+  "protected_paths": [
+    "src/nanda_wave/l2/tail_scan_adapter.rs",
+    "src/nanda_wave/l2_field/productive_v1/cohort_compare.rs",
+    "src/ru_typo.rs",
+    "src/ru_typo/substitution.rs",
+    "src/typing_transition/decision/admission.rs",
+    "src/nanda_wave/context_phase/mod.rs",
+    "src/nanda_wave/context_phase/sentence.rs",
+    "docs/l3-online-phase-field.md",
+    "tech_debt/README.md",
+    "tech_debt/github-pull-requests-review-2026-12-11.md",
+    "tests/autocorrect_failure_groups.rs",
+    "tech_debt/evidence/2026-12-10-l1-l4-autocorrection-audit.md"
+  ],
+  "runtime_authority_changed": true,
+  "delivery_routes_changed": false,
+  "models_changed": false,
+  "verification": "Keep the exact fixed eighteen cases. The fixture preflight requires an admitted exact V13 index, so fallback behavior cannot supply apparent passes. Compare the archived base and active compact model with an isolated fixed test and validate a focused structured-model regression for the empty scene. Compare new L3 evidence against the same 870 heldout rows and require a reduction below 39 false grants alongside preservation of correct decisions. Require eighteen successful cases before any new release, the existing release gates, and actual client controls.",
+  "not_tested": "With the matching V13 index three focused changes raise the fixed sample from 11/18 to 14/18. Twenty-six selected source tests pass. Independent contextual proof, native field acceptance, latency and publication are pending.",
+  "rollback": "Remove a failing L2 experiment separately while keeping its evidence. Reject either if it loses a grounded candidate or regresses a fixed proof class."
+}

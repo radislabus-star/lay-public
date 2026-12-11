@@ -941,16 +941,15 @@ impl ContextPhasePackage {
         scene: &sentence::SentenceContextScene,
         candidates: &[&str],
     ) -> Vec<ContextPhaseReadout> {
-        let structured = self
-            .semantic_state(sentence::SentenceContextScene::anchor_hash())
-            .is_some_and(|state| state.support >= 2);
+        // Sentence markers describe an observed context. The markers alone
+        // cannot supply context evidence for a standalone word.
+        let structured = scene.has_directional_context()
+            && self
+                .semantic_state(sentence::SentenceContextScene::anchor_hash())
+                .is_some_and(|state| state.support >= 2);
         if structured {
             let encoded = scene.encoded_tokens();
-            let pair_views = if scene.has_directional_context() {
-                scene.pair_views()
-            } else {
-                Default::default()
-            };
+            let pair_views = scene.pair_views();
             let direct_pair_view_indices = scene.direct_pair_view_indices();
             self.score_candidates_with_mode_and_pair_views(
                 &encoded,

@@ -85,7 +85,7 @@ fn safe_single_substitution_candidate(original: &str, candidate: &str) -> bool {
         && single_substitution_pair(original, candidate).is_some()
 }
 
-fn single_substitution_pair(original: &str, candidate: &str) -> Option<(char, char)> {
+pub(crate) fn single_substitution_pair(original: &str, candidate: &str) -> Option<(char, char)> {
     let original_chars: Vec<char> = original.chars().collect();
     let candidate_chars: Vec<char> = candidate.chars().collect();
     if original_chars.len() != candidate_chars.len() {

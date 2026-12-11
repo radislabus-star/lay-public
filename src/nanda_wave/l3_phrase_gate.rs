@@ -1,6 +1,11 @@
 use super::llmwave::{self, LlmWaveMemory, LlmWaveNextTokenScore};
 
 mod infinitive_aspect;
+mod modal_infinitive;
+mod postverbal_adverb;
+
+pub(crate) use modal_infinitive::ModalInfinitiveContext;
+pub(crate) use postverbal_adverb::apply as apply_postverbal_adverb_evidence;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct L3PhraseGateReport {
@@ -210,6 +215,7 @@ fn same_lexical_script(left: &str, right: &str) -> bool {
 enum ContextCertificate {
     Recurrence,
     InfinitiveAspect,
+    PostverbalAdverb,
 }
 
 fn context_certificate_report(
@@ -218,16 +224,24 @@ fn context_certificate_report(
     width: usize,
     certificate: ContextCertificate,
 ) -> L3PhraseGateReport {
-    let (source, relation, reason) = match certificate {
+    let (source, relation, reason, pairwise_certified) = match certificate {
         ContextCertificate::Recurrence => (
             "context_recurrence_certificate",
             "l3_context_recurrence_certificate",
             "l3_unique_context_recurrence",
+            true,
         ),
         ContextCertificate::InfinitiveAspect => (
             "infinitive_aspect_certificate",
             "l3_infinitive_aspect_certificate",
             "l3_unique_adjacent_infinitive_aspect",
+            true,
+        ),
+        ContextCertificate::PostverbalAdverb => (
+            "postverbal_adverb_evidence",
+            "l3_postverbal_adverb_evidence",
+            "l3_attested_postverbal_adverb_slot",
+            false,
         ),
     };
     const SCORE: f32 = 0.72;
@@ -275,7 +289,7 @@ fn context_certificate_report(
             .map(|report| report.relation_class)
             .filter(|relation| *relation != 0)
             .unwrap_or_else(|| super::phase_field::hash_text(relation)),
-        pairwise_certified: true,
+        pairwise_certified,
         reason,
     }
 }
