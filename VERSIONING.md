@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.144`
+- `1.0.145`
+
+1.0.145 Keep the calling display isolated during a full restart when KDE and GNOME share a user manager.
 
 1.0.144 improves contextual evidence in Space autocorrection. See [release notes](docs/release-1.0.144.md).
 

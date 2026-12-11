@@ -1,0 +1,27 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f72aa88bb216f349e798fbd19db269aab45f13fd",
+  "change_class": "Session tools and release metadata",
+  "title": "Lay 1.0.145 — Keep the triggering desktop on full restart",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "owner": "scripts/lay-runtime-control.sh hydrate_desktop_env and launch_full_restart",
+  "reason": "On the dedicated worker a KDE X11 caller on :10.0 coexists with a systemd user manager advertising GNOME on :0 and wayland-0. Missing display variables are imported one at a time; the detached worker can also inherit other-session variables from the manager.",
+  "decision": "Treat an explicit graphical endpoint as one session. Carry the caller's session type through the detached launch and remove absent conflicting display credentials and session selectors there. Keep headless discovery, existing runtime transport, daemon and IBus selection unchanged.",
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_full_restart.py"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Exercise an isolated systemd-run peer with conflicting desktop environments, matching local launch and headless recovery. Run the existing full restart, KDE startup and menu checks. Check the exact release package, CI and updater.",
+  "not_tested": "The controller checks alone do not certify native typing, terminal rendering or other clients.",
+  "rollback": "Revert the isolated controller and regression change on its parent. Preserve the existing text owners, engines and user configuration."
+}

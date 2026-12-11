@@ -24,6 +24,9 @@ if name == 'gnome-extensions':
     sys.exit(0)
 if name == 'systemctl':
     operation = args[1]
+    if operation == 'show-environment':
+        print(state.get('manager_environment', ''))
+        sys.exit(0)
     unit = args[-1]
     if operation == 'show': print('loaded' if state['gnome_unit_loaded'] else 'not-found')
     if operation in ('is-active', 'is-enabled'):
@@ -155,6 +158,38 @@ class FullRestartTests(unittest.TestCase):
         self.assertIn('--no-block', command)
         self.assertIn('--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent-isolated-bus', command)
         self.assertEqual(command[-1], str(ROOT / 'scripts/lay-full-restart.sh'))
+
+    def test_remote_x11_restart_does_not_inherit_the_managers_wayland_session(self):
+        manager = 'DISPLAY=:0\nWAYLAND_DISPLAY=wayland-0\nXAUTHORITY=/other/authority'
+        self.state.write_text(json.dumps(dict(manager_environment=manager)))
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', XDG_SESSION_TYPE='x11', DISPLAY=':10.0')
+        self.env.pop('WAYLAND_DISPLAY', None)
+        self.env.pop('XAUTHORITY', None)
+        result = subprocess.run(['bash', str(ROOT / 'scripts/lay-runtime-control.sh'), 'full-restart'],
+                                env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = self.commands()[-1]
+        self.assertIn('--setenv=DISPLAY=:10.0', command)
+        self.assertIn('--setenv=XDG_SESSION_TYPE=x11', command)
+        absent = next(arg.split('=', 2)[2].split() for arg in command
+                      if arg.startswith('--property=UnsetEnvironment='))
+        for key in ('WAYLAND_DISPLAY', 'XAUTHORITY'):
+            self.assertFalse(any(arg.startswith(f'--setenv={key}=') for arg in command))
+            self.assertIn(key, absent)
+        self.assertNotIn('DISPLAY', absent)
+
+    def test_headless_restart_inherits_the_managers_display_pair(self):
+        manager = 'DISPLAY=:0\nWAYLAND_DISPLAY=wayland-0\nXAUTHORITY=/local/authority'
+        self.state.write_text(json.dumps(dict(manager_environment=manager)))
+        self.env['XDG_SESSION_TYPE'] = 'tty'
+        for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):
+            self.env.pop(key, None)
+        result = subprocess.run(['bash', str(ROOT / 'scripts/lay-runtime-control.sh'), 'full-restart'],
+                                env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('--setenv=XDG_SESSION_TYPE=tty', self.commands()[-1])
+        for assignment in manager.splitlines():
+            self.assertIn(f'--setenv={assignment}', self.commands()[-1])
 
     def test_launcher_failure_is_propagated(self):
         self.state.write_text(json.dumps(dict(launch_status=7)))

@@ -23,6 +23,13 @@ hydrate_desktop_env() {
 
     local manager_env key value
     manager_env="$(user_systemctl show-environment 2>/dev/null || true)"
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        for key in DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE; do
+            if [ -n "${!key:-}" ] && ! grep -Fxq "$key=${!key}" <<< "$manager_env"; then
+                return 0
+            fi
+        done
+    fi
     for key in DISPLAY WAYLAND_DISPLAY XAUTHORITY; do
         if [ -n "${!key:-}" ]; then
             continue
@@ -312,7 +319,7 @@ apply_channel() {
 
 launch_full_restart() {
     local worker manager_bus key
-    local -a environment=()
+    local -a environment=() absent=()
     worker="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lay-full-restart.sh"
     [ -f "$worker" ] || { echo "Не найден контроллер полного перезапуска: $worker" >&2; return 1; }
     manager_bus="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
@@ -321,8 +328,19 @@ launch_full_restart() {
         DESKTOP_SESSION XDG_CONFIG_HOME XDG_DATA_HOME GTK_IM_MODULE QT_IM_MODULE XMODIFIERS; do
         if [ "${!key+x}" ]; then
             environment+=("--setenv=$key=${!key}")
+        else
+            case "$key" in
+                DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_CURRENT_DESKTOP|XDG_SESSION_DESKTOP|DESKTOP_SESSION)
+                    absent+=("$key") ;;
+            esac
         fi
     done
+    case "${XDG_SESSION_TYPE:-}" in
+        x11|wayland) environment+=("--setenv=XDG_SESSION_TYPE=$XDG_SESSION_TYPE") ;;
+    esac
+    if (( ${#absent[@]} )); then
+        environment+=("--property=UnsetEnvironment=${absent[*]}")
+    fi
     # This worker must survive the calling tray and the IBus service it resets.
     DBUS_SESSION_BUS_ADDRESS="$manager_bus" systemd-run --user --collect --no-block \
         --unit=lay-full-restart.service --description="Lay: полный перезапуск" \

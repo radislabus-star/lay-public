@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "125f35d020190eeba3a3d0ddbb5aea5e5b3984bd",
+  "base": "f72aa88bb216f349e798fbd19db269aab45f13fd",
   "components": [
     "tooling"
   ],
@@ -8,31 +8,10 @@
     "Cargo.lock",
     "Cargo.toml",
     "VERSIONING.md",
-    "data/lexicon/russian_elapsed_time_units.txt",
-    "data/lexicon/russian_infinitive_aspect_context.tsv",
-    "data/lexicon/russian_modal_infinitive_context.txt",
-    "data/lexicon/russian_postverbal_adverb_context.tsv",
-    "docs/l3-online-phase-field.md",
-    "docs/release-1.0.144.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "scripts/lint-baseline/dead_code.default.json",
-    "scripts/lint-baseline/dead_code.json",
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json",
-    "src/nanda_wave/context_phase/mod.rs",
-    "src/nanda_wave/context_phase/sentence.rs",
-    "src/nanda_wave/l2/tail_scan_adapter.rs",
-    "src/nanda_wave/l2_field/productive_v1/cohort_compare.rs",
-    "src/nanda_wave/l3_phrase_gate.rs",
-    "src/nanda_wave/l3_phrase_gate/infinitive_aspect.rs",
-    "src/nanda_wave/l3_phrase_gate/modal_infinitive.rs",
-    "src/nanda_wave/l3_phrase_gate/postverbal_adverb.rs",
-    "src/ru_typo.rs",
-    "src/ru_typo/substitution.rs",
-    "src/typing_transition/decision.rs",
-    "src/typing_transition/decision/admission.rs",
-    "tests/autocorrect_failure_groups.rs"
+    "scripts/lay-runtime-control.sh",
+    "tests/test_full_restart.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-11-release-1.0.144-correction-scope.json"
+  "decision": "docs/architecture/decisions/2026-12-12-session-145.json"
 }
