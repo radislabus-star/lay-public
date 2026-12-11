@@ -192,6 +192,24 @@ this supported-entrypoint rule does not impose an OS-level execution ban.
 Before release, run the existing mandatory full/release and actual-client
 checks on the remote worker. This development command cannot waive them.
 
+## Release checklist
+
+1. Compare the candidate with the latest published stable tag. List each
+   independent defect, its user-visible effect and the evidence of the fix.
+   Count the underlying defect once across clients and follow-up commits.
+   Exclude tests, docs, metadata and unverified changes from the count.
+2. With fewer than **five verified fixes**, keep the work queued. Create no
+   release or release tag. Do not split one fix into parts to reach five.
+3. Check the entire diff for changes affecting KDE input, shared routes,
+   session startup, client connections and desktop controls. Test affected
+   behaviour under Plasma before publishing. Record the session, exact
+   candidate, observed state and action result. For input changes check the
+   resulting text in the affected real client. Mark unavailable checks as
+   blocked. An isolated fixture cannot confirm a user's active session.
+   When the diff leaves those paths untouched, record why KDE was skipped.
+4. Require the existing release gates and verify stable updater discovery
+   after publication. Start counting again from that published tag.
+
 ## Existing opt-in diagnostics
 
 Analyze saved native results before starting another experiment:

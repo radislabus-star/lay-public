@@ -134,9 +134,11 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     self.assertTrue(menu.isVisible())
                 self.assertTrue(action("Lay включён").isChecked())
                 self.assertFalse(action("Автообновление").isChecked())
-                with patch.object(tray, "runtime_control", return_value=False) as failed_stop:
+                with patch.object(tray, "runtime_control", return_value=False) as failed_stop, \
+                        patch.object(QtWidgets.QMessageBox, "warning") as warning:
                     click("Lay включён")
                     failed_stop.assert_called_once_with("stop")
+                    warning.assert_called_once()
                     self.assertTrue(action("Lay включён").isChecked(), "failed stop must show actual state")
                 with patch.object(tray, "auto_update_control", side_effect=[(None, "isolated failure"), (False, "")]), \
                         patch.object(QtWidgets.QMessageBox, "warning") as warning:
@@ -228,6 +230,57 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     failed_apply.assert_called_once_with("restart")
                     warning.assert_called_once()
                     self.assertFalse(menu.isVisible())
+
+                def modes():
+                    return next(item.menu() for item in menu.actions() if item.text().startswith("Режим ввода:"))
+
+                def concurrent_change(operation, target):
+                    self.assertEqual((operation, target), ("channel", "ime"))
+                    changed = tray.load_config()
+                    self.assertTrue(changed["nanda_precognition"])
+                    changed["custom_setting"] = "preserved"
+                    tray.save_config(changed)
+                    return False
+
+                with patch.object(tray, "runtime_control", side_effect=concurrent_change) as failed, \
+                        patch.object(QtWidgets.QMessageBox, "warning") as warning:
+                    modes().actions()[1].trigger()
+                    app.processEvents()
+                    failed.assert_called_once_with("channel", "ime")
+                    warning.assert_called_once()
+                    cfg = tray.load_config()
+                    self.assertEqual(cfg["text_backend"], "uinput")
+                    self.assertFalse(cfg["nanda_precognition"])
+                    self.assertEqual(cfg["custom_setting"], "preserved")
+                    self.assertTrue(modes().actions()[0].isChecked())
+
+                with patch.object(tray, "runtime_control", return_value=True) as succeeded:
+                    modes().actions()[1].trigger()
+                    app.processEvents()
+                    succeeded.assert_called_once_with("channel", "ime")
+                    self.assertTrue(modes().actions()[1].isChecked())
+                    self.assertTrue(tray.load_config()["nanda_precognition"])
+
+                def concurrent_mode_change(*args):
+                    tray.save_config(dict(text_backend="auto", nanda_precognition=False))
+                    return False
+
+                with patch.object(tray, "runtime_control", side_effect=concurrent_mode_change), \
+                        patch.object(QtWidgets.QMessageBox, "warning") as warning:
+                    modes().actions()[0].trigger()
+                    app.processEvents()
+                    warning.assert_called_once()
+                    self.assertEqual(json.loads(tray.CONFIG_PATH.read_text())["text_backend"], "auto")
+                    self.assertFalse(tray.load_config()["nanda_precognition"])
+
+                tray.CONFIG_PATH.write_text("{bad")
+                with patch.object(tray, "runtime_control") as unchanged, \
+                        patch.object(QtWidgets.QMessageBox, "warning") as warning:
+                    modes().actions()[0].trigger()
+                    app.processEvents()
+                    warning.assert_called_once()
+                    unchanged.assert_not_called()
+                    self.assertEqual(tray.CONFIG_PATH.read_text(), "{bad")
             except BaseException as error:
                 failures.append(error)
             finally:

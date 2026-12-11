@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -97,11 +98,18 @@ def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 def acquire_single_instance_lock() -> Any | None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    lock_file = TRAY_LOCK_PATH.open("w", encoding="utf-8")
+    endpoint = os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY", "").removesuffix(".0")
+    path = TRAY_LOCK_PATH
+    if endpoint:
+        token = hashlib.sha256(os.fsencode(endpoint)).hexdigest()[:20]
+        path = STATE_DIR / f"kde-tray-{token}.lock"
+    lock_file = path.open("a+", encoding="utf-8")
     try:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        lock_file.close()
         return None
+    lock_file.truncate(0)
     lock_file.write(str(os.getpid()))
     lock_file.flush()
     return lock_file
@@ -121,14 +129,22 @@ def auto_update_control(action: str) -> tuple[bool | None, str]:
         return None, "Не удалось запустить lay-update."
 
 
+def read_settings() -> dict[str, Any]:
+    try:
+        settings = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(settings, dict):
+        raise ValueError("Ожидался объект настроек Lay.")
+    return settings
+
+
 def load_config() -> dict[str, Any]:
     cfg = dict(DEFAULTS)
     try:
-        loaded = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
+        cfg.update(read_settings())
+    except (OSError, ValueError):
         return cfg
-    if isinstance(loaded, dict):
-        cfg.update(loaded)
     if cfg.get("text_backend") == "auto":
         cfg["text_backend"] = "ime"
     return cfg
@@ -599,7 +615,13 @@ def main() -> int:
 
         def _set_enabled(self, enabled: bool) -> None:
             self.config_reload_pending = False
-            runtime_control("start" if enabled else "stop")
+            try:
+                applied = runtime_control("start" if enabled else "stop")
+            except (OSError, subprocess.TimeoutExpired):
+                applied = False
+            if not applied:
+                message = "Не удалось включить Lay." if enabled else "Не удалось остановить Lay."
+                QMessageBox.warning(None, "Lay", message)
             self._refresh_status()
 
         def _full_restart(self) -> None:
@@ -628,11 +650,29 @@ def main() -> int:
                 QMessageBox.warning(None, "Lay", "Не удалось переключить раскладку KDE")
 
         def _set_input_mode(self, value: str) -> None:
-            cfg = load_config()
-            cfg["text_backend"] = value
-            cfg["nanda_precognition"] = value == "ime"
-            save_config(cfg)
-            runtime_control("channel", value)
+            mode_keys = ("text_backend", "nanda_precognition")
+            try:
+                previous = read_settings()
+                cfg = previous.copy()
+                cfg["text_backend"] = value
+                cfg["nanda_precognition"] = value == "ime"
+                save_config(cfg)
+                try:
+                    applied = runtime_control("channel", value)
+                except (OSError, subprocess.TimeoutExpired):
+                    applied = False
+                if not applied:
+                    current = read_settings()
+                    if all(current.get(key) == cfg[key] for key in mode_keys):
+                        for key in mode_keys:
+                            if key in previous:
+                                current[key] = previous[key]
+                            else:
+                                current.pop(key, None)
+                        save_config(current)
+                    QMessageBox.warning(None, "Lay", "Не удалось применить выбранный режим ввода. Проверьте настройки IME.")
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(None, "Lay", f"Ошибка настроек режима ввода.\n{error}")
             self._build_menu()
 
         def _open_settings(self) -> None:

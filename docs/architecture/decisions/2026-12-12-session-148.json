@@ -1,0 +1,36 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "24de86d653041824d958b8caa3eb4b71ecead4de",
+  "change_class": "Session tools and release metadata",
+  "title": "Lay 1.0.148 — KDE session startup, tray state and safe updates",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "owner": "The existing Qt tray singleton and installer launch detection; existing session control, updater and release checklist",
+  "reason": "The tray owns the Plasma inline hint view. An unrelated Plasma process causes install.sh to classify explicit GNOME as KDE. The tray pid file uses a per-user name, and a duplicate attempt truncates it before obtaining the lock. The updater can kill a different session’s tray, the controller uses the default profile even when an explicit path is supplied, and failed mode changes look successful. Smaller changes now accumulate until at least five distinct fixes are verified.",
+  "decision": "Prefer the explicit caller desktop. Let the tray arbitrate startup with its existing lock, scoped by graphical endpoint, truncating only after it succeeds. Keep GNOME setup and the IBus rendering path intact. Limit tray teardown to a verified same-desktop process and wait for exit. Honor the explicit per-session profile. On a failed mode change recover the previous options unless superseded and surface control failures. Require at least five independent, verified fixes since the latest stable release and a real KDE check for affected routes.",
+  "protected_paths": [
+    "AGENTS.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "DEVELOPMENT.md",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "install.sh",
+    "scripts/lay-kde-tray.py",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay_session.py",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_kde_ime_startup.py",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_update_menu.py",
+    "update.sh"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "Use two private endpoints and a duplicate in each. Check the original owner stays recorded. Verify installer detection for explicit GNOME, Plasma, and a headless fallback. Exercise installer regression suite. Check a private two-session update, conflicting profiles and real Qt menu actions with failing control peers. Check the batch against the last stable tag. Retain the full release checks.",
+  "not_tested": "The controller checks alone do not certify native typing, terminal rendering or other clients.",
+  "rollback": "Revert the isolated controller and regression change on its parent. Preserve the existing text owners, engines and user configuration."
+}

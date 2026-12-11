@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run the actual updater against isolated release metadata and Git tags."""
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import subprocess
 import sys
@@ -48,6 +50,8 @@ class UpdateMenuTests(unittest.TestCase):
         self.env['LAY_UPDATE_REPOSITORY_URL'] = str(self.origin)
         seed = self.base / 'release-seed'
         self.git('clone', '-q', str(self.origin), str(seed))
+        (seed / 'scripts').mkdir()
+        shutil.copy2(ROOT / 'scripts/lay_session.py', seed / 'scripts')
         (seed / 'Cargo.toml').write_text('[package]\nname = "lay"\nversion = "0.0.2"\n')
         (seed / 'install.sh').write_text(
             'test "$1" = --update || exit 66\n'
@@ -266,6 +270,67 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertTrue((self.home / '.state/lay/installed-release').read_text().startswith('v0.0.2 '))
         self.assertEqual(['--user try-restart lay-daemon'],
                          (self.home / 'runtime-calls').read_text().splitlines())
+
+    def test_update_waits_for_the_local_tray_only(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':602', WAYLAND_DISPLAY='',
+                        DBUS_SESSION_BUS_ADDRESS='unix:path=/private-update-test')
+        self.script('pkill', 'touch "$HOME/foreign-stop"')
+        program = self.bin / 'lay-kde-tray'
+        program.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            from pathlib import Path
+            import os, signal, sys
+            home = Path.home()
+            if not os.environ.get('OLD_TRAY'):
+                with (home / 'replacement').open('w') as result:
+                    print('ready' if (home / 'stopped').exists() else 'overlap', file=result)
+                sys.exit(0)
+            def stop(*args):
+                print('stopping', flush=True)
+                if sys.stdin.readline().strip() == 'release':
+                    (home / 'stopped').touch()
+                sys.exit(0)
+            signal.signal(signal.SIGTERM, stop)
+            print('ready', flush=True)
+            signal.pause()
+        """))
+        program.chmod(0o755)
+        decoy = self.bin / 'another-lay-kde-tray'
+        shutil.copy2(program, decoy)
+        result = self.home / 'replacement'
+        os.mkfifo(result)
+        receiver = os.open(result, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, receiver)
+        old = dict(self.env, OLD_TRAY='1')
+        def line(peer):
+            self.assertTrue(select.select([peer.stdout], [], [], 4)[0])
+            return peer.stdout.readline().strip()
+        with subprocess.Popen([program], env=old, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as own, \
+                subprocess.Popen([program], env=dict(old, DISPLAY=':603'), text=True,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE) as other, \
+                subprocess.Popen([decoy], env=old, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as similar:
+            try:
+                children = (own, other, similar)
+                for child in children:
+                    self.assertEqual(line(child), 'ready')
+                self.script('pgrep', '\n'.join(f'echo {child.pid}' for child in children))
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    updating = executor.submit(self.update, '--automatic', input='')
+                    self.assertEqual(line(own), 'stopping')
+                    self.assertFalse(updating.done())
+                    own.stdin.write('release\n')
+                    own.stdin.flush()
+                    updating.result(timeout=10)
+                self.assertEqual(own.wait(timeout=2), 0)
+                self.assertFalse((self.home / 'foreign-stop').exists())
+                self.assertIsNone(other.poll())
+                self.assertIsNone(similar.poll())
+                self.assertTrue(select.select([receiver], [], [], 4)[0])
+                self.assertEqual(os.read(receiver, 120), b'ready\n')
+            finally:
+                for child in (own, other, similar):
+                    if child.poll() is None:
+                        child.kill()
 
     def test_failed_runtime_refresh_does_not_replace_installed_release_receipt(self):
         receipt = self.home / '.state/lay/installed-release'

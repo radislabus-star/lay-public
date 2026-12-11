@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/lay/config.json"
+CONFIG_PATH="${LAY_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/lay/config.json}"
 LAY_DBUS_DEST="org.gnome.Shell"
 LAY_DBUS_PATH="/io/github/radislabus_star/LayDaemon"
 LAY_DBUS_IFACE="io.github.radislabus_star.LayDaemon"

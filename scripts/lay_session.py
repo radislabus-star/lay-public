@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import select
 import signal
 import sys
 
@@ -31,7 +32,17 @@ def process_environment(process):
                 if "=" in item)
 
 
-def session_engines(action, candidates):
+def matches_tray(process, executable):
+    if not Path(executable).name.startswith("python3"):
+        return False
+    command = (process / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")
+    if len(command) != 2 or not command[1].startswith(b"/"):
+        return False
+    launcher = Path.home() / ".local/bin/lay-kde-tray"
+    return Path(os.fsdecode(command[1])).resolve(strict=True) == launcher.resolve(strict=True)
+
+
+def session_processes(action, candidates):
     for value in candidates:
         pid = int(value)
         if pid <= 1:
@@ -41,11 +52,22 @@ def session_engines(action, candidates):
             descriptor = os.pidfd_open(pid)
             try:
                 executable = os.readlink(process / "exe").removesuffix(" (deleted)")
-                if (process.stat().st_uid != os.getuid()
-                        or Path(executable).name != "lay-ibus-engine"
-                        or not same_desktop(process_environment(process))):
+                if process.stat().st_uid != os.getuid():
                     continue
-                if action == "stop":
+                if action == "stop-tray":
+                    if not matches_tray(process, executable):
+                        continue
+                elif Path(executable).name != "lay-ibus-engine":
+                    continue
+                if not same_desktop(process_environment(process)):
+                    continue
+                if action == "stop-tray":
+                    events = select.poll()
+                    events.register(descriptor, select.POLLIN)
+                    signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+                    if not events.poll(5000):
+                        sys.exit("Трей Lay не завершился за 5 секунд. Новый экземпляр не запущен.")
+                elif action == "stop":
                     signal.pidfd_send_signal(descriptor, signal.SIGTERM)
                 else:
                     print(pid)
@@ -56,4 +78,4 @@ def session_engines(action, candidates):
 
 
 if __name__ == "__main__":
-    session_engines(sys.argv[1], sys.argv[2:])
+    session_processes(sys.argv[1], sys.argv[2:])

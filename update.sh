@@ -149,7 +149,10 @@ systemctl --user try-restart lay-daemon
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
     bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
 elif [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
-    pkill -f "$HOME/.local/bin/lay-kde-tray" 2>/dev/null || true
+    mapfile -t candidates < <(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$' || true)
+    if (( ${#candidates[@]} )); then
+        /usr/bin/python3 "$source_dir/scripts/lay_session.py" stop-tray "${candidates[@]}"
+    fi
     nohup "$HOME/.local/bin/lay-kde-tray" 9>&- >"$state_dir/kde-tray.log" 2>&1 &
 fi
 printf '%s %s\n' "$tag" "$commit" > "$state_dir/installed-release"

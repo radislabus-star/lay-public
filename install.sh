@@ -7,8 +7,12 @@ cd "$DIR"
 UPDATE_EXISTING=0
 
 is_kde_session() {
-    desktop_hint="${XDG_CURRENT_DESKTOP:-}:${XDG_SESSION_DESKTOP:-}:${DESKTOP_SESSION:-}"
-    printf '%s' "$desktop_hint" | grep -Eiq 'kde|plasma' || pgrep -x plasmashell >/dev/null 2>&1
+    local desktop_hint="${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-${DESKTOP_SESSION:-}}}"
+    if [[ -n "$desktop_hint" ]]; then
+        [[ "${desktop_hint,,}" =~ (^|:)(kde|plasma(x11|wayland)?)(:|-|$) ]]
+    else
+        pgrep -u "$(id -u)" -x plasmashell >/dev/null 2>&1
+    fi
 }
 
 is_kde_available() {
@@ -302,9 +306,7 @@ if is_kde_available; then
     install_kde_autostart
     systemctl --user disable lay-kde-tray.service >/dev/null 2>&1 || true
     if is_kde_session; then
-        pgrep -f "$HOME/.local/bin/lay-kde-tray" >/dev/null 2>&1 || {
-            nohup "$HOME/.local/bin/lay-kde-tray" >"$LAY_KDE_TRAY_LOG" 2>&1 &
-        }
+        nohup "$HOME/.local/bin/lay-kde-tray" >>"$LAY_KDE_TRAY_LOG" 2>&1 &
     fi
     echo "✓ KDE tray autostart установлен: ~/.config/autostart/lay-kde-tray.desktop"
 else

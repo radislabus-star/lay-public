@@ -17,9 +17,11 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.147`
+- `1.0.148`
 
-1.0.147 restores the setup launcher and reports the existing inline prediction configuration gate through --hint-status and IME diagnostics.
+1.0.148 bundles the IME setup launcher and hint diagnostics from the unpublished
+1.0.147 development snapshot with fixes for desktop detection, tray startup
+and replacement, session profiles and failed mode changes in Plasma.
 
 1.0.146 scopes IME process counts, shutdown and waits to the desktop and D-Bus session requesting the operation.
 

@@ -63,7 +63,7 @@ sys.exit(10)
 
 class KdeImeStartupTests(unittest.TestCase):
     def run_start(self, *, layouts=None, index=0, kde=True, action=('channel', 'ime'),
-                  setup=False, **extra):
+                  setup=False, profile=None, **extra):
         with tempfile.TemporaryDirectory(prefix='lay-kde-startup-') as directory:
             home = Path(directory)
             bin_dir = home / 'bin'; bin_dir.mkdir()
@@ -85,6 +85,13 @@ class KdeImeStartupTests(unittest.TestCase):
                        XAUTHORITY=str(home / 'authority'),
                        DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent-isolated-bus',
                        STUB_STATE=str(state_path), STUB_LOG=str(log))
+            env.pop('LAY_CONFIG_PATH', None)
+            if profile:
+                session = home / 'session.json'
+                session.write_text(json.dumps({'text_backend': profile}))
+                env['LAY_CONFIG_PATH'] = str(session)
+                (home / 'lay').mkdir()
+                (home / 'lay/config.json').write_text('{"text_backend": "uinput"}')
             result = subprocess.run(['bash', str(SCRIPT), *action], env=env,
                                     text=True, capture_output=True, timeout=12)
             if setup and action[0] not in ('daemon-start', 'daemon-stop', 'daemon-restart'):
@@ -92,6 +99,13 @@ class KdeImeStartupTests(unittest.TestCase):
                 while 'lay-ime-setup' not in log.read_text() and time.monotonic() < deadline:
                     time.sleep(0.01)
             return result, json.loads(state_path.read_text()), [json.loads(s) for s in log.read_text().splitlines()]
+
+    def test_controller_reads_the_session_profile_instead_of_another_desktops_default(self):
+        result, state, calls = self.run_start(action=('channel',), index=1, profile='ime')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['engine'], 'lay-ime-ru')
+        self.assertTrue(state['system_map'])
+        self.assertIn(['ibus', 'engine', 'lay-ime-ru'], calls)
 
     def test_current_named_layout_selects_matching_profile_without_setting_kde(self):
         for index, expected in ((0, 'lay-ime-us'), (1, 'lay-ime-ru')):

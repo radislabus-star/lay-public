@@ -22,6 +22,40 @@ def load_tray():
 
 
 class DaemonControllerTests(unittest.TestCase):
+    def test_tray_lock_follows_the_desktop_and_keeps_the_first_pid(self):
+        tray = load_tray()
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(tray, 'STATE_DIR', Path(temporary)), \
+                patch.object(tray, 'TRAY_LOCK_PATH', Path(temporary) / 'kde-tray.lock'), \
+                patch.dict(os.environ, {'DISPLAY': ':10.0', 'WAYLAND_DISPLAY': ''}):
+            with tray.acquire_single_instance_lock() as original:
+                self.assertIsNone(tray.acquire_single_instance_lock())
+                self.assertEqual(Path(original.name).read_text(), str(os.getpid()))
+                os.environ['DISPLAY'] = ':10'
+                self.assertIsNone(tray.acquire_single_instance_lock())
+                os.environ['DISPLAY'] = ':11'
+                with tray.acquire_single_instance_lock() as second:
+                    self.assertNotEqual(second.name, original.name)
+                os.environ['WAYLAND_DISPLAY'] = 'wayland-7'
+                with tray.acquire_single_instance_lock() as native:
+                    os.environ['DISPLAY'] = ':12'
+                    self.assertIsNone(tray.acquire_single_instance_lock())
+                    os.environ['WAYLAND_DISPLAY'] = 'wayland-8'
+                    with tray.acquire_single_instance_lock() as other:
+                        self.assertNotEqual(other.name, native.name)
+
+    def test_installer_does_not_infer_the_current_session_from_a_second_plasma(self):
+        script = (ROOT / 'install.sh').read_text()
+        detection = script[script.index('is_kde_session()'):script.index('is_kde_available()')]
+        for desktop, fallback, expected in [('ubuntu:GNOME', 0, 1), ('KDE', 1, 0), ('', 0, 0),
+                                            ('plasmawayland', 1, 0), ('plasmax11', 1, 0),
+                                            ('', 1, 1), ('XFCE', 0, 1)]:
+            with self.subTest(desktop=desktop, fallback=fallback):
+                result = subprocess.run(['bash', '-c', detection + '\npgrep() { return "$PGREP_RET"; }\nis_kde_session'],
+                                        env=dict(PATH='/usr/bin:/bin', XDG_CURRENT_DESKTOP=desktop,
+                                                 PGREP_RET=str(fallback)), timeout=3)
+                self.assertEqual(result.returncode, expected)
+
     def test_status_uses_the_same_runtime_controller_as_menu_commands(self):
         tray = load_tray()
         for code in (0, 3):

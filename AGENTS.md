@@ -245,6 +245,17 @@ Rules:
 
 ## Accepted-version publication
 
+- Group **at least five independently verified fixes** into each public
+  release. Count distinct broken behaviours resolved since the previous
+  stable tag. One root cause counts once, including all its clients, tests,
+  follow-ups and commits. Exclude documentation, version changes, unverified
+  work and refactors without a demonstrated fix. Keep smaller batches in the
+  queue without creating a release tag. See DEVELOPMENT.md for the checklist.
+- Check KDE on the affected desktop before publishing changes to its input
+  routes, shared input paths, session startup or client integration. A batch
+  with no such impact can omit the KDE run with a recorded scope rationale.
+  Keep the mandatory build, regression and updater checks in either case.
+
 - User requirement, 2026-10-24: before publishing a new functional version,
   actually build the complete installed binary set through
   `scripts/build-release-binaries.sh` with its locked dependencies and feature
