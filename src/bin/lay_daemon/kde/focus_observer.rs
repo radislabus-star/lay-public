@@ -321,15 +321,7 @@ impl Client {
         if id < 0 {
             return Err("KWin refused foreground script load".into());
         }
-        rpc(
-            &conn,
-            &owner,
-            &format!("/{id}"),
-            "org.kde.kwin.Script",
-            "run",
-            &(),
-            deadline,
-        )?;
+        run_script(&conn, &owner, id, deadline)?;
         let window = self.mailbox.take(deadline)?;
         self.cleanup_on(&conn, deadline)?;
         if kwin_owner(&conn, deadline)? != owner {
@@ -393,6 +385,43 @@ fn kwin_owner(conn: &zbus::Connection, deadline: Instant) -> Result<String, Stri
     let owner: String = reply.body().deserialize().map_err(|e| e.to_string())?;
     zbus::names::UniqueName::try_from(owner.as_str()).map_err(|e| e.to_string())?;
     Ok(owner)
+}
+
+fn run_script(
+    conn: &zbus::Connection,
+    owner: &str,
+    id: i32,
+    deadline: Instant,
+) -> Result<(), String> {
+    const INTERFACE: &str = "org.kde.kwin.Script";
+    let path = format!("/Scripting/Script{id}");
+    match bounded(
+        deadline,
+        conn.call_method(Some(owner), path.as_str(), Some(INTERFACE), "run", &()),
+    )? {
+        Ok(_) => Ok(()),
+        // KWin 5 exposes the same loaded script at a different object path.
+        // Only a reply from this KWin owner confirming absence permits another call.
+        Err(zbus::Error::MethodError(name, _, reply))
+            if name.as_str() == "org.freedesktop.DBus.Error.UnknownObject"
+                && reply
+                    .header()
+                    .sender()
+                    .is_some_and(|sender| sender.as_str() == owner) =>
+        {
+            rpc(
+                conn,
+                owner,
+                &format!("/{id}"),
+                INTERFACE,
+                "run",
+                &(),
+                deadline,
+            )
+            .map(|_| ())
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn rpc<B: serde::ser::Serialize + zbus::zvariant::DynamicType>(

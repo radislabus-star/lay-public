@@ -171,8 +171,12 @@ impl LayIbusEngine {
             self.preserve_manual_autocorrection_restoration();
             self.revoke_managed_word_start_before_client_key();
             if !self.composition.buffer.is_empty() {
-                self.commit_active_composition(emitter, ActiveCompositionCommit::plain())
-                    .await?;
+                let result = self
+                    .commit_active_composition(emitter, ActiveCompositionCommit::plain())
+                    .await;
+                // CommitText may succeed even if clearing its presentation fails.
+                self.finish_kde_terminal_line_after_commit();
+                result?;
                 self.retire_legacy_word_preedit_ownership_if_empty();
                 self.retire_current_word_autocorrect_suppression();
                 self.trace_key("enter_commit_passthrough", keyval, keycode, false, None);

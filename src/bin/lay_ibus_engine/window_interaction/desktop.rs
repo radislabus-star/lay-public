@@ -39,11 +39,12 @@ pub(super) async fn focused_window_until(
 
 pub(super) async fn focused_window_is_native_terminal(
     backend: lay::desktop::LayoutBackend,
+    context: &mut super::ClientContextState,
 ) -> bool {
     use lay::desktop::LayoutBackend;
 
     match backend {
-        LayoutBackend::Kde => kde::focused_window_is_native_terminal(),
+        LayoutBackend::Kde => kde::focused_window_is_native_terminal(context),
         LayoutBackend::Gnome => gnome::focused_window_is_native_terminal().await,
         // Preserve the existing shell-protocol compatibility for these backends.
         // This is an explicit dispatch, never a retry after a KDE probe fails.

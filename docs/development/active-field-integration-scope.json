@@ -1,21 +1,32 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "4bd53b6c7a829a03c9e04ff8b73eca4ac2d83698",
+  "base": "7cf7e1808d6842e67dc1c765fa350f48691c7019",
   "components": [
-    "tooling"
+    "kde-focus",
+    "kde-terminal",
+    "kde-common"
   ],
   "shared_paths": [
+    "src/bin/lay_daemon/kde/focus_observer.rs",
+    "src/bin/lay_daemon/kde/focus_observer/foreground.js",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "src/bin/lay_ibus_engine/kde/terminal.rs",
+    "src/bin/lay_ibus_engine/kde/terminal/geometry.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/desktop.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
     "Cargo.lock",
     "Cargo.toml",
     "VERSIONING.md",
-    "docs/architecture/stable-auto-update-2026-10-19.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "scripts/check-gnome-extension-runtime.sh",
-    "scripts/lay-kde-tray.py",
-    "tests/test_auto_update.py",
-    "tests/test_update_menu.py",
-    "update.sh"
+    "src/bin/lay_ibus_engine/kde/desktop.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-12-session-149.json"
+  "decision": "docs/architecture/decisions/2026-12-12-plasma-terminal-150.json"
 }

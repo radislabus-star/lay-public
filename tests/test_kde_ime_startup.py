@@ -198,5 +198,52 @@ class KdeImeStartupTests(unittest.TestCase):
         self.assertTrue(all(c[0] == 'systemctl' for c in calls))
 
 
+class TerminalHintTests(unittest.TestCase):
+    def test_x11_terminal_grid_preserves_screen_origin_and_never_rounds_over_typed_text(self):
+        import runpy
+        from unittest.mock import Mock
+        locate = runpy.run_path(str(ROOT / 'scripts/lay-kde-tray.py'))['terminal_coordinates']
+        screen = Mock()
+        screen.devicePixelRatio.return_value = 2.
+        area = screen.geometry.return_value
+        area.x.return_value, area.y.return_value = -1280, 100
+        area.width.return_value, area.height.return_value = 640, 512
+        self.assertEqual(locate([screen], [-1019, 514, 8, 15]), (screen, -1149, 307, 2.))
+        self.assertEqual(locate([screen], [-21, 100, 8, 15]), (screen, -650, 100, 2.))
+        self.assertIsNone(locate([screen], [0, 514, 8, 15]))
+        screen.devicePixelRatio.return_value = 1.
+        self.assertEqual(locate([screen], [-1019, 514, 8, 15]), (screen, -1019, 514, 1.))
+
+    def test_terminal_hint_fits_measured_cells_in_qt(self):
+        import importlib.util
+        import sys
+        if not any(importlib.util.find_spec(name) for name in ('PyQt6', 'PyQt5')):
+            self.skipTest('requires PyQt5 or PyQt6')
+        # A private Qt process avoids taking focus or sharing a QApplication.
+        check = """
+import runpy
+try:
+    from PyQt6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication
+except ImportError:
+    from PyQt5.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication
+app = QGuiApplication(['lay-terminal-grid-test'])
+fit = runpy.run_path('scripts/lay-kde-tray.py')['fit_terminal_hint']
+for w, h, scale in ((8, 15, 1), (9, 18, 1), (10, 22, 1), (8, 15, 2)):
+    for text in ('ривет', 'ет', 'ello'):
+        font = QFontDatabase.systemFont(getattr(QFontDatabase, 'SystemFont', QFontDatabase).FixedFont)
+        assert fit(font, QFontMetricsF, text, w, h, scale) == len(text) * w / scale
+        assert abs(QFontMetricsF(font).horizontalAdvance(text) - w * len(text) / scale) < 0.25
+        assert QFontMetricsF(font).height() <= round(h / scale)
+        if scale == 2:
+            assert font.bold()
+for w, h, text in ((0, 0, 'test'), (1, 16, 'abc'), (8, 15, '漢'), (9, 18, 'e\\u0301')):
+    assert fit(None, None, text, w, h) is None
+"""
+        result = subprocess.run([sys.executable, '-c', check], cwd=ROOT, timeout=15,
+                                env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

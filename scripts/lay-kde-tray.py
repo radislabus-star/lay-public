@@ -7,6 +7,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -90,6 +91,42 @@ class InlineHintProjection:
             return False, None
         self.revision = number
         return True, value if text and rect is not None else None
+
+
+def terminal_coordinates(screens: list[Any], rect: list[int]) -> tuple[Any, int, int, float] | None:
+    """IBus supplies physical X11 pixels. Qt keeps each screen's origin."""
+    x, y = rect[:2]
+    for screen in screens:
+        area = screen.geometry()
+        dx, dy = x - area.x(), y - area.y()
+        scale = screen.devicePixelRatio()
+        if 0 <= dx < area.width() * scale and 0 <= dy < area.height() * scale:
+            # At fractional boundaries the suffix must not cover the last glyph.
+            return screen, area.x() + math.ceil(dx / scale), area.y() + round(dy / scale), scale
+    return None
+
+
+def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: int,
+                      scale: float = 1.0) -> int | None:
+    """Keep the suffix in the measured terminal grid, including its background."""
+    if not (5 <= width <= 32 and 8 <= height <= 96 and text
+            and all(c.isascii() or 'А' <= c <= 'я' or c in 'Ёё' for c in text)):
+        return None
+    if scale > 1 and height / scale < 10:
+        # At small logical sizes an antialiased stem can be lighter than
+        # its neighbouring terminal glyphs even with a black foreground.
+        font.setBold(True)
+    # Qt rounds integer metrics on every measurement. Use fractional advances
+    # so a long suffix does not drift a pixel further away on each letter.
+    for pixels in range(round(height / scale), 0, -1):
+        font.setPixelSize(pixels)
+        metrics = measure(font)
+        advance = metrics.horizontalAdvance(text) / len(text)
+        if metrics.height() <= round(height / scale) and 0 < advance <= width / scale:
+            spacing = getattr(type(font), "SpacingType", type(font)).AbsoluteSpacing
+            font.setLetterSpacing(spacing, width / scale - advance)
+            return round(width * len(text) / scale)
+    return None
 
 
 def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -317,13 +354,13 @@ def main() -> int:
     try:
         from PyQt6.QtCore import QEvent, QObject, QPoint, QTimer, Qt, pyqtSlot
         from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
-        from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QIcon, QPainter, QPixmap
+        from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
         from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
     except ImportError:
         try:
             from PyQt5.QtCore import QEvent, QObject, QPoint, QTimer, Qt, pyqtSlot
             from PyQt5.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
-            from PyQt5.QtGui import QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QIcon, QPainter, QPixmap
+            from PyQt5.QtGui import QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
             from PyQt5.QtWidgets import QAction, QActionGroup, QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
         except ImportError as exc:
             print(f"lay-kde-tray: install PyQt6 or PyQt5: {exc}", file=sys.stderr)
@@ -418,16 +455,28 @@ def main() -> int:
             if frame is None:
                 self.label.hide()
                 return
-            x, y, _width, height = frame["rect"]
-            screen = self.app.screenAt(QPoint(x, y))
+            x, y, width, height = frame["rect"]
+            terminal = frame["monospace"] and frame.get("suffix_style") is None
+            scale = 1.0
+            if terminal and self.app.platformName() == "xcb":
+                location = terminal_coordinates(self.app.screens(), frame["rect"])
+                if location is None:
+                    self.label.hide()
+                    return
+                screen, x, y, scale = location
+            else:
+                screen = self.app.screenAt(QPoint(x, y))
             if screen is None:
                 self.label.hide()
                 return
             font = (QFontDatabase.systemFont(getattr(QFontDatabase, "SystemFont", QFontDatabase).FixedFont)
                     if frame["monospace"] else QFont(self.app.font()))
+            span = (fit_terminal_hint(font, QFontMetricsF, frame["text"], width, height, scale)
+                    if terminal else None)
+            height = max(1, round(height / scale))
             # A tall Entry may report its full area as the cursor rectangle.
             # QLabel centers the ordinary theme font within that area.
-            if height <= QFontMetrics(font).height() * 2:
+            if span is None and height <= QFontMetrics(font).height() * 2:
                 font.setPixelSize(max(8, int(height * 0.78)))
             self.label.setFont(font)
             border = "1px solid #777777" if frame.get("outlined", False) else "none"
@@ -437,7 +486,8 @@ def main() -> int:
             self.label.setText(frame["text"])
             metrics = QFontMetrics(font)
             available = screen.geometry().right() - x + 1
-            self.label.resize(max(1, min(available, metrics.horizontalAdvance(frame["text"]) + 2)), height)
+            desired = span if span is not None else metrics.horizontalAdvance(frame["text"]) + 2
+            self.label.resize(max(1, min(available, desired)), height)
             self.label.move(x, y)
             self.label.clearMask()
             if frame.get("suffix_style") is not None:

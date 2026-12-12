@@ -1,0 +1,70 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7cf7e1808d6842e67dc1c765fa350f48691c7019",
+  "change_class": "Authorized Plasma terminal field integration and release verification",
+  "title": "Keep typed terminal cells visible and end a confirmed terminal line on Plasma",
+  "owner": "The KDE focus observer remains the sole KWin provider. The existing terminal adapter interprets this evidence. HintView and the KDE tray project the unaccepted suffix. The managed Enter handler closes the existing tail only after a successful line commit.",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "protected_paths": [
+    "src/bin/lay_daemon/kde/focus_observer.rs",
+    "src/bin/lay_daemon/kde/focus_observer/foreground.js",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "src/bin/lay_ibus_engine/kde/terminal.rs",
+    "src/bin/lay_ibus_engine/kde/terminal/geometry.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/desktop.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "src/bin/lay_ibus_engine/kde/desktop.rs"
+  ],
+  "reason": "Clean v1.0.149 checkout lay-kde-terminals-150-20261212. Public main 7cf7e180, Mini CLI 1.0.148 and active XRDP X11 engine ca8d8f5330e3 with daemon c1136c865217 from 1.0.143. XRDP profile 6cf0364a8f6c. On the distributed 149 source in isolated KWin 6.6.4, KWin rejects /0. Konsole cursor x=228 for all four letters. Kitty colors the prefix. Recovered KWin observer from the 148 experiment advances Konsole correctly but exposes stale Kitty geometry. First letter before a cell report starts a managed composition and Enter retains its three committed letters after terminal qualification. The next six letters yield a nine-letter mirror. WezTerm reports a bottom point rather than a rectangle. Its XIM sometimes never delivers input, a separate failure. See the 12 December plasma-six task and terminal-visual-149-141200 captures.",
+  "decision": "Use the authenticated KWin 6 script object and activeWindow, preserving KWin 5. Retain one observation deadline and reject stale identities. Both processes need it. Keep cursor timing in the KDE adapter and invalidate on focus and tail epoch changes. Compare actual PTY frames with hint snapshots. Restrict Qt terminal fitting to fixed-cell hints and X11 coordinate conversion to the xcb tray. Reuse close_committed_tail_field on a verified KDE terminal after successful CommitText including a later presentation failure. Preserve rejected text and the original error. No GNOME desktop policy, browser adapter, detector, edit, manual conversion, layout operation, application configuration or delivery change. Metadata-only GNOME version strings.",
+  "alternatives": [
+    "Existing KWin 5 path fails on Plasma 6; changing only the tray cannot know where a typed prefix ends. Shifting every rectangle by a cell breaks Konsole and VTE. Retaining last word epoch alone was already disproved in November.",
+    "One existing authenticated KWin observer and KDE-only cell policy. Never guess a terminal from width or use presentation evidence to edit. Prefer this to per-application writers or polling. A zero-sized XIM spot can be normalized only with independent cell evidence. Reject ambiguous, unreadable or stale evidence."
+  ],
+  "consequences": [
+    "KWin observer is shared among KDE window readers in the daemon and IME. Check both binaries, focus, nonterminal negative cases and browser controls. The shared input seams are explicitly scoped to KDE terminal qualification, presentation and post-commit Enter cleanup. No browser, GNOME, key-pair FSM or model changes.",
+    "L1-L4 candidate retention, ranking, packages, reloads, learning and verifier remain unchanged. The new-line boundary discards local handoff references like ordinary Enter, never a prior field's shared state. No input replay, new writer, queue or timing grace. An old hint cannot claim acceptance. Test concurrent focus replacement, old callbacks, Enter errors, absent metrics and held Shift.",
+    "Reuse existing focus serial, activation and geometry lifetime. Bound per-focus metadata and work. No subprocess per key or new unbounded scan. A future upgrade must not duplicate KWin, infer text from geometry or grant edit authority from a display hint. Preserve legacy API and cleanup when an owner dies. Display-only metadata must expire before use on another field.",
+    "Rollback as one unshipped candidate on missed controls, unknown delivery, changed non-KDE behavior or an unverified fix. Reject a new client policy independently if it cannot be proven. No hot install."
+  ],
+  "checks": [
+    "Reproduce failures on stable and the earlier experimental build. Red/green focused source tests and real window cases on Mini with ordinary terminal binaries, private X server, IBus and KWin. Compare entered prefix, highlighted suffix and Tab separately. Check eight text cases per terminal, two-line regression and first/second word. Recheck nonterminal controls and desktop boundaries.",
+    "Require the canonical source scope, architecture, full correctness/package and performance, release build and audit, native tests, at least five independent evidenced defects, then CI and actual stable menu discovery. No claim for an unobserved physical keyboard, launcher, Wayland or user screen."
+  ],
+  "verdict": "Candidate in verification. No change to a working installation.",
+  "display": "Kitty may report a cursor one key behind. Project at most one cell for the same key epoch and focus. Suppress stale reports during a burst. For VTE and Konsole keep a post-key acknowledgement only at the exact position. Terminal styling in the KDE tray only. Map physical X11 positions into Qt logical geometry only for terminal suffixes. No GNOME desktop or Wayland scaling changes.",
+  "evidence": [
+    "Isolated X11 actor receipts on Mini in /home/e/.local/state/lay/mini-c1-20261212/terminal-visual-149-141200. Screens and pixel measurement under /home/ubu/.cache/lay/development/plasma-six-20261212/terminal-visual-149-141200. optimizedline-{kitty,konsole} preserved abc and converted ghbdtn on the next line. optimizedvis: Kitty x392 instead of 401, Konsole width 35 instead of 40. cellqt after correction: 24/24 exact text and 15/15 suffix frames for Kitty, Konsole and VTE under KWin. measure3 checks upper border, white across every column, dark glyphs and pixel identity of each typed letter with the post-Tab image. A descender reaches the last row in Konsole. Both historical controls still fail.",
+    "Rejected cellbeforeqt-wezterm (7/8). Treating a measured grid as cursor_cell_width enabled terminal erasure, duplicating the word on correction. Keep the unmodified IBus point for all authority, preserve legacy preedit, use the cell only for display. Private xiidentity confirmed the client string xim. With no XIM client in probeid, Lay received no text. Distinguish application preedit coloring, XIM connectivity and actual suffix display. No runtime promotion."
+  ],
+  "runtime_authority_changed": true,
+  "verification": "KWin6 on the isolated Mini Plasma X11 desktop. Results under /home/e/.local/state/lay/mini-c1-20261212/terminal-visual-149-141200, measured frames at /home/ubu/.cache/lay/development/plasma-six-20261212/terminal-visual-149-141200. cellqt, crossing, currentvte2, keyburst and scaledink distinguish verified position and prefix ink from final text after Tab. Cursor triple control red at x63, green only once the real cursor catches up. KDE Enter with failed clear red retained a, green clears after successful CommitText, keeps a on rejected commit. /home/e/projects/lay-development-runner/github-issues-20261210-agipSWyM/plasma-six-20261212/kde150/componentfinal.log confirms 111 terminal, 52 focus, 9 GNOME, 85 KDE Chrome and 20 shared replay selections. AppArmor policy query failed in the first read-only D-Bus sandbox, the standard private test bus profile ran the entire affected closure. Full locked build and client checks remain required for the exact release bytes.",
+  "not_tested": "No installation, no restart of the working desktop. Synthetic X11 input cannot attest to a physical keyboard, Wayland, a user's remote desktop or every client. No guarantee if the application does not open XIM.",
+  "authority_effect": "KWin 6 now returns evidence to the same existing verifier in both processes. A successfully committed late-qualified terminal line drops the stale tail. Neither display coordinates nor an XIM cell authorize a text operation. No new writer or alternate evidence on failure.",
+  "experiments": "crossing-gnome-terminal: VTE x418 through x442 was cleared by late hints, 0/5 frames. vtered observed None instead of [418,413,8,18]. fastred: three Kitty keys before an update gave stale x63. entererrorred: post-commit clear failure retained the prior line. scaler: 200% tray at x520 y828 instead of x260 y414. WezTerm display-only newerxim preserved 8/8 texts but the application colored 220-880 typed pixels in all 5 captures. No XIM opened in displayonly on 20240203. Exclude the entire XIM experiment including the grid reader from this release. No change to WezTerm or zero-width authority.",
+  "review": "Two review passes. The three-key Kitty burst and the post-commit presentation failure were both reproduced before repair, including the late result left Some([63,24,9,18]) and uncleared a. Follow-up risk for VTE reproduced in twostalered: two letters before a cursor notification. All projections must now refer to the current expected end. Only a proven Kitty cell permits a one-cell offset. All XIM experiments were removed; no measurement of PTYs is part of the change.",
+  "measurements": "Real XTest sessions under KWin 6.6.4 and IBus on the Mini mirror. First word cellqt 24/24 texts, 15/15 frames. crossing with currentvte2 fixed the missing VTE second-word hint at x418 through 442. keyburst reached x401 in Kitty. At scale 2 only the original tray x520,y828 was incorrect. scaledink reached x260,y414 with a 16px wide dark-on-white suffix. Pixel results are archived separately from text equality. Exact release gates and evidence under the release owner. No claim for unchanged clients."
+}

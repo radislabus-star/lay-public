@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3621,
+    "correctness": 3630,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3207
+    "target": 3216
   },
   "package_fixtures": [
     {
@@ -7915,6 +7915,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "kde_focus::tests::actual_ipc_does_not_run_the_legacy_path_after_a_script_failure",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::actual_ipc_does_not_run_the_legacy_path_after_a_script_failure",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "kde_focus::tests::actual_ipc_failed_cleanup_blocks_new_load_and_wrong_sender_refuses",
       "target": "bin:lay-daemon"
     },
@@ -7937,6 +7951,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde_focus::tests::actual_ipc_query_loads_calls_authenticated_ingress_and_unloads",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::actual_ipc_reads_the_modern_kwin_script_object",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::actual_ipc_reads_the_modern_kwin_script_object",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -20270,6 +20298,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::kde_terminal_enter_after_late_qualification_ends_only_the_committed_line",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::kde_terminal_enter_preserves_rejected_text_but_never_replays_a_late_clear_failure",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "td125_legacy_preedit_tests::observed_literal_prefix_keeps_desktop_presentation_isolated",
       "target": "bin:lay-ibus-engine"
     },
@@ -24604,6 +24646,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::authority::tests::manual_toggle_projects_only_the_actual_execution_disposition",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::kde::terminal::geometry::tests::kitty_terminal_cell_uses_one_current_key_and_never_advances_an_ack",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::kde::terminal::geometry::tests::kitty_terminal_three_keys_before_cursor_do_not_reuse_the_first_cell",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::kde::terminal::geometry::tests::terminal_delayed_suffix_keeps_only_the_confirmed_current_cell_on_plasma",
       "target": "bin:lay-ibus-engine"
     },
     {

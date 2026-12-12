@@ -140,7 +140,13 @@ impl LayIbusEngine {
         {
             // Native PTY rendering can follow the last key-time cursor
             // report. Existing terminal lifecycle wake remains unchanged.
-            self.client_context.hint_cursor_geometry = None;
+            if self
+                .current_cursor_rect()
+                .and_then(|rect| self.kde_terminal_hint_cell(rect))
+                .is_none()
+            {
+                self.client_context.hint_cursor_geometry = None;
+            }
             let result = output.hide_preedit_text().await;
             self.finish_inline_hint_publication(result)?;
         }
@@ -170,6 +176,11 @@ impl LayIbusEngine {
         if let Some(rect) = self.native_document_hint_rect() {
             return rect;
         }
+        let rect = self.current_cursor_rect()?;
+        self.kde_project_terminal_hint(rect)
+    }
+
+    pub(crate) fn current_cursor_rect(&self) -> Option<[i32; 4]> {
         let geometry = self.client_context.hint_cursor_geometry.as_ref()?;
         if geometry.focus_serial != self.client_context.focus_serial {
             return None;

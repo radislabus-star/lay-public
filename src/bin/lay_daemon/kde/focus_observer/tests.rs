@@ -171,6 +171,8 @@ fn one_deadline_bounds_the_whole_read_and_does_not_accept_late_success() {
 #[test]
 fn script_is_request_bound_and_contains_no_text_or_layout_mutation() {
     let source = script_source(":1.8", "request-12");
+    assert!(source.contains("workspace.activeWindow"));
+    assert!(source.contains(r#"typeof window === "undefined""#));
     assert!(source.contains("workspace.activeClient"));
     assert!(source.contains("internalId"));
     let first = source.lines().next().unwrap();
@@ -193,7 +195,9 @@ fn script_is_request_bound_and_contains_no_text_or_layout_mutation() {
 struct PeerState {
     config: serde_json::Value,
     calls: Vec<String>,
+    script_paths_run: Vec<String>,
     bad_request: bool,
+    run_error: bool,
     unload_error: bool,
     wrong_sender: Option<zbus::Connection>,
     pid: Option<i32>,
@@ -235,10 +239,20 @@ struct PeerScript(Arc<Mutex<PeerState>>);
 #[zbus::interface(name = "org.kde.kwin.Script")]
 impl PeerScript {
     #[zbus(name = "run")]
-    async fn run(&self, #[zbus(connection)] conn: &zbus::Connection) -> zbus::fdo::Result<()> {
+    async fn run(
+        &self,
+        #[zbus(connection)] conn: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
         let (config, request, wrong_sender, pid) = {
             let mut state = self.0.lock().unwrap();
             state.calls.push("run".into());
+            state
+                .script_paths_run
+                .push(header.path().unwrap().as_str().to_owned());
+            if state.run_error {
+                return Err(zbus::fdo::Error::Failed("controlled script failure".into()));
+            }
             let request = if state.bad_request {
                 "old".into()
             } else {
@@ -336,27 +350,36 @@ struct PeerService {
     bus: PrivateBus,
 }
 
-fn service(address: &str, state: Arc<Mutex<PeerState>>) -> zbus::Connection {
+fn service(
+    address: &str,
+    state: Arc<Mutex<PeerState>>,
+    script_paths: &[&'static str],
+) -> zbus::Connection {
+    let mut builder = zbus::connection::Builder::address(address)
+        .unwrap()
+        .serve_at("/Scripting", PeerScripting(state.clone()))
+        .unwrap();
+    for path in script_paths {
+        builder = builder.serve_at(*path, PeerScript(state.clone())).unwrap();
+    }
     bounded(
         Instant::now() + Duration::from_secs(3),
-        zbus::connection::Builder::address(address)
-            .unwrap()
-            .serve_at("/Scripting", PeerScripting(state.clone()))
-            .unwrap()
-            .serve_at("/0", PeerScript(state))
-            .unwrap()
-            .name("org.kde.KWin")
-            .unwrap()
-            .build(),
+        builder.name("org.kde.KWin").unwrap().build(),
     )
     .unwrap()
     .unwrap()
 }
 
 fn peer() -> (Client, PeerService, Arc<Mutex<PeerState>>) {
+    peer_with_script_paths(&["/0"])
+}
+
+fn peer_with_script_paths(
+    script_paths: &[&'static str],
+) -> (Client, PeerService, Arc<Mutex<PeerState>>) {
     let bus = PrivateBus::start();
     let state = Arc::new(Mutex::new(PeerState::default()));
-    let server = service(&bus.address, state.clone());
+    let server = service(&bus.address, state.clone(), script_paths);
     let mailbox = Mailbox::default();
     let conn = bounded(
         Instant::now() + Duration::from_secs(3),
@@ -382,6 +405,40 @@ fn peer() -> (Client, PeerService, Arc<Mutex<PeerState>>) {
         },
         state,
     )
+}
+
+#[test]
+fn actual_ipc_reads_the_modern_kwin_script_object() {
+    let (mut client, _server, state) = peer_with_script_paths(&["/Scripting/Script0"]);
+    let runtime = PrivateRuntime::new();
+    let result = client
+        .read_in(Instant::now() + READ_BUDGET, &runtime.0)
+        .expect("modern KWin script returns its active window");
+
+    assert!(result.identity.ends_with(WINDOW_A));
+    let state = state.lock().unwrap();
+    assert_eq!(state.calls, ["load", "run", "unload"]);
+    assert_eq!(state.script_paths_run, ["/Scripting/Script0"]);
+    assert!(client.cleanup.is_none());
+}
+
+#[test]
+fn actual_ipc_does_not_run_the_legacy_path_after_a_script_failure() {
+    let (mut client, _server, state) = peer_with_script_paths(&["/Scripting/Script0", "/0"]);
+    state.lock().unwrap().run_error = true;
+    let runtime = PrivateRuntime::new();
+    let error = client
+        .read_in(Instant::now() + READ_BUDGET, &runtime.0)
+        .err()
+        .expect("an executed script failure must stay a failure");
+    assert!(error.contains("controlled script failure"));
+    let conn = client.connection.clone().unwrap();
+    client
+        .cleanup_on(&conn, Instant::now() + READ_BUDGET)
+        .unwrap();
+    let state = state.lock().unwrap();
+    assert_eq!(state.calls, ["load", "run", "unload"]);
+    assert_eq!(state.script_paths_run, ["/Scripting/Script0"]);
 }
 
 struct PrivateRuntime(PathBuf);
@@ -518,7 +575,7 @@ fn actual_ipc_replacing_service_owner_changes_window_identity() {
     )
     .unwrap()
     .unwrap();
-    server.connection = service(&server.bus.address, state);
+    server.connection = service(&server.bus.address, state, &["/0"]);
     let replacement = client
         .read_in(Instant::now() + READ_BUDGET, &runtime.0)
         .unwrap();

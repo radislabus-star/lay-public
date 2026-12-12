@@ -1039,3 +1039,77 @@ fn td125_level_modifier_wire_order_preserves_owned_word_and_space_lease() {
     assert_eq!(output.committed_texts, ["привет "]);
     assert!(output.surrounding_deletes.is_empty());
 }
+
+#[test]
+fn kde_terminal_enter_preserves_rejected_text_but_never_replays_a_late_clear_failure() {
+    for rejected in [false, true] {
+        let mut engine = legacy_engine(
+            "/terminal/late-error",
+            IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS,
+        );
+        engine.config.layout_backend = "kde".into();
+        engine.config.nanda_precognition = false;
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, 'a' as u32));
+        engine.client_context.cursor_cell_width = 9;
+        let focus = engine.terminal_input_focus_receipt().unwrap();
+        assert!(engine.finish_terminal_focus_probe(Some(&focus), true));
+        output.fail_commit = rejected;
+        output.fail_preedit_publication = !rejected;
+        let result = zbus::block_on(engine.process_pressed_key(
+            &mut EngineOutput::test(&mut output),
+            KEY_ENTER,
+            0,
+            0,
+        ));
+        assert!(result.is_err());
+        assert_eq!(output.committed_texts, ["a"]);
+        let retained = if rejected { "a" } else { "" };
+        assert_eq!(engine.composition.buffer, retained);
+        assert_eq!(engine.committed_tail.buffer, retained);
+        assert_eq!(shared_tail(&engine), retained);
+    }
+}
+
+#[test]
+fn kde_terminal_enter_after_late_qualification_ends_only_the_committed_line() {
+    for (backend, confirmed, close) in [
+        ("kde", true, true),
+        ("kde", false, false),
+        ("gnome", true, false),
+    ] {
+        let mut engine = legacy_engine(
+            "/terminal/late-qualification",
+            IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS,
+        );
+        engine.config.layout_backend = backend.into();
+        engine.config.nanda_precognition = false;
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, 'a' as u32));
+        assert_eq!(engine.composition.buffer, "a");
+        engine.client_context.cursor_cell_width = 9;
+        let receipt = engine.terminal_input_focus_receipt().unwrap();
+        assert_eq!(
+            engine.finish_terminal_focus_probe(Some(&receipt), confirmed),
+            confirmed
+        );
+        assert!(press(&mut engine, &mut output, 'b' as u32));
+        assert!(!press(&mut engine, &mut output, KEY_ENTER));
+        assert_eq!(output.committed_texts, ["ab"]);
+        assert!(engine.composition.buffer.is_empty());
+        let expected = if close { "" } else { "ab" };
+        assert_eq!(engine.committed_tail.buffer, expected, "{backend}");
+        assert_eq!(shared_tail(&engine), expected);
+        if close {
+            assert!(!press(&mut engine, &mut output, 'c' as u32));
+            assert_eq!(engine.committed_tail.buffer, "c");
+            assert_eq!(output.committed_texts, ["ab"]);
+        }
+    }
+}

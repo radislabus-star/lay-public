@@ -1,6 +1,8 @@
 // One request, one read on KWin's main thread. No handlers, timers or input.
 (function () {
-    var window = workspace.activeClient;
+    var window = workspace.activeWindow;
+    if (typeof window === "undefined")
+        window = workspace.activeClient;
     callDBus(layQuery.destination, layQuery.path, layQuery.interface, "Observe",
         layQuery.request,
         window ? String(window.internalId) : "",

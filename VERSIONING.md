@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.149`
+- `1.0.150`
+
+1.0.150 fixes Plasma 6 window identification, terminal line boundaries, delayed and rapid-input suffix placement and X11 terminal hint scaling. The WezTerm XIM experiment is excluded.
 
 1.0.149 improves interrupted update recovery, timer reporting and desktop refresh on GNOME and KDE Plasma.
 

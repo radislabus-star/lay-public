@@ -5471,7 +5471,9 @@ impl LayIbusEngine {
         self.client_context.terminal_focus_probe_serial = Some(focus_serial);
         let backend = self.config.active_layout_backend();
         let started = std::time::Instant::now();
-        let is_terminal = super::desktop::focused_window_is_native_terminal(backend).await;
+        let is_terminal =
+            super::desktop::focused_window_is_native_terminal(backend, &mut self.client_context)
+                .await;
         if self.finish_terminal_focus_probe(focus_receipt.as_deref(), is_terminal) {
             let source = if backend == lay::desktop::LayoutBackend::Kde {
                 "canonical_kwin_terminal_window"
@@ -6031,6 +6033,7 @@ pub(crate) struct ClientContextState {
     pub(crate) focus_serial: u64,
     pub(crate) runtime_owner_lease_identity: u64,
     pub(crate) cursor_cell_width: i32,
+    pub(super) kde_terminal_display: Option<super::desktop::kde::TerminalDisplay>,
     pub(crate) hint_cursor_geometry: Option<std::sync::Arc<crate::hint_view::HintCursorGeometry>>,
     pub(crate) terminal_focus_probe_serial: Option<u64>,
     pub(crate) terminal_focus_receipt: Option<String>,
@@ -6067,6 +6070,7 @@ impl ClientContextState {
             focus_serial: crate::engine::next_input_identity(),
             runtime_owner_lease_identity: crate::engine::next_input_identity(),
             cursor_cell_width: 0,
+            kde_terminal_display: None,
             hint_cursor_geometry: None,
             terminal_focus_probe_serial: None,
             terminal_focus_receipt: None,
@@ -7149,6 +7153,7 @@ impl WindowInteraction {
         engine.atomic.active = false;
         trace::record(r#"{"kind":"ibus_focus","stage":"focus_out"}"#);
         engine.client_context.terminal_focus_probe_serial = None;
+        engine.client_context.kde_terminal_display = None;
         engine.client_context.terminal_focus_receipt = None;
         let preserve_active_path = engine.context_handoff_sealed
             || !engine.context_admission_required

@@ -1,7 +1,22 @@
 //! KDE terminal qualification; actual input/edit authority stays common.
 use crate::trace;
+#[path = "terminal/geometry.rs"]
+mod geometry;
+use geometry::Cursor;
+pub(in crate::window_interaction) use geometry::TerminalDisplay;
 
 impl crate::engine::LayIbusEngine {
+    /// An initial key may start a composition before KWin identifies the PTY.
+    /// Enter has just committed that composition and is going to the terminal.
+    pub(crate) fn finish_kde_terminal_line_after_commit(&mut self) {
+        if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            && self.uses_native_terminal_input()
+            && self.composition.buffer.is_empty()
+        {
+            self.close_committed_tail_field();
+        }
+    }
+
     /// Observe the existing native literal path; never emit or admit text here.
     pub(crate) fn observe_kde_native_terminal_input_mode(&mut self, ch: char) {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
@@ -10,6 +25,7 @@ impl crate::engine::LayIbusEngine {
         {
             return;
         }
+        self.note_kde_terminal_key_cell(ch);
         // Native keys enter the terminal literally, even if KDE's group and
         // the selected IBus factory differ. Keep the existing decoder in step
         // with that observed script, without switching factories mid-word.
@@ -28,39 +44,45 @@ pub(in crate::window_interaction) fn native_terminal_focus_purpose_supported(pur
     purpose == 0 || purpose == crate::window_interaction::IBUS_INPUT_PURPOSE_TERMINAL
 }
 
-pub(in crate::window_interaction) fn exact_kde_terminal_window(
-    observation: &crate::kde_focus::Observation,
-) -> bool {
+fn terminal_cursor(observation: &crate::kde_focus::Observation) -> Option<Cursor> {
     // The canonical provider already authenticates KWin's owner, nonce,
     // lifetime and UUID. Its identity is not a title or a client hint.
     if observation.identity.is_empty() {
-        return false;
+        return None;
     }
-    let Ok(window) = serde_json::from_str::<serde_json::Value>(&observation.info) else {
-        return false;
-    };
-    matches!(
-        (
-            window.get("appId").and_then(|v| v.as_str()),
-            window.get("wmClass").and_then(|v| v.as_str()),
-        ),
+    let window = serde_json::from_str::<serde_json::Value>(&observation.info).ok()?;
+    match (
+        window.get("appId").and_then(|v| v.as_str()),
+        window.get("wmClass").and_then(|v| v.as_str()),
+    ) {
         // KWin can leave desktopFileName empty. A conflicting ID fails closed.
-        (Some("" | "kitty" | "kitty.desktop"), Some("kitty"))
-            | (
-                Some("" | "konsole" | "org.kde.konsole" | "org.kde.konsole.desktop"),
-                Some("konsole")
-            )
-            | (
-                Some("" | "org.gnome.Terminal" | "org.gnome.Terminal.desktop"),
-                Some("gnome-terminal")
-            )
-    )
+        (Some("" | "kitty" | "kitty.desktop"), Some("kitty")) => Some(Cursor::Kitty),
+        (Some("" | "konsole" | "org.kde.konsole" | "org.kde.konsole.desktop"), Some("konsole"))
+        | (
+            Some("" | "org.gnome.Terminal" | "org.gnome.Terminal.desktop"),
+            Some("gnome-terminal"),
+        ) => Some(Cursor::Insertion),
+        _ => None,
+    }
 }
 
-pub(in crate::window_interaction::desktop) fn focused_window_is_native_terminal() -> bool {
+#[cfg(test)]
+pub(in crate::window_interaction) fn exact_kde_terminal_window(
+    observation: &crate::kde_focus::Observation,
+) -> bool {
+    terminal_cursor(observation).is_some()
+}
+
+pub(in crate::window_interaction::desktop) fn focused_window_is_native_terminal(
+    context: &mut crate::window_interaction::ClientContextState,
+) -> bool {
+    context.kde_terminal_display = None;
     match crate::kde_focus::read() {
         Ok(observation) => {
-            let matches = exact_kde_terminal_window(&observation);
+            let cursor = terminal_cursor(&observation);
+            context.kde_terminal_display =
+                cursor.map(|cursor| TerminalDisplay::new(context.focus_serial, cursor));
+            let matches = context.kde_terminal_display.is_some();
             trace::record(format!(
                 r#"{{"kind":"ibus_terminal_focus_probe","source":"kwin","matches":{matches}}}"#,
             ));
