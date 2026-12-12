@@ -4,11 +4,39 @@ set -euo pipefail
 SCRIPT="$(readlink -f -- "${BASH_SOURCE[0]}")"
 MODE="${1:---interactive}"
 (( $# <= 1 )) || { echo "Ожидается один режим lay-update." >&2; exit 2; }
+
+desktop="${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-${DESKTOP_SESSION:-}}}"
+is_plasma() {
+    [[ "${desktop,,}" =~ (^|:)(kde|plasma(x11|wayland)?)(:|-|$) ]]
+}
+
+timer_status() {
+    local state active
+    state="$(systemctl --user show lay-auto-update.timer --property=UnitFileState --value)"
+    active="$(systemctl --user show lay-auto-update.timer --property=ActiveState --value)"
+    case "$state" in
+        enabled|enabled-runtime) state=enabled ;;
+        disabled|masked|masked-runtime) state=disabled ;;
+        *) echo "Не удалось определить состояние таймера Lay ($state)." >&2; return 1 ;;
+    esac
+    case "$active" in
+        active) active=enabled ;;
+        inactive|failed) active=disabled ;;
+        *) echo "Состояние таймера Lay не подтверждено ($active)." >&2; return 1 ;;
+    esac
+    # Show whether it runs now. After a write both the live and login state matter.
+    if [[ -n "${1:-}" && ( "$state" != "$1" || "$active" != "$1" ) ]]; then
+        echo "Не удалось применить выбранный режим автообновления." >&2
+        return 1
+    fi
+    echo "$active"
+}
+
 case "$MODE" in
     --menu)
         terminal_command='bash "$1" --interactive; result=$?; printf "\nНажми Enter, чтобы закрыть окно..."; read -r; exit "$result"'
         terminals=(gnome-terminal kgx konsole wezterm kitty xterm)
-        if [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp]lasma ]]; then
+        if is_plasma; then
             terminals=(konsole gnome-terminal kgx wezterm kitty xterm)
         fi
         for terminal in "${terminals[@]}"; do
@@ -24,16 +52,17 @@ case "$MODE" in
         echo "Не найден терминал для обновления Lay. Запусти lay-update в своём терминале." >&2
         exit 1 ;;
     --auto-status)
-        state="$(systemctl --user show lay-auto-update.timer --property=UnitFileState --value)"
-        case "$state" in enabled|enabled-runtime) echo enabled ;; *) echo disabled ;; esac
+        timer_status
         exit 0 ;;
     --auto-enable)
         systemctl --user enable --now lay-auto-update.timer
-        echo enabled; exit 0 ;;
+        timer_status enabled
+        exit 0 ;;
     --auto-disable)
         # Do not cancel an installation already replacing files.
         systemctl --user disable --now lay-auto-update.timer
-        echo disabled; exit 0 ;;
+        timer_status disabled
+        exit 0 ;;
     --check|--interactive|--automatic|--source-only) ;;
     *) echo "Неизвестный режим: $MODE" >&2; exit 2 ;;
 esac
@@ -99,13 +128,31 @@ PY
 )"
 read -r tag version relation source <<<"$release"
 printf '=== проверка обновлений ===\nустановлено: %s\nстабильный релиз: %s\nисточник: %s\n' "$installed" "$version" "$source"
+receipt="$state_dir/installed-release"
+pending="$state_dir/pending-release"
+resume=""
 if [[ "$relation" == current ]]; then
-    echo "✓ обновлений нет, установлена актуальная стабильная версия"; exit 0
+    # Older updaters only left a stale receipt. Limit recovery to an installation
+    # linked to their managed checkout. A standalone install needs no receipt.
+    if [[ -f "$pending" ]]; then
+        resume="$(cat "$pending")"
+    elif [[ -s "$receipt" && -f "$source_dir/.lay-updater-owner" &&
+            -L "$HOME/.local/bin/lay-runtime-control" &&
+            "$(readlink -f "$HOME/.local/bin/lay-runtime-control")" == "$source_dir/scripts/lay-runtime-control.sh" &&
+            "$(cat "$receipt")" != "$tag "* ]]; then
+        resume="legacy"
+    fi
+    if [[ -z "$resume" ]]; then
+        echo "✓ обновлений нет, установлена актуальная стабильная версия"; exit 0
+    fi
+    echo "Обновление Lay $version не завершено. Повторный запуск продолжит установку." >&2
+    [[ "$MODE" != --check ]] || exit 1
 elif [[ "$relation" == newer ]]; then
     echo "Установленная версия новее стабильной; понижение не выполняется."; exit 0
+else
+    echo "Доступно обновление: $installed → $version"
+    [[ "$MODE" != --check ]] || exit 0
 fi
-echo "Доступно обновление: $installed → $version"
-[[ "$MODE" != --check ]] || exit 0
 if [[ "$MODE" == --interactive ]]; then
     read -r -p "Собрать и установить стабильный релиз? [y/N] " answer || answer=""
     case "$answer" in y|Y|yes|YES|д|Д|да|Да) ;; *) echo "Обновление отменено."; exit 0 ;; esac
@@ -122,10 +169,16 @@ if [[ -e "$source_dir" ]]; then
         echo "Отказ: исходники updater изменены; изменения сохранены." >&2; exit 1;
     }
 else
-    mkdir -p "$source_dir"
-    git -C "$source_dir" init --quiet
-    git -C "$source_dir" remote add origin "$repository"
-    printf 'lay-stable-updater-v1\n' > "$source_dir/.lay-updater-owner"
+    # Never leave an unmarked directory at the permanent path on interruption.
+    mkdir -p "${source_dir%/*}"
+    staging="$(mktemp -d "${source_dir%/*}/.init-XXXXXXXX")"
+    trap 'rm -rf -- "$staging"' EXIT
+    git -C "$staging" init --quiet
+    git -C "$staging" remote add origin "$repository"
+    printf 'lay-stable-updater-v1\n' > "$staging/.lay-updater-owner"
+    mv -nT -- "$staging" "$source_dir"
+    [[ ! -e "$staging" ]] || { echo "Каталог обновления уже занят." >&2; exit 1; }
+    trap - EXIT
 fi
 export GIT_TERMINAL_PROMPT=0
 timeout 180 git -C "$source_dir" fetch --quiet --depth=1 origin "refs/tags/$tag"
@@ -136,25 +189,87 @@ source_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$source_dir/Cargo.toml
 [[ "$source_version" == "$version" ]] || {
     echo "Версия исходников не совпадает со стабильным релизом." >&2; exit 1;
 }
-(
-    cd "$source_dir"
-    bash ./install.sh --update
-)
+record_progress() {
+    local tmp
+    tmp="$(mktemp "$state_dir/.release-XXXXXXXX")"
+    printf '%s\n' "$2" > "$tmp"
+    mv -fT -- "$tmp" "$1"
+}
+# A desktop retry belongs to the original graphical endpoint, even if a
+# different display for this user happens to run the next timer job.
+kind=other
+if is_plasma; then kind=kde
+elif [[ "${desktop,,}" =~ (^|:)gnome(:|-|$) ]]; then kind=gnome
+fi
+x_display="${DISPLAY:-}"
+bus="${DBUS_SESSION_BUS_ADDRESS:-}"
+endpoint="$(printf '%s\0' "$kind" "${WAYLAND_DISPLAY:-${x_display%.0}}" "${bus%%,guid=*}" | sha256sum)"
+target="$tag $commit ${endpoint%% *}"
+if [[ "$resume" == "desktop $tag $commit "* || "$resume" == "refresh $tag $commit "* ]]; then
+    if [[ "$resume" != "desktop $target" && "$resume" != "refresh $target" ]]; then
+        echo "Завершите обновление в исходном графическом сеансе Lay." >&2
+        exit 75
+    fi
+else
+    record_progress "$pending" "install $tag $commit"
+    (
+        cd "$source_dir"
+        bash ./install.sh --update
+    )
+fi
 actual="$("$HOME/.local/bin/lay" --version)"
 [[ "$actual" == "lay $version" ]] || {
     echo "Установленная версия не совпадает с релизом: $actual" >&2; exit 1;
 }
-# Respect a stop performed while a long build was running.
-systemctl --user try-restart lay-daemon
-if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-    bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
-elif [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
+if [[ "$resume" != "desktop $target" ]]; then
+    record_progress "$pending" "refresh $target"
+    # Respect a stop performed while a long build was running.
+    systemctl --user try-restart lay-daemon
+    record_progress "$pending" "desktop $target"
+fi
+if [[ "$kind" == kde ]]; then
+    ready_dir="$(mktemp -d "$state_dir/.tray-XXXXXXXX")"
+    trap 'rm -f -- "$ready_dir/ready"; rmdir -- "$ready_dir"' EXIT
+    tray_pid=""
     mapfile -t candidates < <(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$' || true)
     if (( ${#candidates[@]} )); then
         /usr/bin/python3 "$source_dir/scripts/lay_session.py" stop-tray "${candidates[@]}"
     fi
-    nohup "$HOME/.local/bin/lay-kde-tray" 9>&- >"$state_dir/kde-tray.log" 2>&1 &
+    if [[ "$MODE" == --automatic && -n "${INVOCATION_ID:-}" ]]; then
+        # A child of the oneshot service is killed at exit, even with nohup.
+        # Use the same user's manager and pin the updater's graphical session.
+        display_env=()
+        for key in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LAY_CONFIG_PATH; do
+            if [[ -v "$key" ]]; then
+                display_env+=("--setenv=$key")
+            else
+                display_env+=("--property=UnsetEnvironment=$key")
+            fi
+        done
+        unit="lay-kde-tray-$INVOCATION_ID.service"
+        systemd-run --user --quiet --collect --service-type=exec --unit="$unit" "${display_env[@]}" \
+            --setenv="LAY_UPDATE_TRAY_READY_DIR=$ready_dir" \
+            -- "$HOME/.local/bin/lay-kde-tray" 9>&-
+    else
+        LAY_UPDATE_TRAY_READY_DIR="$ready_dir" nohup "$HOME/.local/bin/lay-kde-tray" \
+            9>&- >"$state_dir/kde-tray.log" 2>&1 &
+        tray_pid=$!
+    fi
+    # exec success cannot confirm that Qt constructed the tray and started its event loop.
+    for ((attempt=0; attempt<80; attempt++)); do
+        [[ ! -f "$ready_dir/ready" ]] || break
+        if [[ -n "$tray_pid" ]]; then
+            if ! kill -0 "$tray_pid" 2>/dev/null; then wait "$tray_pid"; break; fi
+        elif (( attempt % 10 == 0 )); then
+            systemctl --user is-active --quiet "$unit" || break
+        fi
+        sleep 0.1
+    done
+    [[ -f "$ready_dir/ready" ]] || { echo "Трей Lay не подтвердил запуск." >&2; exit 1; }
+elif [[ "$kind" == gnome ]]; then
+    bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
 fi
-printf '%s %s\n' "$tag" "$commit" > "$state_dir/installed-release"
+record_progress "$receipt" "$tag $commit"
+rm -f -- "$pending"
 echo "✓ установлен стабильный Lay $version"
 echo "Активный IME продолжит текущую сессию ввода; глобальный IBus не перезапускался."

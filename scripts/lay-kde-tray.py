@@ -764,7 +764,17 @@ def main() -> int:
     if lock is None:
         print("lay-kde-tray: already running", file=sys.stderr)
         return 0
-    return LayTray().run()
+    ready_dir = os.environ.pop("LAY_UPDATE_TRAY_READY_DIR", None)
+    tray = LayTray()
+    if ready_dir:
+        def acknowledge_startup() -> None:
+            try:
+                (Path(ready_dir) / "ready").touch(exist_ok=False)
+            except OSError as error:
+                print(f"lay-kde-tray: cannot acknowledge startup: {error}", file=sys.stderr)
+
+        QTimer.singleShot(0, acknowledge_startup)
+    return tray.run()
 
 
 if __name__ == "__main__":

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.148`
+- `1.0.149`
+
+1.0.149 improves interrupted update recovery, timer reporting and desktop refresh on GNOME and KDE Plasma.
 
 1.0.148 bundles the IME setup launcher and hint diagnostics from the unpublished
 1.0.147 development snapshot with fixes for desktop detection, tray startup

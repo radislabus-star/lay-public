@@ -1,0 +1,32 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "4bd53b6c7a829a03c9e04ff8b73eca4ac2d83698",
+  "change_class": "Session tools and release metadata",
+  "title": "Lay 1.0.149 — Recover interrupted updates and preserve desktop settings",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "owner": "update.sh, including the existing systemd timer controls and desktop refresh. scripts/check-gnome-extension-runtime.sh owns the GNOME check. Clean worktree /home/ubu/projects/lay-updater-149-20261212 from public v1.0.148. Both installed updaters on t480 and Mini match SHA-256 e109e2261b081f0a5255528e3d05a05e593ffbdcd9cc0d6527b5d3ae5e755247. Exclude the earlier unaccepted KWin experiment.",
+  "reason": "On Mini, 1.0.148 is on disk, the user service failed after installation, and installed-release still names 1.0.142. The manager belongs to a locked GNOME session with an enabled, initialized 1.0.142 extension and no Lay endpoint. --check nevertheless said current. The refresh failure is observed, the original trigger is not proven. Investigate stale receipt recovery, a half-created cache, enabled but stopped timer, locked or disabled GNOME extension, and the lifetime and selection of KDE tray sessions independently.",
+  "decision": "Use the existing serialized updater and trusted stable tag. Track an incomplete apply and distinguish file installation from session refresh. Protect the previous successful receipt, a disabled extension and the locked desktop. Match explicit Plasma aliases with the installer, keep the replacement tray independent of the automatic oneshot lifetime and check actual timer state. Do not edit IME, installed clients, desktop settings, service units, routes or runtime packages.",
+  "protected_paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/check-gnome-extension-runtime.sh",
+    "scripts/lay-kde-tray.py",
+    "tests/test_auto_update.py",
+    "tests/test_update_menu.py",
+    "update.sh"
+  ],
+  "runtime_authority_changed": false,
+  "verification": "One failing reproducer per independent defect, then the unchanged installer and menu acceptance suite plus new cases in private homes. Check lifecycle with a real isolated manager job, the KDE adapter and KWin in an isolated Plasma. Test stale source, locks, disabled/stopped state, unavailable GNOME and failure paths. Run full guarded suite, architecture and graph, locked release build, private GTK3/IBus, dependencies, public CI, tag and menu discovery. No user desktop input or install.",
+  "not_tested": "The controller checks alone do not certify native typing, terminal rendering or other clients.",
+  "rollback": "Revert the isolated controller and regression change on its parent. Preserve the existing text owners, engines and user configuration.",
+  "startup_proof": "Before changing only main() in scripts/lay-kde-tray.py. The independent job ran in KWin but the private fixture lacking its IME binary failed to create the Qt tray after a 500 ms process check had already returned success. The test job exited with the correct receipt only after fixing the incomplete fixture. A longer sleep is still racy. Use a single private, short-lived acknowledgement for both menu and timer, written from the first event loop turn after tray.show(). A timeout or process failure leaves the pending state intact. This is a startup receipt, not proof of panel visibility or typing. No changes to tray menus, hints, control policies, or input routes. A normal tray launch has no acknowledgement or polling. Remove both ends together if replaced."
+}

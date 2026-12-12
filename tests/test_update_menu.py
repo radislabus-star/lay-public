@@ -35,6 +35,7 @@ class UpdateMenuTests(unittest.TestCase):
                         PATH=str(self.bin) + os.pathsep + os.environ['PATH'],
                         GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
                         LAY_UPDATE_RELEASE_API=self.api.as_uri())
+        self.env.pop('INVOCATION_ID', None)
         self.git('init', '-q', '-b', 'main')
         self.git('config', 'user.name', 'lay-test')
         self.git('config', 'user.email', 'lay@example.invalid')
@@ -52,6 +53,9 @@ class UpdateMenuTests(unittest.TestCase):
         self.git('clone', '-q', str(self.origin), str(seed))
         (seed / 'scripts').mkdir()
         shutil.copy2(ROOT / 'scripts/lay_session.py', seed / 'scripts')
+        (seed / 'scripts/check-gnome-extension-runtime.sh').write_text(
+            'test -f "$HOME/unlocked" || exit 75\n'
+            'echo refreshed >> "$HOME/extension-log"\n')
         (seed / 'Cargo.toml').write_text('[package]\nname = "lay"\nversion = "0.0.2"\n')
         (seed / 'install.sh').write_text(
             'test "$1" = --update || exit 66\n'
@@ -67,9 +71,10 @@ class UpdateMenuTests(unittest.TestCase):
         self.script('lay', 'echo "lay 0.0.1"')
         self.script('systemctl', 'printf "%s\\n" "$*" >> "$HOME/runtime-calls"\n'
                     'case "$*" in\n'
-                    '*show*) cat "$HOME/timer-state" 2>/dev/null || true ;;\n'
-                    '*enable*) echo enabled > "$HOME/timer-state" ;;\n'
-                    '*disable*) echo disabled > "$HOME/timer-state" ;;\n'
+                    '*ActiveState*) cat "$HOME/timer-active" 2>/dev/null || echo inactive ;;\n'
+                    '*show*) cat "$HOME/timer-state" 2>/dev/null || echo disabled ;;\n'
+                    '*enable*) echo enabled > "$HOME/timer-state"; echo active > "$HOME/timer-active" ;;\n'
+                    '*disable*) echo disabled > "$HOME/timer-state"; echo inactive > "$HOME/timer-active" ;;\n'
                     '*is-active*) exit 3 ;;\n'
                     'esac')
         (self.bin / 'lay-update').symlink_to(self.repo / 'update.sh')
@@ -284,6 +289,8 @@ class UpdateMenuTests(unittest.TestCase):
             if not os.environ.get('OLD_TRAY'):
                 with (home / 'replacement').open('w') as result:
                     print('ready' if (home / 'stopped').exists() else 'overlap', file=result)
+                if 'LAY_UPDATE_TRAY_READY_DIR' in os.environ:
+                    (Path(os.environ['LAY_UPDATE_TRAY_READY_DIR']) / 'ready').touch()
                 sys.exit(0)
             def stop(*args):
                 print('stopping', flush=True)
@@ -342,6 +349,105 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual('--update', (self.home / 'installed').read_text())
         self.assertEqual(previous, receipt.read_text())
         self.assertNotIn('✓ установлен стабильный Lay', result.stdout)
+
+    def test_incomplete_refresh_is_visible_and_resumes_without_a_second_install(self):
+        self.script('systemctl', 'exit 7')
+        self.update('--automatic', expected=7)
+        (self.home / 'installed').unlink()
+        self.script('systemctl', 'echo "$*" >> "$HOME/runtime-calls"')
+        result = self.update('--check', expected=1)
+        self.assertIn('не завершено', result.stderr)
+        self.assertNotIn('обновлений нет', result.stdout)
+        self.assertFalse((self.home / 'runtime-calls').exists())
+        self.update('--interactive', input='n\n')
+        self.assertFalse((self.home / 'runtime-calls').exists())
+        self.update('--automatic')
+        self.assertEqual((self.home / 'runtime-calls').read_text().splitlines(),
+                         ['--user try-restart lay-daemon'])
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertIn('обновлений нет', self.update('--check').stdout)
+        self.assertEqual((self.home / '.state/lay/installed-release').read_text().split(),
+                         ['v0.0.2', self.git('rev-parse', 'HEAD', cwd=self.cache)])
+
+    def test_partial_binary_install_retries_the_installer(self):
+        seed = self.base / 'release-seed'
+        for name in ('install.sh', 'Cargo.toml'):
+            path = seed / name
+            path.write_text(path.read_text().replace('0.0.2', '0.0.3'))
+        with (seed / 'install.sh').open('a') as stream:
+            stream.write('if test ! -f "$HOME/retry"; then touch "$HOME/retry"; exit 33; fi\n')
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                 'commit', '-qam', 'fail once after replacing CLI', cwd=seed)
+        self.git('tag', 'v0.0.3', cwd=seed)
+        self.git('push', '-q', 'origin', 'refs/tags/v0.0.3', cwd=seed)
+        self.api.write_text(json.dumps(dict(tag_name='v0.0.3', draft=False, prerelease=False)))
+        self.update('--automatic', expected=33)
+        (self.home / 'installed').unlink()
+        self.update('--automatic')
+        self.assertTrue((self.home / 'installed').exists())
+
+    def test_legacy_receipt_mismatch_is_not_silently_current(self):
+        self.update('--automatic')
+        (self.bin / 'lay-runtime-control').symlink_to(self.cache / 'scripts/lay-runtime-control.sh')
+        receipt = self.home / '.state/lay/installed-release'
+        receipt.write_text('v0.0.1 ' + 'a' * 40 + '\n')
+        self.assertIn('не завершено', self.update('--check', expected=1).stderr)
+        self.update('--automatic')
+        self.assertTrue(receipt.read_text().startswith('v0.0.2 '))
+
+    def test_first_cache_init_failure_can_be_retried(self):
+        self.script('git', 'if [[ "$*" == *" remote add origin "* ]]; then exit 35; fi\n'
+                           'exec /usr/bin/git "$@"')
+        self.update('--automatic', expected=35)
+        (self.bin / 'git').unlink()
+        self.update('--automatic')
+        self.assertTrue((self.home / 'installed').exists())
+
+    def test_automatic_kde_tray_leaves_the_oneshot_unit(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', INVOCATION_ID='a' * 32)
+        self.script('pgrep', 'exit 1')
+        self.script('lay-kde-tray', 'exit 0')
+        self.script('systemd-run', 'printf "%s\\n" "$@" > "$HOME/launch"; exit 61')
+        self.update('--automatic', expected=61)
+        args = (self.home / 'launch').read_text().splitlines()
+        self.assertIn('--user', args)
+        self.assertIn('--service-type=exec', args)
+        self.assertEqual(args[-1], str(self.bin / 'lay-kde-tray'))
+        self.assertFalse((self.home / '.state/lay/installed-release').exists())
+
+    def test_locked_desktop_cannot_be_acknowledged_from_another_session(self):
+        self.env.update(XDG_CURRENT_DESKTOP='ubuntu:GNOME', DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.update('--automatic', expected=75)
+        (self.home / 'unlocked').touch()
+        for desktop, display in [('', ':602'), ('GNOME', ':603'), ('KDE', ':602')]:
+            self.env.update(XDG_CURRENT_DESKTOP=desktop, DISPLAY=display)
+            self.script('pgrep', 'exit 1')
+            self.script('lay-kde-tray', 'exit 1')
+            self.update('--automatic', expected=75)
+            self.assertFalse((self.home / '.state/lay/installed-release').exists())
+        self.env.update(XDG_CURRENT_DESKTOP='ubuntu:GNOME', DISPLAY=':602')
+        self.update('--automatic')
+        self.assertEqual((self.home / 'extension-log').read_text(), 'refreshed\n')
+        self.assertEqual((self.home / 'runtime-calls').read_text().count('try-restart'), 1)
+
+    def test_tray_process_failure_does_not_record_an_update(self):
+        self.env.update(XDG_CURRENT_DESKTOP='plasmawayland')
+        self.script('pgrep', 'exit 1')
+        self.script('lay-kde-tray', 'sleep 0.75; exit 42')
+        self.update('--automatic', expected=42)
+        self.assertFalse((self.home / '.state/lay/installed-release').exists())
+        self.env['INVOCATION_ID'] = 'b' * 32
+        self.script('systemd-run', 'exit 0')
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / '.state/lay/installed-release').exists())
+
+    def test_tray_early_clean_exit_cannot_certify_initialization(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE')
+        self.script('pgrep', 'exit 1')
+        self.script('lay-kde-tray', 'exit 0')
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / '.state/lay/installed-release').exists())
+        self.assertFalse(list((self.home / '.state/lay').glob('.tray-*')))
 
     def test_unowned_source_directory_is_not_overwritten(self):
         self.cache.mkdir(parents=True)
@@ -453,6 +559,31 @@ class UpdateMenuTests(unittest.TestCase):
         self.script('systemctl', 'echo "bus unavailable" >&2; exit 1')
         self.assertIn('bus unavailable', self.update('--auto-enable', expected=1).stderr)
         self.update('--auto-status', expected=1)
+
+    def test_stopped_timer_is_not_reported_as_running(self):
+        (self.home / 'timer-state').write_text('enabled\n')
+        (self.home / 'timer-active').write_text('inactive\n')
+        self.assertEqual(self.update('--auto-status').stdout.strip(), 'disabled')
+        self.assertEqual(self.update('--auto-enable').stdout.strip(), 'enabled')
+        self.assertEqual(self.update('--auto-status').stdout.strip(), 'enabled')
+
+    def test_running_timer_without_autostart_and_incomplete_disable(self):
+        (self.home / 'timer-active').write_text('active\n')
+        self.assertEqual(self.update('--auto-status').stdout.strip(), 'enabled')
+        self.script('systemctl', 'case "$*" in\n'
+                    '*ActiveState*) echo inactive ;;\n'
+                    '*UnitFileState*) echo enabled ;;\n'
+                    'esac')
+        self.update('--auto-disable', expected=1)
+
+    def test_plasma_session_alias_prefers_konsole(self):
+        self.script('gnome-terminal', 'exit 41')
+        self.script('konsole', 'test "$1" = --separate && test "$2" = -e')
+        for key in ('XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION'):
+            with self.subTest(key=key):
+                self.env[key] = 'plasmax11'
+                self.update('--menu')
+                self.env[key] = ''
 
     def test_source_only_is_explicit_and_never_installs(self):
         self.update('--source-only')

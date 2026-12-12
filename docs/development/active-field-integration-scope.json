@@ -1,26 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "24de86d653041824d958b8caa3eb4b71ecead4de",
+  "base": "4bd53b6c7a829a03c9e04ff8b73eca4ac2d83698",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "AGENTS.md",
     "Cargo.lock",
     "Cargo.toml",
-    "DEVELOPMENT.md",
     "VERSIONING.md",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
-    "install.sh",
+    "scripts/check-gnome-extension-runtime.sh",
     "scripts/lay-kde-tray.py",
-    "scripts/lay-runtime-control.sh",
-    "scripts/lay_session.py",
-    "tests/test_kde_daemon_control.py",
-    "tests/test_kde_ime_startup.py",
-    "tests/test_kde_menu_persistence.py",
+    "tests/test_auto_update.py",
     "tests/test_update_menu.py",
     "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-12-session-148.json"
+  "decision": "docs/architecture/decisions/2026-12-12-session-149.json"
 }

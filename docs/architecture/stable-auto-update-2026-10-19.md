@@ -1,5 +1,42 @@
 # Stable releases and menu auto-update
 
+## 1.0.149 update recovery, 2026-12-12
+
+The installed 1.0.148 updater on Mini reported current despite a failed
+post-install refresh and a 1.0.142 success receipt. GNOME was locked when
+inspected. This does not establish why the earlier invocation stopped.
+The [scope decision](decisions/2026-12-12-session-149.json) is based on
+4bd53b6c. The independent KWin experiment stays out of this release.
+
+Keep release discovery and the existing update lock. Blindly treating the
+CLI version as success misses partial installs. Always reinstalling the same
+version would disrupt healthy desktops, rebuild code and risk replacing
+manual installations. Instead record an in-progress apply before any
+installer writes. Retry a complete installation after installer failure.
+Resume only the session step after successful installation of that same
+tag and commit. Retain the previous successful receipt until the final
+step. Handle older ambiguous receipts conservatively. Never use a receipt
+as download authority. Continue rejecting modified or unrelated checkouts,
+invalid releases and downgrades. Initialize a new cache out of place.
+
+Use the actual timer state and the caller's desktop. Check session lock and
+extension enablement before GNOME refresh. An inactive GNOME extension
+endpoint on a locked desktop cannot establish acceptance. Keep the existing
+explicit repair mode separate. A replacement KDE tray started from the
+timer must outlive the oneshot job without taking over a different display.
+Keep the existing per-display lock and PID checks.
+
+The extra reads, small atomic state writes and service calls are off the
+keystroke path. Bound the desktop probes and retain the one updater lock
+across checks and changes. An interrupted update can require another
+install or refresh. Preserve actionable errors and allow retry. No change
+to candidate retention, ranking, learning, model or delta files, cache
+keys for typing, text ownership, editing, application launchers or IME
+and daemon protocols. No new scheduler or resident process. Revert the
+two scripts together if these contracts regress. The extra state is local
+to the updater. Remove the compatibility check when legacy interrupted
+upgrades are no longer supported. See the decision for validation scope.
+
 Date: 2026-10-19. Owner: `update.sh`; installation owner: `install.sh`.
 User request: a switch in both desktop menus, enabled for this user.
 

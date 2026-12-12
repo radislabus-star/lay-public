@@ -50,6 +50,13 @@ sync_files() {
 reload_extension() {
   if gnome-extensions help reload >/dev/null 2>&1; then
     gnome-extensions reload "$UUID"
+  elif [[ "$FIX" == 0 ]]; then
+    # Remember our own disable across an interrupted disable/enable pair.
+    mkdir -p "$(dirname "$reload_marker")"
+    touch "$reload_marker"
+    gnome-extensions disable "$UUID"
+    sleep 0.2
+    gnome-extensions enable "$UUID"
   else
     gnome-extensions disable "$UUID" 2>/dev/null || true
     sleep 0.2
@@ -76,6 +83,39 @@ if [[ "$missing" == "0" ]]; then
       drift=1
     fi
   done
+fi
+
+reload_marker="${XDG_STATE_HOME:-$HOME/.local/state}/lay/gnome-reload-pending"
+if [[ "$RELOAD" == 1 && "$FIX" == 0 ]]; then
+  # A release refresh is not permission to change the user's extension choice.
+  if (( missing || drift )); then exit 1; fi
+  # Some headless GNOME sessions have no ScreenShield. In that case only
+  # an already responding Lay extension can confirm a live reload target.
+  locked="$(gdbus call --session --timeout 3 --dest org.gnome.ScreenSaver \
+    --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive 2>/dev/null)" || locked=unknown
+  if [[ "$locked" != "(false,)" && "$locked" != unknown ]]; then
+    echo "Обновление расширения Lay отложено. Разблокируйте GNOME и повторите обновление." >&2
+    exit 75
+  fi
+  global_off="$(gsettings get org.gnome.shell disable-user-extensions)"
+  disabled="$(gnome-extensions list --disabled)"
+  if [[ "$global_off" == true ]] || grep -Fxq "$UUID" <<< "$disabled"; then
+    if [[ -e "$reload_marker" ]]; then
+      echo "Включение Lay прервано. Проверьте расширение в GNOME и повторите обновление." >&2
+      exit 1
+    fi
+    echo "GNOME extension disabled. Файлы обновлены, расширение оставлено выключенным."
+    exit 0
+  fi
+  enabled="$(gnome-extensions list --enabled)"
+  if ! grep -Fxq "$UUID" <<< "$enabled"; then
+    echo "Не удалось подтвердить, что расширение Lay включено." >&2
+    exit 1
+  fi
+  if [[ "$locked" == unknown && -z "$(loaded_version)" ]]; then
+    echo "GNOME не подтвердил доступность расширения Lay. Обновление отложено." >&2
+    exit 75
+  fi
 fi
 
 if [[ "$RELOAD" == "1" ]]; then
@@ -105,4 +145,5 @@ if [[ "$missing" == "1" || "$drift" == "1" ]]; then
   exit 1
 fi
 
+if [[ "$RELOAD" == 1 ]]; then rm -f -- "$reload_marker"; fi
 echo "GNOME extension runtime: OK version=$src_ver"

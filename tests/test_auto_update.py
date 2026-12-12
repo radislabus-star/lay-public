@@ -180,13 +180,27 @@ class LoadedExtensionTests(unittest.TestCase):
             commands.mkdir()
             version = json.loads((extension / "metadata.json").read_text())["version-name"]
             stubs = {
-                "gnome-extensions": "exit 0",
+                "gnome-extensions": (
+                    'case "$*" in\n'
+                    '  "list --enabled") test "$TEST_ENDPOINT" = disabled || echo "$UUID";;\n'
+                    '  "list --disabled") if test "$TEST_ENDPOINT" = disabled || test -e "$HOME/off"; then echo "$UUID"; fi;;\n'
+                    '  "help reload") exit 1;;\n'
+                    '  disable*) touch "$HOME/toggled" "$HOME/off";;\n'
+                    '  enable*) test "$TEST_ENDPOINT" != interrupted || exit 17; rm -f "$HOME/off";;\n'
+                    '  *) touch "$HOME/toggled";;\n'
+                    'esac'
+                ),
+                "gsettings": "echo false",
                 "sleep": "exit 0",
                 "gdbus": (
+                    'if [[ "$*" == *"ScreenSaver.GetActive"* ]]; then\n'
+                    '  [[ "$TEST_ENDPOINT" == headless* ]] && exit 1\n'
+                    '  if test "$TEST_ENDPOINT" = locked; then echo "(true,)"; else echo "(false,)"; fi\n'
+                    '  exit 0\nfi\n'
                     'n=$(cat "$HOME/probes" 2>/dev/null || echo 0); n=$((n+1)); '
                     'echo "$n" > "$HOME/probes"\n'
                     'case "$TEST_ENDPOINT" in\n'
-                    'missing) exit 1;;\n'
+                    'missing|headless-inactive) exit 1;;\n'
                     'delayed) test "$n" -ge 3 || exit 1;;\n'
                     'wrong) echo "(\x271.0.0\x27,)"; exit 0;;\n'
                     'esac\nprintf "(\x27%s\x27,)\\n" "$TEST_VERSION"'
@@ -196,12 +210,22 @@ class LoadedExtensionTests(unittest.TestCase):
                 path = commands / name
                 path.write_text("#!/bin/bash\n" + body + "\n")
                 path.chmod(0o755)
-            return subprocess.run(
+            result = subprocess.run(
                 ["bash", str(ROOT / "scripts/check-gnome-extension-runtime.sh")]
                 + (["--reload"] if reload else []),
-                env=dict(os.environ, HOME=str(home), TEST_ENDPOINT=mode,
+                env=dict(os.environ, HOME=str(home), XDG_STATE_HOME=str(home / "state"), TEST_ENDPOINT=mode, UUID=UUID,
                          TEST_VERSION=version, PATH=str(commands) + os.pathsep + os.environ["PATH"]),
                 text=True, capture_output=True, timeout=15)
+            if mode in ("locked", "disabled", "headless-inactive"):
+                self.assertFalse((home / "toggled").exists())
+            if mode == "interrupted":
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue((home / "off").is_file())
+                result = subprocess.run(result.args, env=dict(
+                    os.environ, HOME=str(home), XDG_STATE_HOME=str(home / "state"), TEST_ENDPOINT=mode, UUID=UUID,
+                    TEST_VERSION=version, PATH=str(commands) + os.pathsep + os.environ["PATH"]),
+                    text=True, capture_output=True, timeout=15)
+            return result
 
     def test_missing_loaded_endpoint_is_failure_even_when_files_match(self):
         for reload in (False, True):
@@ -215,6 +239,26 @@ class LoadedExtensionTests(unittest.TestCase):
         result = self.check("delayed", reload=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("runtime: OK", result.stdout)
+
+    def test_locked_gnome_defers_refresh_without_toggling_extension(self):
+        result = self.check("locked", reload=True)
+        self.assertEqual(75, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("runtime: OK", result.stdout)
+
+    def test_deliberately_disabled_extension_stays_disabled(self):
+        result = self.check("disabled", reload=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("disabled", result.stdout)
+        self.assertNotIn("runtime: OK", result.stdout)
+
+    def test_interrupted_reload_cannot_be_mistaken_for_a_disabled_extension(self):
+        result = self.check("interrupted", reload=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("runtime: OK", result.stdout)
+
+    def test_headless_reload_requires_a_responding_extension(self):
+        self.assertEqual(0, self.check("headless", reload=True).returncode)
+        self.assertEqual(75, self.check("headless-inactive", reload=True).returncode)
 
     def test_stale_loaded_version_is_failure(self):
         result = self.check("wrong", reload=True)
