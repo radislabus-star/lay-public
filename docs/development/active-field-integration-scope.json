@@ -1,17 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "3e078f761ac8bf1a92581d47073d8d951a81773f",
+  "base": "9023cde96ba1e6ae506781cf0c6013fa3945de3d",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-ime-client-setup.py",
-    "tests/test_ime_client_setup.py",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay-full-restart.sh",
+    "tests/test_full_restart.py",
+    "tests/test_release_live_install_controller.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-ime-client-setup-154.json"
+  "decision": "docs/architecture/decisions/2026-12-13-detached-recovery-155.json"
 }

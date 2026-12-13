@@ -57,6 +57,15 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
 PY
 }
 
+# Establish recovery responsibility before touching the keyboard or services.
+was_active=0
+if user_systemctl is-active --quiet lay-daemon.service; then
+    was_active=1
+else
+    status=$?
+    [ "$status" -eq 3 ] || exit "$status"
+fi
+
 backend="$(text_backend)"
 if [[ "$backend" == ime || "$backend" == auto ]]; then
     preferred="$(preferred_lay_ime)"
@@ -69,9 +78,7 @@ if [[ "$backend" == ime || "$backend" == auto ]]; then
     fi
 fi
 
-if user_systemctl is-active --quiet lay-daemon.service; then
-    restore_daemon=1
-fi
+restore_daemon=$was_active
 user_systemctl stop lay-daemon.service
 if [ -n "$preferred" ]; then
     stop_lay_ibus_engine
@@ -111,13 +118,20 @@ if ! kde_session; then
 fi
 
 user_systemctl start lay-daemon.service
+user_systemctl is-active --quiet lay-daemon.service
 if [ -n "$preferred" ]; then
     start_ime
     [ "$(timeout 2s ibus engine)" = "$preferred" ]
-    if ! kde_session; then
+    if kde_session; then
+        [ "$(current_kde_ime)" = "$preferred" ]
+    else
         [ "$(current_gnome_layout)" = "$preferred" ]
     fi
 fi
+# A late UI failure must not cycle an already restored daemon and IBus.
+restore_daemon=0
 if kde_session && user_systemctl is-active --quiet lay-kde-tray.service; then
     user_systemctl restart lay-kde-tray.service
 fi
+# A Type=simple service can exit while the IME and tray are coming up.
+user_systemctl is-active --quiet lay-daemon.service

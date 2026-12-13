@@ -326,18 +326,26 @@ launch_full_restart() {
     manager_bus="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
     for key in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR \
         DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
-        DESKTOP_SESSION XDG_CONFIG_HOME XDG_DATA_HOME GTK_IM_MODULE QT_IM_MODULE XMODIFIERS; do
+        DESKTOP_SESSION XDG_CONFIG_HOME XDG_DATA_HOME GTK_IM_MODULE QT_IM_MODULE XMODIFIERS \
+        IBUS_ADDRESS; do
         if [ "${!key+x}" ]; then
             environment+=("--setenv=$key=${!key}")
         else
-            case "$key" in
-                DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_CURRENT_DESKTOP|XDG_SESSION_DESKTOP|DESKTOP_SESSION)
-                    absent+=("$key") ;;
-            esac
+            absent+=("$key")
         fi
     done
+    # The detached worker runs with its own working directory and may inherit
+    # a different login's profile and IBus endpoint from the user manager.
+    if [ -n "${LAY_CONFIG_PATH:-}" ]; then
+        local profile="$LAY_CONFIG_PATH"
+        [[ "$profile" = /* ]] || profile="$PWD/$profile"
+        environment+=("--setenv=LAY_CONFIG_PATH=$profile")
+    else
+        absent+=(LAY_CONFIG_PATH)
+    fi
     case "${XDG_SESSION_TYPE:-}" in
         x11|wayland) environment+=("--setenv=XDG_SESSION_TYPE=$XDG_SESSION_TYPE") ;;
+        *) absent+=(XDG_SESSION_TYPE) ;;
     esac
     if (( ${#absent[@]} )); then
         environment+=("--property=UnsetEnvironment=${absent[*]}")

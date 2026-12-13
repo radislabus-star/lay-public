@@ -34,18 +34,34 @@ if name == 'systemctl':
         print(state.get('engine_unit_pid', 0))
         sys.exit(0)
     if operation == 'show': print('loaded' if state['gnome_unit_loaded'] else 'not-found')
+    if unit == 'lay-daemon.service':
+        if operation == 'is-active':
+            if state.get('daemon_check_error'): sys.exit(1)
+            if state.get('started_dead'): sys.exit(3)
+        if operation == 'start' and state.get('daemon_died'):
+            state['started_dead'] = True
+            p.write_text(json.dumps(state))
     if operation in ('is-active', 'is-enabled'):
         if unit == 'lay-l3-online.service':
             active = state.get('l3_enabled', state['l3_active']) if operation == 'is-enabled' else state['l3_active']
             sys.exit(0 if active else 3)
         if unit == 'lay-kde-tray.service': sys.exit(0 if state.get('tray_active') else 3)
     if operation == 'restart' and unit == state.get('fail_unit'): sys.exit(7)
+    if operation == 'restart' and unit == 'lay-kde-tray.service' and state.get('died_at_tray'):
+        state['started_dead'] = True
+        p.write_text(json.dumps(state))
     if operation == 'restart' and unit == 'org.freedesktop.IBus.session.GNOME.service':
         state['engine'] = ''; state['restarted'] = True; p.write_text(json.dumps(state))
     sys.exit(0)
 ''')
 STUB = STUB.replace("if name == 'ibus':", """if name == 'ibus' and args == ['restart']:
     state['engine'] = ''; state['restarted'] = True; p.write_text(json.dumps(state)); sys.exit(0)
+if (name == 'ibus' and args == ['engine'] and state.get('change_on_confirmation')
+        and state.get('restarted') and state['engine'].startswith('lay-ime-')):
+    state['confirmations'] = state.get('confirmations', 0) + 1
+    if state['confirmations'] == 2:
+        state['index'] = 1 - state['index']
+    p.write_text(json.dumps(state))
 if name == 'ibus' and state.get('restarted') and os.environ.get('IBUS_ADDRESS'):
     sys.exit(89)
 if name == 'ibus':""")
@@ -73,6 +89,7 @@ class FullRestartTests(unittest.TestCase):
                         XDG_SESSION_DESKTOP='', DESKTOP_SESSION='',
                         DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent-isolated-bus',
                         STUB_STATE=str(self.state), STUB_LOG=str(self.log))
+        self.env.pop('LAY_CONFIG_PATH', None)  # Only an explicit test profile may override the fixture.
 
     def run_worker(self, *, kde=False, index=1, backend='ime', **extra):
         state = dict(kde=kde, index=index, layouts=[['us', 'English', ''], ['ru', 'Russian', '']],
@@ -225,6 +242,67 @@ class FullRestartTests(unittest.TestCase):
         self.assertNotIn('--setenv=XDG_SESSION_TYPE=tty', self.commands()[-1])
         for assignment in manager.splitlines():
             self.assertIn(f'--setenv={assignment}', self.commands()[-1])
+
+    def launch_restart(self):
+        self.state.write_text("{}")
+        result = subprocess.run(['bash', str(ROOT / 'scripts/lay-runtime-control.sh'), 'full-restart'],
+                                env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = self.commands()[-1]
+        self.assertEqual(command[0], 'systemd-run')
+        return command
+
+    def test_detached_restart_keeps_the_callers_session_profile(self):
+        profile = self.home / "Plasma X11.json"
+        self.env['LAY_CONFIG_PATH'] = str(profile)
+        self.assertIn(f'--setenv=LAY_CONFIG_PATH={profile}', self.launch_restart())
+        self.env.pop('LAY_CONFIG_PATH')
+        self.assertTrue(any('LAY_CONFIG_PATH' in a.split('=', 2)[-1].split()
+                            for a in self.launch_restart() if a.startswith('--property=UnsetEnvironment=')))
+
+    def test_detached_worker_never_borrows_another_sessions_ibus_socket(self):
+        self.env.update(DISPLAY=':10.0', XDG_CURRENT_DESKTOP='KDE')
+        for key in ('XDG_SESSION_TYPE', 'IBUS_ADDRESS', 'WAYLAND_DISPLAY'):
+            self.env.pop(key, None)
+        absent = next(a.split('=', 2)[-1].split() for a in self.launch_restart()
+                      if a.startswith('--property=UnsetEnvironment='))
+        for key in ('IBUS_ADDRESS', 'XDG_SESSION_TYPE', 'WAYLAND_DISPLAY'):
+            self.assertIn(key, absent)
+        self.env['IBUS_ADDRESS'] = 'unix:path=/private/ibus'
+        command = self.launch_restart()
+        self.assertIn('--setenv=IBUS_ADDRESS=unix:path=/private/ibus', command)
+        self.assertFalse(any('IBUS_ADDRESS' in a for a in command
+                             if a.startswith('--property=UnsetEnvironment=')))
+
+    def test_manager_error_is_not_an_inactive_daemon(self):
+        result, _, calls = self.run_worker(kde=True, daemon_check_error=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(c[:3] == ['systemctl', '--user', 'stop'] for c in calls))
+        self.assertFalse(any(c[0] in ('ibus', 'gsettings') for c in calls))
+
+    def test_full_restart_verifies_actual_daemon_before_notifying(self):
+        result, _, _ = self.run_worker(kde=True, daemon_died=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('полный перезапуск завершён', result.stdout)
+
+    def test_kde_layout_change_during_final_ibus_readback_fails_confirmation(self):
+        result, state, _ = self.run_worker(kde=True, change_on_confirmation=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('полный перезапуск завершён', result.stdout)
+        self.assertEqual(state['index'], 0)
+
+    def test_daemon_exit_during_tray_restart_cannot_report_success(self):
+        result, _, calls = self.run_worker(kde=True, tray_active=True, died_at_tray=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('полный перезапуск завершён', result.stdout)
+        self.assertEqual(calls.count(['systemctl', '--user', 'start', 'lay-daemon.service']), 1)
+        self.assertEqual(calls.count(['ibus', 'engine', 'lay-ime-ru']), 1)
+
+    def test_late_tray_failure_does_not_repeat_keyboard_activation(self):
+        result, _, calls = self.run_worker(kde=True, tray_active=True, fail_unit='lay-kde-tray.service')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls.count(['systemctl', '--user', 'start', 'lay-daemon.service']), 1)
+        self.assertEqual(calls.count(['ibus', 'engine', 'lay-ime-ru']), 1)
 
     def test_launcher_failure_is_propagated(self):
         self.state.write_text(json.dumps(dict(launch_status=7)))

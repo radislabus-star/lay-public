@@ -1,0 +1,57 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9023cde96ba1e6ae506781cf0c6013fa3945de3d",
+  "protected_paths": [
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay-full-restart.sh",
+    "tests/test_full_restart.py",
+    "tests/test_release_live_install_controller.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Keep explicit full recovery within the requesting login",
+  "reason": "The detached worker could inherit another session profile or IBus endpoint, accept a failed daemon as recovered or activate the keyboard again on a late tray error.",
+  "decision": "Modify only the explicit launcher and recovery worker. Keep the existing dispatch and engine helpers byte-identical. Pin the reviewed launcher bytes, retaining the exact projection of all legacy operations in the parent and its negative test. Recheck the requested desktop after recovery and isolate optional tray failures.",
+  "impact_analysis": "Preserve all established keyboard and IME routes, desktop-specific adapters, layout authority, corrections, user work and running installations. Check affected helper behaviour in isolation. Keep ownership and execution separated.",
+  "verification": "Validate the request in isolated Plasma and execute the worker with controlled GNOME and KDE services, including failure interleavings. Verify both whole-file and unchanged legacy hashes, packaging, security, and regression gates. Original v1.0.124 reverse projection matched v1.0.123. Before editing, both obsolete hashes failed on Mini. Verify exact parent dispatch after editing and fail any additional delta.",
+  "not_tested": "No acceptance claimed for existing user windows. No live installation or reconfiguration.",
+  "guard_change": "Both hash assertions already fail on the unmodified parent. Keep whole-file equality and the deliberate broken dispatch check. Rebind the legacy projection only to the independently verified bytes of v1.0.148 through v1.0.153, which introduced the existing login isolation and profile selection after the original v1.0.124 launcher. No 1.0.155 source can supply this projection.",
+  "controller_history": {
+    "v1.0.124": {
+      "sha256": "066d844db60ff54818e0ca3c4daeb830b28e84587df14a04c6a405bc6ae62192",
+      "legacy_projection": "92843cc812c6fe2203a770aa50df36a46c98a36f6c20bc0ae751f14fde4ae1e4"
+    },
+    "v1.0.145": {
+      "sha256": "6e4eb9a860ce5462aa2174a0ecc5dd46552f087a7545088ca2d7624fd06c96aa",
+      "legacy_projection": "330fafd295b013b9487433a16da4008d56df6a2fbc42bb0599ad8c7c651ea2f7"
+    },
+    "v1.0.146": {
+      "sha256": "7bc6009d62ef2a3bfc278652c5faba2815d7e32eafbad9df3841df077772dfdd",
+      "legacy_projection": "75efae24f2764538b9366e101f98b24e1fe85b712533c7cfc45b464d77ee909a"
+    },
+    "v1.0.148": {
+      "sha256": "ed1027b085d856a6fd6fca342d4377cee03a1e57948236d424a6ad1b6ed3084b",
+      "legacy_projection": "dafc03e30a841d53c72d52fedddea9db10cd8a1519631d8eb7889e9542d961f1"
+    },
+    "v1.0.153": {
+      "sha256": "ed1027b085d856a6fd6fca342d4377cee03a1e57948236d424a6ad1b6ed3084b",
+      "legacy_projection": "dafc03e30a841d53c72d52fedddea9db10cd8a1519631d8eb7889e9542d961f1"
+    }
+  }
+}
