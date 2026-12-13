@@ -1,17 +1,17 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "47880ea23793ca523f9e04fde7ca932406675c05",
+  "base": "3e078f761ac8bf1a92581d47073d8d951a81773f",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-input-access.py",
-    "tests/test_input_access_diagnostic.py",
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-input-access-153.json"
+  "decision": "docs/architecture/decisions/2026-12-13-ime-client-setup-154.json"
 }

@@ -251,6 +251,140 @@ class ClientSetupTests(unittest.TestCase):
         self.assertFalse(self.config.exists())
         self.assertFalse(self.desktop.exists())
 
+    def test_preexisting_user_copy_identical_to_package_survives_setup_removal(self):
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.write_text(DESKTOP)
+        self.run_setup()
+        self.run_setup()
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_text(), DESKTOP)
+
+    def test_user_links_are_not_detached_by_an_atomic_write(self):
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.symlink_to(self.source)
+        self.run_setup(ok=False)
+        self.assertTrue(self.desktop.is_symlink())
+        self.assertEqual(self.source.read_text(), DESKTOP)
+        self.assertFalse(self.config.exists())
+
+    def test_malformed_desktop_is_never_left_partially_managed(self):
+        invalid = "Name=Kitty\nExec=kitty\n"
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.write_text(invalid)
+        self.run_setup(ok=False)
+        self.assertEqual(self.desktop.read_text(), invalid)
+        self.assertFalse(self.config.exists())
+
+    def test_damaged_user_launcher_does_not_hide_status(self):
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.write_bytes(b"Bad UTF-8: \xff")
+        report = json.loads(self.run_setup("--json").stdout)
+        self.assertFalse(report["kitty_launcher_configured"])
+        self.assertTrue(any("kitty.desktop" in item for item in report["problems"]))
+
+    def test_existing_marker_is_not_a_proof_for_a_changed_kitty_exec(self):
+        self.run_setup()
+        path = self.desktop
+        path.write_text(path.read_text().replace("/usr/bin/env GLFW_IM_MODULE=ibus ", ""))
+        report = json.loads(self.run_setup("--json").stdout)
+        self.assertFalse(report["kitty_launcher_configured"])
+
+    def test_incomplete_xdg_variables_never_turn_cwd_into_a_profile(self):
+        for value in ("", "relative"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as working:
+                env = dict(self.env, XDG_DATA_HOME=value, XDG_CONFIG_HOME=value)
+                result = subprocess.run(["python3", str(SCRIPT)], cwd=working, env=env,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(list(Path(working).iterdir()), [])
+                self.assertTrue((self.home / ".config/environment.d/90-lay-glfw-ime.conf").is_file())
+                self.assertTrue((self.home / ".local/share/applications/kitty.desktop").is_file())
+
+    def test_plasma_session_aliases_and_explicit_gnome_keep_separate_setup_decisions(self):
+        spec = importlib.util.spec_from_file_location("lay_setup", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        report = dict(engine="lay-ime-ru", conflicts=[], modules=dict(module.MODULES, QT_IM_MODULE=None))
+        for key in ("XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "XDG_CURRENT_DESKTOP"):
+            with patch.dict(os.environ, {key:"plasmax11", "XDG_SESSION_TYPE":"x11"}, clear=True):
+                self.assertTrue(module.needs_setup(report))
+                os.environ["XDG_CURRENT_DESKTOP"] = "GNOME"
+                self.assertFalse(module.needs_setup(report))
+    def test_action_only_launcher_is_not_a_valid_main_entry(self):
+        self.desktop.parent.mkdir(parents=True)
+        invalid = "[Desktop Entry]\nName=Kitty\n[Desktop Action New]\nExec=kitty\n"
+        self.desktop.write_text(invalid)
+        self.run_setup(ok=False)
+        self.assertEqual(self.desktop.read_text(), invalid)
+        self.assertFalse(self.config.exists())
+
+    def test_command_argument_is_not_an_environment_assignment(self):
+        self.run_setup()
+        original = self.desktop.read_text().replace("/usr/bin/env GLFW_IM_MODULE=ibus kitty",
+                                                    "kitty -e echo GLFW_IM_MODULE=ibus")
+        self.desktop.write_text(original)
+        self.assertFalse(json.loads(self.run_setup("--json").stdout)["kitty_launcher_configured"])
+        self.run_setup(ok=False)
+        self.assertEqual(self.desktop.read_text(), original)
+
+    def test_setup_will_not_certify_an_ineffective_or_invalid_command(self):
+        self.desktop.parent.mkdir(parents=True)
+        for command in ('env -i kitty', 'env GLFW_IM_MODULE=ibus env GLFW_IM_MODULE=fcitx kitty',
+                        'kitty "unterminated', 'env GLFW_IM_MODULE=ibus /bin/false'):
+            with self.subTest(command=command):
+                original = "[Desktop Entry]\nType=Application\nName=Kitty\nExec=" + command + "\n"
+                self.desktop.write_text(original)
+                self.run_setup(ok=False)
+                self.assertEqual(self.desktop.read_text(), original)
+                self.assertFalse(self.config.exists())
+
+    def test_custom_launcher_permissions_survive_setup_and_removal(self):
+        self.desktop.parent.mkdir(parents=True)
+        for mode in (0o600, 0o755):
+            with self.subTest(mode=mode):
+                self.desktop.write_text(DESKTOP)
+                self.desktop.chmod(mode)
+                self.run_setup()
+                self.assertEqual(self.desktop.stat().st_mode & 0o777, mode)
+                self.run_setup('--remove')
+                self.assertEqual(self.desktop.stat().st_mode & 0o777, mode)
+
+    @unittest.skipUnless(os.environ.get('DISPLAY'), 'requires an isolated X server')
+    def test_plasma_dialog_updates_its_own_menu_cache(self):
+        try:
+            import gi
+            gi.require_version('Gtk', '3.0')
+            from gi.repository import GLib, Gtk
+        except (ImportError, ValueError):
+            self.skipTest("GTK3 unavailable")
+        spec = importlib.util.spec_from_file_location('lay_setup', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        def activate():
+            for window in Gtk.Window.list_toplevels():
+                if window.get_title() == 'Подсказки Lay':
+                    for child in window.get_child().get_children():
+                        if isinstance(child, Gtk.Button) and child.get_label().startswith('Настроить'):
+                            child.clicked()
+                    window.destroy()
+                    return False
+            Gtk.main_quit()
+            return False
+
+        env = dict(self.env, XDG_DATA_HOME='relative', XDG_CURRENT_DESKTOP='KDE',
+                   KDE_SESSION_VERSION='6', DISPLAY=os.environ['DISPLAY'])
+        with patch.dict(os.environ, env, clear=True), patch.object(module, 'configure'), \
+                patch.object(Gtk.Window, 'show_all'), \
+                patch.object(module, 'status', return_value={'problems': []}), \
+                patch.object(module.shutil, 'which', side_effect=lambda command: command), \
+                patch.object(module.subprocess, 'run') as invoke:
+            GLib.idle_add(activate)
+            module.show_dialog()
+        self.assertEqual([call.args[0] for call in invoke.call_args_list],
+                         [['update-desktop-database', str(self.home / '.local/share/applications')],
+                          ['kbuildsycoca6', '--noincremental']])
+
     def test_installed_setup_link_is_executable(self):
         shortcut = self.home / "lay-ime-setup"
         shortcut.symlink_to(SCRIPT)

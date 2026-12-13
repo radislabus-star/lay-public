@@ -1,0 +1,32 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "3e078f761ac8bf1a92581d47073d8d951a81773f",
+  "protected_paths": [
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Keep user launchers recoverable and detect incomplete IME setup",
+  "reason": "An existing desktop entry can be lost when it equals the package default. A marker alone can also mask a broken Kitty startup or an invalid launcher.",
+  "decision": "Restrict edits to the explicit, reversible client setup helper. Preserve original launchers and linked files, validate effective Exec entries, resolve XDG defaults and report Plasma X11 setup separately. Keep manual and automatic text routes, live settings and installations untouched.",
+  "impact_analysis": "Preserve all established keyboard and IME routes, desktop-specific adapters, layout authority, corrections, user work and running installations. Check affected helper behaviour in isolation. Keep ownership and execution separated.",
+  "verification": "Prove the old failures, check setup, status, removal and desktop controls with temporary profiles and Plasma X11. Verify no real desktop settings change.",
+  "not_tested": "No acceptance claimed for existing user windows. No live installation or reconfiguration."
+}

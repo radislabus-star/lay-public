@@ -12,11 +12,17 @@ import tempfile
 
 MARKER = "# Managed by Lay: GLFW IBus client\n"
 DESKTOP_MARKER = "X-Lay-IBus-Launcher=true\n"
+LOCAL_COPY = "# Managed by Lay: preserve the existing user launcher\n"
 EXEC_MARKER = "# Managed by Lay: GLFW IBus Exec\n"
 EXEC_PREFIX = "/usr/bin/env GLFW_IM_MODULE=ibus "
 COMMAND_MARKER = "# Managed by Lay: Kitty IBus command"
 MODULES = {"GTK_IM_MODULE": "ibus", "QT_IM_MODULE": "ibus",
            "XMODIFIERS": "@im=ibus", "GLFW_IM_MODULE": "ibus"}
+
+
+def user_dir(key, default):
+    path = Path(os.environ.get(key, ""))
+    return path if path.is_absolute() else Path.home() / default
 
 
 def session_files(config):
@@ -111,24 +117,66 @@ def remove_kitty_command(home):
             os.replace(original, path)
 
 
+def launcher_commands(text):
+    """Return Exec entries only if the main group has a single usable command."""
+    groups = []
+    commands = []
+    has_main = False
+    for line in text.splitlines():
+        if line.startswith("[") and line.endswith("]"):
+            groups.append(line)
+        elif line.startswith("Exec="):
+            if not groups or not line[5:].strip():
+                return []
+            if groups[-1] == "[Desktop Entry]":
+                if has_main:
+                    return []
+                has_main = True
+            commands.append(line[5:])
+    return commands if has_main and groups.count("[Desktop Entry]") == 1 else []
+
+
+def sets_ibus(command):
+    """An argument passed to Kitty is not an environment assignment."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    if not words or words[0] not in ("env", "/usr/bin/env", "/bin/env"):
+        return False
+    selected = None
+    for word in words[1:]:
+        if word in ("env", "/usr/bin/env", "/bin/env"):
+            continue
+        key, sep, value = word.partition("=")
+        if not sep or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", key):
+            return selected == "ibus" and Path(word).name == "kitty"
+        if key == "GLFW_IM_MODULE":
+            selected = value
+    return False
+
+
 def configure(remove=False):
     home = Path.home()
-    config = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
-    data = Path(os.environ.get("XDG_DATA_HOME", home / ".local/share"))
-    roots = [Path(p) for p in os.environ.get(
-        "XDG_DATA_DIRS", "/usr/local/share:/usr/share"
-    ).split(":") if p]
+    config = user_dir("XDG_CONFIG_HOME", ".config")
+    data = user_dir("XDG_DATA_HOME", ".local/share")
+    search = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    roots = [Path(p) for p in search.split(":") if Path(p).is_absolute()]
     source = next((p / "applications/kitty.desktop" for p in roots
                    if (p / "applications/kitty.desktop").is_file()), None)
     desktop = data / "applications/kitty.desktop"
     envs = session_files(config)
     previous = previous_session_files(config)
+    for path in (desktop, *envs):
+        if path.is_symlink():
+            raise RuntimeError(f"preserving linked user setting: {path}")
+    mode = desktop.stat().st_mode & 0o777 if desktop.is_file() else 0o644
     if remove:
         remove_kitty_command(home)
         for path, content in envs.items():
             if path.is_file() and path.read_text() in (content, previous[path]):
                 path.unlink()
-        if desktop.is_file() and DESKTOP_MARKER in desktop.read_text():
+        if desktop.is_file() and DESKTOP_MARKER in desktop.read_text().splitlines(keepends=True):
             original = desktop.read_text().splitlines(keepends=True)
             lines = []
             for index, line in enumerate(original):
@@ -140,21 +188,20 @@ def configure(remove=False):
                     line = "Exec=" + line[len("Exec=" + EXEC_PREFIX):]
                 lines.append(line)
             # A legacy global marker cannot prove ownership of each Exec prefix.
-            text = "".join(lines).replace(DESKTOP_MARKER, "")
-            if source and text == source.read_text():
+            text = "".join(line for line in lines if line not in (DESKTOP_MARKER, LOCAL_COPY))
+            if LOCAL_COPY not in original and source and text == source.read_text():
                 desktop.unlink()
             else:
-                write(desktop, text)
+                write(desktop, text, mode=mode)
         return "removed owned GLFW setup; preserved other settings"
     conflicts = [key for key, value in MODULES.items()
                  if os.environ.get(key) not in (None, "", value)]
     if conflicts:
         raise RuntimeError("another input method is selected: " + ", ".join(conflicts))
-    text = desktop.read_text() if desktop.is_file() else source.read_text() if source else ""
-    for line in text.splitlines():
-        if line.startswith("Exec=") and "GLFW_IM_MODULE=" in line:
-            if not re.search(r"(?:^|\s)GLFW_IM_MODULE=ibus(?:\s|$)", line[5:]):
-                raise RuntimeError("Kitty launcher explicitly selects another input method")
+    local = desktop.is_file()
+    text = desktop.read_text() if local else source.read_text() if source else ""
+    if (local or source) and not launcher_commands(text):
+        raise RuntimeError("preserving incomplete Kitty launcher")
     for path, content in envs.items():
         if path.exists() and path.read_text() not in (content, previous[path]):
             raise RuntimeError(f"preserving existing custom file: {path}")
@@ -166,10 +213,14 @@ def configure(remove=False):
             line = "Exec=" + EXEC_PREFIX + line[5:]
         lines.append(line)
     text = "".join(lines)
-    if DESKTOP_MARKER not in text:
-        text = text.replace("[Desktop Entry]\n", "[Desktop Entry]\n" + DESKTOP_MARKER, 1)
+    if DESKTOP_MARKER not in lines:
+        marker = DESKTOP_MARKER + (LOCAL_COPY if local else "")
+        text = text.replace("[Desktop Entry]\n", "[Desktop Entry]\n" + marker, 1)
     if text:
-        write(desktop, text)
+        commands = launcher_commands(text)
+        if not commands or not all(sets_ibus(command) for command in commands):
+            raise RuntimeError("Kitty launcher does not confirm IBus, preserving existing settings")
+        write(desktop, text, mode=mode)
     for path, content in envs.items():
         write(path, content)
     if command:
@@ -205,12 +256,18 @@ def status():
         result = subprocess.run(["ibus", "engine"], text=True,
                                 capture_output=True, timeout=2)
         engine = result.stdout.strip() if result.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
         engine = None
-    data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
-    desktop = data / "applications/kitty.desktop"
-    configured = desktop.is_file() and DESKTOP_MARKER in desktop.read_text()
+    desktop = user_dir("XDG_DATA_HOME", ".local/share") / "applications/kitty.desktop"
+    configured = False
     problems = []
+    try:
+        text = desktop.read_text() if desktop.is_file() else ""
+        commands = launcher_commands(text)
+        configured = (DESKTOP_MARKER.strip() in text.splitlines() and bool(commands)
+                      and all(sets_ibus(cmd) for cmd in commands))
+    except (OSError, UnicodeError):
+        problems.append("Не удалось прочитать kitty.desktop. Проверьте файл запуска Kitty.")
     hints = hint_status()
     if hints == "fast-input":
         problems.append("В Lay выбран «Быстрый ввод». Для подсказок выбери «Режим ввода → IME-подсказки».")
@@ -262,6 +319,13 @@ def status():
                 problems=problems, client_acceptance="NOT_TESTED")
 
 
+def plasma_desktop():
+    desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("XDG_SESSION_DESKTOP")
+               or os.environ.get("DESKTOP_SESSION", ""))
+    return any(re.fullmatch(r"(kde|plasma(x11|wayland)?)(-.*)?", item)
+               for item in desktop.casefold().split(":"))
+
+
 def show_dialog():
     import gi
     gi.require_version("Gtk", "3.0")
@@ -284,12 +348,18 @@ def show_dialog():
     def setup(_button):
         try:
             configure()
-            for command in (["update-desktop-database", str(Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "applications")],
-                            ["kbuildsycoca5", "--noincremental"]):
+            applications = user_dir("XDG_DATA_HOME", ".local/share") / "applications"
+            commands = [["update-desktop-database", str(applications)]]
+            if plasma_desktop():
+                version = os.environ.get("KDE_SESSION_VERSION")
+                if version not in ("5", "6"):
+                    version = "6" if shutil.which("kbuildsycoca6") else "5"
+                commands.append(["kbuildsycoca" + version, "--noincremental"])
+            for command in commands:
                 if shutil.which(command[0]):
                     subprocess.run(command, capture_output=True, timeout=15, check=False)
             refresh("Настройки сохранены. Открой новое окно Kitty обычным способом. Для остальных приложений может потребоваться повторный вход в сеанс.")
-        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        except (OSError, RuntimeError, UnicodeError, subprocess.TimeoutExpired) as error:
             refresh("Настройка не завершена: " + str(error))
 
     button = Gtk.Button(label="Настроить приложения для подсказок")
@@ -313,8 +383,8 @@ def needs_setup(report):
         return True
     # GNOME and native Wayland clients can connect without these variables.
     # Their absence alone is not evidence of a broken application connection.
-    kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
-    x11 = os.environ.get("XDG_SESSION_TYPE") == "x11"
+    kde = plasma_desktop()
+    x11 = os.environ.get("XDG_SESSION_TYPE", "").lower() == "x11"
     return kde and x11 and (
         any(not report["modules"][key] for key in
             ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"))
@@ -338,7 +408,7 @@ def main():
                 show_dialog()
         else:
             print(configure(args.remove))
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, UnicodeError) as error:
         parser.exit(1, f"Lay IME client setup: {error}\n")
 
 

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.153`
+- `1.0.154`
+
+1.0.154 preserves user desktop launchers and checks effective IME client configuration
 
 1.0.153 aligns keyboard access diagnostics with native remote session capabilities and isolates setup prompts
 
