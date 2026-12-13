@@ -164,8 +164,14 @@ session_lay_ibus_engines() {
     local helper
     local -a candidates
     helper="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lay_session.py"
-    mapfile -t candidates < <(pgrep -u "$(id -u)" -f '(^|/)lay-ibus-engine --ibus( --managed)?$' || true)
-    if (( ${#candidates[@]} )); then
+    local matches result=0
+    matches="$(pgrep -u "$(id -u)" -f '(^|/)lay-ibus-engine --ibus( --managed)?$')" || result=$?
+    # For diagnostic reads, pgrep 1 means no matches. Other errors are unknown.
+    if [[ "${2:-}" == report ]] && (( result > 1 )); then
+        return "$result"
+    fi
+    if [[ -n "$matches" ]]; then
+        mapfile -t candidates <<< "$matches"
         /usr/bin/python3 "$helper" "$1" "${candidates[@]}"
     fi
 }
@@ -396,14 +402,24 @@ case "${1:-status}" in
         fi
         ;;
     status)
-        printf 'daemon='
-        user_systemctl is-active lay-daemon.service || true
-        printf 'ime_processes='
-        session_lay_ibus_engines list | wc -l
-        printf 'gnome_layout='
-        current_gnome_layout || true
-        printf 'ibus_engine='
-        timeout 1s ibus engine || true
+        daemon="$(user_systemctl is-active lay-daemon.service || true)"
+        printf 'daemon=%s\n' "${daemon:-unknown}"
+        report_status=0
+        if ! count="$(session_lay_ibus_engines list report | wc -l)"; then
+            report_status=1
+            count=unknown
+        fi
+        printf 'ime_processes=%s\n' "$count"
+        if kde_session; then
+            map="$(current_kde_ime)" || map=
+            printf 'kde_layout=%s\n' "${map:-unknown}"
+        else
+            map="$(current_gnome_layout)" || map=
+            printf 'gnome_layout=%s\n' "${map:-unknown}"
+        fi
+        engine="$(timeout 1s ibus engine)" || engine=
+        printf 'ibus_engine=%s\n' "${engine:-unknown}"
+        exit "$report_status"
         ;;
     *)
         echo "usage: lay-runtime-control {daemon-start|daemon-stop|daemon-restart|daemon-is-active|start|stop|restart|full-restart|channel [ime|uinput|auto]|status}" >&2

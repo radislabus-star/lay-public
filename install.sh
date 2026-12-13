@@ -99,6 +99,14 @@ base_packages_for_pm() {
     esac
 }
 
+kde_layout_data_for_pm() {
+    case "$1" in
+        apt) echo "xkb-data" ;;
+        pacman|rpm-ostree|dnf|yum) echo "xkeyboard-config" ;;
+        *) echo "" ;;
+    esac
+}
+
 kde_packages_for_pm() {
     pm="$1"
     case "$pm" in
@@ -126,6 +134,7 @@ if [ "${1:-}" = "--check-platform" ]; then
     echo "package_manager=$pm"
     echo "base_packages=$(base_packages_for_pm "$pm")"
     echo "kde_packages=$(kde_packages_for_pm "$pm")"
+    echo "kde_layout_data=$(kde_layout_data_for_pm "$pm")"
     exit 0
 elif [ "$#" = 1 ] && [ "$1" = "--update" ]; then
     UPDATE_EXISTING=1
@@ -171,6 +180,12 @@ if is_kde_available; then
             need_install+=("$pkg")
         fi
     done
+fi
+if is_kde_session; then
+    layout_data="$(kde_layout_data_for_pm "$pm")"
+    if [[ -n "$layout_data" ]] && ! package_installed "$pm" "$layout_data"; then
+        need_install+=("$layout_data")
+    fi
 fi
 if [ ${#need_install[@]} -gt 0 ]; then
     echo "ставим: ${need_install[*]}"
@@ -344,6 +359,12 @@ fi
 echo "✓ extension установлен: $DST"
 
 echo ""
+if is_kde_session; then
+    echo "=== проверка раскладок KDE ==="
+    if ! /usr/bin/python3 "$DIR/scripts/compat/lay_kde_layouts.py"; then
+        echo "Не удалось подтвердить обе раскладки RU/EN. Трей Lay повторит проверку в сеансе Plasma." >&2
+    fi
+fi
 echo "=== подключение терминала к IME ==="
 if ! python3 "$DIR/scripts/lay-ime-client-setup.py"; then
     echo "Подключение приложений требует настройки: Lay → Диагностика → Настроить подсказки…"

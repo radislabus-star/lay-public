@@ -127,7 +127,7 @@ class UpdateMenuTests(unittest.TestCase):
         (self.home / 'http-calls').write_text('')
         wrapper = self.bin / 'python3'
         wrapper.write_text(f'#!{sys.executable}\n' + textwrap.dedent(r'''
-            import io, json, os, sys, urllib.error, urllib.request
+            import io, json, os, socket, sys, urllib.error, urllib.request
             from pathlib import Path
             from unittest.mock import patch
             home = Path(os.environ['HOME'])
@@ -141,9 +141,16 @@ class UpdateMenuTests(unittest.TestCase):
                 with (home / 'http-calls').open('a') as log:
                     log.write(json.dumps([url, request.get_method()]) + '\n')
                 code = fixture['latest_code'] if url == latest else fixture['api_code']
+                if isinstance(code, list):
+                    code = code.pop(0)
+                if code == 'refused':
+                    raise urllib.error.URLError(ConnectionRefusedError('Connection refused'))
+                if code in ('temporary', 'unknown'):
+                    errno = socket.EAI_AGAIN if code == 'temporary' else socket.EAI_NONAME
+                    raise urllib.error.URLError(socket.gaierror(errno, 'lookup failed'))
                 if code != 200:
                     raise urllib.error.HTTPError(url, code, 'fixture', {}, None)
-                return Response(b'')
+                return Response(b'{"tag_name":"v0.0.2","draft":false,"prerelease":false}')
             source = sys.stdin.read()
             assert sys.argv[1] == '-'
             sys.argv = sys.argv[1:]
@@ -154,6 +161,47 @@ class UpdateMenuTests(unittest.TestCase):
 
     def http_calls(self):
         return [json.loads(line) for line in (self.home / 'http-calls').read_text().splitlines()]
+
+    def test_release_lookup_retries_transient_dns_on_the_same_url(self):
+        for code, latest, methods in ((['temporary', 200], 200, ['GET', 'GET']),
+                                       (403, ['temporary', 200], ['GET', 'HEAD', 'HEAD'])):
+            with self.subTest(methods=methods):
+                self.rate_limited_http(code=code, latest_code=latest)
+                result = self.update('--check')
+                self.assertIn('0.0.1 → 0.0.2', result.stdout)
+                calls = self.http_calls()
+                self.assertEqual([call[1] for call in calls], methods)
+                self.assertEqual(calls[-2], calls[-1])
+                self.assertFalse(self.cache.exists())
+
+    def test_release_lookup_fails_closed_after_dns_error(self):
+        for code, count in (('temporary', 3), ('unknown', 1)):
+            with self.subTest(code=code):
+                self.rate_limited_http(code=code)
+                result = self.update('--automatic', expected=1)
+                self.assertEqual(len(self.http_calls()), count)
+                self.assertNotIn('обновлений нет', result.stdout)
+                self.assertIn('Ошибка проверки', result.stderr)
+                self.assertFalse(self.cache.exists())
+                self.assertFalse((self.home / 'runtime-calls').exists())
+
+    def test_transient_connection_refusal_at_discovery_stays_on_same_origin(self):
+        self.rate_limited_http(code=['refused', 200])
+        result = self.update('--check')
+        self.assertIn('0.0.1 → 0.0.2', result.stdout)
+        calls = self.http_calls()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], calls[1])
+        self.assertNotIn('DNS', result.stderr)
+
+    def test_repeated_connection_refusal_stops_before_install(self):
+        self.rate_limited_http(code='refused')
+        result = self.update('--automatic', expected=1)
+        self.assertEqual(len(self.http_calls()), 3)
+        self.assertIn('Connection refused', result.stderr)
+        self.assertFalse(self.cache.exists())
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertFalse((self.home / 'runtime-calls').exists())
 
     def test_api_rate_limit_uses_official_latest_release_without_installing(self):
         for code in (403, 429):
@@ -264,6 +312,43 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual('', self.git('stash', 'list'))
         self.assertEqual('user edits', (self.repo / 'Cargo.toml').read_text())
         self.assertFalse(self.cache.exists())
+
+    def fail_git_fetch(self, error, failures):
+        self.script('git', textwrap.dedent(f"""\
+            if [[ "$3" = fetch ]]; then
+                echo "$*" >>"$HOME/fetches"
+                if [[ $(wc -l <"$HOME/fetches") -le {failures} ]]; then
+                    echo 'fatal: {error}' >&2
+                    exit 128
+                fi
+            fi
+            exec /usr/bin/git "$@"
+        """))
+
+    def test_temporary_dns_failure_retries_the_same_release_only(self):
+        self.fail_git_fetch("Could not resolve host: github.com", 1)
+        self.update('--interactive', input='y\n')
+        fetches = (self.home / 'fetches').read_text().splitlines()
+        self.assertEqual(fetches, [fetches[0]] * 2)
+        self.assertTrue(fetches[0].endswith('origin refs/tags/v0.0.2'))
+        self.assertEqual(self.git('rev-parse', 'v0.0.2^{}', cwd=self.origin),
+                         self.git('rev-parse', 'HEAD', cwd=self.cache))
+        self.assertEqual('--update', (self.home / 'installed').read_text())
+
+    def test_persistent_dns_failure_keeps_install_unmodified(self):
+        self.fail_git_fetch("Could not resolve host: github.com", 5)
+        result = self.update('--automatic', expected=128)
+        self.assertEqual(3, len((self.home / 'fetches').read_text().splitlines()))
+        self.assertIn('DNS', result.stderr)
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertFalse((self.home / 'runtime-calls').exists())
+
+    def test_git_permission_error_is_not_retried(self):
+        self.fail_git_fetch("access denied", 5)
+        result = self.update('--automatic', expected=128)
+        self.assertIn('access denied', result.stderr)
+        self.assertEqual(1, len((self.home / 'fetches').read_text().splitlines()))
+        self.assertFalse((self.home / 'installed').exists())
 
     def test_automatic_fetches_exact_tag_and_calls_restricted_installer(self):
         head = self.git('rev-parse', 'HEAD')

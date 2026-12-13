@@ -397,13 +397,13 @@ def main() -> int:
     os.environ["KSNI_NO_DBUSMENU"] = "1"
 
     try:
-        from PyQt6.QtCore import QEvent, QObject, QPoint, QTimer, Qt, pyqtSlot
+        from PyQt6.QtCore import QEvent, QObject, QPoint, QProcess, QTimer, Qt, pyqtSlot
         from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
         from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
         from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
     except ImportError:
         try:
-            from PyQt5.QtCore import QEvent, QObject, QPoint, QTimer, Qt, pyqtSlot
+            from PyQt5.QtCore import QEvent, QObject, QPoint, QProcess, QTimer, Qt, pyqtSlot
             from PyQt5.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
             from PyQt5.QtGui import QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
             from PyQt5.QtWidgets import QAction, QActionGroup, QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
@@ -542,6 +542,58 @@ def main() -> int:
             # white rectangle opaque, including on noncomposited desktops.
             self.label.show()
 
+    class LayoutWatch(QObject):
+        """Check startup and map replacements, never individual keystrokes."""
+
+        def __init__(self, app: QObject) -> None:
+            super().__init__(app)
+            self.timer = QTimer()
+            self.timer.setSingleShot(True)
+            self.timer.timeout.connect(self.check)
+            self.helper = QProcess(self)
+            self.helper.setProcessChannelMode(
+                getattr(QProcess, "ProcessChannelMode", QProcess).ForwardedChannels)
+            self.helper.finished.connect(self.finished)
+            self.initial = True
+            self.deferred = 0
+            bus = QDBusConnection.sessionBus()
+            self.owner = QDBusServiceWatcher("org.kde.keyboard", bus,
+                getattr(QDBusServiceWatcher, "WatchModeFlag", QDBusServiceWatcher).WatchForOwnerChange, self)
+            self.owner.serviceOwnerChanged.connect(self.owner_changed)
+            if not bus.connect("org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts",
+                               "layoutListChanged", self.schedule):
+                print("lay-kde-tray: cannot observe keyboard layout changes", file=sys.stderr)
+            owner = bus.interface().serviceOwner("org.kde.keyboard")
+            if owner.isValid() and owner.value():
+                self.schedule()
+
+        def owner_changed(self, _service: str, _old: str, owner: str) -> None:
+            if owner:
+                self.schedule()
+            else:
+                self.timer.stop()
+
+        @pyqtSlot()
+        def schedule(self) -> None:
+            self.deferred = 0
+            self.timer.start(350)
+
+        def check(self) -> None:
+            if self.helper.state() != getattr(QProcess, "ProcessState", QProcess).NotRunning:
+                self.timer.start(350)
+                return
+            script = Path(__file__).resolve().parent / "compat" / "lay_kde_layouts.py"
+            args = [str(script)] if self.initial else [str(script), "--restore"]
+            self.helper.start("/usr/bin/python3", args)
+
+        def finished(self, status: int, _exit_status: Any) -> None:
+            if status == 0:
+                self.initial = False
+            elif status == 75:
+                # A word is in progress or the installer is checking this map.
+                self.deferred = min(5, self.deferred + 1)
+                self.timer.start(1000 * self.deferred)
+
     class LayTray:
         def __init__(self) -> None:
             self.app = QApplication(sys.argv)
@@ -565,6 +617,7 @@ def main() -> int:
             self._build_menu()
             self.tray.setContextMenu(self.menu)
             self.tray.show()
+            self.layout_watch = LayoutWatch(self.app)
 
         @staticmethod
         def _icon(active: bool | None) -> QIcon:

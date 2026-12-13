@@ -92,13 +92,33 @@ api="${LAY_UPDATE_RELEASE_API:-https://api.github.com/repos/radislabus-star/lay-
 repository="${LAY_UPDATE_REPOSITORY_URL:-https://github.com/radislabus-star/lay-public.git}"
 source_dir="${XDG_DATA_HOME:-$HOME/.local/share}/lay/update-source"
 release="$(python3 - "$api" "$installed" <<'PY'
-import json, re, sys, urllib.error, urllib.request
+import json, re, socket, sys, time, urllib.error, urllib.request
+
+
+def open_release(request):
+    deadline = time.monotonic() + 20
+    for attempt in (1, 2, 3):
+        try:
+            return urllib.request.urlopen(request, timeout=max(.1, deadline - time.monotonic()))
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, socket.gaierror) and error.reason.errno == socket.EAI_AGAIN:
+                cause = "Временная ошибка DNS"
+            elif isinstance(error.reason, ConnectionRefusedError):
+                cause = "Соединение отклонено"
+            else:
+                raise
+            if attempt == 3 or time.monotonic() + attempt >= deadline:
+                raise
+            print(f"{cause}. Повторяю проверку релиза через {attempt} с.", file=sys.stderr)
+            time.sleep(attempt)
+
+
 try:
     source = sys.argv[1]
     request = urllib.request.Request(source, headers={
         "Accept": "application/vnd.github+json", "User-Agent": "Lay-updater"})
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with open_release(request) as response:
             data = json.load(response)
     except urllib.error.HTTPError as error:
         if (source != "https://api.github.com/repos/radislabus-star/lay-public/releases/latest"
@@ -109,7 +129,7 @@ try:
               file=sys.stderr)
         request = urllib.request.Request(source, method="HEAD", headers={
             "User-Agent": "Lay-updater", "Cache-Control": "no-cache"})
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with open_release(request) as response:
             match = re.fullmatch(
                 r"https://github\.com/radislabus-star/lay-public/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)",
                 response.geturl())
@@ -206,7 +226,29 @@ else
     trap - EXIT
 fi
 export GIT_TERMINAL_PROMPT=0
-timeout 180 git -C "$source_dir" fetch --quiet --depth=1 origin "refs/tags/$tag"
+# Release discovery and Git use different hosts. A transient lookup failure
+# can happen between them. Keep one time budget, one origin and the exact tag.
+fetch_deadline=$((SECONDS + 180))
+for attempt in 1 2 3; do
+    remaining=$((fetch_deadline - SECONDS))
+    (( remaining > 0 )) || { echo "Время загрузки релиза истекло." >&2; exit 124; }
+    if fetch_error="$(LC_ALL=C timeout "$remaining" git -C "$source_dir" fetch --quiet --depth=1 origin "refs/tags/$tag" 2>&1)"; then
+        break
+    else
+        fetch_status=$?
+    fi
+    if [[ "$fetch_status" != 128 || "$fetch_error" != *"Could not resolve host:"* ]]; then
+        printf '%s\n' "$fetch_error" >&2
+        exit "$fetch_status"
+    fi
+    if (( attempt == 3 )); then
+        printf '%s\n' "$fetch_error" >&2
+        echo "DNS не смог определить адрес сервера Git. Загрузка прервана до установки. Повторите обновление после восстановления сети." >&2
+        exit "$fetch_status"
+    fi
+    echo "Временная ошибка DNS. Повторяю загрузку $tag через $attempt с." >&2
+    sleep "$attempt"
+done
 commit="$(git -C "$source_dir" rev-parse --verify 'FETCH_HEAD^{commit}')"
 if [[ "$pending_tag" == "$tag" && "$pending_commit" != "$commit" ]]; then
     echo "Для незавершённого выпуска $tag на сервере изменился коммит. Обновление остановлено." >&2

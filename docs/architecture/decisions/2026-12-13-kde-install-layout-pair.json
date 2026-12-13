@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "574d64e01b70dce80ccf0c84217ed17627b6df18",
+  "protected_paths": [
+    "install.sh",
+    "scripts/compat/lay_kde_layouts.py",
+    "tests/test_kde_layout_setup.py",
+    "update.sh",
+    "tests/test_update_menu.py",
+    "scripts/lay-kde-tray.py",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_runtime_layout_status.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Verify the US and Russian layout pair on KDE install and recover a transient source lookup",
+  "reason": "On Mini c1, both groups were saved in kxkbrc but Plasma reported only Russian. Observed DNS failures at both release lookup and Git fetch. One initial HTTP connection was also refused, followed by a successful check of the same stable endpoint.",
+  "decision": "During initial Plasma installation include the system XKB data package. Verify saved and live groups on install, update and KDE tray startup. Restore a missing language on a keyboard list or service change only if the pair is still configured. A single-shot tray timer coalesces the group resets observed in XRDP, without running blocking calls on each menu refresh. Match the saved file, current language and IME owner again before applying the map. Defer while typing. If new input starts as Plasma reloads the map, retain that word's current language and report the interruption. Retry transient DNS failure or a refused connection on release lookup and retry a Git host lookup failure on the same origin and tag, at most three attempts. Do not edit network settings. For OBS-34 select the desktop-owned read-only status call, keep each field on its own line and mark failed process enumeration as unknown. Do not start, stop or switch inputs from status.",
+  "impact_analysis": "Only KDE layout setup and stable updater source acquisition. No changes to key processing, layout switching during input, text delivery, GNOME setup, shared corrections, active words, IME routing, shell session scripts or network configuration. The shared status command reports the active KDE layout instead of querying the GNOME provider on KDE. Systemd control and signal handlers remain unchanged.",
+  "verification": "Mini, isolated Plasma X11 with Xorg XRDP. On the baseline tray a reset to Russian stayed at one group. The patched tray restored us,ru from ru and us separately and kept the active language, with matching IBus and all three XI2 records. Four switches using the existing tray operation produced z, я, z, я in a focused GTK3 entry. The 138 targeted tests before the refused-connection change covered profile and typing races, delayed retries, package dispatch and DNS failures with controlled HTTP and Git peers. Two further regressions cover one transient connection refusal and a sustained refusal before installation. Local receipts in ~/.cache/lay/development/kde-layout-install-20261213/REPORT.md, s4.log, s5.log, laypairk3-k3-tray.log, laypairk10-k10-tray.log, laypairk10-k10.inputs.sha256 and architecture.log. Exercise the real status entry with a private Plasma bus and isolated command failures, including unavailable GNOME and IME. Require normal release gates.",
+  "not_tested": "This setup work does not establish Double Shift. In the separate diagnostic laypairk6-k6-tray.log the remote source did not switch in an empty field even with both groups. The daemon input path was preserved. No new Wayland acceptance, distro package installation, live upgrade or publication."
+}

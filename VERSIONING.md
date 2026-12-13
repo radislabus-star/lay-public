@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.156`
+- `1.0.157`
+
+1.0.157 restores missing Plasma keyboard layouts, separates per-session diagnostic results and retries short release lookup outages without changing the selected release.
 
 1.0.156 preserves settings changes across windows and reports failed saves and service status
 
