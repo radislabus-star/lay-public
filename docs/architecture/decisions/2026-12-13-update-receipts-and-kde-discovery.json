@@ -1,0 +1,32 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ffab50ac0000cd73f9ba8ea5a2a113f6b1fca17d",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Control updater recovery and desktop lookup failures before a replacement",
+  "reason": "The updater can mistake a missing or partial receipt for success, treat tray discovery failure as an absent tray and change the wrong checkout when .git disappeared. Repair must leave unrelated files and sessions intact.",
+  "decision": "Check receipt shape and CLI identity, use non-truncating lock acquisition, reject non-regular private state and redirected or enclosing worktrees, and distinguish a failed timer or process query from an ordinary inactive state. Keep the existing package download, updater, desktop launcher and readiness handshake.",
+  "impact_analysis": "Only update.sh and its isolated exercise change. Both clients use this updater. The KDE-only branch has stricter preconditions before replacing the tray. No daemon logic, key dispatch, text route, engine trigger, layout, global IBus operation, desktop startup defaults or GNOME extension changes.",
+  "verification": "Use temporary homes, private tagged repositories and stand-in systemd in Xvfb. Run installation and pre-publish checks, then exercise the actual guard logic under a private Plasma session. After publishing, query installed updaters on both hosts without applying.",
+  "not_tested": "No installation, signal to a user process or access to personal settings. Static file checks are not a guarantee against simultaneous external modifications."
+}

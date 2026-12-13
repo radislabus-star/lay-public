@@ -795,6 +795,150 @@ class UpdateMenuTests(unittest.TestCase):
         self.update('--automatic', expected=1)
         self.assertFalse((self.home / 'installed').exists())
 
+    def test_check_lock_does_not_truncate_an_existing_holder(self):
+        lock = self.home / '.state/lay/update.lock'
+        lock.parent.mkdir(parents=True)
+        lock.write_text('current holder\n')
+        with lock.open('r') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.update('--check', expected=75)
+            self.assertEqual(lock.read_text(), 'current holder\n')
+
+    def test_check_lock_never_follows_a_different_file(self):
+        lock = self.home / '.state/lay/update.lock'
+        lock.parent.mkdir(parents=True)
+        original = self.home / 'preferences'
+        original.write_text('original\n')
+        lock.symlink_to(original)
+        self.update('--check', expected=1)
+        self.assertEqual(original.read_text(), 'original\n')
+        self.assertTrue(lock.is_symlink())
+
+    def test_release_identity_requires_the_lay_executable_format(self):
+        self.script('lay', 'echo 0.0.2')
+        result = self.update('--check', expected=1)
+        self.assertNotIn('обновлений нет', result.stdout)
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_pending_link_is_never_an_empty_installation_history(self):
+        self.script('lay', 'echo "lay 0.0.2"')
+        path = self.home / '.state/lay/pending-release'
+        path.parent.mkdir(parents=True)
+        path.symlink_to('lost-pending')
+        result = self.update('--check', expected=1)
+        self.assertNotIn('обновлений нет', result.stdout)
+        self.assertTrue(path.is_symlink())
+
+    def test_current_receipt_requires_complete_commit_not_a_tag_prefix(self):
+        self.update('--automatic')
+        receipt = self.home / '.state/lay/installed-release'
+        original = receipt.read_bytes()
+        for data in ['v0.0.2 short', 'v0.0.2 ' + 'c' * 40 + '\nextra', '']:
+            with self.subTest(data=data):
+                receipt.write_text(data)
+                result = self.update('--check', expected=1)
+                self.assertNotIn('обновлений нет', result.stdout)
+                self.assertEqual(receipt.read_text(), data)
+        receipt.write_bytes(original)
+        self.update('--check')
+
+    def test_nested_cache_does_not_switch_an_enclosing_repository(self):
+        self.cache.mkdir(parents=True)
+        (self.cache / '.lay-updater-owner').write_text('lay-stable-updater-v1\n')
+        parent = self.cache.parent
+        self.git('init', '-q', '-b', 'main', cwd=parent)
+        self.git('remote', 'add', 'origin', str(self.origin), cwd=parent)
+        self.git('-c', 'user.name=fixture', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'owner', cwd=parent)
+        original = self.git('rev-parse', 'HEAD', cwd=parent)
+        self.update('--automatic', expected=1)
+        self.assertEqual(self.git('rev-parse', 'HEAD', cwd=parent), original)
+        self.assertFalse((parent / 'install.sh').exists())
+
+    def test_an_existing_cache_link_is_not_a_private_source_directory(self):
+        self.update('--automatic')
+        moved = self.cache.with_name('saved-source')
+        self.cache.rename(moved)
+        self.cache.symlink_to(moved)
+        self.script('lay', 'echo "lay 0.0.1"')
+        (self.home / 'installed').unlink()
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertTrue(self.cache.is_symlink())
+
+    def test_kde_process_query_error_cannot_start_a_duplicate_tray(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.script('lay-kde-tray', 'touch "$HOME/unexpected-start" "$LAY_UPDATE_TRAY_READY_DIR/ready"')
+        for status in (2, 3):
+            with self.subTest(status=status):
+                self.script('pgrep', f'exit {status}')
+                answer = self.update('--automatic', expected=1)
+                self.assertNotIn('✓ установлен стабильный', answer.stdout)
+                self.assertFalse((self.home / 'unexpected-start').exists())
+                self.assertFalse((self.home / '.state/lay/installed-release').exists())
+                self.assertTrue((self.home / '.state/lay/pending-release').read_text().startswith('desktop '))
+
+    def test_kde_log_does_not_clobber_a_link_target(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.script('pgrep', 'exit 1')
+        self.script('lay-kde-tray', 'touch "$LAY_UPDATE_TRAY_READY_DIR/ready"')
+        log = self.home / '.state/lay/kde-tray.log'
+        log.parent.mkdir(parents=True)
+        target = self.home / 'notes'
+        target.write_text('important')
+        log.symlink_to(target)
+        self.update('--automatic', expected=1)
+        self.assertEqual(target.read_text(), 'important')
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_failed_autoupdate_timer_is_not_a_normal_disabled_state(self):
+        (self.home / 'timer-state').write_text('enabled\n')
+        (self.home / 'timer-active').write_text('failed\n')
+        result = self.update('--auto-status', expected=1)
+        self.assertNotIn('disabled', result.stdout)
+        self.assertIn('failed', result.stderr)
+
+    def test_new_cache_git_must_not_use_another_worktree(self):
+        other = self.home / "other files"
+        other.mkdir()
+        (other / "original").write_text("keep")
+        self.script('git', '''
+if [[ "$1" == -C && "$3" == init ]]; then
+    /usr/bin/git "$@" || exit $?
+    /usr/bin/git -C "$2" config --local core.worktree "$HOME/other files"
+    exit $?
+fi
+if [[ "$1" == -C && "$3" == fetch ]]; then touch "$HOME/fetched"; fi
+exec /usr/bin/git "$@"''')
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'fetched').exists())
+        self.assertEqual(list(other.iterdir()), [other / 'original'])
+
+    def test_cache_root_probe_must_also_exit_successfully(self):
+        self.update('--automatic')
+        self.script('lay', 'echo "lay 0.0.1"')
+        self.script('git', '''
+if [[ "$1" == -C && "$3" == rev-parse && "$4" == --show-toplevel ]]; then
+    /usr/bin/git "$@"
+    exit 3
+fi
+if [[ "$1" == -C && "$3" == fetch ]]; then touch "$HOME/fetched"; fi
+exec /usr/bin/git "$@"''')
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'fetched').exists())
+
+    def test_kde_tray_log_rejects_a_hard_link_before_install(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.script('pgrep', 'exit 1')
+        self.script('lay-kde-tray', 'touch "$LAY_UPDATE_TRAY_READY_DIR/ready"')
+        log = self.home / '.state/lay/kde-tray.log'
+        log.parent.mkdir(parents=True)
+        target = self.home / 'notes'
+        target.write_text('important')
+        os.link(target, log)
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertEqual(target.read_text(), 'important')
+
     def test_concurrent_update_is_excluded(self):
         state = self.home / '.state/lay'
         state.mkdir(parents=True)

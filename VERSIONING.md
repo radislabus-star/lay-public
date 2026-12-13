@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.160`
+- `1.0.161`
+
+1.0.161 Preserve updater state and verify the updater checkout, tray process lookup and timer status.
 
 1.0.160 Require complete diagnostic logs and preserve verification failures in Lay reports.
 

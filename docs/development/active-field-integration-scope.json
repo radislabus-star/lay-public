@@ -1,19 +1,18 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "8728738a664c093f4f0f9e4b3fe5e5f82e0f0178",
+  "base": "ffab50ac0000cd73f9ba8ea5a2a113f6b1fca17d",
   "components": [
-    "tooling"
+    "tooling",
+    "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_debug_actions.rs",
-    "tests/diagnostic_logs.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
+    "update.sh",
+    "tests/test_update_menu.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-diagnostic-log-integrity.json"
+  "decision": "docs/architecture/decisions/2026-12-13-update-receipts-and-kde-discovery.json"
 }

@@ -21,7 +21,7 @@ timer_status() {
     esac
     case "$active" in
         active) active=enabled ;;
-        inactive|failed) active=disabled ;;
+        inactive) active=disabled ;;
         *) echo "Состояние таймера Lay не подтверждено ($active)." >&2; return 1 ;;
     esac
     # Show whether it runs now. After a write both the live and login state matter.
@@ -68,7 +68,15 @@ case "$MODE" in
 esac
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/lay"
 mkdir -p "$state_dir"
-exec 9>"$state_dir/update.lock"
+# The lock belongs to the current process only after flock succeeds.
+regular_or_absent() {
+    if [[ -L "$1" || ( -e "$1" && ( ! -f "$1" || "$(stat -c %h -- "$1")" != 1 ) ) ]]; then
+        echo "Ожидался обычный файл состояния Lay ($1)." >&2
+        exit 1
+    fi
+}
+regular_or_absent "$state_dir/update.lock"
+exec 9>>"$state_dir/update.lock"
 flock -n 9 || { echo "Другое обновление Lay уже выполняется." >&2; exit 75; }
 
 # Git hooks can export paths that override even an explicit git -C.
@@ -87,6 +95,9 @@ if [[ "$MODE" == --source-only ]]; then
     exit 0
 fi
 installed="$("$HOME/.local/bin/lay" --version)"
+[[ "$installed" == "lay "* ]] || {
+    echo "Не удалось подтвердить версию установленного Lay." >&2; exit 1;
+}
 installed="${installed#lay }"
 api="${LAY_UPDATE_RELEASE_API:-https://api.github.com/repos/radislabus-star/lay-public/releases/latest}"
 repository="${LAY_UPDATE_REPOSITORY_URL:-https://github.com/radislabus-star/lay-public.git}"
@@ -160,11 +171,15 @@ pending="$state_dir/pending-release"
 resume=""
 pending_tag=""
 pending_commit=""
+part='(0|[1-9][0-9]*)'
+identity="v$part[.]$part[.]$part [a-f0-9]{40}"
+if [[ "$relation" != newer ]]; then
+    regular_or_absent "$pending"
+    regular_or_absent "$receipt"
+fi
 if [[ "$relation" != newer && -e "$pending" ]]; then
     # A failed installer may have replaced the CLI, or left the old one.
     record="$(cat "$pending")"
-    part='(0|[1-9][0-9]*)'
-    identity="v$part[.]$part[.]$part [a-f0-9]{40}"
     install_pattern="^install $identity$"
     session_pattern="^(refresh|desktop) $identity [a-f0-9]{64}$"
     if [[ ! "$record" =~ $install_pattern && ! "$record" =~ $session_pattern ]]; then
@@ -177,6 +192,11 @@ if [[ "$relation" == current ]]; then
     # Only the matching installed CLI may resume directly at desktop refresh.
     if [[ -n "$pending_tag" ]]; then
         resume="$record"
+    elif [[ -e "$receipt" && ! "$(cat "$receipt")" =~ ^$identity$ ]]; then
+        # A partial receipt cannot prove a complete installation. Offer the
+        # ordinary repair instead of resuming directly at the desktop step.
+        echo "Не удалось подтвердить запись об установке Lay." >&2
+        resume="legacy"
     elif [[ -s "$receipt" && -f "$source_dir/.lay-updater-owner" &&
             -L "$HOME/.local/bin/lay-runtime-control" &&
             "$(readlink -f "$HOME/.local/bin/lay-runtime-control")" == "$source_dir/scripts/lay-runtime-control.sh" &&
@@ -198,11 +218,27 @@ if [[ "$MODE" == --interactive ]]; then
     read -r -p "Собрать и установить стабильный релиз? [y/N] " answer || answer=""
     case "$answer" in y|Y|yes|YES|д|Д|да|Да) ;; *) echo "Обновление отменено."; exit 0 ;; esac
 fi
-if [[ -e "$source_dir" ]]; then
-    [[ -f "$source_dir/.lay-updater-owner" ]] &&
+if is_plasma && [[ "$MODE" != --automatic || -z "${INVOCATION_ID:-}" ]]; then
+    regular_or_absent "$state_dir/kde-tray.log"
+fi
+# Neither a missing .git nor core.worktree may redirect the updater into
+# another checkout. Check both the reported directory and the command status.
+verify_source_root() {
+    local reported physical
+    [[ -d "$1/.git" && ! -L "$1/.git" ]] &&
+        reported="$(git -C "$1" rev-parse --show-toplevel)" &&
+        physical="$(cd "$1" && pwd -P)" &&
+        [[ "$reported" == "$physical" ]] || {
+        echo "Каталог обновления не является отдельным репозиторием Lay." >&2; exit 1;
+    }
+}
+if [[ -e "$source_dir" || -L "$source_dir" ]]; then
+    [[ ! -L "$source_dir" && -d "$source_dir" &&
+       ! -L "$source_dir/.lay-updater-owner" && -f "$source_dir/.lay-updater-owner" ]] &&
     [[ "$(cat "$source_dir/.lay-updater-owner")" == lay-stable-updater-v1 ]] || {
         echo "Отказ: каталог не принадлежит updater: $source_dir" >&2; exit 1;
     }
+    verify_source_root "$source_dir"
     [[ "$(git -C "$source_dir" remote get-url origin)" == "$repository" ]] || {
         echo "Отказ: изменён источник стабильных обновлений." >&2; exit 1;
     }
@@ -219,11 +255,13 @@ else
     staging="$(mktemp -d "${source_dir%/*}/.init-XXXXXXXX")"
     trap 'rm -rf -- "$staging"' EXIT
     git -C "$staging" init --quiet
+    verify_source_root "$staging"
     git -C "$staging" remote add origin "$repository"
     printf 'lay-stable-updater-v1\n' > "$staging/.lay-updater-owner"
     mv -nT -- "$staging" "$source_dir"
     [[ ! -e "$staging" ]] || { echo "Каталог обновления уже занят." >&2; exit 1; }
     trap - EXIT
+    verify_source_root "$source_dir"
 fi
 export GIT_TERMINAL_PROMPT=0
 # Release discovery and Git use different hosts. A transient lookup failure
@@ -308,7 +346,13 @@ if [[ "$kind" == kde ]]; then
     ready_dir="$(mktemp -d "$state_dir/.tray-XXXXXXXX")"
     trap 'rm -f -- "$ready_dir/ready"; rmdir -- "$ready_dir"' EXIT
     tray_pid=""
-    mapfile -t candidates < <(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$' || true)
+    candidates=()
+    if running="$(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$')"; then
+        mapfile -t candidates <<<"$running"
+    elif [[ "$?" != 1 ]]; then
+        echo "Не удалось проверить запущенные процессы трея Lay." >&2
+        exit 1
+    fi
     if (( ${#candidates[@]} )); then
         /usr/bin/python3 "$source_dir/scripts/lay_session.py" stop-tray "${candidates[@]}"
     fi
@@ -328,6 +372,7 @@ if [[ "$kind" == kde ]]; then
             --setenv="LAY_UPDATE_TRAY_READY_DIR=$ready_dir" \
             -- "$HOME/.local/bin/lay-kde-tray" 9>&-
     else
+        regular_or_absent "$state_dir/kde-tray.log"
         LAY_UPDATE_TRAY_READY_DIR="$ready_dir" nohup "$HOME/.local/bin/lay-kde-tray" \
             9>&- >"$state_dir/kde-tray.log" 2>&1 &
         tray_pid=$!
