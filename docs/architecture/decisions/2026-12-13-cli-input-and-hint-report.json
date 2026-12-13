@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "0e71611f7458cbaf7c305210261786ce9b36625d",
+  "protected_paths": [
+    "src/main.rs",
+    "tests/cli_io.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Make the conversion CLI and hint status report failures without changing keyboard processing",
+  "reason": "The command line can acknowledge invalid or lost input, conflate a broken profile with disabled hints and panic on a full output device. Isolate input validation from runtime routes.",
+  "decision": "Check the explicit CLI request before choosing a data source, preserve whitespace-only pipes, handle conversion output errors and read hint preferences strictly for the status command. Preserve the valid diagnostic, dictionary and desktop contracts. Add only discovered CLI tests and the matching no-failures digest.",
+  "impact_analysis": "Only src/main.rs is executed by lay CLI. The desktop setup utility reads --hint-status and already treats an unsuccessful probe as unknown. Do not edit clients, runtime configuration defaults, L1–L4, the input daemon, the IME, layout selection, command output via clipboard or startup.",
+  "verification": "Use isolated CLI pipes with invalid and valid byte sequences, incompatible options, missing and corrupt profiles, and a full output device. Check the real diagnostic reader in Plasma. Verify the discovery delta and existing release gates independently.",
+  "not_tested": "No real user clipboard or user configuration. No keyboard dispatch, timing or application coverage claim."
+}

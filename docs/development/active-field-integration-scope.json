@@ -1,20 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "adeb7305e10e8874b6ddd388a8426064fe161357",
+  "base": "0e71611f7458cbaf7c305210261786ce9b36625d",
   "components": [
-    "tooling",
-    "kde-common"
+    "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-kde-tray.py",
-    "scripts/lay_session.py",
-    "tests/test_kde_profile_report.py",
+    "src/main.rs",
+    "tests/cli_io.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
-    "extension/lay@radislabus-star.github.io/tray_support.js",
-    "tests/test_kde_layout_setup.py"
+    "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-kde-profile-runtime-report.json"
+  "decision": "docs/architecture/decisions/2026-12-13-cli-input-and-hint-report.json"
 }

@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "1a46f8106c60747649b2a8a9f600dc7268cf709aead877f6b24312f92064efbd",
-  "manifest_fingerprint": "8efb50c34fac58a75c7fe426064c0987d6c7d06b6514412b3cac50422f30dc29",
+  "graph_fingerprint": "724df66a3509cf67f2d62669ff7020bb9512ced537594f48d6af7212267b1bab",
+  "manifest_fingerprint": "f272d678ebce6f64cf49e7ca99f4f3ca3f6f73c18f526504c299bbcb085bbd1a",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -415,7 +415,7 @@
     "src/llm_backend/direct.rs": "c85f42de2131988754040e66e9612ca995ffa8094d990dd50cc8cc69c641ed89",
     "src/llm_backend/http.rs": "bb1e921defe55f695391f1b4002391fd9d9c77122a290e452cbaaa2925cf1f24",
     "src/llm_tests.rs": "4b9768d8e3c756f38cf47e40d16e6eb63146a9726f957f891e8e821b3175fa3e",
-    "src/main.rs": "ff17168d6773efd1ce526024092f3281893a0727bc86aa422427ceb5e2c517b3",
+    "src/main.rs": "35c41faeedddfe6adce9961d4846788e57b3e630904a14e5e43524dc93813816",
     "src/manual_toggle.rs": "69d635e72347d4172a774f8452704d8ed466abe8d71f9eebe77a2b19928a80b6",
     "src/mixed_script_repair.rs": "f282f8fa890fabd7a4f8ef8a96f4f37eee002d31eaa1aa4536ac27980fe85f86",
     "src/nanda_wave/candidate_gate.rs": "ca7e26c1e263788e6a80439c6db2602ebccb123562e755c82c828ff5ed2462ab",

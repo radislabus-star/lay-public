@@ -5,7 +5,7 @@
 //! 2. Гибридный smart/model-режим включается явно через `--smart`.
 
 use clap::{Parser, ValueEnum};
-use std::io::{self, IsTerminal, Read};
+use std::io::{self, IsTerminal, Read, Write};
 use std::process;
 
 use lay::{config, correction_core, dict, llm, typing_assist, typing_context};
@@ -13,6 +13,7 @@ use lay::{config, correction_core, dict, llm, typing_assist, typing_context};
 #[derive(Parser, Debug)]
 #[command(
     name = "lay",
+    group(clap::ArgGroup::new("analysis").args(["explain_correct", "restore_word", "compare_candidate_routes"])),
     version,
     about = "Keyboard layout switcher and typing helper"
 )]
@@ -28,7 +29,7 @@ struct Args {
     text: Vec<String>,
 
     /// Читать из/писать в буфер обмена.
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with = "text")]
     clipboard: bool,
 
     /// Перевести выделенный текст и положить результат в буфер обмена.
@@ -39,7 +40,7 @@ struct Args {
     selection: bool,
 
     /// Принудительно использовать LLM (даже если словарь дал хороший результат).
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["no_llm", "analysis"])]
     smart: bool,
 
     /// Не использовать LLM ни при каких условиях.
@@ -63,7 +64,7 @@ struct Args {
     restore_word: bool,
 
     /// Явно выбрать route для correction core explain/restore.
-    #[arg(long, value_enum)]
+    #[arg(long, value_enum, requires = "analysis")]
     candidate_route: Option<CandidateRouteArg>,
 
     /// Сравнить `full-wave` против выбранного route на одном и том же входе.
@@ -87,11 +88,50 @@ impl CandidateRouteArg {
     }
 }
 
+fn write_text(text: &str) {
+    write_output(format_args!("{text}"));
+}
+
+fn write_output(args: std::fmt::Arguments<'_>) {
+    let mut out = io::stdout().lock();
+    if let Err(error) = out.write_fmt(args).and_then(|_| out.flush()) {
+        // A consumer such as head may intentionally close the pipe early.
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            eprintln!("Не удалось записать stdout ({error})");
+            process::exit(1);
+        }
+    }
+}
+
+fn hint_config() -> io::Result<config::LayConfig> {
+    let path = config::config_path();
+    match std::fs::read(&path) {
+        // Serde also accepts positional arrays for structs, including [] for
+        // a defaulted profile. The configuration file must be a JSON object.
+        Ok(data) if data.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') => Err(
+            io::Error::new(io::ErrorKind::InvalidData, "ожидался объект настроек Lay"),
+        ),
+        Ok(data) => serde_json::from_slice(&data)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "повреждён профиль Lay")),
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && std::env::var_os(config::CONFIG_PATH_ENV).is_none()
+                && !path.is_symlink() =>
+        {
+            Ok(config::LayConfig::default())
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn main() {
     let args = Args::parse();
 
     if args.hint_status {
-        let config = config::LayConfig::load();
+        let config = hint_config().unwrap_or_else(|error| {
+            eprintln!("Не удалось проверить настройки подсказок ({error})");
+            process::exit(1);
+        });
         let status = if config.active_nanda_precognition() {
             "enabled"
         } else if !config.active_text_backend().should_try_ime() {
@@ -101,7 +141,7 @@ fn main() {
         } else {
             "weights-zero"
         };
-        println!("{status}");
+        write_text(&format!("{status}\n"));
         return;
     }
 
@@ -127,7 +167,10 @@ fn main() {
         process::exit(1);
     } else {
         let mut s = String::new();
-        io::stdin().read_to_string(&mut s).ok();
+        if let Err(error) = io::stdin().read_to_string(&mut s) {
+            eprintln!("Не удалось прочитать stdin ({error})");
+            process::exit(1);
+        }
         s
     };
 
@@ -135,6 +178,13 @@ fn main() {
         if args.selection {
             eprintln!("⚠ выделение не содержит текста");
             process::exit(1);
+        }
+        if args.restore_word || args.explain_correct || args.compare_candidate_routes {
+            eprintln!("Для анализа требуется непустой текст.");
+            process::exit(2);
+        }
+        if !clipboard_output {
+            write_text(&text);
         }
         return;
     }
@@ -159,10 +209,9 @@ fn main() {
             correction_core::CandidateReadoutRoute::live_default(),
         );
         let report = compare_candidate_routes(&text, &cfg, target_route);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).expect("serialize compare report")
-        );
+        let report = serde_json::to_string_pretty(&report).expect("serialize compare report");
+        write_text(&report);
+        write_text("\n");
         return;
     }
 
@@ -194,7 +243,7 @@ fn main() {
             }
             restored_words.push(restored);
         }
-        print!("{}", restored_words.join("\n"));
+        write_text(&restored_words.join("\n"));
         return;
     }
 
@@ -214,9 +263,9 @@ fn main() {
         if args.verbose {
             eprintln!("[{method}]");
         }
-        print!("{result}");
+        write_text(&result);
         if text.ends_with('\n') && !result.ends_with('\n') {
-            println!();
+            write_text("\n");
         }
     }
 }
@@ -515,11 +564,17 @@ fn explain_typing_assist_runtime(
     typing_assist::explain_typing_assist_with_pipeline(text, cfg.auto_switch_layout, pipeline)
 }
 
+macro_rules! report_line {
+    ($($arg:tt)*) => {
+        write_output(format_args!("{}\n", format_args!($($arg)*)))
+    };
+}
+
 fn print_typing_explanation(explanation: &typing_assist::TypingAssistExplanation) {
-    println!("original: {:?}", explanation.original);
-    println!("core: {:?}", explanation.core);
-    println!("allow_layout_auto: {}", explanation.allow_layout_auto);
-    println!("rules:");
+    report_line!("original: {:?}", explanation.original);
+    report_line!("core: {:?}", explanation.core);
+    report_line!("allow_layout_auto: {}", explanation.allow_layout_auto);
+    report_line!("rules:");
 
     for eval in &explanation.evaluations {
         let status = if !eval.enabled {
@@ -531,36 +586,45 @@ fn print_typing_explanation(explanation: &typing_assist::TypingAssistExplanation
         };
 
         if let Some(candidate) = &eval.candidate {
-            println!(
+            report_line!(
                 "  {} priority={} {} -> {:?} score={:.3}",
-                eval.id, eval.priority, status, candidate.replacement, candidate.score.total
+                eval.id,
+                eval.priority,
+                status,
+                candidate.replacement,
+                candidate.score.total
             );
         } else {
-            println!("  {} priority={} {}", eval.id, eval.priority, status);
+            report_line!("  {} priority={} {}", eval.id, eval.priority, status);
         }
     }
 
     match &explanation.chosen {
-        Some(chosen) => println!(
+        Some(chosen) => report_line!(
             "chosen: {} -> {:?} score={:.3}",
-            chosen.rule_id, chosen.replacement, chosen.score.total
+            chosen.rule_id,
+            chosen.replacement,
+            chosen.score.total
         ),
-        None => println!("chosen: none"),
+        None => report_line!("chosen: none"),
     }
     match (&explanation.second, explanation.margin) {
-        (Some(second), Some(margin)) => println!(
+        (Some(second), Some(margin)) => report_line!(
             "second: {} -> {:?} score={:.3} margin={:.3}",
-            second.rule_id, second.replacement, second.score.total, margin
+            second.rule_id,
+            second.replacement,
+            second.score.total,
+            margin
         ),
-        (None, Some(margin)) => println!("second: none margin={margin:.3}"),
+        (None, Some(margin)) => report_line!("second: none margin={margin:.3}"),
         _ => {}
     }
     if let Some(confidence) = explanation.confidence(1.0) {
-        println!("confidence: {confidence:?}");
+        report_line!("confidence: {confidence:?}");
     }
     match &explanation.output {
-        Some(output) => println!("output: {:?}", output),
-        None => println!("output: none"),
+        Some(output) => report_line!("output: {:?}", output),
+        None => report_line!("output: none"),
     }
 }
 
@@ -570,7 +634,7 @@ fn print_nanda_explanation(
     route: correction_core::CandidateReadoutRoute,
 ) {
     if !cfg.nanda_autocorrect {
-        println!("nanda: disabled");
+        report_line!("nanda: disabled");
         return;
     }
     let resolution = correction_core::resolve_text_correction(correction_core::CorrectionRequest {
@@ -586,7 +650,7 @@ fn print_nanda_explanation(
         nanda_wave_options: cfg.active_nanda_wave_options(),
         mode: correction_core::CorrectionMode::NandaOnly,
     });
-    println!(
+    report_line!(
         "nanda: candidates={} apply={} suggest={} veto={}",
         resolution.scoreboard.total_candidates,
         resolution.scoreboard.apply_candidates,
@@ -594,14 +658,14 @@ fn print_nanda_explanation(
         resolution.scoreboard.veto_candidates
     );
     match &resolution.selected {
-        Some(candidate) => println!(
+        Some(candidate) => report_line!(
             "nanda: transition-apply {:?} source={} gate={:?}/{}",
             candidate.replacement,
             candidate.source_id,
             candidate.gate.action,
             candidate.gate.reason
         ),
-        None => println!("nanda: transition-keep"),
+        None => report_line!("nanda: transition-keep"),
     }
 }
 
@@ -624,18 +688,18 @@ fn print_correction_core_explanation(
         mode: correction_core::live_correction_mode(cfg.nanda_autocorrect),
     });
 
-    println!("correction_core:");
-    println!(
+    report_line!("correction_core:");
+    report_line!(
         "  input_class={} word={:?}",
         resolution.event.input_class.as_str(),
         resolution.event.current_word
     );
     if resolution.candidates.is_empty() {
-        println!("  candidates: none");
+        report_line!("  candidates: none");
     } else {
-        println!("  candidates:");
+        report_line!("  candidates:");
         for candidate in &resolution.candidates {
-            println!(
+            report_line!(
                 "    source={:?}:{} class={} gate={:?}/{} -> {:?}",
                 candidate.source,
                 candidate.source_id,
@@ -647,11 +711,13 @@ fn print_correction_core_explanation(
         }
     }
     match &resolution.selected {
-        Some(candidate) => println!(
+        Some(candidate) => report_line!(
             "  selected: {:?}:{} -> {:?}",
-            candidate.source, candidate.source_id, candidate.replacement
+            candidate.source,
+            candidate.source_id,
+            candidate.replacement
         ),
-        None => println!("  selected: none"),
+        None => report_line!("  selected: none"),
     }
 }
 
@@ -689,7 +755,6 @@ fn read_clipboard(selection: bool) -> Result<String, Box<dyn std::error::Error>>
 
 #[cfg(target_os = "linux")]
 fn write_clipboard(text: &str) -> Result<(), Box<dyn std::error::Error>> {
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
     // X11 clipboard data belongs to its owner. The installed xclip

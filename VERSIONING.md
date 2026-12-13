@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.158`
+- `1.0.159`
+
+1.0.159 Preserve piped whitespace and reject incomplete CLI requests, invalid profiles and failed I/O.
 
 1.0.158 KDE tray profile integrity, installed and loaded component diagnostics.
 

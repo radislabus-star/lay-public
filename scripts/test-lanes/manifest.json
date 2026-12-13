@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3630,
+    "correctness": 3637,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3216
+    "target": 3223
   },
   "package_fixtures": [
     {
@@ -199,6 +199,9 @@
     },
     {
       "target": "test:autocorrect_failure_groups"
+    },
+    {
+      "target": "test:cli_io"
     },
     {
       "target": "test:correction_gate_metrics"
@@ -4221,6 +4224,55 @@
       "lane": "correctness",
       "name": "clean_right_words_and_unsupported_transfers_never_become_boundary_edits",
       "target": "test:space_boundary_shift_mechanism"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_decoding_errors_are_not_successful_empty_input",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_explicit_argument_must_not_be_replaced_by_clipboard_contents",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_filter_preserves_indentation_blank_lines_and_final_newline",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_hint_status_rejects_an_unreadable_profile_instead_of_reporting_fast_input",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_output_device_failure_does_not_abort_or_claim_success",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_reports_ignored_options_before_loading_a_model",
+      "target": "test:cli_io"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "cli_word_or_diagnostic_requests_need_nonempty_input",
+      "target": "test:cli_io"
     },
     {
       "isolation": "target",
