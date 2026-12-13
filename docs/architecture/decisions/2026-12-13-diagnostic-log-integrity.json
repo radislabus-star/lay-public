@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "8728738a664c093f4f0f9e4b3fe5e5f82e0f0178",
+  "protected_paths": [
+    "src/bin/lay_debug_actions.rs",
+    "tests/diagnostic_logs.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Report diagnostic evidence failures instead of certifying a partial action history",
+  "reason": "The action reader silently dropped broken records and could report a clean run for no observations or the wrong input. Gate reports also omitted certain explicit verification failures. The CLI must match the writer's trace source.",
+  "decision": "Reject unusable evidence without printing user text, preserve historical compatible records, guard both summary verdicts, respect the trace writer and report noninteger averages. Keep the existing safety decisions untouched. Only add tests discovered by Cargo and rebind the unchanged zero-failure ledger.",
+  "impact_analysis": "lay-debug-actions is an offline consumer of recorded decisions. It does not own those decisions. Scripts treating its status as a release check now see a failure on corrupt or empty evidence. No writes to logs, changes to their producers or writes to user applications.",
+  "verification": "Use generated private JSONL with known status and average, including corrupt rows and partial writes. Compare the two diagnostic verdicts on explicitly unverified changes. Confirm intact verified edits and blocked candidates continue to behave as before. Use the complete release gate.",
+  "not_tested": "No user data or live sessions are required or inspected by these checks. A successful synthetic report says nothing about an actual client."
+}

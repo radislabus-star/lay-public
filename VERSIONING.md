@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.159`
+- `1.0.160`
+
+1.0.160 Require complete diagnostic logs and preserve verification failures in Lay reports.
 
 1.0.159 Preserve piped whitespace and reject incomplete CLI requests, invalid profiles and failed I/O.
 

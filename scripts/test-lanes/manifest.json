@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3637,
+    "correctness": 3646,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 507,
-    "target": 3223
+    "target": 3232
   },
   "package_fixtures": [
     {
@@ -211,6 +211,9 @@
     },
     {
       "target": "test:decoder_transition_regression"
+    },
+    {
+      "target": "test:diagnostic_logs"
     },
     {
       "target": "test:ibus_wire_compat"
@@ -3830,6 +3833,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "a_malformed_boolean_cannot_be_interpreted_as_verified",
+      "target": "test:diagnostic_logs"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "action_log::tests::action_log_keeps_only_last_lines",
       "target": "lib:lay"
     },
@@ -4140,6 +4150,13 @@
       "lane": "correctness",
       "name": "candidate_lattice_merges_typed_evidence_without_owner_priority",
       "target": "test:typing_transition_authority_contract"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "candidate_mean_preserves_fractional_observations",
+      "target": "test:diagnostic_logs"
     },
     {
       "isolation": "target",
@@ -6091,6 +6108,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "corrupted_record_cannot_disappear_from_report_or_leak_text",
+      "target": "test:diagnostic_logs"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "current_word_scope_cannot_apply_last_pair_from_read_only_context",
       "target": "test:space_boundary_shift_mechanism"
     },
@@ -6268,6 +6292,13 @@
       "lane": "correctness",
       "name": "desktop_probe::test_client_focus_tests::injector_focus_requires_both_native_pid_and_exact_title",
       "target": "bin:lay-test-input"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "diagnostic_requires_one_explicit_operation",
+      "target": "test:diagnostic_logs"
     },
     {
       "isolation": "target",
@@ -6849,6 +6880,13 @@
       "lane": "correctness",
       "name": "every_ime_space_route_finishes_the_full_precognition_boundary",
       "target": "test:ime_space_boundary_contract"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "every_selected_candidate_is_accounted_for",
+      "target": "test:diagnostic_logs"
     },
     {
       "isolation": "target",
@@ -17438,6 +17476,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "never_fall_back_to_an_unrelated_log_in_the_current_directory",
+      "target": "test:diagnostic_logs"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "ngram::cache::tests::explicit_cache_without_source_is_not_auto_runtime_authority",
       "target": "lib:lay"
     },
@@ -17475,6 +17520,13 @@
       "lane": "correctness",
       "name": "ngram::tests::scores_merged_word_above_accidental_split",
       "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "no_observations_cannot_certify_a_gate",
+      "target": "test:diagnostic_logs"
     },
     {
       "isolation": "target",
@@ -22849,6 +22901,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "trace_filter_uses_exact_writer_path_and_not_the_default",
+      "target": "test:diagnostic_logs"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "transition_core_uses_typed_origin_for_verifier_and_memory",
       "target": "test:typing_transition_authority_contract"
     },
@@ -24650,6 +24709,13 @@
       "lane": "correctness",
       "name": "typing_transition::verifier::tests::split_previous_glued_plus_current_tail_repair_is_shape_only",
       "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "unverified_single_word_mutation_cannot_pass_safety_summary",
+      "target": "test:diagnostic_logs"
     },
     {
       "isolation": "target",

@@ -1,12 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "0e71611f7458cbaf7c305210261786ce9b36625d",
+  "base": "8728738a664c093f4f0f9e4b3fe5e5f82e0f0178",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "src/main.rs",
-    "tests/cli_io.rs",
+    "src/bin/lay_debug_actions.rs",
+    "tests/diagnostic_logs.rs",
     "scripts/test-lanes/manifest.json",
     "scripts/test-lanes/known_failures.json",
     "Cargo.toml",
@@ -15,5 +15,5 @@
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-cli-input-and-hint-report.json"
+  "decision": "docs/architecture/decisions/2026-12-13-diagnostic-log-integrity.json"
 }

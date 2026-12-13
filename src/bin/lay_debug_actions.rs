@@ -1,133 +1,155 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 const RECENT_ACTIONS: &str = ".local/share/lay/recent_actions.jsonl";
-const IBUS_TRACE: &str = ".local/share/lay/ibus_engine_debug.jsonl";
 
-fn main() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        print_usage();
-        return;
-    }
-    if args.iter().any(|arg| arg == "--unsafe-edits") {
-        print_matching_jsonl(recent_actions_path(), unsafe_edit);
-        return;
-    }
-    if args.iter().any(|arg| arg == "--unsafe-scoreboard") {
-        print_unsafe_scoreboard(recent_actions_path(), false);
-        return;
-    }
-    if args.iter().any(|arg| arg == "--unsafe-gate") {
-        print_unsafe_scoreboard(recent_actions_path(), true);
-        return;
-    }
-    if args.iter().any(|arg| arg == "--candidate-report") {
-        print_candidate_report(recent_actions_path());
-        return;
-    }
-    if args.iter().any(|arg| arg == "--transition-replay") {
-        print_transition_replay(recent_actions_path());
-        return;
-    }
-    if args.iter().any(|arg| arg == "--stale-tail") {
-        print_matching_jsonl(ibus_trace_path(), stale_tail_guard);
-        return;
-    }
-    print_usage();
-    std::process::exit(2);
-}
-
-fn print_matching_jsonl(path: PathBuf, predicate: fn(&Value) -> bool) {
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        eprintln!("cannot read {}", path.display());
-        std::process::exit(1);
+fn main() -> ExitCode {
+    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let [arg] = args.as_slice() else {
+        return usage(2);
     };
-
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if !predicate(&value) {
-            continue;
-        }
-        println!(
-            "{}",
-            serde_json::to_string(&value).unwrap_or_else(|_| line.to_string())
-        );
+    let flag = arg.to_str().unwrap_or_default();
+    match flag {
+        "-h" | "--help" => return usage(0),
+        "--unsafe-edits"
+        | "--unsafe-scoreboard"
+        | "--unsafe-gate"
+        | "--candidate-report"
+        | "--transition-replay"
+        | "--stale-tail" => {}
+        _ => return usage(2),
     }
-}
-
-fn print_unsafe_scoreboard(path: PathBuf, fail_on_unsafe: bool) {
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let trace = flag == "--stale-tail";
+    let override_path = trace && std::env::var_os("LAY_IBUS_TRACE_PATH").is_some();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    if !override_path && !home.is_absolute() {
+        eprintln!("absolute HOME required to locate a Lay log");
+        return ExitCode::FAILURE;
+    }
+    let path = if trace {
+        lay::debug_log::ibus_runtime_trace_path()
+    } else {
+        home.join(RECENT_ACTIONS)
+    };
+    let Ok(data) = std::fs::read_to_string(&path) else {
         eprintln!("cannot read {}", path.display());
-        std::process::exit(1);
+        return ExitCode::FAILURE;
     };
     let mut scoreboard = UnsafeScoreboard::default();
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        scoreboard.inspect(&value);
-    }
-    println!("{}", scoreboard.to_json(&path));
-    if fail_on_unsafe && !scoreboard.passes_gate() {
-        std::process::exit(1);
-    }
-}
-
-fn print_candidate_report(path: PathBuf) {
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        eprintln!("cannot read {}", path.display());
-        std::process::exit(1);
-    };
     let mut report = CandidateReport::default();
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        report.inspect(&value);
-    }
-    println!("{}", report.to_json(&path));
-}
-
-fn print_transition_replay(path: PathBuf) {
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        eprintln!("cannot read {}", path.display());
-        std::process::exit(1);
-    };
     let mut replay = TransitionReplay::default();
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
+    let mut matching = Vec::new();
+    for (index, line) in data.lines().enumerate() {
+        if line.trim().is_empty() {
             continue;
+        }
+        let Some(row) = serde_json::from_str::<Value>(line)
+            .ok()
+            .filter(|row| valid_record(row, trace))
+        else {
+            // Action data may contain private text. Do not copy it to stderr.
+            eprintln!("invalid Lay record at line {}", index + 1);
+            return ExitCode::FAILURE;
         };
-        replay.inspect(&value);
+        match flag {
+            "--unsafe-edits" if unsafe_edit(&row) => matching.push(row),
+            "--stale-tail" if stale_tail_guard(&row) => matching.push(row),
+            "--unsafe-gate" | "--unsafe-scoreboard" => scoreboard.inspect(&row),
+            "--transition-replay" => replay.inspect(&row),
+            "--candidate-report" => report.inspect(&row),
+            _ => {}
+        }
     }
-    println!("{}", replay.to_json(&path));
-    if !replay.passes_gate() {
-        std::process::exit(1);
+    // Do not emit partial data if the writer was interrupted on a later row.
+    match flag {
+        "--unsafe-gate" | "--unsafe-scoreboard" => {
+            println!("{}", scoreboard.to_json(&path));
+            if flag == "--unsafe-gate" && !scoreboard.passes_gate() {
+                return ExitCode::FAILURE;
+            }
+        }
+        "--transition-replay" => {
+            println!("{}", replay.to_json(&path));
+            if !replay.passes_gate() {
+                return ExitCode::FAILURE;
+            }
+        }
+        "--candidate-report" => println!("{}", report.to_json(&path)),
+        _ => {
+            for row in matching {
+                println!("{row}");
+            }
+        }
     }
+    ExitCode::SUCCESS
 }
 
-fn print_usage() {
+fn usage(status: u8) -> ExitCode {
     eprintln!(
         "usage: lay-debug-actions --unsafe-edits | --unsafe-scoreboard | --unsafe-gate | --candidate-report | --transition-replay | --stale-tail"
     );
+    ExitCode::from(status)
 }
 
-fn recent_actions_path() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(RECENT_ACTIONS)
-}
-
-fn ibus_trace_path() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(IBUS_TRACE)
+// Fields added to the log over time can be absent, but a mistyped flag
+// must never default to a successful verification or an absent selection.
+fn valid_record(row: &Value, trace: bool) -> bool {
+    if !row
+        .get("kind")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return false;
+    }
+    if trace {
+        return true;
+    }
+    let booleans = |value: &Value, keys: &[&str]| {
+        keys.iter()
+            .all(|key| value.get(*key).is_none_or(Value::is_boolean))
+    };
+    if !booleans(
+        row,
+        &[
+            "safety_allow_apply",
+            "transition_verified",
+            "transition_left_context_changed",
+            "changes_non_last_word",
+            "boundary_changed",
+            "word_count_changed",
+        ],
+    ) || !row.get("would_touch_words").is_none_or(Value::is_u64)
+    {
+        return false;
+    }
+    let Some(gate) = row.get("input_gate") else {
+        return true;
+    };
+    gate.is_object()
+        && gate.get("candidate_count").is_none_or(Value::is_u64)
+        && gate.get("decision_outcome").is_none_or(Value::is_string)
+        && gate
+            .get("selected_gate_action")
+            .is_none_or(Value::is_string)
+        && gate.get("candidate_scores").is_none_or(|scores| {
+            scores.as_array().is_some_and(|list| {
+                list.iter().all(|candidate| {
+                    candidate.is_object()
+                        && booleans(
+                            candidate,
+                            &[
+                                "selected",
+                                "edit_transition_left_context_changed",
+                                "edit_transition_verified",
+                            ],
+                        )
+                })
+            })
+        })
 }
 
 fn stale_tail_guard(value: &Value) -> bool {
@@ -149,6 +171,20 @@ fn blocked_unsafe_candidate(value: &Value) -> bool {
             .get("safety_allow_apply")
             .and_then(Value::as_bool)
             .unwrap_or(true)
+}
+
+fn changes_left_context(row: &Value) -> bool {
+    ["transition_left_context_changed", "changes_non_last_word"]
+        .iter()
+        .any(|key| row.get(*key).and_then(Value::as_bool) == Some(true))
+}
+
+// Older events lack a proof flag. They cannot establish a change to the left
+// context. An explicit failed proof never counts as a verified transition.
+fn verified(row: &Value, field: &str, left_context: bool) -> bool {
+    row.get(field)
+        .and_then(Value::as_bool)
+        .unwrap_or(!left_context)
 }
 
 fn unsafe_reasons(value: &Value) -> Vec<&'static str> {
@@ -186,32 +222,21 @@ fn unsafe_reasons(value: &Value) -> Vec<&'static str> {
         {
             reasons.push("safety_block");
         }
-        if value
-            .get("transition_left_context_changed")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
+        let changed = changes_left_context(value);
+        if changed {
             reasons.push("transition_left_context_changed");
         }
-        if value
-            .get("transition_left_context_changed")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            && !value
-                .get("transition_verified")
-                .and_then(Value::as_bool)
-                .unwrap_or(true)
-        {
+        if !verified(value, "transition_verified", changed) {
             reasons.push("unverified_transition");
         }
-        append_selected_candidate_reasons(value.get("input_gate"), &mut reasons);
+        append_selected_candidate_reasons(value, &mut reasons);
         return reasons;
     }
 
     let from = value.get("from").and_then(Value::as_str).unwrap_or("");
     let to = value.get("to").and_then(Value::as_str).unwrap_or("");
     if from.is_empty() || to.is_empty() {
-        append_selected_candidate_reasons(value.get("input_gate"), &mut reasons);
+        append_selected_candidate_reasons(value, &mut reasons);
         return reasons;
     }
     let from_words = from.split_whitespace().collect::<Vec<_>>();
@@ -234,7 +259,7 @@ fn unsafe_reasons(value: &Value) -> Vec<&'static str> {
     if nanda_multiword {
         reasons.push("nanda_multiword");
     }
-    append_selected_candidate_reasons(value.get("input_gate"), &mut reasons);
+    append_selected_candidate_reasons(value, &mut reasons);
     reasons
 }
 
@@ -245,37 +270,33 @@ fn is_slow_output(value: &Value) -> bool {
         .is_some_and(|ms| ms >= 250)
 }
 
-fn append_selected_candidate_reasons(gate: Option<&Value>, reasons: &mut Vec<&'static str>) {
-    let Some(gate) = gate else {
+fn append_selected_candidate_reasons(row: &Value, reasons: &mut Vec<&'static str>) {
+    let Some(gate) = row.get("input_gate") else {
         return;
     };
+    if logged_gate_outcome(row, gate).is_some_and(|outcome| outcome != "apply") {
+        return;
+    }
     let Some(candidates) = gate.get("candidate_scores").and_then(Value::as_array) else {
         return;
     };
-    let Some(selected) = candidates.iter().find(|candidate| {
-        candidate
-            .get("selected")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-    }) else {
-        return;
-    };
-    if selected
-        .get("edit_transition_left_context_changed")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    let mut changed = false;
+    let mut unverified = false;
+    for selected in candidates
+        .iter()
+        .filter(|candidate| candidate.get("selected").and_then(Value::as_bool) == Some(true))
     {
+        let changes_left = selected
+            .get("edit_transition_left_context_changed")
+            .and_then(Value::as_bool)
+            == Some(true);
+        changed |= changes_left;
+        unverified |= !verified(selected, "edit_transition_verified", changes_left);
+    }
+    if changed {
         reasons.push("selected_left_context_changed");
     }
-    if selected
-        .get("edit_transition_left_context_changed")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-        && !selected
-            .get("edit_transition_verified")
-            .and_then(Value::as_bool)
-            .unwrap_or(true)
-    {
+    if unverified {
         reasons.push("selected_unverified_transition");
     }
 }
@@ -392,10 +413,11 @@ impl CandidateReport {
     }
 
     fn to_json(&self, path: &std::path::Path) -> String {
-        let avg_candidates = self
-            .total_candidates
-            .checked_div(self.gate_records as u64)
-            .unwrap_or_default();
+        let avg_candidates = if self.gate_records == 0 {
+            0.0
+        } else {
+            self.total_candidates as f64 / self.gate_records as f64
+        };
         serde_json::json!({
             "kind": "candidate_quality_report",
             "source": path.display().to_string(),
@@ -449,7 +471,8 @@ struct TransitionReplay {
 
 impl TransitionReplay {
     fn passes_gate(&self) -> bool {
-        self.false_apply_candidates == 0
+        self.records > 0
+            && self.false_apply_candidates == 0
             && self.unverified_left_context_mutations == 0
             && self.unverified_transitions == 0
     }
@@ -464,18 +487,11 @@ impl TransitionReplay {
         if value.get("input_gate").is_some() {
             self.input_gate_records += 1;
         }
-        let left_context_changed = value
-            .get("transition_left_context_changed")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            || value
-                .get("changes_non_last_word")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-        let transition_verified = value
-            .get("transition_verified")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        if blocked_unsafe_candidate(value) {
+            return;
+        }
+        let left_context_changed = changes_left_context(value);
+        let transition_verified = verified(value, "transition_verified", left_context_changed);
         if left_context_changed {
             self.left_context_mutations += 1;
         }
@@ -522,17 +538,14 @@ impl TransitionReplay {
             .get("edit_transition_left_context_changed")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let verified = candidate
-            .get("edit_transition_verified")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let verified = verified(candidate, "edit_transition_verified", left_context);
         if apply {
             self.selected_apply += 1;
         }
         if decision_outcome.is_none() && !legacy_candidate_apply {
             self.unknown_legacy_outcomes += 1;
         }
-        if apply && left_context && !verified {
+        if apply && !verified {
             self.false_apply_candidates += 1;
         }
         if decision_outcome.is_some() && !apply && verified && !left_context {
@@ -605,7 +618,7 @@ fn legacy_applied_outcome<'a>(value: &'a Value, gate: &'a Value) -> Option<&'a s
 
 impl UnsafeScoreboard {
     fn passes_gate(&self) -> bool {
-        self.gate_failures == 0
+        self.records > 0 && self.gate_failures == 0
     }
 
     fn inspect(&mut self, value: &Value) {
