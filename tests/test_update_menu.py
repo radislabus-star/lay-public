@@ -589,6 +589,127 @@ class UpdateMenuTests(unittest.TestCase):
         self.update('--source-only')
         self.assertFalse((self.home / 'installed').exists())
 
+    def test_auto_enable_needs_persistent_timer_not_a_runtime_link(self):
+        self.script('systemctl', 'case "$*" in\n'
+                    '*ActiveState*) echo active ;;\n'
+                    '*UnitFileState*) echo enabled-runtime ;;\n'
+                    'esac')
+        self.assertEqual(self.update('--auto-status').stdout.strip(), 'enabled')
+        self.update('--auto-enable', expected=1)
+
+    def test_invalid_pending_does_not_claim_current_or_start_an_install(self):
+        self.script('lay', 'echo "lay 0.0.2"')
+        path = self.home / '.state/lay/pending-release'
+        path.parent.mkdir(parents=True)
+        for data in ('', 'refresh v0.0.2', 'unrelated', 'install v0.0.2 bad', 'install v00.0.2 ' + 'c' * 40):
+            with self.subTest(data=data):
+                path.write_text(data)
+                answer = self.update('--check', expected=1)
+                self.assertNotIn('обновлений нет', answer.stdout)
+                self.update('--automatic', expected=1)
+                self.assertFalse((self.home / 'installed').exists())
+                self.assertEqual(path.read_text(), data)
+
+    def test_retry_does_not_replace_a_release_with_a_different_commit_under_the_same_tag(self):
+        self.script('systemctl', 'exit 19')
+        self.update('--automatic', expected=19)
+        (self.home / 'installed').unlink()
+        self.assert_moved_tag_rejected()
+
+    def test_moved_tag_after_interrupted_install_with_old_cli_is_rejected(self):
+        seed = self.base / 'release-seed'
+        script = seed / 'install.sh'
+        script.write_text('test -e "$HOME/retry" || exit 33\n' + script.read_text())
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                 'commit', '-qam', 'interrupted before changing CLI', cwd=seed)
+        self.git('tag', '-f', 'v0.0.2', cwd=seed)
+        self.git('push', '-q', '--force', 'origin', 'refs/tags/v0.0.2', cwd=seed)
+        self.update('--automatic', expected=33)
+        (self.home / 'retry').touch()
+        self.assert_moved_tag_rejected()
+
+    def assert_moved_tag_rejected(self):
+        old = self.home / '.state/lay/installed-release'
+        previous = 'v0.0.1 ' + 'b' * 40 + '\n'
+        old.write_text(previous)
+        saved = self.home / '.state/lay/pending-release'
+        prior = saved.read_text()
+        original = self.git('rev-parse', 'HEAD', cwd=self.cache)
+        seed = self.base / 'release-seed'
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                 'commit', '--allow-empty', '-qm', 'retagged', cwd=seed)
+        self.git('tag', '-f', 'v0.0.2', cwd=seed)
+        self.git('push', '-q', '--force', 'origin', 'refs/tags/v0.0.2', cwd=seed)
+        self.update('--automatic', expected=1)
+        self.assertEqual(self.git('rev-parse', 'HEAD', cwd=self.cache), original)
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertEqual(saved.read_text(), prior)
+        self.assertEqual(old.read_text(), previous)
+
+    def test_user_git_environment_cannot_redirect_release_checkout(self):
+        before = self.git('rev-parse', 'HEAD')
+        self.env.update(GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
+        self.update('--automatic')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), before)
+        self.assertTrue((self.home / 'installed').is_file())
+
+    def test_update_does_not_build_with_untracked_cargo_inputs(self):
+        self.update('--automatic')
+        self.script('lay', 'echo "lay 0.0.1"')
+        (self.home / 'installed').unlink()
+        extra = self.cache / '.cargo/config.toml'
+        extra.parent.mkdir()
+        extra.write_text('[build]\njobs=1\n')
+        self.update('--automatic', expected=1)
+        self.assertTrue(extra.exists())
+        self.assertFalse((self.home / 'installed').exists())
+
+        (self.cache / '.git/info/exclude').write_text('/.cargo/\n')
+        self.git('check-ignore', '.cargo/config.toml', cwd=self.cache)
+        self.update('--automatic', expected=1)
+        self.assertTrue(extra.exists())
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_unavailable_git_file_list_is_not_evidence_of_a_clean_source(self):
+        self.update('--automatic')
+        self.script('lay', 'echo "lay 0.0.1"')
+        (self.home / 'installed').unlink()
+        self.script('git', 'if [[ "$*" == *" ls-files "* ]]; then exit 13; fi\n'
+                           'exec /usr/bin/git "$@"')
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_source_only_never_merges_an_enclosing_repository(self):
+        installed = self.repo / 'unrelated'
+        installed.mkdir()
+        shutil.copy2(ROOT / 'update.sh', installed / 'update.sh')
+        (self.bin / 'lay-update').unlink()
+        (self.bin / 'lay-update').symlink_to(installed / 'update.sh')
+        self.script('git', 'if [[ "$1" == fetch ]]; then touch "$HOME/fetched"; fi\n'
+                           'exec /usr/bin/git "$@"')
+        self.update('--source-only', expected=1)
+        self.assertFalse((self.home / 'fetched').exists())
+
+    def test_noncanonical_numeric_tags_are_not_matching_releases(self):
+        self.script('lay', 'echo "lay 0.0.2"')
+        for tag in ('v00.0.2', 'v0.0.02', 'v0.00.2'):
+            self.api.write_text(json.dumps(dict(tag_name=tag, draft=False, prerelease=False)))
+            result = self.update('--check', expected=1)
+            self.assertNotIn('обновлений нет', result.stdout)
+
+    def test_manifest_validation_uses_lay_package_identity(self):
+        seed = self.base / 'release-seed'
+        manifest = seed / 'Cargo.toml'
+        manifest.write_text('[workspace.package]\nversion = "0.0.3"\n'
+                            '[package]\nname = "lay"\nversion = "0.0.2"\n')
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                 'commit', '-qam', 'workspace differs', cwd=seed)
+        self.git('tag', 'v0.0.3', cwd=seed)
+        self.git('push', '-q', 'origin', 'refs/tags/v0.0.3', cwd=seed)
+        self.api.write_text(json.dumps(dict(tag_name='v0.0.3', draft=False, prerelease=False)))
+        self.update('--automatic', expected=1)
+        self.assertFalse((self.home / 'installed').exists())
+
     def test_concurrent_update_is_excluded(self):
         state = self.home / '.state/lay'
         state.mkdir(parents=True)

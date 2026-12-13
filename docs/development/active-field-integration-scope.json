@@ -1,21 +1,18 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f222cfd41f8a3097587d87710ab38f9c108582bc",
+  "base": "98a27ad65f45ecc155cffe2c841adb00e0143dca",
   "components": [
-    "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "AGENTS.md",
-    "DEVELOPMENT.md",
-    "scripts/lay-kde-tray.py",
-    "tests/test_kde_menu_persistence.py",
-    "tests/test_kde_tray_resilience.py",
+    "update.sh",
+    "tests/test_update_menu.py",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-kde-tray-resilience.json"
+  "decision": "docs/architecture/decisions/2026-12-13-stable-update-integrity.json"
 }

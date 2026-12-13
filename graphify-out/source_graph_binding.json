@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "3de74ea599fd232cff27a3375bd02a9935321739dd2d362dd94e271e7bfbce31",
-  "manifest_fingerprint": "fc51b58cbda6e79e2680909925a5c2c45f8990872ea3a8535007b95377740934",
+  "graph_fingerprint": "455f996df55a1448db18238ebd98528e05a9e551c19862ce8ed44264d8b2fd32",
+  "manifest_fingerprint": "7e03397d1a0939e6615375abcf26955397f4f91c8f4858e00619e37e9918f0a7",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",

@@ -1,0 +1,33 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "98a27ad65f45ecc155cffe2c841adb00e0143dca",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Verify update identity and durable timer activation",
+  "reason": "The updater can mistake a workspace version for the package version, report an incomplete install as current, follow a moved tag on retry, inherit an unrelated Git checkout or report a transient timer as permanently enabled.",
+  "decision": "Check the existing stage record and same-tag commit before resume. Isolate Git metadata, verify package identity and preserve unexpected files in the release tree. Keep the existing stable discovery and desktop refresh owners, menu entrypoints, timer controls and consent.",
+  "impact_analysis": "No field input, Shift, IBus, GNOME extension logic, KWin selection, text delivery or session startup changes. Only the updater can read its prior progress, validate the managed checkout and invoke the existing update operation. Confirm in a private KDE desktop. Broken metadata must produce an actionable error. No live installation.",
+  "verification": "Use isolated local Git repositories and timer stubs on the remote Mini, baseline and candidate. Verify installer, package, mandatory release checks, working updater discovery and matching public CI.",
+  "not_tested": "No real user timer or installation is changed. No claim about Double Shift in unrelated applications."
+}

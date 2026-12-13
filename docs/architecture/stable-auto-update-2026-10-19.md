@@ -1,5 +1,21 @@
 # Stable releases and menu auto-update
 
+## Update identity and recovery, 2026-12-13
+
+[Decision](decisions/2026-12-13-stable-update-integrity.json). The 1.0.151
+updater failed eight focused tests in isolated Git repositories on Mini.
+Its timer check accepted transient enablement, recovery trusted broken
+progress or a changed tag, and source checks could target a parent repository,
+inherit a Git hook's paths or compile unexpected local files. Tags with
+leading zeroes and an unrelated workspace version could pass comparison.
+
+Keep the same release authority, endpoint identity and installation command.
+The owner checks the canonical version and package identity, retains local
+files on refusal, and validates unfinished work before resuming it. A timer
+can be running without being enabled for future logins. A successful enable
+must confirm both. Release and menu tests use private storage and no active
+user service. This does not exercise a keystroke or change field integration.
+
 ## 1.0.149 update recovery, 2026-12-12
 
 The installed 1.0.148 updater on Mini reported current despite a failed

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.151`
+- `1.0.152`
+
+1.0.152 validates the stable package and interrupted update identity, protects local Git files and checks whether the update timer will persist after logout.
 
 1.0.151 fixes Plasma menu preferences, pending changes, layout selection and confirmation, unavailable controls, settings launch and recent history.
 

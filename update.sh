@@ -15,7 +15,7 @@ timer_status() {
     state="$(systemctl --user show lay-auto-update.timer --property=UnitFileState --value)"
     active="$(systemctl --user show lay-auto-update.timer --property=ActiveState --value)"
     case "$state" in
-        enabled|enabled-runtime) state=enabled ;;
+        enabled|enabled-runtime) ;;
         disabled|masked|masked-runtime) state=disabled ;;
         *) echo "Не удалось определить состояние таймера Lay ($state)." >&2; return 1 ;;
     esac
@@ -71,10 +71,16 @@ mkdir -p "$state_dir"
 exec 9>"$state_dir/update.lock"
 flock -n 9 || { echo "Другое обновление Lay уже выполняется." >&2; exit 75; }
 
+# Git hooks can export paths that override even an explicit git -C.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 if [[ "$MODE" == --source-only ]]; then
     # Explicit developer operation, never called by menus or the timer.
     cd "$(dirname "$SCRIPT")"
-    git rev-parse --is-inside-work-tree >/dev/null
+    [[ "$(git rev-parse --show-toplevel)" == "$(pwd -P)" ]] &&
+        git ls-files --error-unmatch -- update.sh >/dev/null || {
+        echo "Режим --source-only доступен в исходном репозитории Lay." >&2
+        exit 1
+    }
     upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}')"
     git fetch --quiet "${upstream%%/*}"
     git merge --ff-only "$upstream"
@@ -114,9 +120,10 @@ try:
         tag = data.get("tag_name", "")
         if data.get("draft") is not False or data.get("prerelease") is not False:
             raise ValueError("ответ не является стабильным опубликованным релизом")
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+    version = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+    if not re.fullmatch("v" + version, tag):
         raise ValueError("некорректный тег стабильного релиза")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", sys.argv[2]):
+    if not re.fullmatch(version, sys.argv[2]):
         raise ValueError("не удалось определить установленную версию")
     latest = tuple(map(int, tag[1:].split(".")))
     current = tuple(map(int, sys.argv[2].split(".")))
@@ -131,11 +138,25 @@ printf '=== проверка обновлений ===\nустановлено: %
 receipt="$state_dir/installed-release"
 pending="$state_dir/pending-release"
 resume=""
+pending_tag=""
+pending_commit=""
+if [[ "$relation" != newer && -e "$pending" ]]; then
+    # A failed installer may have replaced the CLI, or left the old one.
+    record="$(cat "$pending")"
+    part='(0|[1-9][0-9]*)'
+    identity="v$part[.]$part[.]$part [a-f0-9]{40}"
+    install_pattern="^install $identity$"
+    session_pattern="^(refresh|desktop) $identity [a-f0-9]{64}$"
+    if [[ ! "$record" =~ $install_pattern && ! "$record" =~ $session_pattern ]]; then
+        echo "Повреждена запись незавершённого обновления Lay. Проверьте $pending." >&2
+        exit 1
+    fi
+    read -r _ pending_tag pending_commit _ <<<"$record"
+fi
 if [[ "$relation" == current ]]; then
-    # Older updaters only left a stale receipt. Limit recovery to an installation
-    # linked to their managed checkout. A standalone install needs no receipt.
-    if [[ -f "$pending" ]]; then
-        resume="$(cat "$pending")"
+    # Only the matching installed CLI may resume directly at desktop refresh.
+    if [[ -n "$pending_tag" ]]; then
+        resume="$record"
     elif [[ -s "$receipt" && -f "$source_dir/.lay-updater-owner" &&
             -L "$HOME/.local/bin/lay-runtime-control" &&
             "$(readlink -f "$HOME/.local/bin/lay-runtime-control")" == "$source_dir/scripts/lay-runtime-control.sh" &&
@@ -165,7 +186,11 @@ if [[ -e "$source_dir" ]]; then
     [[ "$(git -C "$source_dir" remote get-url origin)" == "$repository" ]] || {
         echo "Отказ: изменён источник стабильных обновлений." >&2; exit 1;
     }
-    git -C "$source_dir" diff --quiet && git -C "$source_dir" diff --cached --quiet || {
+    # Cargo reads local configuration even when ignored by Git.
+    git -C "$source_dir" diff --quiet && git -C "$source_dir" diff --cached --quiet &&
+        extra="$(git -C "$source_dir" ls-files --others --exclude-standard -- . ':(exclude).lay-updater-owner')" &&
+        config="$(git -C "$source_dir" ls-files --others -- .cargo/config .cargo/config.toml)" &&
+        [[ -z "$extra" && -z "$config" ]] || {
         echo "Отказ: исходники updater изменены; изменения сохранены." >&2; exit 1;
     }
 else
@@ -183,10 +208,20 @@ fi
 export GIT_TERMINAL_PROMPT=0
 timeout 180 git -C "$source_dir" fetch --quiet --depth=1 origin "refs/tags/$tag"
 commit="$(git -C "$source_dir" rev-parse --verify 'FETCH_HEAD^{commit}')"
+if [[ "$pending_tag" == "$tag" && "$pending_commit" != "$commit" ]]; then
+    echo "Для незавершённого выпуска $tag на сервере изменился коммит. Обновление остановлено." >&2
+    exit 1
+fi
 # Keep ignored local files when the release starts tracking their names.
 git -C "$source_dir" checkout --quiet --no-overwrite-ignore --detach "$commit"
-source_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$source_dir/Cargo.toml" | head -1)"
-[[ "$source_version" == "$version" ]] || {
+# Only the version of the top-level Lay package can authorize installation.
+package="$(awk -F '"' '
+    /^[[:space:]]*\[/ { pkg = ($0 ~ /^[[:space:]]*\[package\][[:space:]]*(#.*)?$/) }
+    pkg && /^[[:space:]]*name[[:space:]]*=[[:space:]]*"/ { name=$2 }
+    pkg && /^[[:space:]]*version[[:space:]]*=[[:space:]]*"/ { version=$2 }
+    END { print name, version }
+' "$source_dir/Cargo.toml")"
+[[ "$package" == "lay $version" ]] || {
     echo "Версия исходников не совпадает со стабильным релизом." >&2; exit 1;
 }
 record_progress() {
