@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "a8dc85bd151ea593ce8662654235925aa365ad5d",
+  "protected_paths": [
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "update.sh",
+    "tests/test_update_menu.py",
+    "scripts/cargo-guard.sh",
+    "scripts/build-release-binaries.sh",
+    "tests/test_public_release_build.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Restore the correct Plasma XRDP services and preserve effective launchers",
+  "reason": "KDE setup reports a hidden or DBus-activated Kitty launcher as configured, treats values in unrelated groups as applications, and can leave the ordinary command detached on interrupted removal. The process diagnostic conflates desktops and misses the XRDP :N/.0 spelling. On a real dual-login host the active c1 session still used deleted 1.0.150 daemon and IME files after updating to 1.0.156. The default service belongs to GNOME :0. The release API could succeed while DNS or a TCP connect timeout to github.com:443 stopped source retrieval without an independent transport. The Mini log build-release-VyeTHVEX.log contains reason=lock_busy while an unrelated verification held the same lease.",
+  "decision": "Only manage explicit main and desktop action Exec keys, validate effective startup and remove only proven Lay content. Pre-read the files needed to calculate removal, respect the permissions of existing settings, reject conflicting subcommands, and check running Kitty startup variables in the same graphical session only. Inspect the minimum metadata required. Keep acceptance explicitly untested by the setup diagnostic. For Plasma X11 use the same desktop identity and validate the session's active managed XRDP pair. Try-restart only stale processes during update, defer while the IME is active or selection is uncertain, and verify loaded identities before desktop completion. Never restart a global service in place of a dedicated pair. For a same-version application in the matching updater checkout, reuse the exact verified installation receipt to re-check this session only, with no fetch, installation or tray launch. Keep --check read-only. For official Git connection failures, obtain the exact tagged commit and tree from the official API and verify the full tree from codeload before installing. Keep custom origins separate, reject integrity and authentication errors. Only the public release builder opts into a bounded wait on the existing exclusive Cargo lease. Preserve the immediate refusal for other jobs, all scope and resource limits and signal cleanup. For transient release API transport errors, use the existing validated releases/latest HEAD fallback. Offer offline resume only by explicit confirmation of a previously pinned, still local pending install. No new trust in an arbitrary cache.",
+  "impact_analysis": "KDE X11 only for new refresh. Keep the existing update entry, pending receipt, client setup owner and retry mechanism. The helper has read-only IBus observations. No detector, IME delivery, general GNOME startup, text authority, or layout mutation. Do not refresh an occupied live session during development. Release retrieval and lease contention concern all public installs. There is no change to the input routes or the resource policy of a running job.",
+  "verification": "Use a disposable home and malformed or custom launchers, detect ineffective Exec without rewriting custom properties, verify session separation and regular-file round trips, rerun the KDE setup dialog and matching helper in private Plasma, complete the regular release gates. Test old versus current executables, stopped and changed units, ambiguous desktop, busy text, idempotent retry, service failure and post-restart identity, using disposable files and a manager fixture. Check read-only detection on the real XRDP desktop. Exercise the real lock, release, cancellation, bounded timeout, strict tag and tree checks and a simulated disconnect. Match a public archive to the public tag independently on Mini. Test a refused API with a working and a failing official page, reject redirects, old versions, moved pins and dirty offline sources.",
+  "not_tested": "No restart or setup on an occupied desktop, no emulator changes and no new assertion about actual client attachment. The independent physical XRDP gesture experiment stays separate. No claim that this fixes XInput event selection."
+}

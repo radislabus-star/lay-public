@@ -84,11 +84,42 @@ if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != "1" || "${LAY_RESOURCE_LEASE_HELD:-0}
     exit "$RESOURCE_EXIT"
   }
   lock_path="$(resource_lock_path)"
-  exec 8>"$lock_path"
-  if ! flock -n 8; then
-    printf 'lay_resource_guard=BLOCKED_RESOURCE reason=lock_busy lock=%s\n' \
-      "$lock_path" >&2
-    exit "$RESOURCE_EXIT"
+  [[ ! -L "$lock_path" && ( ! -e "$lock_path" || -f "$lock_path" ) ]] ||
+    resource_failure lock_error "lock=$lock_path"
+  exec 8>>"$lock_path"
+  # Verification stays nonblocking. Only a public installer opts into a
+  # queue. Keep the same open file description from acquisition to exit.
+  wait_limit="${LAY_CARGO_LOCK_WAIT_SECONDS:-0}"
+  if [[ ! "$wait_limit" =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( wait_limit > 900 )); then
+    resource_failure invalid_configuration "LAY_CARGO_LOCK_WAIT_SECONDS=$wait_limit"
+  fi
+  if flock -n -E 75 8; then
+    :
+  else
+    status=$?
+    (( status == 75 )) || resource_failure lock_error "lock=$lock_path status=$status"
+    (( wait_limit > 0 )) || resource_failure lock_busy "lock=$lock_path"
+    start=$SECONDS
+    next_report=0
+    while true; do
+      elapsed=$((SECONDS - start))
+      if (( elapsed >= wait_limit )); then
+        echo "Время ожидания сборки истекло. Попробуйте обновить Lay позднее." >&2
+        resource_failure lock_busy "lock=$lock_path"
+      fi
+      if (( elapsed >= next_report )); then
+        echo "Ожидаю завершения другой сборки или проверки Lay ($elapsed из $wait_limit с). Отмена: Ctrl+C." >&2
+        next_report=$((elapsed + 30))
+      fi
+      # Bound signal latency even when only the wrapper receives TERM.
+      if flock -w 1 -E 75 8; then
+        echo "Сборка продолжена." >&2
+        break
+      else
+        status=$?
+        (( status == 75 )) || resource_failure lock_error "lock=$lock_path status=$status"
+      fi
+    done
   fi
 fi
 

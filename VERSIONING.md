@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.161`
+- `1.0.162`
+
+1.0.162 Route Plasma XRDP update recovery to verified session services and preserve effective IME client launchers.
 
 1.0.161 Preserve updater state and verify the updater checkout, tray process lookup and timer status.
 

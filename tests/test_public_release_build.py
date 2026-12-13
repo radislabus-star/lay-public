@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import subprocess
 import tempfile
@@ -82,6 +83,70 @@ class PublicReleaseBuildTests(unittest.TestCase):
         logs = list((self.work / "state/lay").glob("build-release-*.log"))
         self.assertEqual(len(logs), 1)
         return logs[0], logs[0].read_text()
+
+    def test_release_build_waits_for_actual_lease_and_resumes_once(self):
+        with (self.work / "guard.lock").open("a") as lease:
+            fcntl.flock(lease, fcntl.LOCK_EX)
+            with subprocess.Popen([str(BUILDER)], cwd=self.work, env=self.env,
+                                  text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT) as process:
+                try:
+                    deadline = time.monotonic() + 5
+                    output = b""
+                    while "Ожидаю".encode() not in output and time.monotonic() < deadline:
+                        if select.select([process.stdout], [], [], 0.1)[0]:
+                            line = os.read(process.stdout.fileno(), 4096)
+                            if not line:
+                                break
+                            output += line
+                    self.assertIn("Ожидаю", output.decode())
+                    self.assertIsNone(process.poll())
+                    self.assertFalse((self.work / "cargo.json").exists())
+                finally:
+                    fcntl.flock(lease, fcntl.LOCK_UN)
+                    tail, _ = process.communicate(timeout=6)
+            self.assertEqual(0, process.returncode, tail)
+            self.assertEqual(1, self.transcript()[1].count("Compiling public build fixture"))
+            self.assertIn("Сборка продолжена", tail)
+
+    def test_busy_release_timeout_never_compiles_or_steals_the_lease(self):
+        self.env["LAY_RELEASE_LOCK_WAIT_SECONDS"] = "1"
+        with (self.work / "guard.lock").open("a") as lease:
+            fcntl.flock(lease, fcntl.LOCK_EX)
+            lease.write("owner")
+            lease.flush()
+            result = self.build()
+            self.assertEqual(75, result.returncode, result.stdout + result.stderr)
+            self.assertEqual("owner", (self.work / "guard.lock").read_text())
+            self.assertIn("reason=lock_busy", result.stderr)
+            self.assertIn("Ожидаю", result.stdout)
+            self.assertIn("Время ожидания", result.stderr)
+            self.assertFalse((self.work / "cargo.json").exists())
+            self.assertFalse((self.work / "next-install-stage").exists())
+            with (self.work / "guard.lock").open("a") as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_cancel_during_lock_wait_cannot_start_a_late_build(self):
+        with (self.work / "guard.lock").open("a") as lease:
+            fcntl.flock(lease, fcntl.LOCK_EX)
+            with subprocess.Popen([str(BUILDER)], cwd=self.work, env=self.env,
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                try:
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline and process.poll() is None:
+                        if any("Ожидаю" in p.read_text() for p in (self.work / "state/lay").glob("*.log")):
+                            break
+                        time.sleep(.02)
+                    self.assertIn("Ожидаю", self.transcript()[1])
+                    process.terminate()
+                    process.communicate(timeout=5)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.communicate(timeout=5)
+            self.assertEqual(143, process.returncode)
+        self.assertFalse((self.work / "cargo.json").exists())
 
     def test_success_reports_warning_count_without_dumping_diagnostics(self):
         self.env['CARGO_TERM_COLOR'] = 'always'

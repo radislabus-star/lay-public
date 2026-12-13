@@ -118,22 +118,42 @@ def remove_kitty_command(home):
 
 
 def launcher_commands(text):
-    """Return Exec entries only if the main group has a single usable command."""
-    groups = []
-    commands = []
-    has_main = False
-    for line in text.splitlines():
+    """Index the Exec lines we can both validate and manage in a Kitty launcher."""
+    main = "[Desktop Entry]"
+    group = None
+    seen = set()
+    commands = {}
+    assigned = set()
+    for index, line in enumerate(text.splitlines()):
+        raw = line
+        line = line.strip()
         if line.startswith("[") and line.endswith("]"):
-            groups.append(line)
-        elif line.startswith("Exec="):
-            if not groups or not line[5:].strip():
-                return []
-            if groups[-1] == "[Desktop Entry]":
-                if has_main:
-                    return []
-                has_main = True
-            commands.append(line[5:])
-    return commands if has_main and groups.count("[Desktop Entry]") == 1 else []
+            group = line if line == main or line.startswith("[Desktop Action ") else None
+            if group:
+                if group in seen:
+                    return {}
+                seen.add(group)
+            continue
+        if not group:
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if group == main and (
+                key == "Type" and value != "Application"
+                or key in ("Hidden", "DBusActivatable") and value.lower() != "false"):
+            return {}
+        if key == "Exec":
+            if group in assigned or not value:
+                return {}
+            # Only the literal spelling can safely round-trip with the marker.
+            if not raw.startswith("Exec="):
+                return {}
+            assigned.add(group)
+            commands[index] = value
+    return commands if main in assigned and seen == assigned else {}
 
 
 def sets_ibus(command):
@@ -168,16 +188,15 @@ def configure(remove=False):
     envs = session_files(config)
     previous = previous_session_files(config)
     for path in (desktop, *envs):
-        if path.is_symlink():
-            raise RuntimeError(f"preserving linked user setting: {path}")
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise RuntimeError(f"preserving linked user setting or nonregular file: {path}")
     mode = desktop.stat().st_mode & 0o777 if desktop.is_file() else 0o644
     if remove:
-        remove_kitty_command(home)
-        for path, content in envs.items():
-            if path.is_file() and path.read_text() in (content, previous[path]):
-                path.unlink()
-        if desktop.is_file() and DESKTOP_MARKER in desktop.read_text().splitlines(keepends=True):
-            original = desktop.read_text().splitlines(keepends=True)
+        # Read all inputs before changing an already working profile.
+        owned = [path for path, content in envs.items()
+                 if path.is_file() and path.read_text() in (content, previous[path])]
+        original = desktop.read_text().splitlines(keepends=True) if desktop.is_file() else []
+        if DESKTOP_MARKER in original:
             lines = []
             for index, line in enumerate(original):
                 if (line == EXEC_MARKER and index + 1 < len(original)
@@ -193,6 +212,9 @@ def configure(remove=False):
                 desktop.unlink()
             else:
                 write(desktop, text, mode=mode)
+        remove_kitty_command(home)
+        for path in owned:
+            path.unlink()
         return "removed owned GLFW setup; preserved other settings"
     conflicts = [key for key, value in MODULES.items()
                  if os.environ.get(key) not in (None, "", value)]
@@ -200,31 +222,34 @@ def configure(remove=False):
         raise RuntimeError("another input method is selected: " + ", ".join(conflicts))
     local = desktop.is_file()
     text = desktop.read_text() if local else source.read_text() if source else ""
-    if (local or source) and not launcher_commands(text):
+    active = launcher_commands(text)
+    if (local or source) and not active:
         raise RuntimeError("preserving incomplete Kitty launcher")
     for path, content in envs.items():
         if path.exists() and path.read_text() not in (content, previous[path]):
             raise RuntimeError(f"preserving existing custom file: {path}")
     command = kitty_command_plan(home)
     lines = []
-    for line in text.splitlines(keepends=True):
-        if line.startswith("Exec=") and "GLFW_IM_MODULE=" not in line:
+    for index, line in enumerate(text.splitlines(keepends=True)):
+        if index in active and line.startswith("Exec=") and "GLFW_IM_MODULE=" not in line:
             lines.append(EXEC_MARKER)
             line = "Exec=" + EXEC_PREFIX + line[5:]
         lines.append(line)
+    if lines and DESKTOP_MARKER not in lines:
+        entry = next(i for i, line in enumerate(lines) if line.strip() == "[Desktop Entry]")
+        lines.insert(entry + 1, DESKTOP_MARKER + (LOCAL_COPY if local else ""))
     text = "".join(lines)
-    if DESKTOP_MARKER not in lines:
-        marker = DESKTOP_MARKER + (LOCAL_COPY if local else "")
-        text = text.replace("[Desktop Entry]\n", "[Desktop Entry]\n" + marker, 1)
     if text:
         commands = launcher_commands(text)
-        if not commands or not all(sets_ibus(command) for command in commands):
+        if not commands or not all(sets_ibus(command) for command in commands.values()):
             raise RuntimeError("Kitty launcher does not confirm IBus, preserving existing settings")
         write(desktop, text, mode=mode)
     for path, content in envs.items():
-        write(path, content)
+        write(path, content, mode=path.stat().st_mode & 0o777 if path.is_file() else 0o644)
     if command:
-        write(*command, mode=0o755)
+        path = command[0]
+        mode = path.stat().st_mode & 0o777 if path.is_file() and not path.is_symlink() else 0o755
+        write(*command, mode=mode)
         selected = shutil.which("kitty")
         if (not os.environ.get("GLFW_IM_MODULE")
                 and (not selected or Path(selected).resolve() != command[0].resolve())):
@@ -247,6 +272,43 @@ def hint_status():
     return "unknown"
 
 
+def same_graphical_session(values):
+    if values.get("HOME") != str(Path.home()):
+        return False
+    current_id = os.environ.get("XDG_SESSION_ID")
+    if current_id and values.get("XDG_SESSION_ID") not in (None, "", current_id):
+        return False
+    wayland = os.environ.get("WAYLAND_DISPLAY")
+    if wayland or values.get("WAYLAND_DISPLAY"):
+        return bool(wayland) and values.get("WAYLAND_DISPLAY") == wayland
+    display = os.environ.get("DISPLAY", "")
+    return bool(display) and display.removesuffix(".0") == values.get("DISPLAY", "").removesuffix(".0")
+
+
+def kitty_without_ibus():
+    """Report startup variables of local processes, not the state of their IBus connections."""
+    keys = {"HOME", "DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_ID", "GLFW_IM_MODULE"}
+    pids = []
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            exe = Path(os.readlink(process / "exe")).name
+            if exe not in ("kitty", "kitty (deleted)"):
+                continue
+            values = {}
+            for item in (process / "environ").read_bytes().split(b"\0"):
+                key, sep, value = item.partition(b"=")
+                name = os.fsdecode(key)
+                if sep and name in keys:
+                    values[name] = os.fsdecode(value)
+            if same_graphical_session(values) and values.get("GLFW_IM_MODULE") != "ibus":
+                pids.append(int(process.name))
+        except (OSError, ValueError):
+            continue
+    return sorted(pids)
+
+
 def status():
     """Read configuration and bus state, never claim client acceptance."""
     env = {key: os.environ.get(key) for key in MODULES}
@@ -265,7 +327,7 @@ def status():
         text = desktop.read_text() if desktop.is_file() else ""
         commands = launcher_commands(text)
         configured = (DESKTOP_MARKER.strip() in text.splitlines() and bool(commands)
-                      and all(sets_ibus(cmd) for cmd in commands))
+                      and all(sets_ibus(cmd) for cmd in commands.values()))
     except (OSError, UnicodeError):
         problems.append("Не удалось прочитать kitty.desktop. Проверьте файл запуска Kitty.")
     hints = hint_status()
@@ -285,21 +347,9 @@ def status():
         problems.append("В IBus сейчас не выбран Lay. В меню Lay выбери режим «IME-подсказки».")
     if any(not env[key] for key in ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS")):
         problems.append("В окружении сеанса заданы не все параметры IBus. На X11 это может мешать подсказкам. Новые параметры сеанса применяются после выхода и повторного входа.")
-    kitty = []
-    for process in Path("/proc").glob("[0-9]*"):
-        try:
-            if (process / "exe").resolve(strict=True).name != "kitty":
-                continue
-            values = dict(item.split("=", 1) for item in
-                          (process / "environ").read_text().split("\0") if "=" in item)
-            if values.get("HOME") != str(Path.home()) or values.get("DISPLAY") != os.environ.get("DISPLAY"):
-                continue
-            if values.get("GLFW_IM_MODULE") != "ibus":
-                kitty.append(int(process.name))
-        except (OSError, ValueError):
-            continue
+    kitty = kitty_without_ibus()
     if kitty:
-        problems.append("Уже открытый Kitty не подключён к IBus. После настройки открой новое окно Kitty; рабочие окна Lay не закрывает.")
+        problems.append("При запуске некоторых окон Kitty не задан GLFW_IM_MODULE=ibus. Подключение этих окон не проверено. После настройки открой новое окно Kitty.")
     command = Path.home() / ".local/bin/kitty"
     selected = shutil.which("kitty")
     command_configured = False
@@ -394,10 +444,11 @@ def needs_setup(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--remove", action="store_true")
-    parser.add_argument("--json", action="store_true", help="read-only session diagnostics")
-    parser.add_argument("--gui", action="store_true", help="open setup window")
-    parser.add_argument("--show-if-needed", action="store_true", help="explain incomplete session setup")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--remove", action="store_true")
+    mode.add_argument("--json", action="store_true", help="read-only session diagnostics")
+    mode.add_argument("--gui", action="store_true", help="open setup window")
+    mode.add_argument("--show-if-needed", action="store_true", help="explain incomplete session setup")
     args = parser.parse_args()
     try:
         if args.json:

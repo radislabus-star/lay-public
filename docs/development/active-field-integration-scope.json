@@ -1,18 +1,24 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ffab50ac0000cd73f9ba8ea5a2a113f6b1fca17d",
+  "base": "a8dc85bd151ea593ce8662654235925aa365ad5d",
   "components": [
     "tooling",
     "kde-common"
   ],
   "shared_paths": [
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "scripts/compat/lay_xrdp_refresh.py",
     "update.sh",
     "tests/test_update_menu.py",
+    "scripts/cargo-guard.sh",
+    "scripts/build-release-binaries.sh",
+    "tests/test_public_release_build.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-update-receipts-and-kde-discovery.json"
+  "decision": "docs/architecture/decisions/2026-12-13-ime-client-launcher-ownership-and-session.json"
 }

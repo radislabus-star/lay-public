@@ -58,6 +58,131 @@ class ClientSetupTests(unittest.TestCase):
         self.env["PATH"] = os.pathsep.join((str(command.parent), str(binary.parent), self.env["PATH"]))
         return command, binary
 
+    def test_setup_only_tracks_launcher_and_desktop_actions(self):
+        extra = "[X-KDE-Private]\nExec=custom --do-not-run\n"
+        self.source.write_text(DESKTOP + "[Desktop Action New]\nExec=kitty --detach\n" + extra)
+        self.run_setup()
+        self.assertTrue(self.desktop.read_text().endswith(extra))
+        self.assertEqual(self.desktop.read_text().count("GLFW_IM_MODULE=ibus "), 2)
+        self.assertTrue(json.loads(self.run_setup("--json").stdout)["kitty_launcher_configured"])
+        self.run_setup("--remove")
+        self.assertFalse(self.desktop.exists())
+
+    def test_inactive_or_dbus_launcher_does_not_confirm_exec_setup(self):
+        self.desktop.parent.mkdir(parents=True)
+        for setting in ("Hidden=true", "DBusActivatable=true", "Type=Link"):
+            with self.subTest(setting=setting):
+                launcher = DESKTOP.replace("Type=Application", setting)
+                self.desktop.write_text(launcher)
+                self.run_setup(ok=False)
+                self.assertEqual(self.desktop.read_text(), launcher)
+                self.assertFalse(self.config.exists())
+        self.desktop.write_text(DESKTOP + "Hidden=false\nDBusActivatable=false\n")
+        self.run_setup()
+        self.desktop.write_text(self.desktop.read_text().replace("Hidden=false", "Hidden=true"))
+        self.assertFalse(json.loads(self.run_setup("--json").stdout)["kitty_launcher_configured"])
+
+    def test_setup_round_trips_header_spacing_and_ignores_header_inside_comment(self):
+        self.desktop.parent.mkdir(parents=True)
+        text = "# Previous [Desktop Entry]\n" + DESKTOP.replace("[Desktop Entry]", "[Desktop Entry]  ")
+        self.desktop.write_text(text)
+        self.run_setup()
+        self.assertTrue(self.desktop.read_text().startswith("# Previous [Desktop Entry]\n[Desktop Entry]  \n"))
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_text(), text)
+
+    def test_setup_rejects_ambiguous_desktop_action_before_writing(self):
+        for suffix in ("Exec=kitty --title other\n", "[Desktop Action New]\nExec=kitty\n"):
+            self.source.write_text(DESKTOP + "[Desktop Action New]\nExec=kitty\n" + suffix)
+            self.run_setup(ok=False)
+            self.assertFalse(self.desktop.exists())
+            self.assertFalse(self.config.exists())
+
+    def test_remove_preflights_the_whole_profile_before_unlinking_the_command(self):
+        command, _ = self.command_fixture(existing_link=True)
+        self.run_setup()
+        wrapper = command.read_bytes()
+        files = [self.config / "environment.d/90-lay-glfw-ime.conf",
+                 self.config / "plasma-workspace/env/lay-glfw-ime.sh", self.desktop]
+        for damaged in reversed(files):
+            original = damaged.read_bytes()
+            damaged.write_bytes(b"\xff")
+            self.run_setup("--remove", ok=False)
+            self.assertEqual(command.read_bytes(), wrapper)
+            self.assertTrue(all(path.is_file() for path in files))
+            self.assertEqual(damaged.read_bytes(), b"\xff")
+            damaged.write_bytes(original)
+        self.run_setup("--remove")
+        self.assertTrue(command.is_symlink())
+
+    def test_repeated_setup_preserves_private_command_and_environment_file_modes(self):
+        command, _ = self.command_fixture()
+        self.run_setup()
+        managed = {self.config / "environment.d/90-lay-glfw-ime.conf": 0o600,
+                   self.config / "plasma-workspace/env/lay-glfw-ime.sh": 0o700,
+                   command: 0o700}
+        for path, mode in managed.items():
+            path.chmod(mode)
+        self.run_setup()
+        self.assertEqual({p: p.stat().st_mode & 0o777 for p in managed}, managed)
+
+    def test_status_distinguishes_login_sessions_but_accepts_the_default_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.kitty_process(root, 31, DISPLAY=":10", XDG_SESSION_ID="c1")
+            self.kitty_process(root, 32, DISPLAY=":10.0", XDG_SESSION_ID="c2")
+            self.kitty_process(root, 33, DISPLAY=":10.0", WAYLAND_DISPLAY="wayland-7")
+            self.kitty_process(root, 34, DISPLAY=":10.0", GLFW_IM_MODULE="ibus")
+            self.kitty_process(root, 35, DISPLAY=":10.1")
+            self.kitty_process(root, 36, WAYLAND_DISPLAY="wayland-6")
+            self.kitty_process(root, 37, WAYLAND_DISPLAY="wayland-7")
+            self.kitty_process(root, 38)
+            self.assertEqual(self.report_with_processes(root, DISPLAY=":10.0", XDG_SESSION_ID="c1")
+                             ["kitty_without_ibus"], [31])
+            self.assertEqual(self.report_with_processes(root, WAYLAND_DISPLAY="wayland-6")
+                             ["kitty_without_ibus"], [36])
+            self.assertFalse(self.report_with_processes(root)["kitty_without_ibus"])
+
+    def test_kitty_report_survives_upgraded_binary_and_unrelated_undecodable_variable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.kitty_process(root, 71, DISPLAY=":10")
+            self.kitty_process(root, 72, DISPLAY=":10")
+            (root / "71/exe").unlink()
+            (root / "71/exe").symlink_to(root / "old/kitty (deleted)")
+            with (root / "72/environ").open("ab") as out:
+                out.write(b"OTHER=\xff\x00")
+            report = self.report_with_processes(root, DISPLAY=":10")
+            self.assertEqual(report["kitty_without_ibus"], [71, 72])
+            self.assertFalse(any("не подключён" in p for p in report["problems"]))
+            self.assertEqual(report["client_acceptance"], "NOT_TESTED")
+
+    def kitty_process(self, root, number, **settings):
+        directory = root / str(number)
+        directory.mkdir()
+        (root / "kitty").touch()
+        (directory / "exe").symlink_to(root / "kitty")
+        (directory / "environ").write_bytes(b"".join(os.fsencode(k + "=" + v) + b"\0"
+            for k, v in dict(HOME=str(self.home), **settings).items()))
+
+    def report_with_processes(self, root, **session):
+        spec = importlib.util.spec_from_file_location("lay_setup", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        env = dict(self.env)
+        for key in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_ID"):
+            env.pop(key, None)
+        with patch.dict(os.environ, dict(env, **session), clear=True), \
+                patch.object(Path, "glob", return_value=list(root.glob("[0-9]*"))):
+            return module.status()
+
+    def test_read_only_request_cannot_be_combined_with_profile_removal(self):
+        self.run_setup()
+        reply = self.run_setup("--json", "--remove", ok=False)
+        self.assertEqual(reply.returncode, 2)
+        self.assertTrue(self.desktop.exists())
+
+
     def test_plain_command_connects_and_restores_existing_relative_symlink(self):
         command, binary = self.command_fixture(existing_link=True)
         previous = os.readlink(command)

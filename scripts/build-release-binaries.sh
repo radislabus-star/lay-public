@@ -50,11 +50,13 @@ trap 'cancel_build 129' HUP
 
 # Keep every diagnostic on disk. The install window only needs Cargo progress;
 # failed builds replay the complete log below, including multiline errors.
-exec {build_fd}> >(tee "$build_log" | awk '
-  /^[[:space:]]*(Compiling|Checking|Finished|Blocking)([[:space:]]|$)/ {
-    print; fflush()
-  }')
+exec {build_fd}> >(tee "$build_log" | while IFS= read -r line; do
+  if [[ "$line" =~ ^[[:space:]]*(Compiling|Checking|Finished|Blocking|Ожидаю|Сборка\ продолжена)([[:space:].]|$) ]]; then
+    printf '%s\n' "$line"
+  fi
+done)
 logger_pid=$!
+LAY_CARGO_LOCK_WAIT_SECONDS="${LAY_RELEASE_LOCK_WAIT_SECONDS:-900}" \
 CARGO_TERM_COLOR=never "$ROOT/scripts/cargo-guard.sh" "${build_args[@]}" >&"$build_fd" 2>&1 &
 build_pid=$!
 set +e

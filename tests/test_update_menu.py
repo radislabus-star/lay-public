@@ -9,6 +9,7 @@ import select
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 import unittest
@@ -36,6 +37,8 @@ class UpdateMenuTests(unittest.TestCase):
                         GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
                         LAY_UPDATE_RELEASE_API=self.api.as_uri())
         self.env.pop('INVOCATION_ID', None)
+        self.env.pop('XRDP_SESSION', None)
+        self.env.pop('XDG_SESSION_ID', None)
         self.git('init', '-q', '-b', 'main')
         self.git('config', 'user.name', 'lay-test')
         self.git('config', 'user.email', 'lay@example.invalid')
@@ -53,6 +56,10 @@ class UpdateMenuTests(unittest.TestCase):
         self.git('clone', '-q', str(self.origin), str(seed))
         (seed / 'scripts').mkdir()
         shutil.copy2(ROOT / 'scripts/lay_session.py', seed / 'scripts')
+        (seed / 'scripts/compat').mkdir()
+        helper = ROOT / 'scripts/compat/lay_xrdp_refresh.py'
+        if helper.exists():
+            shutil.copy2(helper, seed / 'scripts/compat')
         (seed / 'scripts/check-gnome-extension-runtime.sh').write_text(
             'test -f "$HOME/unlocked" || exit 75\n'
             'echo refreshed >> "$HOME/extension-log"\n')
@@ -175,9 +182,9 @@ class UpdateMenuTests(unittest.TestCase):
                 self.assertFalse(self.cache.exists())
 
     def test_release_lookup_fails_closed_after_dns_error(self):
-        for code, count in (('temporary', 3), ('unknown', 1)):
+        for code, count in (('temporary', 4), ('unknown', 1)):
             with self.subTest(code=code):
-                self.rate_limited_http(code=code)
+                self.rate_limited_http(code=code, latest_code=503)
                 result = self.update('--automatic', expected=1)
                 self.assertEqual(len(self.http_calls()), count)
                 self.assertNotIn('обновлений нет', result.stdout)
@@ -195,9 +202,9 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertNotIn('DNS', result.stderr)
 
     def test_repeated_connection_refusal_stops_before_install(self):
-        self.rate_limited_http(code='refused')
+        self.rate_limited_http(code='refused', latest_code='refused')
         result = self.update('--automatic', expected=1)
-        self.assertEqual(len(self.http_calls()), 3)
+        self.assertEqual([call[1] for call in self.http_calls()], ['GET'] * 3 + ['HEAD'] * 3)
         self.assertIn('Connection refused', result.stderr)
         self.assertFalse(self.cache.exists())
         self.assertFalse((self.home / 'installed').exists())
@@ -324,6 +331,215 @@ class UpdateMenuTests(unittest.TestCase):
             fi
             exec /usr/bin/git "$@"
         """))
+
+    def test_https_connect_timeout_retries_the_identical_release(self):
+        self.fail_git_fetch("Failed to connect to github.com port 443 after 15122 ms: Could not connect to server", 1)
+        result = self.update("--interactive", input="y\n")
+        calls = (self.home / "fetches").read_text().splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], calls[1])
+        self.assertTrue(calls[0].endswith("origin refs/tags/v0.0.2"))
+        self.assertIn("github.com:443", result.stderr)
+        self.assertEqual(self.git("rev-parse", "v0.0.2^{}", cwd=self.origin),
+                         self.git("rev-parse", "HEAD", cwd=self.cache))
+        self.assertEqual("--update", (self.home / "installed").read_text())
+
+    def test_exhausted_https_retries_leave_install_and_runtime_alone(self):
+        self.fail_git_fetch("Failed to connect to github.com port 443 after 15122 ms: Could not connect to server", 9)
+        result = self.update("--automatic", expected=128)
+        self.assertEqual(3, len((self.home / "fetches").read_text().splitlines()))
+        self.assertIn("github.com:443", result.stderr)
+        self.assertIn("Could not connect to server", result.stderr)
+        self.assertNotIn("DNS", result.stderr)
+        for file in ("installed", "runtime-calls", ".state/lay/pending-release"):
+            self.assertFalse((self.home / file).exists())
+
+    def test_https_certificate_error_does_not_retry_or_change_remote(self):
+        self.fail_git_fetch("SSL certificate problem: unable to get local issuer certificate", 3)
+        result = self.update("--automatic", expected=128)
+        self.assertEqual(1, len((self.home / "fetches").read_text().splitlines()))
+        self.assertIn("SSL certificate problem", result.stderr)
+        self.assertEqual(str(self.origin), self.git("remote", "get-url", "origin", cwd=self.cache))
+        self.assertFalse((self.home / "installed").exists())
+
+    def simulate_official_archive(self, *, variant="ok", error=None):
+        """Use Git's own archive format. Substitute HTTPS only at the opener."""
+        commit = self.git("rev-parse", "v0.0.2^{}", cwd=self.origin)
+        tree = self.git("rev-parse", "v0.0.2^{tree}", cwd=self.origin)
+        subprocess.run(["git", "archive", "--format=tar.gz", "--prefix=lay-public-" + commit + "/",
+                        "--output=" + str(self.home / "release.tgz"), commit],
+                       cwd=self.origin, env=self.env, check=True)
+        if variant in ("link", "escape"):
+            with tarfile.open(self.home / "release.tgz", "w:gz") as archive:
+                item = tarfile.TarInfo("lay-public-" + commit + "/" +
+                                       ("../../../escape" if variant == "escape" else "linked"))
+                if variant == "link":
+                    item.type = tarfile.SYMTYPE
+                    item.linkname = "/tmp"
+                archive.addfile(item)
+        self.env.pop("LAY_UPDATE_REPOSITORY_URL")
+        self.env.pop("LAY_UPDATE_RELEASE_API")
+        self.env.update(TEST_COMMIT=commit, TEST_TREE=tree if variant != "corrupt" else "0" * 40)
+        self.fail_git_fetch(error or "Failed to connect to github.com port 443 after 15122 ms: Could not connect to server", 20)
+        wrapper = self.bin / "python3"
+        wrapper.write_text(f"#!{sys.executable}\n" + textwrap.dedent(r'''
+            import io, json, os, sys, urllib.request
+            from pathlib import Path
+            from unittest.mock import patch
+            home = Path(os.environ["HOME"])
+            oid = os.environ["TEST_COMMIT"]
+            prefix = "https://api.github.com/repos/radislabus-star/lay-public/"
+            def open_http(request, timeout):
+                url = request.full_url
+                with (home / "http-calls").open("a") as log:
+                    print(url, file=log)
+                if url == prefix + "releases/latest":
+                    return io.BytesIO(b'{"tag_name":"v0.0.2","draft":false,"prerelease":false}')
+                if url == prefix + "commits/refs/tags/v0.0.2":
+                    data = {"sha": oid, "commit": {"tree": {"sha": os.environ["TEST_TREE"]}}}
+                    return io.BytesIO(json.dumps(data).encode())
+                if url == "https://codeload.github.com/radislabus-star/lay-public/tar.gz/" + oid:
+                    return (home / "release.tgz").open("rb")
+                raise AssertionError(url)
+            sys.argv = sys.argv[sys.argv.index("-"):]
+            with patch("urllib.request.urlopen", side_effect=open_http), \
+                    patch("urllib.request.OpenerDirector.open", side_effect=open_http):
+                exec(compile(sys.stdin.read(), "<actual updater>", "exec"), {"__name__": "__main__"})
+        '''))
+        wrapper.chmod(0o755)
+        return commit
+
+    def test_official_archive_installs_only_the_verified_tag(self):
+        commit = self.simulate_official_archive()
+        result = self.update("--interactive", input="y\n")
+        self.assertIn("codeload.github.com", result.stderr)
+        self.assertIn(commit, result.stdout)
+        self.assertEqual(1, len((self.home / "fetches").read_text().splitlines()))
+        self.assertEqual(3, len((self.home / "http-calls").read_text().splitlines()))
+        self.assertEqual("v0.0.2 " + commit, (self.home / ".state/lay/installed-release").read_text().strip())
+        self.assertEqual("--update", (self.home / "installed").read_text())
+        self.assertTrue((Path(str(self.cache) + "-archive-" + commit) / "install.sh").is_file())
+        self.assertFalse((self.cache / "install.sh").exists())
+
+    def test_official_archive_rejects_bad_tree_escape_or_link_before_install(self):
+        for variant in ("corrupt", "escape", "link"):
+            with self.subTest(variant=variant):
+                self.env["LAY_UPDATE_REPOSITORY_URL"] = str(self.origin)
+                self.env["LAY_UPDATE_RELEASE_API"] = self.api.as_uri()
+                self.simulate_official_archive(variant=variant)
+                result = self.update("--automatic", expected=1)
+                self.assertIn("деревом Git" if variant == "corrupt" else "недопустимая запись", result.stderr)
+                for name in ("installed", "runtime-calls", ".state/lay/pending-release", ".data/lay/escape"):
+                    self.assertFalse((self.home / name).exists())
+                self.assertFalse(list(self.cache.parent.glob(".lay-download-*")))
+                self.assertFalse(list(self.cache.parent.glob("update-source-archive-*")))
+
+    def test_official_archive_never_follows_a_moved_pending_tag(self):
+        self.simulate_official_archive()
+        saved = self.home / ".state/lay/pending-release"
+        saved.parent.mkdir(parents=True)
+        previous = "install v0.0.2 " + "1" * 40
+        saved.write_text(previous + "\n")
+        result = self.update("--automatic", expected=1)
+        self.assertIn("изменился коммит", result.stderr)
+        self.assertEqual(previous, saved.read_text().strip())
+        self.assertEqual(2, len((self.home / "http-calls").read_text().splitlines()))
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_bad_certificate_cannot_enter_the_official_archive_path(self):
+        self.simulate_official_archive(error="SSL certificate problem: certificate has expired")
+        result = self.update("--automatic", expected=128)
+        self.assertIn("SSL certificate", result.stderr)
+        self.assertEqual(1, len((self.home / "http-calls").read_text().splitlines()))
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_resume_uses_pinned_local_archive_and_stops_on_edits(self):
+        commit = self.simulate_official_archive()
+        self.update("--automatic")
+        saved = self.home / ".state/lay/pending-release"
+        saved.write_text("install v0.0.2 " + commit + "\n")
+        (self.home / "installed").unlink()
+        (self.home / "http-calls").unlink()
+        self.update("--resume", input="y\n")
+        self.assertTrue((self.home / "installed").exists())
+        self.assertFalse((self.home / "http-calls").exists())
+        saved.write_text("install v0.0.2 " + commit + "\n")
+        (self.home / "installed").unlink()
+        (Path(str(self.cache) + "-archive-" + commit) / "install.sh").write_text("exit 66\n")
+        result = self.update("--resume", input="y\n", expected=1)
+        self.assertIn("деревом Git", result.stderr)
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_initial_fetch_rejects_an_effective_origin_changed_by_git_config(self):
+        alias = self.base / "different-path"
+        alias.symlink_to(self.origin, target_is_directory=True)
+        self.env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{alias}.insteadOf",
+                        GIT_CONFIG_VALUE_0=str(self.origin))
+        self.fail_git_fetch("must refuse before fetch", 0)
+        self.update("--automatic", expected=1)
+        self.assertFalse((self.home / "fetches").exists())
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_resume_rejects_hidden_local_changes_in_a_managed_checkout(self):
+        self.update("--automatic")
+        (self.home / "installed").unlink()
+        commit = self.git("rev-parse", "HEAD", cwd=self.cache)
+        pending = self.home / ".state/lay/pending-release"
+        pending.write_text("install v0.0.2 " + commit + "\n")
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.git("update-index", "--" + flag, "install.sh", cwd=self.cache)
+                script = self.cache / "install.sh"
+                contents = script.read_bytes()
+                script.write_text("touch \"$HOME/unsafe\"\nexit 12\n")
+                try:
+                    self.update("--resume", input="y\n", expected=1)
+                    self.assertFalse((self.home / "unsafe").exists())
+                    self.assertFalse((self.home / "installed").exists())
+                    self.assertTrue(pending.exists())
+                finally:
+                    script.write_bytes(contents)
+                    self.git("update-index", "--no-" + flag, "install.sh", cwd=self.cache)
+
+    def test_resume_rejects_failed_head_lookup_with_plausible_output(self):
+        self.update("--automatic")
+        (self.home / "installed").unlink()
+        commit = self.git("rev-parse", "HEAD", cwd=self.cache)
+        pending = self.home / ".state/lay/pending-release"
+        pending.write_text("install v0.0.2 " + commit + "\n")
+        self.script("git", 'if [[ "$3" = rev-parse && "${!#}" = HEAD ]]; then echo ' + commit +
+                    '; exit 9; fi\nexec /usr/bin/git "$@"')
+        self.update("--resume", input="y\n", expected=1)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertTrue(pending.exists())
+
+    def test_resume_requires_local_pending_commit_and_fresh_confirmation(self):
+        self.update("--resume", input="y\n", expected=1)
+        self.assertFalse(self.cache.exists())
+        self.update("--automatic")
+        installed = self.home / "installed"
+        installed.unlink()
+        self.script("lay", "echo 'lay 0.0.1'")
+        self.api.unlink()
+        self.fail_git_fetch("no network allowed", 5)
+        commit = self.git("rev-parse", "HEAD", cwd=self.cache)
+        pending = self.home / ".state/lay/pending-release"
+        pending.write_text("install v0.0.2 " + "1" * 40 + "\n")
+        self.update("--resume", input="y\n", expected=1)
+        pending.write_text("install v0.0.2 " + commit + "\n")
+        self.update("--resume", input="n\n")
+        self.assertFalse(installed.exists())
+        self.update("--resume", input="y\n")
+        self.assertEqual("--update", installed.read_text())
+        self.assertFalse(pending.exists())
+        self.assertFalse((self.home / "fetches").exists())
+
+    def test_repeated_api_refusal_uses_official_release_page(self):
+        self.rate_limited_http(code="refused")
+        result = self.update("--check")
+        self.assertIn("0.0.1 → 0.0.2", result.stdout)
+        self.assertEqual(["GET", "GET", "GET", "HEAD"], [call[1] for call in self.http_calls()])
+        self.assertFalse(self.cache.exists())
 
     def test_temporary_dns_failure_retries_the_same_release_only(self):
         self.fail_git_fetch("Could not resolve host: github.com", 1)
@@ -938,6 +1154,163 @@ exec /usr/bin/git "$@"''')
         self.update('--automatic', expected=1)
         self.assertFalse((self.home / 'installed').exists())
         self.assertEqual(target.read_text(), 'important')
+
+    def test_conflicting_xrdp_endpoint_never_restarts_the_global_service(self):
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XDG_SESSION_TYPE="x11",
+                        XRDP_SESSION="5012", XDG_SESSION_ID="c123", DISPLAY=":652", WAYLAND_DISPLAY="wayland-0")
+        self.update("--automatic", expected=75)
+        calls = self.home / "runtime-calls"
+        if calls.exists():
+            self.assertNotIn("try-restart", calls.read_text())
+        # No Wayland identity or installation may be recorded for an X11 login.
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse((self.home / ".state/lay/pending-release").exists())
+        self.env["WAYLAND_DISPLAY"] = ""
+        self.update("--automatic", expected=75)
+        self.assertTrue((self.home / ".state/lay/pending-release").read_text().startswith("refresh "))
+        self.assertIn("lay-xrdp-c123-daemon.service", calls.read_text())
+
+    def test_xrdp_requires_its_own_units_even_when_the_ordinary_daemon_is_running(self):
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XDG_SESSION_TYPE="x11",
+                        XRDP_SESSION="5012", XDG_SESSION_ID="c123", DISPLAY=":652", WAYLAND_DISPLAY="")
+        self.update("--automatic", expected=75)
+        calls = (self.home / "runtime-calls").read_text()
+        self.assertIn("lay-xrdp-c123-daemon.service", calls)
+        self.assertNotIn("try-restart lay-daemon", calls)
+        self.assertTrue((self.home / ".state/lay/pending-release").read_text().startswith("refresh "))
+        self.assertFalse((self.home / ".state/lay/installed-release").exists())
+        # With a vanished XRDP service or different session ID the same DISPLAY
+        # and bus must never authorize the global service.
+        for marker, sid in [("", ""), ("5012", "c321")]:
+            self.env.update(XRDP_SESSION=marker, XDG_SESSION_ID=sid)
+            self.update("--automatic", expected=75)
+            self.assertEqual((self.home / "runtime-calls").read_text(), calls)
+
+    def test_xrdp_refresh_is_bounded_to_the_proven_pair_and_checks_reloaded_files(self):
+        import runpy
+        from unittest.mock import patch
+        with patch.object(sys, "path", list(sys.path)):
+            module = runpy.run_path(str(ROOT / "scripts/compat/lay_xrdp_refresh.py"), run_name="fixture")
+        refresh = module["refresh"]
+        daemon, ime = "lay-xrdp-c6-daemon.service", "lay-xrdp-c6-ime.service"
+        env = dict(DISPLAY=":62", XDG_SESSION_TYPE="x11", WAYLAND_DISPLAY="", XDG_SESSION_ID="c6", XRDP_SESSION="5012",
+                   DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/lay-test-bus", HOME=str(self.home))
+        loaded = {}
+        restarted = []
+
+        def proc(pid, unit, name, stale):
+            folder = self.base / str(pid)
+            folder.mkdir(exist_ok=True)
+            file = self.bin / name
+            file.touch()
+            binary = folder / "exe"
+            binary.unlink(missing_ok=True)
+            if stale:
+                file.rename(str(file) + " (deleted)")
+                file.touch()
+            binary.symlink_to(str(file) + (" (deleted)" if stale else ""))
+            peer = dict(env, DISPLAY=":62.0")
+            (folder / "environ").write_bytes(b"".join(os.fsencode(k+"="+v)+b"\0" for k,v in peer.items()))
+            (folder / "cgroup").write_text("0::/user.slice/test/app.slice/" + unit + "\n")
+            loaded[unit] = str(pid)
+            return folder
+
+        def control(command, *args):
+            if command == "show":
+                unit = args[0]
+                if unit not in loaded:
+                    return "LoadState=not-found"
+                return (f"Id={unit}\nLoadState=loaded\nActiveState=active\nSubState=running\n"
+                        f"Transient=yes\nMainPID={loaded[unit]}")
+            self.assertEqual("try-restart", command)
+            restarted.extend(args)
+            if repaired:
+                for unit in args:
+                    proc(444 if unit == daemon else 445, unit,
+                         "lay-daemon" if unit == daemon else "lay-ibus-engine", False)
+            return ""
+
+        d = proc(111, daemon, "lay-daemon", True)
+        proc(112, ime, "lay-ibus-engine", True)
+        repaired = False
+        with patch.dict(os.environ, env, clear=True), patch.dict(refresh.__globals__, {
+                "manager": control, "PROC": self.base, "ime_ready": lambda pid, **kw: False,
+                "time": type("Clock", (), {"sleep": staticmethod(lambda _: None)})}):
+            with self.assertRaises(RuntimeError):
+                refresh()
+            self.assertEqual([], restarted)
+            refresh.__globals__["ime_ready"] = lambda pid, **kw: str(pid) == loaded[ime]
+            with self.assertRaises(RuntimeError):
+                refresh()
+            self.assertCountEqual([daemon, ime], restarted)
+            restarted.clear()
+            repaired = True
+            refresh()
+            self.assertCountEqual([daemon, ime], restarted)
+            restarted.clear()
+            refresh()
+            self.assertEqual([], restarted)
+            proc(113, daemon, "lay-daemon", True)
+            refresh()
+            self.assertEqual([daemon], restarted)
+            restarted.clear()
+            for key, wrong in [("DISPLAY", ":63"), ("XDG_SESSION_ID", "c4"),
+                               ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/other")]:
+                with self.subTest(key=key):
+                    loaded[daemon] = "111"
+                    with patch.dict(os.environ, {key: wrong}):
+                        with self.assertRaises(RuntimeError):
+                            refresh()
+                    self.assertEqual([], restarted)
+            (d / "cgroup").write_text("0::/user.slice/lay-daemon.service\n")
+            with self.assertRaises(RuntimeError):
+                refresh()
+            self.assertEqual([], restarted)
+
+    def test_xrdp_refuses_missing_or_ambiguous_live_input(self):
+        import runpy
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with patch.object(sys, "path", list(sys.path)):
+            module = runpy.run_path(str(ROOT / "scripts/compat/lay_xrdp_refresh.py"), run_name="fixture")
+        ready = module["ime_ready"]
+        from unittest.mock import Mock
+        bus = Mock()
+        fake = SimpleNamespace(
+            Gio=SimpleNamespace(bus_get_sync=lambda kind: bus, BusType=SimpleNamespace(SESSION=1),
+                                DBusCallFlags=SimpleNamespace(NO_AUTO_START=2)),
+            GLib=SimpleNamespace(Variant=lambda sig, args: args, Error=OSError))
+        replies = {"GetNameOwner": ":1.181", "GetConnectionUnixProcessID": 78,
+                   "OwnsActiveText": False, "InputState": "passive:no-focus"}
+        bus.call_sync.side_effect = lambda dest, path, interface, method, *args: SimpleNamespace(
+            unpack=lambda: (replies[method],))
+        with patch.dict(sys.modules, {"gi.repository": fake}):
+            self.assertTrue(ready(78, idle=True))
+            self.assertFalse(ready(77, idle=True))
+            for state in ("passive:unknown-context", "passive:committed-tail",
+                          "passive:daemon-word-buffer", "active:composition", ""):
+                with patch.dict(replies, InputState=state):
+                    self.assertFalse(ready(78, idle=True))
+            with patch.dict(replies, OwnsActiveText=True):
+                self.assertFalse(ready(78, idle=True))
+            bus.call_sync.side_effect = OSError("no bus")
+            self.assertFalse(ready(78, idle=True))
+
+    def test_same_version_xrdp_retry_rechecks_services_without_installing_or_fetching(self):
+        self.update("--automatic")
+        (self.home / "installed").unlink()
+        (self.home / "runtime-calls").unlink()
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XDG_SESSION_TYPE="x11",
+                        XRDP_SESSION="5012", XDG_SESSION_ID="c123", DISPLAY=":652", WAYLAND_DISPLAY="")
+        self.fail_git_fetch("network not expected", 7)
+        self.update("--check")
+        self.assertFalse((self.home / "runtime-calls").exists())
+        self.update("--automatic", expected=75)
+        calls = (self.home / "runtime-calls").read_text()
+        self.assertIn("lay-xrdp-c123-daemon.service", calls)
+        self.assertNotIn("try-restart", calls)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse((self.home / "fetches").exists())
 
     def test_concurrent_update_is_excluded(self):
         state = self.home / '.state/lay'

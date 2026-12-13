@@ -1,0 +1,117 @@
+"""Refresh only the verified Lay pair on a dedicated Plasma/XRDP display."""
+
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lay_session import process_environment, same_desktop
+sys.path.pop(0)
+
+PROC = Path("/proc")
+COMPONENTS = (("daemon", "lay-daemon"), ("ime", "lay-ibus-engine"))
+
+
+def manager(*args):
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=f"unix:path=/run/user/{os.getuid()}/bus")
+    return subprocess.check_output(["systemctl", "--user", *args], env=env, text=True, timeout=15)
+
+
+def inspect_unit(unit, name):
+    lines = manager("show", unit, "--property=Id,Transient,MainPID,ActiveState,SubState,LoadState")
+    data = dict(line.split("=", 1) for line in lines.splitlines())
+    if data.get("LoadState") == "not-found":
+        return None
+    if (data.get("Id") != unit or data.get("Transient") != "yes"
+            or data.get("LoadState") != "loaded" or data.get("ActiveState") != "active"
+            or data.get("SubState") != "running" or int(data["MainPID"]) <= 1):
+        raise RuntimeError(f"не подтверждена активная служба {unit}")
+    process = PROC / data["MainPID"]
+    link = process / "exe"
+    expected = (Path.home() / ".local/bin" / name).resolve(strict=True)
+    env = process_environment(process)
+    if (process.stat().st_uid != os.getuid() or not same_desktop(env)
+            or env.get("XDG_SESSION_ID") != os.environ["XDG_SESSION_ID"]
+            or not any(row.startswith("0::/") and row.endswith("/" + unit)
+                       for row in (process / "cgroup").read_text().splitlines())
+            or os.readlink(link).removesuffix(" (deleted)") != str(expected)):
+        raise RuntimeError(f"служба {unit} не принадлежит этому сеансу Lay")
+    return int(data["MainPID"]), link.samefile(expected)
+
+
+def ime_ready(pid, *, idle):
+    from gi.repository import Gio, GLib
+
+    dbus = "org.freedesktop.DBus"
+    ime = "io.github.radislabus_star.LayIme"
+
+    def request(dest, path, interface, method, name=None):
+        args = GLib.Variant("(s)", (name,)) if name else None
+        return bus.call_sync(dest, path, interface, method, args, None,
+                             Gio.DBusCallFlags.NO_AUTO_START, 1000, None).unpack()[0]
+
+    def registry(method, name):
+        return request(dbus, "/org/freedesktop/DBus", dbus, method, name)
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        owner = registry("GetNameOwner", ime)
+        if registry("GetConnectionUnixProcessID", owner) != pid:
+            return False
+        if idle:
+            path = "/io/github/radislabus_star/LayIme"
+            # A passive daemon buffer can still represent an unfinished word.
+            if request(owner, path, ime, "InputState") != "passive:no-focus":
+                return False
+            if request(owner, path, ime, "OwnsActiveText") is not False:
+                return False
+        return registry("GetNameOwner", ime) == owner
+    except GLib.Error:
+        return False
+
+
+def refresh():
+    session = os.environ.get("XDG_SESSION_ID", "")
+    if (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE", "x11") != "x11"
+            or not re.fullmatch(r":[0-9]+(?:\.0)?", os.environ.get("DISPLAY", ""))):
+        raise RuntimeError("противоречивые параметры X11 для XRDP")
+    if not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", session):
+        raise RuntimeError("не удалось определить сеанс XRDP")
+    units = {f"lay-xrdp-{session}-{role}.service": name for role, name in COMPONENTS}
+
+    def snapshot():
+        return {unit: inspect_unit(unit, name) for unit, name in units.items()}
+
+    before = snapshot()
+    if None in before.values():
+        raise RuntimeError("не найдена полная пара служб Lay для XRDP")
+    ime = f"lay-xrdp-{session}-ime.service"
+    stale = [unit for unit, (_, current) in before.items() if not current]
+    if not stale:
+        if not ime_ready(before[ime][0], idle=False):
+            raise RuntimeError("не подтверждён владелец IME в сеансе XRDP")
+        return True
+    if snapshot() != before or not ime_ready(before[ime][0], idle=True):
+        raise RuntimeError("сеанс изменился или IME занят вводом")
+    # try-restart never starts an already stopped component. Successful
+    # dispatch does not mean that the new executable owns the IME yet.
+    manager("try-restart", *stale)
+    for _ in range(25):
+        time.sleep(0.2)
+        after = snapshot()
+        if (all(state and state[1] for state in after.values())
+                and ime_ready(after[ime][0], idle=False)):
+            return True
+    raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
+
+
+if __name__ == "__main__":
+    try:
+        refresh()
+    except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"Обновление Lay в сеансе XRDP отложено. {error}", file=sys.stderr)
+        sys.exit(75)
+
