@@ -1,24 +1,20 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "574d64e01b70dce80ccf0c84217ed17627b6df18",
+  "base": "adeb7305e10e8874b6ddd388a8426064fe161357",
   "components": [
     "tooling",
     "kde-common"
   ],
   "shared_paths": [
-    "install.sh",
-    "scripts/compat/lay_kde_layouts.py",
-    "tests/test_kde_layout_setup.py",
-    "update.sh",
-    "tests/test_update_menu.py",
     "scripts/lay-kde-tray.py",
-    "scripts/lay-runtime-control.sh",
-    "tests/test_runtime_layout_status.py",
+    "scripts/lay_session.py",
+    "tests/test_kde_profile_report.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_kde_layout_setup.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-kde-install-layout-pair.json"
+  "decision": "docs/architecture/decisions/2026-12-13-kde-profile-runtime-report.json"
 }

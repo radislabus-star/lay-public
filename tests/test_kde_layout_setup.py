@@ -201,6 +201,18 @@ class LayoutInstall(unittest.TestCase):
                      "requires isolated graphical session")
 class LayoutWatchTests(unittest.TestCase):
     def test_long_active_word_does_not_consume_last_retry(self):
+        # The daemon menu fixture also owns a QApplication. A second one can
+        # crash SIP during garbage collection, even in a later unrelated test.
+        run = subprocess.run(
+            [sys.executable, "-c",
+             "from tests.test_kde_layout_setup import LayoutWatchTests; "
+             "LayoutWatchTests('_exercise_watch')._exercise_watch()"],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True,
+            text=True, timeout=30,
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def _exercise_watch(self):
         from tests.test_kde_daemon_control import load_tray
         try:
             from PyQt6 import QtCore, QtWidgets

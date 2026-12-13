@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "adeb7305e10e8874b6ddd388a8426064fe161357",
+  "protected_paths": [
+    "scripts/lay-kde-tray.py",
+    "scripts/lay_session.py",
+    "tests/test_kde_profile_report.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_kde_layout_setup.py"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "KDE profile integrity and loaded-file diagnostics for a desktop",
+  "reason": "The installed engine changed to 1.0.156 while the XRDP session on :10 continued to run two earlier files. The tray title could not distinguish them from installed code. On an isolated copy, saving an option replaced the profile link, text backend aliases disagreed with Rust, bad boolean types produced an active switch and malformed profiles produced a healthy report. The Qt menu also swallowed literal ampersands.",
+  "decision": "Only read the file identities of current-session components on explicit request. Use the existing same_desktop predicate. Do not execute or send a signal to a discovered program. Show which version is installed. Preserve the target of an existing profile link. Distinguish invalid profiles from defaults, render the backend aliases from TextBackendPreference, contain JSON depth errors, check the version string and escape menu mnemonics in user text.",
+  "impact_analysis": "KDE menu and status only. The session helper gets an independent read-only diagnostic command with no control over services. The same_desktop predicate, all existing commands, runtime configuration owners, GNOME, display of preedit, key processing, desktop launch and text delivery are unchanged.",
+  "verification": "tests.test_kde_profile_report covers file identity, display filtering, profile links, data validation and Qt labels. Recheck the actual status in private Plasma and the original Qt menu tests. 158-c1-readonly.log in ~/.cache/lay/development/releases-157-162-20261213/ captures a read-only comparison on Mini. The GNOME daemon was excluded from the KDE result. Keep normal package and source gates. The combined 167-test run twice failed at collection of Qt objects after two tests created QApplication. Run the existing layout watcher fixture in a fresh process, keep its assertions and run the complete suite together again.",
+  "not_tested": "Reading the loaded file identity is not proof of semantic equivalence, service activation, correct physical gestures or XRDP field availability. No live service or profile changes were made."
+}

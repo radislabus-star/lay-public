@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -169,37 +170,63 @@ def auto_update_control(action: str) -> tuple[bool | None, str]:
         return None, "Не удалось запустить lay-update."
 
 
-def read_settings() -> dict[str, Any]:
+def profile_target() -> Path:
+    # First-time setup may create a file. A dangling profile link is an error.
     try:
-        settings = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return CONFIG_PATH.resolve(strict=CONFIG_PATH.is_symlink())
+    except RuntimeError as exc:
+        raise ValueError("Циклическая ссылка на профиль Lay.") from exc
+
+
+def read_settings(source: Path | None = None) -> dict[str, Any]:
+    target = source or profile_target()
+    try:
+        settings = json.loads(target.read_text(encoding="utf-8"))
     except FileNotFoundError:
+        if CONFIG_PATH.is_symlink():
+            raise
         return {}
+    except RecursionError as exc:
+        raise ValueError("Слишком большая вложенность настроек Lay.") from exc
     if not isinstance(settings, dict):
         raise ValueError("Ожидался объект настроек Lay.")
+    for name, default in DEFAULTS.items():
+        if name in settings and not isinstance(settings[name], type(default)):
+            raise ValueError(f"Недопустимый тип настройки {name}.")
     return settings
 
 
-def load_config() -> dict[str, Any]:
-    cfg = dict(DEFAULTS)
-    try:
-        cfg.update(read_settings())
-    except (OSError, ValueError):
-        return cfg
-    if cfg.get("text_backend") == "auto":
-        cfg["text_backend"] = "ime"
+def display_settings() -> dict[str, Any]:
+    cfg = {**DEFAULTS, **read_settings()}
+    # Match TextBackendPreference::parse for display only. Saves use read_settings().
+    backend = cfg["text_backend"].strip().lower()
+    cfg["text_backend"] = "ime" if backend in ("ime", "ibus", "input-method", "auto") else "uinput"
     return cfg
 
 
-def save_config(cfg: dict[str, Any]) -> None:
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    content = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+def load_config() -> dict[str, Any]:
+    try:
+        return display_settings()
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save_config(cfg: dict[str, Any], source: Path | None = None) -> None:
+    target = source or profile_target()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        content = json.dumps(cfg, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    except RecursionError as exc:
+        raise ValueError("Слишком большая вложенность настроек Lay.") from exc
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG_PATH.parent,
-                                         prefix=f".{CONFIG_PATH.name}.", delete=False) as pending:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
+                                         prefix=f".{target.name}.", delete=False) as pending:
             tmp_path = Path(pending.name)
             pending.write(content)
-        tmp_path.replace(CONFIG_PATH)
+        if profile_target() != target:
+            raise OSError("Выбран другой профиль Lay. Повторите изменение.")
+        tmp_path.replace(target)
     finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
@@ -210,9 +237,10 @@ def lay_version() -> str:
         result = run_cmd([str(Path.home() / ".local" / "bin" / "lay-ibus-engine"), "--version"])
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
         return "lay (IME недоступен)"
-    prefix = "lay-ibus-engine "
-    if result.returncode == 0 and result.stdout.startswith(prefix):
-        return "lay " + result.stdout.removeprefix(prefix).strip()
+    match = re.fullmatch(r"lay-ibus-engine ([0-9]+(?:\.[0-9]+){2,3}(?:[-+][0-9a-zA-Z.+-]+)?)\n?",
+                         result.stdout)
+    if result.returncode == 0 and match:
+        return "lay " + match[1]
     return "lay (IME недоступен)"
 
 
@@ -324,7 +352,8 @@ def recent_action_label(action: dict[str, Any]) -> str:
         before = before[:19] + "..."
     if len(after) > 22:
         after = after[:19] + "..."
-    label = f"{action_kind_label(action.get('kind'))}: {before} → {after}"
+    # QAction consumes single ampersands as menu mnemonics.
+    label = f"{action_kind_label(action.get('kind'))}: {before} → {after}".replace("&", "&&")
     try:
         elapsed_ms = int(action.get("elapsed_ms", 0))
     except (TypeError, ValueError, OverflowError):
@@ -372,16 +401,28 @@ def open_logs() -> bool:
     return False
 
 
+def session_files() -> str:
+    helper = Path(__file__).resolve().with_name("lay_session.py")
+    try:
+        result = run_cmd([sys.executable, str(helper), "loaded-files"])
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        pass
+    return "Проверка загруженных компонентов недоступна"
+
+
 def status_text() -> str:
-    cfg = load_config()
-    return (
-        f"{lay_version()}\n"
-        f"службы={daemon_label(daemon_active())}\n"
-        f"режим_ввода={cfg.get('text_backend')}\n"
-        f"помощь_при_наборе={bool(cfg.get('typing_assist'))}\n"
-        f"автозамена={bool(cfg.get('auto_replace'))}\n"
-        f"конфиг={CONFIG_PATH}"
-    )
+    try:
+        cfg = display_settings()
+        profile = (f"режим_ввода={cfg['text_backend']}\n"
+                   f"помощь_при_наборе={cfg['typing_assist']}\n"
+                   f"автозамена={cfg['auto_replace']}")
+    except (OSError, ValueError):
+        profile = "Ошибка чтения настроек Lay"
+    return (f"Установлено {lay_version()}\n"
+            f"Службы systemd — {daemon_label(daemon_active())}\n"
+            f"{session_files()}\n{profile}\nконфиг={CONFIG_PATH}")
 
 
 def main() -> int:
@@ -643,7 +684,7 @@ def main() -> int:
             cfg = load_config()
             self.menu.clear()
 
-            title = QAction(f"Lay {lay_version().removeprefix('lay ')}", self.menu)
+            title = QAction(f"Установлено {lay_version()}", self.menu)
             title.setEnabled(False)
             self.menu.addAction(title)
             self.menu.addSeparator()
@@ -711,6 +752,9 @@ def main() -> int:
             diagnostic_status.setEnabled(False)
             diagnostics.addAction(diagnostic_status)
             self.status_action = diagnostic_status
+            components = QAction("Компоненты текущего сеанса", diagnostics)
+            components.triggered.connect(lambda: QMessageBox.information(None, "Lay", status_text()))
+            diagnostics.addAction(components)
             access = QAction("Доступ к клавиатуре…", diagnostics)
             access.triggered.connect(self._open_input_access)
             diagnostics.addAction(access)
@@ -745,9 +789,10 @@ def main() -> int:
 
         def _set_bool(self, action: QAction, key: str, value: bool) -> None:
             try:
-                cfg = read_settings()
+                source = profile_target()
+                cfg = read_settings(source)
                 cfg[key] = value
-                save_config(cfg)
+                save_config(cfg, source)
             except (OSError, ValueError) as error:
                 action.setChecked(bool(load_config().get(key)))
                 QMessageBox.warning(None, "Lay", f"Не удалось сохранить настройку.\n{error}")
@@ -806,24 +851,25 @@ def main() -> int:
         def _set_input_mode(self, value: str) -> None:
             mode_keys = ("text_backend", "nanda_precognition")
             try:
-                previous = read_settings()
+                source = profile_target()
+                previous = read_settings(source)
                 cfg = previous.copy()
                 cfg["text_backend"] = value
                 cfg["nanda_precognition"] = value == "ime"
-                save_config(cfg)
+                save_config(cfg, source)
                 try:
                     applied = runtime_control("channel", value)
                 except (OSError, subprocess.TimeoutExpired):
                     applied = False
                 if not applied:
-                    current = read_settings()
+                    current = read_settings(source)
                     if all(current.get(key) == cfg[key] for key in mode_keys):
                         for key in mode_keys:
                             if key in previous:
                                 current[key] = previous[key]
                             else:
                                 current.pop(key, None)
-                        save_config(current)
+                        save_config(current, source)
                     QMessageBox.warning(None, "Lay", "Не удалось применить выбранный режим ввода. Проверьте настройки IME.")
             except (OSError, ValueError) as error:
                 QMessageBox.warning(None, "Lay", f"Ошибка настроек режима ввода.\n{error}")

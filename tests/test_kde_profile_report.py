@@ -1,0 +1,162 @@
+"""Profile and loaded-file checks without access to any live session."""
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+def module(file):
+    spec = spec_from_file_location(file.stem, file)
+    obj = module_from_spec(spec)
+    spec.loader.exec_module(obj)
+    return obj
+
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+tray = module(SCRIPTS / "lay-kde-tray.py")
+session = module(SCRIPTS / "lay_session.py")
+
+
+class ProfileReport(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.cfg = self.root / "profile.json"
+        setting = patch.object(tray, "CONFIG_PATH", self.cfg)
+        setting.start()
+        self.addCleanup(setting.stop)
+
+    def test_change_keeps_relative_profile_link(self):
+        real = self.root / "profiles" / "work.json"
+        real.parent.mkdir()
+        real.write_text('{"tag":7}')
+        self.cfg.symlink_to("profiles/work.json")
+        tray.save_config({**tray.read_settings(), "typing_assist": True})
+        self.assertTrue(self.cfg.is_symlink())
+        self.assertEqual(json.loads(real.read_text()), {"tag": 7, "typing_assist": True})
+        real.unlink()
+        with self.assertRaises(OSError):
+            tray.save_config({"typing_assist": False})
+        self.assertTrue(self.cfg.is_symlink())
+        self.assertFalse(real.exists())
+
+    def test_edited_target_never_follows_a_profile_change(self):
+        old = self.root / "old.json"
+        new = self.root / "next.json"
+        old.write_text('{"tag":1}')
+        new.write_text('{"tag":2}')
+        self.cfg.symlink_to(old)
+        source = self.cfg.resolve()
+        profile = tray.read_settings()
+        self.cfg.unlink()
+        self.cfg.symlink_to(new)
+        with self.assertRaises(OSError):
+            tray.save_config({**profile, "auto_replace": True}, source)
+        self.assertEqual(new.read_text(), '{"tag":2}')
+        self.assertEqual(old.read_text(), '{"tag":1}')
+        self.assertEqual(self.cfg.resolve(), new)
+
+    def test_status_uses_menu_projection_and_reports_broken_links(self):
+        with patch.object(tray, "daemon_active", return_value=True), \
+                patch.object(tray, "lay_version", return_value="lay 1.0.158"), \
+                patch.object(tray, "run_cmd", side_effect=FileNotFoundError):
+            for raw in [" iBUS \n", "legacy", "input-method"]:
+                self.cfg.write_text(json.dumps({"text_backend": raw}))
+                lines = tray.status_text().splitlines()
+                self.assertIn("режим_ввода=" + tray.load_config()["text_backend"], lines)
+            self.cfg.unlink()
+            self.cfg.symlink_to("missing")
+            self.assertIn("ошибка", tray.status_text().lower())
+            self.assertTrue(self.cfg.is_symlink())
+
+    def test_invalid_switch_must_not_look_enabled(self):
+        for value in ('"false"', '[]', '1', 'null'):
+            with self.subTest(value=value):
+                original = '{"typing_assist":' + value + '}'
+                self.cfg.write_text(original)
+                self.assertIs(tray.load_config()["typing_assist"], False)
+                with self.assertRaises(ValueError):
+                    tray.read_settings()
+                self.assertEqual(self.cfg.read_text(), original)
+
+    def test_preference_matches_rust_without_rewriting_source(self):
+        for raw, expected in (("  IBus ", "ime"), ("INPUT-METHOD", "ime"),
+                              (" Auto\n", "ime"), ("uinput", "uinput"), ("legacy", "uinput")):
+            with self.subTest(raw=raw):
+                self.cfg.write_text(json.dumps({"text_backend": raw}))
+                self.assertEqual(tray.load_config()["text_backend"], expected)
+                self.assertEqual(tray.read_settings()["text_backend"], raw)
+
+    def test_broken_profile_is_reported_instead_of_healthy_defaults(self):
+        self.cfg.write_text("{bad")
+        with patch.object(tray, "daemon_active", return_value=True), \
+                patch.object(tray, "lay_version", return_value="lay 1.0.158"), \
+                patch.object(tray, "run_cmd", side_effect=FileNotFoundError):
+            text = tray.status_text()
+            self.assertIn("ошибка", text.lower())
+            self.assertNotIn("автозамена=False", text)
+
+    def test_nesting_limit_does_not_break_menu_construction(self):
+        self.cfg.write_text("{}")
+        with patch.object(tray.json, "loads", side_effect=RecursionError("nested input")):
+            self.assertEqual(tray.load_config(), tray.DEFAULTS)
+            with self.assertRaises(ValueError):
+                tray.read_settings()
+        with patch.object(tray.json, "dumps", side_effect=RecursionError("nested output")):
+            with self.assertRaises(ValueError):
+                tray.save_config({})
+        self.assertEqual(self.cfg.read_text(), "{}")
+
+    def test_invalid_version_output_cannot_be_a_tray_title(self):
+        for text in ("lay-ibus-engine \n", "lay-ibus-engine 1.2.3\nother",
+                     "lay-ibus-engine missing", "lay-ibus-engine 1.2.3\x00junk"):
+            with patch.object(tray, "run_cmd", return_value=subprocess.CompletedProcess([], 0, text)):
+                self.assertIn("недоступен", tray.lay_version())
+        with patch.object(tray, "run_cmd", return_value=subprocess.CompletedProcess(
+                [], 0, "lay-ibus-engine 1.0.158\n")):
+            self.assertEqual(tray.lay_version(), "lay 1.0.158")
+
+    def test_menu_preserves_literal_ampersand_in_user_text(self):
+        label = tray.recent_action_label({"kind": "layout-replay", "from": "a&b", "to": "c&d"})
+        self.assertIn("a&&b → c&&d", label)
+
+    def test_session_readback_compares_loaded_files_without_touching_peers(self):
+        here = {"DISPLAY": ":10", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/private"}
+        other = dict(here, DISPLAY=":0")
+        procs = self.root / "proc"
+        installed = self.root / "bin"
+        installed.mkdir()
+
+        def create(pid, name, env, actual):
+            proc = procs / str(pid)
+            proc.mkdir(parents=True)
+            file = installed / name
+            file.touch()
+            if not actual:
+                file = proc / name
+                file.touch()
+            (proc / "exe").symlink_to(file)
+            (proc / "comm").write_text(name + "\n")
+            (proc / "environ").write_bytes(b"".join(
+                f"{k}={v}\0".encode() for k, v in env.items()))
+
+        create(21, "lay-daemon", other, True)
+        create(31, "lay-ibus-engine", here, True)
+        create(42, "lay-daemon", dict(here, DISPLAY=":10.0"), False)
+        with patch.dict(os.environ, here, clear=True), \
+                patch.object(session.signal, "pidfd_send_signal", side_effect=AssertionError):
+            self.assertEqual(session.loaded_files(procs, installed),
+                             {"lay-daemon": ["другой файл"], "lay-ibus-engine": ["установленный файл"]})
+            (procs / "42" / "exe").unlink()
+            self.assertFalse(session.loaded_files(procs, installed)["lay-daemon"])
+            create(43, "lay-daemon", here, True)
+            self.assertEqual(session.loaded_files(procs, installed)["lay-daemon"], ["установленный файл"])
+
+
+if __name__ == "__main__":
+    unittest.main()

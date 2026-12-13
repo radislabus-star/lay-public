@@ -77,5 +77,38 @@ def session_processes(action, candidates):
             continue
 
 
-if __name__ == "__main__":
+def loaded_files(proc, installed):
+    """Report file identity on this desktop. Never signal or execute a candidate."""
+    result = {"lay-daemon": [], "lay-ibus-engine": []}
+    uid = os.getuid()
+    for process in proc.iterdir():
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != uid:
+                continue
+            name = (process / "comm").read_bytes().rstrip(b"\n").decode("ascii", "replace")
+            if name not in result:
+                continue
+            link = process / "exe"
+            executable = os.readlink(link).removesuffix(" (deleted)")
+            if Path(executable).name != name or not same_desktop(process_environment(process)):
+                continue
+            try:
+                match = link.samefile(installed / name)
+            except FileNotFoundError:
+                if link.exists():
+                    result[name].append("установленный файл не найден")
+                continue
+            result[name].append("установленный файл" if match else "другой файл")
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return result
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["loaded-files"]:
+    files = loaded_files(Path("/proc"), Path.home() / ".local/bin")
+    for component, states in files.items():
+        print(component, "—", ", ".join(sorted(states)) or "не обнаружен в сеансе")
+elif __name__ == "__main__":
     session_processes(sys.argv[1], sys.argv[2:])
