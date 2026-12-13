@@ -130,7 +130,10 @@ def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: in
 
 
 def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, text=True, capture_output=True, check=False)
+    # Never interrupt an in-progress service transition to poll its status.
+    bounded = Path(args[0]).name != "lay-runtime-control" or args[1] == "daemon-is-active"
+    return subprocess.run(args, text=True, capture_output=True, check=False,
+                          timeout=1 if bounded else None)
 
 
 def acquire_single_instance_lock() -> Any | None:
@@ -162,7 +165,7 @@ def auto_update_control(action: str) -> tuple[bool | None, str]:
         if result.returncode == 0 and state in ("enabled", "disabled"):
             return state == "enabled", ""
         return None, result.stderr.strip() or "Не удалось прочитать состояние автообновления."
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
         return None, "Не удалось запустить lay-update."
 
 
@@ -203,15 +206,28 @@ def save_config(cfg: dict[str, Any]) -> None:
 
 
 def lay_version() -> str:
-    result = run_cmd([str(Path.home() / ".local" / "bin" / "lay-ibus-engine"), "--version"])
+    try:
+        result = run_cmd([str(Path.home() / ".local" / "bin" / "lay-ibus-engine"), "--version"])
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return "lay (IME недоступен)"
     prefix = "lay-ibus-engine "
     if result.returncode == 0 and result.stdout.startswith(prefix):
         return "lay " + result.stdout.removeprefix(prefix).strip()
     return "lay (IME недоступен)"
 
 
-def daemon_active() -> bool:
-    return runtime_control("daemon-is-active")
+def daemon_active() -> bool | None:
+    try:
+        result = run_cmd([str(Path.home() / ".local/bin/lay-runtime-control"), "daemon-is-active"])
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return None
+    return {0: True, 3: False}.get(result.returncode)
+
+
+def daemon_label(active: bool | None) -> str:
+    if active is None:
+        return "состояние недоступно"
+    return "работают" if active else "остановлены"
 
 
 def runtime_control(action: str, value: str | None = None) -> bool:
@@ -223,7 +239,10 @@ def runtime_control(action: str, value: str | None = None) -> bool:
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or f"Контроллер завершился с кодом {result.returncode}.")
         return True
-    return run_cmd(command).returncode == 0
+    try:
+        return run_cmd(command).returncode == 0
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return False
 
 
 def input_mode_label(value: Any) -> str:
@@ -237,15 +256,34 @@ def switch_kde_layout() -> bool:
     )
     if not qdbus:
         return False
-    current = run_cmd([qdbus, "org.kde.keyboard", "/Layouts", "getLayout"])
+
+    def selected() -> int | None:
+        current = run_cmd([qdbus, "org.kde.keyboard", "/Layouts", "getLayout"])
+        return int(current.stdout.strip()) if current.returncode == 0 else None
+
     try:
-        current_index = int(current.stdout.strip())
-    except (TypeError, ValueError):
+        query = [qdbus, "--literal", "org.kde.keyboard", "/Layouts", "getLayoutsList"]
+        groups = run_cmd(query)
+        if groups.returncode:
+            return False
+        # Preserve every group index, including unrelated keyboards.
+        rows = groups.stdout.split("[Argument: (sss)")[1:]
+        decoder = json.JSONDecoder()
+        names = [decoder.raw_decode(row.lstrip())[0] for row in rows]
+        current = selected()
+        if current is None or not 0 <= current < len(names):
+            return False
+        target = {"us": "ru", "ru": "us"}.get(names[current])
+        if target is None or names.count(target) != 1:
+            return False
+        index = names.index(target)
+        change = run_cmd([qdbus, "org.kde.keyboard", "/Layouts", "setLayout", str(index)])
+        if change.returncode or change.stdout.strip() != "true" or selected() != index:
+            return False
+        observed = run_cmd(query)
+        return observed.returncode == 0 and observed.stdout == groups.stdout
+    except (OSError, TypeError, ValueError, subprocess.TimeoutExpired):
         return False
-    target_index = 1 if current_index == 0 else 0
-    return run_cmd(
-        [qdbus, "org.kde.keyboard", "/Layouts", "setLayout", str(target_index)]
-    ).returncode == 0
 
 
 def action_kind_label(kind: Any) -> str:
@@ -260,18 +298,22 @@ def action_kind_label(kind: Any) -> str:
 
 
 def load_recent_actions(limit: int = 5) -> list[dict[str, Any]]:
+    if limit <= 0:
+        return []
     try:
-        lines = [line for line in RECENT_ACTIONS_PATH.read_text(encoding="utf-8").splitlines() if line]
-    except Exception:
+        lines = RECENT_ACTIONS_PATH.read_bytes().splitlines()
+    except OSError:
         return []
     actions: list[dict[str, Any]] = []
-    for line in reversed(lines[-limit:]):
+    for line in reversed(lines):
         try:
-            action = json.loads(line)
-        except Exception:
+            action = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError):
             continue
         if isinstance(action, dict):
             actions.append(action)
+            if len(actions) == limit:
+                break
     return actions
 
 
@@ -298,9 +340,12 @@ def settings_script() -> Path:
 
 def open_settings() -> bool:
     try:
-        subprocess.Popen(["gjs", "-m", str(settings_script())], start_new_session=True)
+        script = settings_script()
+        if not script.is_file():
+            return False
+        subprocess.Popen(["gjs", "-m", str(script)], start_new_session=True)
         return True
-    except Exception:
+    except OSError:
         return False
 
 
@@ -331,7 +376,7 @@ def status_text() -> str:
     cfg = load_config()
     return (
         f"{lay_version()}\n"
-        f"службы={'работают' if daemon_active() else 'остановлены'}\n"
+        f"службы={daemon_label(daemon_active())}\n"
         f"режим_ввода={cfg.get('text_backend')}\n"
         f"помощь_при_наборе={bool(cfg.get('typing_assist'))}\n"
         f"автозамена={bool(cfg.get('auto_replace'))}\n"
@@ -512,7 +557,7 @@ def main() -> int:
             self.checkbox_menu_filter = CheckboxMenuFilter(self.app, self._flush_menu_config)
             self.app.installEventFilter(self.checkbox_menu_filter)
             self.app.aboutToQuit.connect(self._flush_menu_config)
-            self.tray = QSystemTrayIcon(self._icon(daemon_active()), self.app)
+            self.tray = QSystemTrayIcon(self.app)
             self.tray.activated.connect(self._activated)
             self.timer = QTimer()
             self.timer.timeout.connect(self._refresh_status)
@@ -522,7 +567,7 @@ def main() -> int:
             self.tray.show()
 
         @staticmethod
-        def _icon(active: bool) -> QIcon:
+        def _icon(active: bool | None) -> QIcon:
             pixmap = QPixmap(48, 48)
             pixmap.fill(Qt.GlobalColor.transparent)
             painter = QPainter(pixmap)
@@ -530,7 +575,7 @@ def main() -> int:
             painter.setBrush(QColor("#20242a"))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawRoundedRect(4, 4, 40, 40, 7, 7)
-            painter.setBrush(QColor("#2ec27e" if active else "#e01b24"))
+            painter.setBrush(QColor({True: "#2ec27e", False: "#e01b24", None: "#f6d32d"}[active]))
             painter.drawEllipse(31, 31, 9, 9)
             painter.setPen(QColor("#ffffff"))
             font = painter.font()
@@ -553,7 +598,6 @@ def main() -> int:
             enabled = QAction("Lay включён", self.menu)
             self.enabled_action = enabled
             enabled.setCheckable(True)
-            enabled.setChecked(daemon_active())
             enabled.triggered.connect(self._set_enabled)
             self.menu.addAction(enabled)
             full_restart = QAction("Полный перезапуск Lay", self.menu)
@@ -610,7 +654,7 @@ def main() -> int:
             self.menu.addAction(auto_update)
 
             diagnostics = self.menu.addMenu("Диагностика")
-            diagnostic_status = QAction("Службы: работают" if daemon_active() else "Службы: остановлены", diagnostics)
+            diagnostic_status = QAction(diagnostics)
             diagnostic_status.setEnabled(False)
             diagnostics.addAction(diagnostic_status)
             self.status_action = diagnostic_status
@@ -643,13 +687,18 @@ def main() -> int:
             action = QAction(label, self.menu)
             action.setCheckable(True)
             action.setChecked(bool(cfg.get(key)))
-            action.triggered.connect(lambda checked, config_key=key: self._set_bool(config_key, checked))
+            action.triggered.connect(lambda checked: self._set_bool(action, key, checked))
             self.menu.addAction(action)
 
-        def _set_bool(self, key: str, value: bool) -> None:
-            cfg = load_config()
-            cfg[key] = value
-            save_config(cfg)
+        def _set_bool(self, action: QAction, key: str, value: bool) -> None:
+            try:
+                cfg = read_settings()
+                cfg[key] = value
+                save_config(cfg)
+            except (OSError, ValueError) as error:
+                action.setChecked(bool(load_config().get(key)))
+                QMessageBox.warning(None, "Lay", f"Не удалось сохранить настройку.\n{error}")
+                return
             self.config_reload_pending = True
             self._refresh_status()
 
@@ -664,33 +713,35 @@ def main() -> int:
             self._refresh_status()
 
         def _set_enabled(self, enabled: bool) -> None:
-            self.config_reload_pending = False
             try:
                 applied = runtime_control("start" if enabled else "stop")
             except (OSError, subprocess.TimeoutExpired):
                 applied = False
-            if not applied:
+            if applied:
+                self.config_reload_pending = False
+            else:
                 message = "Не удалось включить Lay." if enabled else "Не удалось остановить Lay."
                 QMessageBox.warning(None, "Lay", message)
             self._refresh_status()
 
         def _full_restart(self) -> None:
-            self.config_reload_pending = False
-            if not runtime_control("full-restart"):
+            if runtime_control("full-restart"):
+                self.config_reload_pending = False
+            else:
                 QMessageBox.warning(None, "Lay", "Не удалось запустить полный перезапуск Lay.")
 
         def _control_daemon(self, operation: str) -> None:
-            if operation == "stop":
-                self.config_reload_pending = False
             detail = "Контроллер вернул ошибку."
             try:
                 succeeded = runtime_control(f"daemon-{operation}")
             except subprocess.TimeoutExpired:
                 succeeded = False
                 detail = "Команда не ответила за 5 с. Состояние демона будет проверено повторно."
-            except (OSError, RuntimeError) as error:
+            except (OSError, UnicodeError, RuntimeError) as error:
                 succeeded = False
                 detail = str(error) or detail
+            if succeeded and operation == "stop":
+                self.config_reload_pending = False
             if not succeeded:
                 QMessageBox.warning(None, "Lay", f"Не удалось выполнить команду демона.\n{detail}")
             self._refresh_status()
@@ -795,12 +846,14 @@ def main() -> int:
                     if code:
                         QMessageBox.warning(None, "Обновление Lay", "Не удалось выполнить обновление или открыть терминал. Запусти lay-update в терминале.")
             active = daemon_active()
-            self.enabled_action.setChecked(active)
+            self.enabled_action.setChecked(active is True)
+            self.enabled_action.setEnabled(active is not None)
             self.tray.setIcon(self._icon(active))
-            self.tray.setToolTip(f"Lay\nСлужбы: {'работают' if active else 'остановлены'}")
-            self.status_action.setText(f"Службы: {'работают' if active else 'остановлены'}")
+            label = f"Службы: {daemon_label(active)}"
+            self.tray.setToolTip(f"Lay\n{label}")
+            self.status_action.setText(label)
             for operation, action in self.daemon_actions.items():
-                action.setEnabled(not active if operation == "start" else active)
+                action.setEnabled(active is not None and (not active if operation == "start" else active))
 
         def _activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
             if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.Context):

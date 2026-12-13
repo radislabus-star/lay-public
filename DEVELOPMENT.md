@@ -198,8 +198,9 @@ checks on the remote worker. This development command cannot waive them.
    independent defect, its user-visible effect and the evidence of the fix.
    Count the underlying defect once across clients and follow-up commits.
    Exclude tests, docs, metadata and unverified changes from the count.
-2. With fewer than **five verified fixes**, keep the work queued. Create no
-   release or release tag. Do not split one fix into parts to reach five.
+2. Publish **6 to 10 independent verified fixes** per release. Keep smaller
+   batches untagged. Queue additional changes for the next stable tag.
+   Never split one fix across several entries to meet the minimum.
 3. Check the entire diff for changes affecting KDE input, shared routes,
    session startup, client connections and desktop controls. Test affected
    behaviour under Plasma before publishing. Record the session, exact
@@ -207,6 +208,9 @@ checks on the remote worker. This development command cannot waive them.
    resulting text in the affected real client. Mark unavailable checks as
    blocked. An isolated fixture cannot confirm a user's active session.
    When the diff leaves those paths untouched, record why KDE was skipped.
+   Select native tests from the dependency tree. Consult the route-sensitive
+   checks in AGENTS.md for Double Shift repeat, undo and reapply. Record each
+   desktop separately. Skip unrelated window runs with a scope reason.
 4. Require the existing release gates and verify stable updater discovery
    after publication. Start counting again from that published tag.
 

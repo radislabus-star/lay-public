@@ -245,12 +245,12 @@ Rules:
 
 ## Accepted-version publication
 
-- Group **at least five independently verified fixes** into each public
+- Group **6 to 10 independently verified fixes** into each public
   release. Count distinct broken behaviours resolved since the previous
   stable tag. One root cause counts once, including all its clients, tests,
   follow-ups and commits. Exclude documentation, version changes, unverified
-  work and refactors without a demonstrated fix. Keep smaller batches in the
-  queue without creating a release tag. See DEVELOPMENT.md for the checklist.
+  work and refactors without a demonstrated fix. Keep smaller batches untagged.
+  Queue overflow for the next release. See DEVELOPMENT.md for the checklist.
 - Check KDE on the affected desktop before publishing changes to its input
   routes, shared input paths, session startup or client integration. A batch
   with no such impact can omit the KDE run with a recorded scope rationale.
@@ -285,6 +285,32 @@ Rules:
   evidence and do not repeat it.
 - Never interpret a publication request as authorization to alter the accepted
   runtime or to prove the accepted behavior again.
+
+## Route-sensitive verification — 2026-12-13
+
+- On the dedicated Mini, use the 20-CPU profile and 20 Cargo jobs. Parallelize
+  independent work within the resource guard. Preserve serial input, timing
+  and stateful tests. Do not equate available CPUs with measured utilization.
+- After each release, remove superseded disposable build caches and temporary
+  fixtures owned by this work. Check active jobs, canonical paths and ownership
+  first. Keep current incremental caches, evidence, models, installed files,
+  pending candidates, worktrees and user data. Measure space reclaimed.
+
+- Trace the changed call tree before selecting checks. Keep GNOME and KDE
+  adapters independent. A local change must not call or reconfigure the other
+  desktop. Test affected clients on their owning desktop. Check both desktops
+  if a shared input seam or dispatch can change either route.
+- Run the extra Double Shift client checks only when the diff can affect
+  input routes. Record the dependency reason when omitting them. An unrelated
+  tray or packaging change does not trigger a repeat of the field matrix.
+  Keep the mandatory build, source, release and affected-client checks.
+- For an affected route, verify each actual text and layout transition.
+  Alternate RU and EN repeatedly, including after Tab. After a confirmed
+  automatic replacement, alternate the exact original spelling and correction
+  with successive gestures. Preserve surrounding text, caret and separators.
+  Use an actual typo as well as a wrong-layout word. A layout-only switch or
+  a matching final string cannot prove the intermediate steps. Keep the
+  existing physical owner, ordinary Shift and rapid gesture controls.
 
 ## Protected Double Shift route
 

@@ -1,32 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "7cf7e1808d6842e67dc1c765fa350f48691c7019",
+  "base": "f222cfd41f8a3097587d87710ab38f9c108582bc",
   "components": [
-    "kde-focus",
-    "kde-terminal",
-    "kde-common"
+    "kde-common",
+    "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_daemon/kde/focus_observer.rs",
-    "src/bin/lay_daemon/kde/focus_observer/foreground.js",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
-    "src/bin/lay_ibus_engine/kde/terminal.rs",
-    "src/bin/lay_ibus_engine/kde/terminal/geometry.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/window_interaction/desktop.rs",
-    "src/bin/lay_ibus_engine/hint_view.rs",
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "AGENTS.md",
+    "DEVELOPMENT.md",
     "scripts/lay-kde-tray.py",
-    "tests/test_kde_ime_startup.py",
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json",
-    "Cargo.lock",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_kde_tray_resilience.py",
     "Cargo.toml",
+    "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
-    "extension/lay@radislabus-star.github.io/tray_support.js",
-    "src/bin/lay_ibus_engine/kde/desktop.rs"
+    "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-12-plasma-terminal-150.json"
+  "decision": "docs/architecture/decisions/2026-12-13-kde-tray-resilience.json"
 }

@@ -1,0 +1,35 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f222cfd41f8a3097587d87710ab38f9c108582bc",
+  "protected_paths": [
+    "AGENTS.md",
+    "DEVELOPMENT.md",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_kde_tray_resilience.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Recoverable Plasma tray actions and accurate status",
+  "reason": "The tray can overwrite the stored settings with display defaults when toggling one option, lose deferred application on a failed operation, select another language on multi-layout systems, report a rejected D-Bus switch as successful, disappear if a control program is unavailable or show an empty history after one broken record.",
+  "decision": "Authorized integration task for KDE tray controls and diagnostics. Preserve the existing KWin Layouts endpoint and controller, update only the requested option and retain errors as failures. Preserve selected input backend, D-Bus routes, owners, actual text delivery, trigger and completion timing, GNOME behaviour and live installations. User changed publication policy on 13 December 2026 to six through ten verified independent defects per release.",
+  "impact_analysis": "Only explicit menu actions can write configuration or request a layout. A stale UI state can mislead a subsequent click. Reject uncertain layout identity rather than choosing an unverified index. Keep launch and controller errors visible. No XRDP source or experimental input change is included.",
+  "verification": "Compare dedicated regression cases with v1.0.150. Exercise the real tray under isolated Plasma and Qt, including config, submenus and controller failures. Require the complete build and source checks, security review, CI and updater discovery before release.",
+  "not_tested": "No acceptance claimed for the user's active desktop. XRDP manual replay and the separate WezTerm issue remain excluded."
+}

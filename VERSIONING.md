@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.150`
+- `1.0.151`
+
+1.0.151 fixes Plasma menu preferences, pending changes, layout selection and confirmation, unavailable controls, settings launch and recent history.
 
 1.0.150 fixes Plasma 6 window identification, terminal line boundaries, delayed and rapid-input suffix placement and X11 terminal hint scaling. The WezTerm XIM experiment is excluded.
 

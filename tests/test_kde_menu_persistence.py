@@ -273,6 +273,37 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     self.assertEqual(json.loads(tray.CONFIG_PATH.read_text())["text_backend"], "auto")
                     self.assertFalse(tray.load_config()["nanda_precognition"])
 
+                tray.save_config({"text_backend": "auto", "custom": 31})
+                popup()
+                click("Автозамена")
+                self.assertEqual(json.loads(tray.CONFIG_PATH.read_text()),
+                                 {"text_backend": "auto", "custom": 31, "auto_replace": True})
+                with patch.object(tray, "runtime_control", return_value=False), \
+                        patch.object(QtWidgets.QMessageBox, "warning"):
+                    click("Lay включён")
+                before = len(commands)
+                QtTest.QTest.keyClick(menu, key.Key_Escape)
+                app.processEvents()
+                self.assertEqual(commands[before:], ["restart"], "failed control lost saved changes")
+
+                tray.CONFIG_PATH.write_text("{bad")
+                popup()
+                with patch.object(QtWidgets.QMessageBox, "warning") as warn:
+                    click("Автозамена")
+                    warn.assert_called_once()
+                    self.assertFalse(action("Автозамена").isChecked())
+                self.assertEqual(tray.CONFIG_PATH.read_text(), "{bad")
+                QtTest.QTest.keyClick(menu, key.Key_Escape)
+                app.processEvents()
+                tray.save_config({"typing_assist": True})
+                popup()
+                with patch.object(tray, "save_config", side_effect=PermissionError("read-only")), \
+                        patch.object(QtWidgets.QMessageBox, "warning") as warn:
+                    click("Помощь при наборе")
+                    warn.assert_called_once()
+                    self.assertTrue(action("Помощь при наборе").isChecked())
+                QtTest.QTest.keyClick(menu, key.Key_Escape)
+                app.processEvents()
                 tray.CONFIG_PATH.write_text("{bad")
                 with patch.object(tray, "runtime_control") as unchanged, \
                         patch.object(QtWidgets.QMessageBox, "warning") as warning:
