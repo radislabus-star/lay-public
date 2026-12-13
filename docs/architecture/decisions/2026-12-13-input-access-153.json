@@ -1,0 +1,32 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "47880ea23793ca523f9e04fde7ca932406675c05",
+  "protected_paths": [
+    "scripts/lay-input-access.py",
+    "tests/test_input_access_diagnostic.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Report the real keyboard access capability of the calling session",
+  "reason": "The setup helper resolved its daemon only via PATH, could misinterpret device data or native reports and requested local privileges even when X11 session input was ready.",
+  "decision": "Align the read-only capability probe with the existing default daemon startup order, validate received data, and reuse a single diagnostic window for the same endpoint. Keep acquisition, correction, text delivery, installation and live sessions unchanged.",
+  "impact_analysis": "Preserve all established keyboard and IME routes, desktop-specific adapters, layout authority, corrections, user work and running installations. Check affected helper behaviour in isolation. Keep ownership and execution separated.",
+  "verification": "Reproduce six defects before implementing. Confirm negative cases in isolated tests and native ready status on private Plasma X11 with the exact daemon outside PATH. Run the existing release gates.",
+  "not_tested": "No acceptance claimed for existing user windows. No live installation or reconfiguration."
+}

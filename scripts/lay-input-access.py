@@ -23,24 +23,35 @@ IGNORED_NAMES = {"lay-virtual-keyboard", "lay-ime-virtual-keyboard", "ydotoold v
 
 def native_session_ready():
     """Read-only capability, never create replay devices or start a listener."""
-    if not os.environ.get("DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
+    # Match the daemon's X11 session eligibility, including XWayland exclusion.
+    if (not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+            or os.environ.get("XDG_SESSION_TYPE", "").lower() not in ("", "x11")):
         return False
-    daemon = shutil.which("lay-daemon")
+    # The desktop launcher can have a smaller PATH than the terminal.
+    sibling = Path(__file__).resolve().with_name("lay-daemon")
+    daemon = (str(sibling) if sibling.is_file() and os.access(sibling, os.X_OK)
+              else shutil.which("lay-daemon"))
     if not daemon:
         return False
     try:
         result = subprocess.run([daemon, "--input-status"], text=True,
                                 capture_output=True, timeout=2)
         state = json.loads(result.stdout) if result.returncode == 0 else {}
-        return state.get("ready") is True and state.get("transport") == "x11-xinput2"
+        return (isinstance(state, dict) and state.get("ready") is True
+                and state.get("transport") == "x11-xinput2")
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 
 def has_typing_keys(bitmap, word_bits=None):
     word_bits = word_bits or struct.calcsize("L") * 8
+    words = bitmap.split()
+    if not words or any(len(word) > word_bits // 4
+                        or any(char not in "0123456789abcdefABCDEF" for char in word)
+                        for word in words):
+        raise ValueError("invalid input capability bitmap")
     bits = sum(int(word, 16) << (index * word_bits)
-               for index, word in enumerate(reversed(bitmap.split())))
+               for index, word in enumerate(reversed(words)))
     return bool(bits & (1 << 30) and bits & (1 << 42))
 
 
@@ -92,8 +103,9 @@ def probe(dev_root=Path("/dev"), sys_root=Path("/sys/class/input")):
             "DEVICE_DISCOVERY" if keyboards or unknown else "NO_KEYBOARD")
     else:
         status = "DEVICE_DISCOVERY" if uinput == "unavailable" else ("UINPUT_ACCESS" if uinput else "READY")
-    if (not readable and dev_root == Path("/dev")
-            and sys_root == Path("/sys/class/input") and native_session_ready()):
+    # The daemon tries native X11 before evdev. Preserve local device details
+    # without prompting for uinput access when the remote transport is ready.
+    if dev_root == Path("/dev") and sys_root == Path("/sys/class/input") and native_session_ready():
         status = "NATIVE_READY"
     desktops = (os.environ.get("XDG_CURRENT_DESKTOP", "") + ":"
                 + os.environ.get("XDG_SESSION_DESKTOP", "")).casefold().split(":")
@@ -189,8 +201,9 @@ def window_lock():
     directory.mkdir(mode=0o700, exist_ok=True)
     if directory.is_symlink() or directory.stat().st_uid != os.getuid():
         raise OSError("небезопасный каталог блокировки окна")
-    scope = "\n".join(os.environ.get(key, "") for key in
-                      ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"))
+    endpoint = os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY", "").removesuffix(".0")
+    bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").split(",guid=", 1)[0]
+    scope = endpoint + "\n" + bus
     name = hashlib.sha256(scope.encode()).hexdigest()[:16]
     fd = os.open(directory / name, os.O_CREAT | os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
     try:

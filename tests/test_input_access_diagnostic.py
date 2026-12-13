@@ -205,7 +205,7 @@ class InputAccessDiagnosticTests(unittest.TestCase):
             self.assertEqual(ACCESS.main(), 0)
 
     def test_native_probe_requires_successful_typed_capability_and_is_bounded(self):
-        with patch.dict(os.environ, {"DISPLAY": ":fixture", "XDG_SESSION_TYPE": "x11"}), \
+        with patch.dict(os.environ, {"DISPLAY": ":fixture", "XDG_SESSION_TYPE": "x11", "WAYLAND_DISPLAY": ""}), \
                 patch.object(ACCESS.shutil, "which", return_value="/fixture/lay-daemon"), \
                 patch.object(ACCESS.subprocess, "run") as run:
             for code, payload, expected in (
@@ -219,6 +219,90 @@ class InputAccessDiagnosticTests(unittest.TestCase):
             run.side_effect = subprocess.TimeoutExpired("fixture", 2)
             self.assertFalse(ACCESS.native_session_ready())
 
+    def test_installed_peer_is_available_without_launcher_path(self):
+        launcher = self.root / "install/bin/lay-input-access"
+        launcher.parent.mkdir(parents=True)
+        daemon = launcher.with_name("lay-daemon")
+        daemon.touch(mode=0o755)
+        with patch.object(ACCESS, "__file__", str(launcher)), \
+                patch.dict(os.environ, {"DISPLAY": ":10", "PATH": "/usr/bin"}, clear=True), \
+                patch.object(ACCESS.shutil, "which", return_value=None), \
+                patch.object(ACCESS.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0, stdout='{"ready":true,"transport":"x11-xinput2"}')
+            self.assertTrue(ACCESS.native_session_ready())
+            self.assertEqual(run.call_args.args[0], [str(daemon), "--input-status"])
+
+    def test_non_object_daemon_replies_do_not_abort_device_diagnostics(self):
+        with patch.dict(os.environ, {"DISPLAY": ":10"}, clear=True), \
+                patch.object(ACCESS.shutil, "which", return_value="/fixture/lay-daemon"), \
+                patch.object(ACCESS.subprocess, "run") as run:
+            for reply in ("[]", "true", "null", '"ready"'):
+                run.return_value = SimpleNamespace(returncode=0, stdout=reply)
+                with self.subTest(reply=reply):
+                    self.assertFalse(ACCESS.native_session_ready())
+
+    def test_xwayland_and_non_graphical_sessions_do_not_probe_native_x11(self):
+        for env in ({"WAYLAND_DISPLAY": "wayland-0"}, {"XDG_SESSION_TYPE": "Wayland"},
+                    {"XDG_SESSION_TYPE": "tty"}):
+            with self.subTest(env=env), patch.dict(os.environ, dict(env, DISPLAY=":0"), clear=True), \
+                    patch.object(ACCESS.shutil, "which", return_value="/fixture/lay-daemon"), \
+                    patch.object(ACCESS.subprocess, "run") as run:
+                self.assertFalse(ACCESS.native_session_ready())
+                run.assert_not_called()
+
+    def test_native_session_has_priority_even_if_local_keyboard_is_readable(self):
+        # Model the standard /dev and /sys paths entirely in memory.
+        with patch.object(Path, "iterdir", return_value=[Path("/dev/input/event1")]), \
+                patch.object(Path, "read_text", side_effect=["USB", "40040000000"]), \
+                patch.object(ACCESS, "native_session_ready", return_value=True), \
+                patch.object(ACCESS, "access_error", side_effect=[None, "permission"]):
+            result = ACCESS.probe()
+        self.assertEqual(result["readable_keyboards"], 1)
+        self.assertEqual(result["uinput_error"], "permission")
+        self.assertEqual(result["status"], "NATIVE_READY")
+        self.assertIsNone(ACCESS.repair_command(result))
+
+    def test_malformed_keymap_is_not_a_ready_or_missing_keyboard(self):
+        self.device()
+        bitmap = self.sys / "event0/device/capabilities/key"
+        for content in ("", "   ", "-1", "1ffffffffffffffff", "4004000_0000"):
+            with self.subTest(content=content):
+                bitmap.write_text(content)
+                result = self.probe()
+                self.assertEqual(result["status"], "DEVICE_DISCOVERY")
+                self.assertEqual(result["unknown_devices"], 1)
+                self.assertIsNone(ACCESS.repair_command(result))
+
+    def test_same_x11_session_aliases_share_the_diagnostics_window(self):
+        env = {"XDG_RUNTIME_DIR": str(self.root), "DISPLAY": ":10.0",
+               "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/lay-test,guid=deadbeef"}
+        with patch.dict(os.environ, env, clear=True):
+            first = ACCESS.window_lock()
+            self.addCleanup(os.close, first)
+            with patch.dict(os.environ, {"DISPLAY": ":10", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/lay-test"}):
+                other = ACCESS.window_lock()
+                if other is not None:
+                    os.close(other)
+                self.assertIsNone(other)
+            with patch.dict(os.environ, {"DISPLAY": ":11"}):
+                separate = ACCESS.window_lock()
+                self.assertIsNotNone(separate)
+                os.close(separate)
+
+    def test_wayland_session_lock_is_independent_of_xwayland(self):
+        env = {"XDG_RUNTIME_DIR": str(self.root), "WAYLAND_DISPLAY": "wayland-0",
+               "DISPLAY": ":1", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/lay-test"}
+        with patch.dict(os.environ, env, clear=True):
+            first = ACCESS.window_lock()
+            self.assertIsNotNone(first)
+            self.addCleanup(os.close, first)
+            with patch.dict(os.environ, {"DISPLAY": ":2"}):
+                self.assertIsNone(ACCESS.window_lock())
+            with patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-1"}):
+                other = ACCESS.window_lock()
+                self.assertIsNotNone(other)
+                os.close(other)
+
     def test_headless_failure_is_actionable(self):
         with patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}), \
                 contextlib.redirect_stderr(io.StringIO()) as error:
@@ -226,7 +310,7 @@ class InputAccessDiagnosticTests(unittest.TestCase):
         self.assertIn("lay-input-access --json", error.getvalue())
 
     def test_one_window_per_graphical_session_and_lock_releases(self):
-        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.root), "DISPLAY": ":fixture1"}):
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.root), "DISPLAY": ":fixture1", "WAYLAND_DISPLAY": ""}):
             first = ACCESS.window_lock()
             self.assertIsNotNone(first)
             try:

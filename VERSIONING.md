@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.152`
+- `1.0.153`
+
+1.0.153 aligns keyboard access diagnostics with native remote session capabilities and isolates setup prompts
 
 1.0.152 validates the stable package and interrupted update identity, protects local Git files and checks whether the update timer will persist after logout.
 

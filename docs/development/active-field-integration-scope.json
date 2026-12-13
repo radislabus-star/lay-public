@@ -1,18 +1,17 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "98a27ad65f45ecc155cffe2c841adb00e0143dca",
+  "base": "47880ea23793ca523f9e04fde7ca932406675c05",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "update.sh",
-    "tests/test_update_menu.py",
-    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "scripts/lay-input-access.py",
+    "tests/test_input_access_diagnostic.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-stable-update-integrity.json"
+  "decision": "docs/architecture/decisions/2026-12-13-input-access-153.json"
 }
