@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.155`
+- `1.0.156`
+
+1.0.156 preserves settings changes across windows and reports failed saves and service status
 
 1.0.155 isolates full restart profiles and verifies recovery of the daemon and Plasma controls
 

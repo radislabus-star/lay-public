@@ -1,0 +1,33 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "62d161c0e9aa400b804ae58891aada9e6e4b93e8",
+  "protected_paths": [
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "tests/test_settings_ui.py",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "extension/lay@radislabus-star.github.io/lay-impl.js"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Save only the changed preference in the selected profile",
+  "reason": "A long-lived preferences window can overwrite updates made by the tray and rewrite a legacy input mode. Corrupt or redirected settings can be lost. Service status queried an unrelated bus. A failed write must also roll back both GNOME tray controls, which share the writer. Enabling dedicated layout keys must not save a collision.",
+  "decision": "Protect the shared settings writer and save the specific preference with its linked flags. Keep the selected profile authoritative, signal failed writes visibly and consult the existing runtime controller for service state. Preserve both input engines and desktop routes. Catch write failures in the existing GNOME tray controls, refresh their values and skip service actions. Keep the existing layout key normalizer for enabling paired hotkeys.",
+  "impact_analysis": "Preserve all established keyboard and IME routes, desktop-specific adapters, layout authority, corrections, user work and running installations. Check affected helper behaviour in isolation. Keep ownership and execution separated.",
+  "verification": "Use real GTK settings widgets and private command peers with profile failure and round-trip controls, plus a private Plasma run and full release gates. No existing sessions or live input are touched. Exercise the real JavaScript tray callbacks with isolated shell peers and verify hotkey state on disk.",
+  "not_tested": "No acceptance claimed for existing user windows. No live installation or reconfiguration."
+}

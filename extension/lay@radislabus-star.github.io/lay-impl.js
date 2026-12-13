@@ -48,6 +48,7 @@ import {
     fullRestart,
     restartDaemon,
     saveConfig,
+    saveSettingsChanges,
     startDaemon,
     stopDaemon,
 } from './tray_support.js';
@@ -237,12 +238,24 @@ class LayIndicator extends PanelMenu.Button {
         return item;
     }
 
+    _restoreAfterSaveError(error) {
+        this._cfg = loadConfig();
+        this._refreshSelections();
+        this._notify('Параметр не сохранён', error.message, true);
+    }
+
     _setInputMode(id) {
         if (!['uinput', 'ime'].includes(id))
             return;
+        this._cfg = loadConfig();
         this._cfg.text_backend = id;
         this._cfg.nanda_precognition = id !== 'uinput';
-        saveConfig(this._cfg);
+        try {
+            saveConfig(this._cfg);
+        } catch (e) {
+            this._restoreAfterSaveError(e);
+            return;
+        }
         applyInputChannel(id);
         this._refreshSelections();
     }
@@ -252,8 +265,13 @@ class LayIndicator extends PanelMenu.Button {
         item.connect('toggled', (_item, state) => {
             if (this._updatingConfigSwitches)
                 return;
-            this._cfg[key] = state;
-            saveConfig(this._cfg);
+            try {
+                saveSettingsChanges({[key]: state});
+            } catch (e) {
+                this._restoreAfterSaveError(e);
+                return;
+            }
+            this._cfg = loadConfig();
             if (needsRestart)
                 restartDaemon();
             this._refreshSelections();

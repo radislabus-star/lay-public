@@ -5,7 +5,7 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.155';
+export const APP_VERSION = '1.0.156';
 export const APP_RELEASE_DATE = '2026-12-13';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
 export const APP_ICON_NAME = 'input-keyboard-symbolic';
@@ -82,14 +82,22 @@ const DEFAULTS = {
     ime_bracket_candidates: false,
 };
 
-function readConfigObject() {
+function readConfigSnapshot() {
     try {
-        const [, bytes] = Gio.File.new_for_path(CONFIG_PATH).load_contents(null);
-        const parsed = JSON.parse(new TextDecoder().decode(bytes));
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    } catch(e) {
-        return {};
+        const [, bytes, etag] = Gio.File.new_for_path(CONFIG_PATH).load_contents(null);
+        const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+        if (!data || typeof data !== 'object' || Array.isArray(data))
+            throw new Error('В файле настроек должен быть объект JSON');
+        return {data, etag};
+    } catch (e) {
+        if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+            return {data: {}, etag: null};
+        throw e;
     }
+}
+
+function readConfigObject() {
+    return readConfigSnapshot().data;
 }
 
 export function normalizeChoice(value, options, fallback) {
@@ -139,19 +147,59 @@ export function normalizeConfig(input) {
 }
 
 export function loadConfig() {
-    return normalizeConfig(readConfigObject());
+    try {
+        return normalizeConfig(readConfigObject());
+    } catch (e) {
+        // Keep the UI accessible, but never use a failed read as a write base.
+        return normalizeConfig({});
+    }
 }
 
 export function saveConfig(cfg) {
-    try {
-        Gio.File.new_for_path(GLib.get_home_dir() + '/.config/lay').make_directory_with_parents(null);
-    } catch(e) {}
-
-    // Keep runtime-owned and future config keys that this UI does not expose.
     const merged = normalizeConfig({...readConfigObject(), ...cfg});
+    writeConfig(merged);
+}
+
+function writeConfig(merged, etag) {
     const bytes = new TextEncoder().encode(JSON.stringify(merged, null, 2) + '\n');
-    Gio.File.new_for_path(CONFIG_PATH).replace_contents(
-        bytes, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+    const file = Gio.File.new_for_path(CONFIG_PATH);
+    if (file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) === Gio.FileType.SYMBOLIC_LINK)
+        throw new Error('Путь настроек указывает на символическую ссылку');
+    try {
+        file.get_parent().make_directory_with_parents(null);
+    } catch (e) {
+        if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))
+            throw e;
+    }
+    if (etag === null) {
+        // This profile did not exist when the editor read it. Never overwrite
+        // a profile another window has created since that read.
+        const first = file.get_parent().get_child('.lay-' + GLib.uuid_string_random());
+        first.replace_contents(bytes, null, false, Gio.FileCreateFlags.PRIVATE, null);
+        try {
+            first.move(file, Gio.FileCopyFlags.NONE, null, null);
+        } catch (e) {
+            first.delete(null);
+            throw e;
+        }
+        return;
+    }
+    file.replace_contents(bytes, etag ?? null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+}
+
+// A preferences window can outlive a tray edit. Apply only its changed control
+// and dependent flags to the current raw profile, including legacy modes.
+export function saveSettingsChanges(patch) {
+    const {data, etag} = readConfigSnapshot();
+    const merged = {...data, ...patch};
+    if (patch.force_layout_hotkeys || patch.force_ru_key || patch.force_en_key) {
+        const current = normalizeConfig(data);
+        merged.force_ru_key = patch.force_ru_key ?? current.force_ru_key;
+        merged.force_en_key = patch.force_en_key ?? current.force_en_key;
+        if (merged.force_ru_key === merged.force_en_key)
+            throw new Error('Выберите разные клавиши для русского и английского языков');
+    }
+    writeConfig(merged, etag);
 }
 
 export function loadRecentActions(limit = 5) {

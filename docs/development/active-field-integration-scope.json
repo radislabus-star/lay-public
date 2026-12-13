@@ -1,19 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "9023cde96ba1e6ae506781cf0c6013fa3945de3d",
+  "base": "62d161c0e9aa400b804ae58891aada9e6e4b93e8",
   "components": [
-    "tooling"
+    "tooling",
+    "gnome"
   ],
   "shared_paths": [
-    "scripts/lay-runtime-control.sh",
-    "scripts/lay-full-restart.sh",
-    "tests/test_full_restart.py",
-    "tests/test_release_live_install_controller.py",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "tests/test_settings_ui.py",
     "Cargo.toml",
     "Cargo.lock",
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "extension/lay@radislabus-star.github.io/lay-impl.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-detached-recovery-155.json"
+  "decision": "docs/architecture/decisions/2026-12-13-settings-profile-156.json"
 }

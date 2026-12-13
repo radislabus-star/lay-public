@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
+import GLib from 'gi://GLib';
 
 import {
     APP_RELEASE_DATE,
@@ -16,24 +17,28 @@ import {
     openDiagnosticsLog,
     openUri,
     restartDaemon,
-    saveConfig,
+    saveSettingsChanges,
 } from './tray_support.js';
 
 function runStatusCommand(args) {
     try {
-        const process = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE);
+        const process = Gio.Subprocess.new(['/usr/bin/timeout', '-k', '0.2s', '1s', ...args],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
         const [, stdout] = process.communicate_utf8(null, null);
-        return process.get_successful() ? String(stdout ?? '').trim() : '';
-    } catch(e) {
-        return '';
+        return {code: process.get_if_exited() ? process.get_exit_status() : -1,
+            text: process.get_successful() ? String(stdout ?? '').trim() : ''};
+    } catch (e) {
+        return {code: -1, text: ''};
     }
 }
 
 function runtimeStatus() {
-    const daemon = runStatusCommand(['systemctl', '--user', 'is-active', 'lay-daemon.service']);
-    const engine = runStatusCommand(['ibus', 'engine']);
-    const daemonLabel = daemon === 'active' ? 'работает' : 'остановлен';
-    return `Демон ${daemonLabel}${engine ? ` · ${engine}` : ''}`;
+    const controller = GLib.get_home_dir() + '/.local/bin/lay-runtime-control';
+    const daemon = runStatusCommand([controller, 'daemon-is-active']);
+    const engine = runStatusCommand(['ibus', 'engine']).text;
+    const label = daemon.code === 0 ? 'Демон работает'
+        : daemon.code === 3 ? 'Демон остановлен' : 'Состояние демона неизвестно';
+    return engine ? `${label} · ${engine}` : label;
 }
 
 function addSuffixButton(row, label, iconName, callback) {
@@ -56,6 +61,7 @@ export class LaySettingsView {
             title: 'Lay',
             icon_name: 'input-keyboard-symbolic',
         });
+        this.saved = {...this.cfg};
         this._buildInputGroup();
         this._buildShortcutsGroup();
         this._buildCompatibilityGroup();
@@ -63,12 +69,29 @@ export class LaySettingsView {
         this._buildAboutGroup();
     }
 
-    _save({restart = false, channel = null} = {}) {
-        saveConfig(this.cfg);
+    _save(key, {restart = false, channel = null} = {}) {
+        const patch = {[key]: this.cfg[key]};
+        if (key === 'text_backend')
+            patch.nanda_precognition = this.cfg.nanda_precognition;
+        if (key === 'debug_action_log') {
+            patch.nanda_trace = this.cfg.nanda_trace;
+            patch.nanda_trace_text = this.cfg.nanda_trace_text;
+        }
+        try {
+            saveSettingsChanges(patch);
+        } catch (e) {
+            this.cfg = {...this.saved};
+            this.errorRow.subtitle = e.message;
+            this.errorRow.visible = true;
+            return false;
+        }
+        this.saved = {...this.cfg};
+        this.errorRow.visible = false;
         if (channel)
             applyInputChannel(channel);
         else if (restart)
             restartDaemon();
+        return true;
     }
 
     _switchRow(title, subtitle, key, options = {}, onChanged = null) {
@@ -80,9 +103,14 @@ export class LaySettingsView {
         row.add_suffix(toggle);
         row.activatable_widget = toggle;
         toggle.connect('notify::active', () => {
+            if (toggle.active === this.cfg[key])
+                return;
             this.cfg[key] = toggle.active;
             onChanged?.(toggle.active);
-            this._save(options);
+            if (!this._save(key, options)) {
+                toggle.active = this.cfg[key];
+                onChanged?.(toggle.active);
+            }
         });
         return row;
     }
@@ -112,7 +140,8 @@ export class LaySettingsView {
             this.cfg[key] = id;
             if (key === 'text_backend')
                 this.cfg.nanda_precognition = id === 'ime';
-            this._save({...saveOptions, channel: key === 'text_backend' ? id : null});
+            if (!this._save(key, {...saveOptions, channel: key === 'text_backend' ? id : null}))
+                row.selected = options.findIndex(([value]) => value === this.cfg[key]);
         });
         return row;
     }
@@ -130,7 +159,8 @@ export class LaySettingsView {
             if (value === this.cfg[key])
                 return;
             this.cfg[key] = value;
-            this._save({restart: true});
+            if (!this._save(key, {restart: true}))
+                spin.value = this.cfg[key];
         });
         return row;
     }
@@ -140,6 +170,10 @@ export class LaySettingsView {
             title: 'Ввод',
             description: 'Подсказки и автоматические исправления.',
         });
+        this.errorRow = new Adw.ActionRow({
+            title: 'Параметр не сохранён', visible: false, use_markup: false,
+        });
+        group.add(this.errorRow);
         group.add(this._comboRow(
             'Режим ввода',
             'Быстрый ввод или подсказки внутри строки',

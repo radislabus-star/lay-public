@@ -14,6 +14,178 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gjs') and os.environ.get('DISPLAY'),
                      'requires GJS, libadwaita and an X display')
 class SettingsUiTests(unittest.TestCase):
+    def check_widget(self, body, *, before='{}', linked=False, hung=False):
+        with tempfile.TemporaryDirectory(prefix='lay-preferences-') as directory:
+            home = Path(directory)
+            selected = home / 'profile' / 'config.json'
+            if before is not None:
+                selected.parent.mkdir()
+                if linked:
+                    original = home / 'original.json'
+                    original.write_text(before)
+                    selected.symlink_to(original)
+                else:
+                    selected.write_text(before)
+            fake = home / '.local/bin'
+            fake.mkdir(parents=True)
+            commands = {
+                'systemctl': 'exit 1',
+                'ibus': 'exec sleep 12' if hung else 'echo lay-ime-ru',
+                'lay-runtime-control': 'if [ "$1" = daemon-is-active ]; then exit 0; fi\n'
+                                       'echo "$*" >>"$HOME/actions"',
+            }
+            for name, program in commands.items():
+                path = fake / name
+                path.write_text('#!/bin/sh\n' + program + '\n')
+                path.chmod(0o755)
+            script = home / 'check.mjs'
+            module = (ROOT / 'extension/lay@radislabus-star.github.io/settings_view.js').as_uri()
+            script.write_text('''
+import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {LaySettingsView} from MODULE;
+Adw.init();
+const view = new LaySettingsView();
+const file = Gio.File.new_for_path(GLib.getenv('LAY_CONFIG_PATH'));
+function read() { return JSON.parse(new TextDecoder().decode(file.load_contents(null)[1])); }
+function find(widget, title) {
+    if (widget instanceof Adw.ActionRow && widget.title === title) return widget;
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        const found = find(child, title);
+        if (found) return found;
+    }
+    return null;
+}
+function row(title) {
+    const found = find(view.page, title);
+    if (!found) throw new Error('Missing setting: ' + title);
+    return found;
+}
+const learn = row('Запоминать ручные правки').activatable_widget;
+function check(condition, message) { if (!condition) throw new Error(message); }
+'''.replace('MODULE', json.dumps(module)) + body + '\nprint("verified");\n')
+            env = dict(os.environ, HOME=str(home), LAY_CONFIG_PATH=str(selected),
+                       PATH=str(fake) + os.pathsep + os.environ['PATH'])
+            try:
+                result = subprocess.run(['gjs', '-m', str(script)], env=env, text=True,
+                                        capture_output=True, timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail('Settings blocked on an unresponsive helper')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip(), "verified")
+            if linked:
+                self.assertTrue(selected.is_symlink())
+                self.assertEqual(original.read_text(), before)
+            if before == '{bad' or linked:
+                self.assertEqual(selected.read_text(), before)
+                self.assertFalse((home / 'actions').exists())
+
+    def test_create_selected_profile_on_first_save(self):
+        self.check_widget("learn.active = true; check(read().learning_log, 'First write failed');",
+                          before=None)
+
+    def test_settings_change_preserves_an_external_edit_after_opening(self):
+        self.check_widget('''
+file.replace_contents(new TextEncoder().encode('{"revision":42,"auto_replace":true}'),
+    null, false, Gio.FileCreateFlags.NONE, null);
+learn.active = true;
+const cfg = read();
+check(cfg.revision === 42 && cfg.auto_replace && cfg.learning_log, 'Stale settings overwrite');
+''', before='{"revision":21,"auto_replace":false}')
+
+    def test_unrelated_preference_does_not_rewrite_raw_auto_mode(self):
+        self.check_widget("learn.active = true; check(read().text_backend === 'auto', 'Lost auto');",
+                          before='{"text_backend":"auto"}')
+
+    def test_bad_profile_is_preserved_and_switch_reverted(self):
+        self.check_widget('''
+const toggle = row('Автозамена').activatable_widget;
+toggle.active = true;
+check(!toggle.active && !view.cfg.auto_replace, 'False enabled state after failed write');
+const mode = row('Режим ввода');
+const initial = mode.selected;
+mode.selected = 1 - initial;
+check(mode.selected === initial, 'Rejected input mode still selected');
+const spin = row('Длительность одиночной клавиши').activatable_widget;
+spin.value = 300;
+check(spin.value === 200, 'Rejected timing still selected');
+check(row('Параметр не сохранён').visible, 'Missing error message');
+''', before='{bad')
+
+    def test_preserve_linked_profile(self):
+        self.check_widget('''
+learn.active = true;
+check(!learn.active && row('Параметр не сохранён').visible, 'Lost linked profile');
+''', linked=True)
+
+    def test_language_hotkey_collision_is_visible_without_a_false_choice(self):
+        self.check_widget('''
+const ru = row('Русский');
+const en = row('Английский');
+const original = ru.selected;
+ru.selected = en.selected;
+check(ru.selected === original && en.selected !== original, 'Duplicate selection');
+check(row('Параметр не сохранён').visible, 'No collision feedback');
+''', before='{"force_layout_hotkeys":true}')
+
+    def test_private_session_uses_the_runtime_controller_to_check_daemon(self):
+        self.check_widget('''
+const status = row('Состояние служб').subtitle;
+check(status.includes('Демон работает') && status.includes('lay-ime-ru'), status);
+''')
+
+    def test_slow_engine_does_not_block_settings(self):
+        self.check_widget("check(learn.sensitive, 'Settings not usable');", hung=True)
+
+    def test_enable_force_keys_persists_two_distinct_keys(self):
+        self.check_widget('''
+row('Отдельные клавиши RU / EN').activatable_widget.active = true;
+const cfg = read();
+check(cfg.force_layout_hotkeys && cfg.force_ru_key === 'single-ralt' &&
+    cfg.force_en_key === 'single-rctrl', 'Invalid pair on disk');
+''', before='{"force_ru_key":"single-ralt","force_layout_hotkeys":false}')
+
+    def test_tray_recovers_from_failed_mode_and_toggle_without_replaying_them(self):
+        # Use the actual indicator methods and settings writer without GNOME Shell.
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        source = (extension / 'lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        self.check_widget('''
+import * as support from SUPPORT;
+const {loadConfig, normalizeConfig, saveConfig, saveSettingsChanges} = support;
+const PanelMenu = {Button: class {}};
+const persistentSwitchItem = () => ({
+    connect(name, cb) { this.toggle = state => { this.state = state; cb(this, state); }; },
+    setToggleState(state) { this.state = state; },
+});
+let actions = 0;
+const applyInputChannel = () => actions++;
+const restartDaemon = () => actions++;
+'''.replace('SUPPORT', json.dumps((extension / 'tray_support.js').as_uri())) + indicator + '''
+const tray = new LayIndicator();
+tray._cfg = loadConfig();
+tray._configSwitches = new Map();
+let notices = 0;
+tray._notify = () => notices++;
+tray._scheduleStatusRefreshes = () => {};
+const item = tray._quickSwitchItem('test', 'auto_replace', true);
+const replace = text => file.replace_contents(new TextEncoder().encode(text), null,
+    false, Gio.FileCreateFlags.NONE, null);
+replace('{bad');
+item.toggle(true);
+tray._setInputMode('ime');
+check(notices === 2 && actions === 0 && !item.state && !tray._cfg.auto_replace &&
+    tray._cfg.text_backend === 'uinput', 'Failed tray write changed state');
+replace('{"revision":42,"auto_replace":false,"text_backend":"auto"}');
+tray._quickSwitchItem('test', 'typing_assist', true).toggle(true);
+const cfg = read();
+check(actions === 1 && cfg.typing_assist && !cfg.auto_replace &&
+    cfg.text_backend === 'auto' && cfg.revision === 42, 'Failed settings replayed');
+''', before='{"revision":21}')
+
+
     def test_real_widgets_save_to_runtime_config_and_keep_default_config(self):
         with tempfile.TemporaryDirectory(prefix='lay-settings-ui-') as directory:
             home = Path(directory)
