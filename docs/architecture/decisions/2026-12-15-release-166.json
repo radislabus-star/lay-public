@@ -8,7 +8,8 @@
     "scripts/resolve-l2-package.sh",
     "scripts/test-install-release-binaries.sh",
     "install.sh",
-    "tests/test_update_runtime.py"
+    "tests/test_update_runtime.py",
+    "tests/test_input_access_ui.py"
   ],
   "invariants": [
     "C01",

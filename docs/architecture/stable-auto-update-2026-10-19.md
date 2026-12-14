@@ -333,3 +333,12 @@ directory collisions and partial diagnostic provisioning. See the [decision](dec
 Evidence under ~/.cache/lay/development/releases-166-171-20261215/166/
 separates simulated owner failures, isolated Plasma and release checks.
 The unchanged editor and correction routes receive no new field acceptance.
+
+The first 166 review identified two failure windows. The previous updater
+must already know how to identify a provisional binary when the move fails.
+Stage its compatible verifier before that move. A failed process retirement
+does not preserve permission to restore a language if the original selection
+was already confirmed. Keep the preceding diagnostic resources available
+until the replacement bundle and link have all been published. The empty
+model directory variable selects the same default in the installer and verifier.
+These are completion conditions for this batch, not extra defects in the count.

@@ -112,17 +112,45 @@ for resource in "${resources[@]}"; do
   install -D -m 0644 "$ROOT/$resource" "$stage/input-access/$resource"
   mkdir -p "$INSTALL_DIR/input-access/$(dirname "$resource")"
 done
-for resource in "${resources[@]}"; do
-  mv -fT -- "$stage/input-access/$resource" "$INSTALL_DIR/input-access/$resource"
-done
-mv -fT -- "$stage/lay-input-access" "$INSTALL_DIR/lay-input-access"
-ln -sfnT -- "$INSTALL_DIR/lay-input-access" "$LINK_DIR/lay-input-access"
+# Keep the old bundle recoverable if a later resource cannot be published.
+(
+  published=()
+  restore_diagnostic() {
+    local file
+    for file in "${published[@]}"; do
+      if [[ -e "$stage/old/$file" || -L "$stage/old/$file" ]]; then
+        mv -fT -- "$stage/old/$file" "$INSTALL_DIR/$file"
+      else
+        rm -f -- "$INSTALL_DIR/$file"
+      fi
+    done
+  }
+  trap restore_diagnostic EXIT
+  for file in "${resources[@]/#/input-access/}" lay-input-access; do
+    if [[ -e "$INSTALL_DIR/$file" || -L "$INSTALL_DIR/$file" ]]; then
+      mkdir -p "$stage/old/$(dirname "$file")"
+      cp -aT -- "$INSTALL_DIR/$file" "$stage/old/$file"
+    fi
+    mv -fT -- "$stage/$file" "$INSTALL_DIR/$file"
+    published+=("$file")
+  done
+  ln -sfnT -- "$INSTALL_DIR/lay-input-access" "$LINK_DIR/lay-input-access"
+  trap - EXIT
+)
 for name in "${models[@]}"; do
   mv -fT -- "$model_stage/$name" "$L2_PACKAGE_DIR/$name"
 done
 mv -fT -- "$stage/.release-l2-sha256" "$INSTALL_DIR/.release-l2-sha256"
 # An interrupted install can identify a promoted binary without treating
 # the uncommitted set as a complete release.
+verify_dir="$HOME/.local/lib/lay/verify"
+if [[ "$INSTALL_DIR" == "$HOME/.local/lib/lay/bin" &&
+      -f "$verify_dir/lay_update_runtime.py" && ! -L "$verify_dir" ]]; then
+  # The 1.0.165 updater invokes this helper on every retry. Publish support
+  # for the provisional manifest before replacing its first witness.
+  install -m 0644 "$ROOT/scripts/lay_update_runtime.py" "$stage/verifier"
+  mv -fT -- "$stage/verifier" "$verify_dir/lay_update_runtime.py"
+fi
 mv -fT -- "$stage/.release-sha256" "$INSTALL_DIR/.next-release-sha256"
 
 # A failed build, corrupt model or incomplete staging must not publish the CLI.

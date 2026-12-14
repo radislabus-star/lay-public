@@ -33,10 +33,15 @@ SIDECAR_NAME="LAY-L2-TEST.dafsa"
 
 run_install() {
     local home="$1"
+    local lib="$home/libexec" links="$home/bin"
+    if [[ "${LAY_TEST_STANDARD_INSTALL:-0}" == 1 ]]; then
+        lib="$home/.local/lib/lay/bin"
+        links="$home/.local/bin"
+    fi
     HOME="$home" \
     LAY_RELEASE_SOURCE_DIR="$SOURCE_DIR" \
-    LAY_INSTALL_LIBEXEC_DIR="$home/libexec" \
-    LAY_INSTALL_BIN_DIR="$home/bin" \
+    LAY_INSTALL_LIBEXEC_DIR="$lib" \
+    LAY_INSTALL_BIN_DIR="$links" \
     LAY_L2_MODEL_DIR="$home/models" \
     LAY_L2_PACKAGE_CACHE_DIR="$home/cache" \
     LAY_L2_PACKAGE_NAME="$PACKAGE_NAME" \
@@ -103,6 +108,37 @@ for fault in offline_link destination_collision resource_failure; do
     if "$fault"; then echo "$fault PASS"; else echo "$fault FAIL" >&2; faults=1; fi
 done
 test "$faults" = 0
+
+echo "== failure on the second diagnostic resource restores earlier files =="
+home="$TMP/partial"
+mkdir -p "$TMP/wrapper" "$home/libexec/input-access/scripts"
+printf 'original' >"$home/libexec/input-access/scripts/setup-input-access.sh"
+cat >"$TMP/wrapper/mv" <<'STUB'
+#!/usr/bin/env bash
+[[ "${!#}" != */input-access/udev/70-lay-input.rules ]] || exit 72
+exec /usr/bin/mv "$@"
+STUB
+chmod +x "$TMP/wrapper/mv"
+if PATH="$TMP/wrapper:$PATH" run_install "$home" >"$TMP/injected.log" 2>&1; then exit 1; fi
+test "$(cat "$home/libexec/input-access/scripts/setup-input-access.sh")" = original
+test ! -e "$home/libexec/lay-input-access"
+
+echo "== the installed updater can identify an interrupted binary promotion =="
+home="$TMP/interrupted"
+mkdir -p "$home/.local/lib/lay/verify" "$home/.local/lib/lay/bin" "$home/.local/bin"
+echo 'raise RuntimeError("legacy verifier")' >"$home/.local/lib/lay/verify/lay_update_runtime.py"
+cat >"$TMP/wrapper/mv" <<'STUB'
+#!/usr/bin/env bash
+[[ "${!#}" != */lay-nanda-wave-eval ]] || exit 73
+exec /usr/bin/mv "$@"
+STUB
+chmod +x "$TMP/wrapper/mv"
+cp "$SOURCE_DIR/lay" "$TMP/plain-cli"
+printf '#!/bin/sh\necho "lay 1.0.166"\n' >"$SOURCE_DIR/lay"
+if PATH="$TMP/wrapper:$PATH" LAY_TEST_STANDARD_INSTALL=1 run_install "$home" >"$TMP/mixed.log" 2>&1; then exit 1; fi
+test -s "$home/.local/lib/lay/bin/.next-release-sha256"
+test "$(HOME="$home" /usr/bin/python3 -B "$home/.local/lib/lay/verify/lay_update_runtime.py" identify)" = "lay 1.0.166"
+mv "$TMP/plain-cli" "$SOURCE_DIR/lay"
 
 echo "== a broken release cannot replace even the first binary =="
 cp "$SOURCE_DIR/lay" "$TMP/previous"

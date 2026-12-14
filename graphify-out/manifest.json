@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797285581.0,
-    "ast_hash": "3c8f5a97f2611d7a3a7470b814fd0c26",
+    "mtime": 1797288640.8143456,
+    "ast_hash": "69d97ae758816b6d391eade17e163da0",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -3365,8 +3365,8 @@
     "semantic_hash": ""
   },
   "scripts/install-release-binaries.sh": {
-    "mtime": 1797288322.0,
-    "ast_hash": "b12c47d83fce2d82e44e148b6bb72cc7",
+    "mtime": 1797289488.0,
+    "ast_hash": "3a93c79df9fc79e6a9cea964bc2ff72c",
     "semantic_hash": ""
   },
   "src/nanda_wave/l3_context_metrics.rs": {
@@ -4010,8 +4010,8 @@
     "semantic_hash": ""
   },
   "scripts/test-install-release-binaries.sh": {
-    "mtime": 1797288452.0,
-    "ast_hash": "51d86a596fbb1c1c88ffe6b8c0bb46ca",
+    "mtime": 1797289488.0,
+    "ast_hash": "e7d9f7f11e309e607b8882f34403b698",
     "semantic_hash": ""
   },
   "src/bin/lay_nanda_wave_train/l3_online/selector.rs": {
@@ -7590,8 +7590,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/stable-auto-update-2026-10-19.md": {
-    "mtime": 1797288575.0,
-    "ast_hash": "a66521782cbe96db4eb15b64cbb767d4",
+    "mtime": 1797289551.0,
+    "ast_hash": "cbd053122f56742f1ba3447f698ec4ec",
     "semantic_hash": ""
   },
   "docs/release-1.0.93.md": {
@@ -7650,8 +7650,8 @@
     "semantic_hash": ""
   },
   "tests/test_input_access_ui.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "835f0b50055800bf3788806417decd93",
+    "mtime": 1797289757.0,
+    "ast_hash": "b7fe5061479d5e951baa5586db7aa4f8",
     "semantic_hash": ""
   },
   "docs/development/input-access-recovery-2026-10-20.md": {
@@ -10765,18 +10765,18 @@
     "semantic_hash": ""
   },
   "scripts/lay_update_runtime.py": {
-    "mtime": 1797288452.0,
-    "ast_hash": "e1b92a117bf3a378c87eec0aca44255c",
+    "mtime": 1797289538.0,
+    "ast_hash": "2130a2d73c2261ff07597526ecb53eec",
     "semantic_hash": ""
   },
   "tests/test_update_runtime.py": {
-    "mtime": 1797288452.0,
-    "ast_hash": "76b5b6e1d119ebfde5d7a13719d62210",
+    "mtime": 1797289538.0,
+    "ast_hash": "319f57c097cea36628572cb3e4e30207",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-release-166.json": {
-    "mtime": 1797288141.0,
-    "ast_hash": "186b87fd9e91846f6fd3de3cec6653f2",
+    "mtime": 1797289757.0,
+    "ast_hash": "ba20c54141c6469f05322dadd78fc794",
     "semantic_hash": ""
   }
 }

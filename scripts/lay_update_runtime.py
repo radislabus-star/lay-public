@@ -99,7 +99,7 @@ def verify_assets():
     lib = BIN.parent
     helpers = {"verify/lay_session.py", "verify/lay-runtime-control.sh", "verify/lay_update_runtime.py",
                "verify/compat/lay_xrdp_refresh.py", "update.sh"}
-    model_dir = Path(os.environ.get("LAY_L2_MODEL_DIR", LOCAL / "share/lay/nanda_wave/l2"))
+    model_dir = Path(os.environ.get("LAY_L2_MODEL_DIR") or LOCAL / "share/lay/nanda_wave/l2")
     for folder, manifest, expected in (
             (lib, lib / ".release-helpers-sha256", helpers),
             (model_dir, BIN / ".release-l2-sha256", None)):
@@ -243,8 +243,16 @@ def refresh_engine(pid, previous, record=None):
             retire(pid, ENGINE, lambda: engine() == safe and engine_pid() == pid)
     finally:
         # A concurrent user switch to another IME is not ours to undo.
-        if handoff and safe and engine() == safe:
-            switch(previous)
+        if handoff and safe:
+            if engine() == safe:
+                switch(previous)
+            # A confirmed switch or a different user selection ends this
+            # transfer even when retiring the old process raised an error.
+            if record is not None and (observed := engine()) and observed != safe:
+                record.unlink(missing_ok=True)
+        elif handoff and record is not None and engine() == previous:
+            # The attempted handoff failed before IBus left the original engine.
+            record.unlink(missing_ok=True)
     for _ in range(40):
         current = engine_pid()
         if engine() == previous and (current is None and not handoff
@@ -347,7 +355,6 @@ def verify_runtime(repair):
                 refresh_unit(name, stale[name])
         if ENGINE in stale:
             refresh_engine(stale[ENGINE], layout, record)
-            record.unlink(missing_ok=True)
         after, selected = snapshot()
         required = before.keys() & UNITS.keys()
         require(required <= after.keys() and layout == selected

@@ -253,6 +253,7 @@ class KdeInputAccessUiTests(unittest.TestCase):
                     patch.object(tray, "acquire_single_instance_lock", return_value=object()), \
                     patch.object(tray, "daemon_active", return_value=False), \
                     patch.object(tray, "lay_version", return_value="lay isolated fixture"), \
+                    patch.object(tray, "temporary_session", return_value=False), \
                     patch.object(tray, "auto_update_control", return_value=(False, "")), \
                     patch.object(tray, "load_config", return_value=dict(tray.DEFAULTS)), \
                     patch.object(tray.Path, "home", return_value=home), \

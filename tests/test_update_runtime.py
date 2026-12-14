@@ -289,6 +289,26 @@ class RuntimeTest(unittest.TestCase):
         with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)):
             self.assertIsNone(runtime.server_pid())
 
+    def test_returned_engine_after_retire_failure_does_not_override_a_later_stop(self):
+        record = self.root / "handoff"
+        with patch.object(runtime, "engine_pid", return_value=8), \
+                patch.object(runtime, "engine", side_effect=["lay-ime-ru", "xkb:ru::rus",
+                                                            "xkb:ru::rus", "lay-ime-ru"]), \
+                patch.object(runtime, "switch", side_effect=["xkb:ru::rus", "lay-ime-ru"]), \
+                patch.object(runtime, "retire", side_effect=RuntimeError("busy")):
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                runtime.refresh_engine(8, "lay-ime-ru", record)
+        self.assertFalse(record.exists())
+
+    def test_failed_switch_before_handoff_leaves_no_recovery_claim(self):
+        record = self.root / "handoff"
+        with patch.object(runtime, "engine_pid", return_value=8), \
+                patch.object(runtime, "engine", return_value="lay-ime-us"), \
+                patch.object(runtime, "switch", side_effect=RuntimeError("unchanged")), \
+                self.assertRaisesRegex(RuntimeError, "unchanged"):
+            runtime.refresh_engine(8, "lay-ime-us", record)
+        self.assertFalse(record.exists())
+
     def test_missing_service_does_not_count_as_deliberately_stopped(self):
         for state in ("not-found", "error"):
             result = f"Id=lay-daemon.service\nLoadState={state}\nActiveState=inactive\nMainPID=0"
@@ -353,6 +373,14 @@ class RuntimeTest(unittest.TestCase):
         self.installed_assets()
         (self.bin.parent / "verify/lay-runtime-control.sh").unlink()
         with self.assertRaisesRegex(RuntimeError, "lay-runtime-control"):
+            runtime.main("files", "1.0.165")
+
+    def test_empty_model_directory_uses_the_installer_default(self):
+        models = self.installed_assets()
+        default = self.root / "share/lay/nanda_wave/l2"
+        default.parent.mkdir(parents=True)
+        models.rename(default)
+        with patch.dict(os.environ, LAY_L2_MODEL_DIR=""):
             runtime.main("files", "1.0.165")
 
     def test_model_and_compiled_index_are_both_part_of_installation(self):
