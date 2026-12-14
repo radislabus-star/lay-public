@@ -314,6 +314,52 @@ fn native_x11_session_admission_is_independent_of_layout_controller() {
     ));
     assert!(!is_x11_session(None, Some("x11"), None));
     assert!(!is_x11_session(Some(":71"), Some("wayland"), None));
+
+    use lay::desktop::LayoutBackend;
+    let keyboard_source = |remote: &xinput::XIDeviceInfo, server: &xinput::XIDeviceInfo| {
+        xrdp_keyboard::source(LayoutBackend::Kde, remote, server)
+    };
+    let keyboard = |deviceid, name: &[u8]| xinput::XIDeviceInfo {
+        deviceid,
+        type_: DeviceType::SLAVE_KEYBOARD,
+        attachment: 3,
+        enabled: true,
+        name: name.to_vec(),
+        classes: Vec::new(),
+    };
+    let remote = keyboard(31, b"xrdpKeyboard");
+    let server = keyboard(13, b"Virtual core XTEST keyboard");
+    assert_eq!(keyboard_source(&remote, &server).unwrap(), 31);
+    for backend in [
+        LayoutBackend::Gnome,
+        LayoutBackend::X11,
+        LayoutBackend::Niri,
+    ] {
+        assert_eq!(
+            xrdp_keyboard::source(backend, &remote, &server).unwrap(),
+            13
+        );
+    }
+    for name in [b"Xvfb keyboard".as_slice(), b"xrdpKeyboard clone", b"vnc"] {
+        assert_eq!(keyboard_source(&keyboard(31, name), &server).unwrap(), 13);
+    }
+    assert!(keyboard_source(&remote, &keyboard(13, b"other keyboard")).is_err());
+    assert!(keyboard_source(&keyboard(128, b"xrdpKeyboard"), &server).is_err());
+
+    let shift = |sourceid| xinput::RawKeyPressEvent {
+        sourceid,
+        detail: 50,
+        ..Default::default()
+    };
+    for event in [
+        Event::XinputRawKeyPress(shift(31)),
+        Event::XinputRawKeyRelease(shift(31)),
+    ] {
+        assert!(xrdp_keyboard::first_key(&event, 31).unwrap());
+        assert!(!xrdp_keyboard::first_key(&event, 13).unwrap());
+    }
+    let changed = Event::XinputHierarchy(xinput::HierarchyEvent::default());
+    assert!(xrdp_keyboard::first_key(&changed, 31).is_err());
 }
 
 struct Fixture {

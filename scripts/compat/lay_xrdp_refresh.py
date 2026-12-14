@@ -24,6 +24,10 @@ class UnitStarting(RuntimeError):
     """A verified transient unit is still moving to its running state."""
 
 
+class IncompletePair(RuntimeError):
+    """Installing a missing unit requires independent login and bus checks."""
+
+
 def inspect_unit(unit, name):
     lines = manager("show", unit, "--property=Id,Transient,MainPID,ActiveState,SubState,LoadState")
     data = dict(line.split("=", 1) for line in lines.splitlines())
@@ -51,7 +55,7 @@ def inspect_unit(unit, name):
     return int(data["MainPID"]), link.samefile(expected)
 
 
-def ime_ready(pid, *, idle):
+def ime_ready(pid, *, idle, updater_focused=False):
     from gi.repository import Gio, GLib
 
     dbus = "org.freedesktop.DBus"
@@ -72,8 +76,11 @@ def ime_ready(pid, *, idle):
             return False
         if idle:
             path = "/io/github/radislabus_star/LayIme"
-            # A passive daemon buffer can still represent an unfinished word.
-            if request(owner, path, ime, "InputState") != "passive:no-focus":
+            # A passive buffer can still be an unfinished word in a user's
+            # editor. Only the focused installer terminal can be exempt.
+            state = request(owner, path, ime, "InputState")
+            if state != "passive:no-focus" and not (
+                    updater_focused and state == "passive:daemon-word-buffer"):
                 return False
             if request(owner, path, ime, "OwnsActiveText") is not False:
                 return False
@@ -82,22 +89,26 @@ def ime_ready(pid, *, idle):
         return False
 
 
-def refresh():
+def session_units():
     session = os.environ.get("XDG_SESSION_ID", "")
     if (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE", "x11") != "x11"
             or not re.fullmatch(r":[0-9]+(?:\.0)?", os.environ.get("DISPLAY", ""))):
         raise RuntimeError("противоречивые параметры X11 для XRDP")
     if not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", session):
         raise RuntimeError("не удалось определить сеанс XRDP")
-    units = {f"lay-xrdp-{session}-{role}.service": name for role, name in COMPONENTS}
+    return {f"lay-xrdp-{session}-{role}.service": name for role, name in COMPONENTS}
+
+
+def refresh():
+    units = session_units()
 
     def snapshot():
         return {unit: inspect_unit(unit, name) for unit, name in units.items()}
 
     before = snapshot()
     if None in before.values():
-        raise RuntimeError("нет полной пары служб Lay для XRDP. Сохраните работу и войдите в сеанс Plasma заново")
-    ime = f"lay-xrdp-{session}-ime.service"
+        raise IncompletePair("неполная пара служб Lay для XRDP")
+    ime = next(unit for unit, name in units.items() if name == "lay-ibus-engine")
     stale = [unit for unit, (_, current) in before.items() if not current]
     if not stale:
         if not ime_ready(before[ime][0], idle=False):
@@ -121,9 +132,21 @@ def refresh():
     raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
 
 
+def run(*, install):
+    if not install:
+        try:
+            return refresh()
+        except IncompletePair:
+            pass
+    from lay_xrdp_install import replace_session
+    return replace_session(session_units(), install=install)
+
+
 if __name__ == "__main__":
     try:
-        refresh()
+        if sys.argv[1:] not in ([], ["--install"]):
+            raise SystemExit("usage: lay_xrdp_refresh.py [--install]")
+        run(install=bool(sys.argv[1:]))
     except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Обновление Lay в сеансе XRDP отложено. {error}", file=sys.stderr)
         sys.exit(75)

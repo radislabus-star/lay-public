@@ -6,6 +6,23 @@ use geometry::Cursor;
 pub(in crate::window_interaction) use geometry::TerminalDisplay;
 
 impl crate::engine::LayIbusEngine {
+    /// Some native terminals advertise SurroundingText but never supply it.
+    /// A real callback or an exact refresh contract always takes precedence.
+    /// The caller still has to prove every character in the current word.
+    pub(crate) fn kde_terminal_can_use_observed_keys(&self) -> bool {
+        let context = &self.client_context;
+        context.surrounding_text_supported
+            && !context.surrounding_text_callback_observed
+            && context.surrounding_text_snapshot.is_none()
+            && !context.exact_surrounding_refresh_available
+            && context.native_document_binding.is_none()
+            && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            && (self.config.auto_replace
+                || (self.config.auto_switch_layout && self.config.fragment_layout_autoflip))
+            && self.uses_native_terminal_input()
+            && self.terminal_committed_tail_executor_available()
+    }
+
     /// An initial key may start a composition before KWin identifies the PTY.
     /// Enter has just committed that composition and is going to the terminal.
     pub(crate) fn finish_kde_terminal_line_after_commit(&mut self) {

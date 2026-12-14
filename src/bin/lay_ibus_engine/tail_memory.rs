@@ -109,6 +109,7 @@ impl LayIbusEngine {
             && !original.trim().is_empty()
             && !replacement.trim().is_empty())
         .then_some(PendingImeAutoUndo {
+            kde_repeat: None,
             original,
             replacement,
             visible_tail: self.committed_tail.buffer.clone(),
@@ -180,7 +181,9 @@ impl LayIbusEngine {
     /// may use the recorded transition as authority; unrelated snapshots never
     /// release the undo.
     pub(super) fn defer_pending_ime_auto_undo_until_visible(&self) -> bool {
-        if !self.client_context.surrounding_text_supported {
+        if !self.client_context.surrounding_text_supported
+            || self.kde_terminal_can_use_observed_keys()
+        {
             if let Ok(state) = self.shared.lock() {
                 record_pending_ime_auto_undo_lifecycle(
                     self,
@@ -2844,6 +2847,13 @@ fn pending_ime_auto_undo_invalid_reason(
 ) -> Option<&'static str> {
     if pending.recorded_at.elapsed() > IME_AUTO_UNDO_MAX_AGE {
         return Some("expired");
+    }
+    if pending
+        .kde_repeat
+        .as_ref()
+        .is_some_and(|receipt| !receipt.is_current(engine))
+    {
+        return Some("changed_correction_field");
     }
     if pending.visible_tail != engine.committed_tail.buffer {
         return Some("visible_tail_changed");

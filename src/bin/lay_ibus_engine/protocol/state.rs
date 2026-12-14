@@ -9,6 +9,7 @@ pub(crate) struct RecordedBoundaryPrecondition {
 
 #[derive(Debug, Clone)]
 pub(crate) struct PendingImeAutoUndo {
+    pub(crate) kde_repeat: Option<crate::kde::correction_return::FieldReceipt>,
     pub(crate) original: String,
     pub(crate) replacement: String,
     pub(crate) visible_tail: String,

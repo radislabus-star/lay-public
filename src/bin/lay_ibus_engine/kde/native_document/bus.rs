@@ -382,6 +382,22 @@ async fn read_focused_identity(
     Ok((connection, identity))
 }
 
+/// Confirm a blank, focused editable control without reading any document text.
+/// Missing metadata, a private role or an ambiguous focus are not evidence.
+pub(super) async fn confirm_empty_field(desktop: FocusedWindow) -> NativeResult<()> {
+    let (connection, identity) = read_focused_identity(desktop).await?;
+    let owner = &identity.owner;
+    let field = identity.field.as_str();
+    state(&connection, owner, field).await?;
+    if selections(&connection, &identity).await? != 0
+        || property(&connection, owner, field, "CaretOffset").await? != 0
+        || property(&connection, owner, field, "CharacterCount").await? != 0
+    {
+        return Err("native_field_not_empty");
+    }
+    state(&connection, owner, field).await
+}
+
 /// Verify the application's current range without creating or moving it.
 pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,

@@ -3,6 +3,8 @@
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -172,14 +174,19 @@ class InputAccessUiTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"), "requires isolated graphical session")
 class KdeInputAccessUiTests(unittest.TestCase):
     def test_menu_reports_previous_failure_even_when_reopened_before_status_timer(self):
+        if not (importlib.util.find_spec("PyQt6") or importlib.util.find_spec("PyQt5")):
+            self.skipTest("PyQt6 or PyQt5 required for KDE menu proof")
+        # A live tray also schedules status updates independently of the test
+        # timer. End the native event loop with its own process.
+        run = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--qt-case"],
+                             text=True, capture_output=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def _exercise_menu(self):
         try:
             from PyQt6 import QtCore, QtWidgets
         except ImportError:
-            try:
-                from PyQt5 import QtCore, QtWidgets
-            except ImportError:
-                self.skipTest("PyQt6 or PyQt5 required for KDE menu proof")
-        import sys
+            from PyQt5 import QtCore, QtWidgets
         spec = importlib.util.spec_from_file_location("access_tray", ROOT / "scripts/lay-kde-tray.py")
         tray = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tray)
@@ -262,4 +269,7 @@ class KdeInputAccessUiTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--qt-case"]:
+        KdeInputAccessUiTests("_exercise_menu")._exercise_menu()
+    else:
+        unittest.main()

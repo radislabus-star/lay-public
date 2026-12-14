@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.163`
+- `1.0.164`
+
+1.0.164 repairs stale or missing Lay services during Plasma XRDP updates, restores Double Shift switching on remote keyboards and keeps terminal words and confirmed spelling corrections reversible.
 
 1.0.163 separates Plasma X11 windows and XRDP service controls across concurrent logins. The tray reports a different process profile even if the binary matches. Updates retain the session boundary while a dedicated unit starts or only the layout service remains. Keyboard input and text delivery are unchanged.
 

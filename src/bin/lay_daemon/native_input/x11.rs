@@ -29,6 +29,8 @@ mod keymap;
 mod mapping;
 #[path = "replay_master.rs"]
 mod replay_master;
+#[path = "../kde/xrdp_keyboard.rs"]
+mod xrdp_keyboard;
 const BATCH: usize = 512;
 
 fn is_x11_session(display: Option<&str>, session: Option<&str>, wayland: Option<&str>) -> bool {
@@ -53,6 +55,7 @@ struct Capability {
     conn: RustConnection,
     root: u32,
     input: u16,
+    xrdp: bool,
     core: u16,
     core_pointer: u16,
     extension_event: u8,
@@ -128,7 +131,7 @@ fn capability() -> io::Result<Capability> {
             .reply()
             .map_err(err)?;
         if node == 0 || !props.properties.contains(&node) {
-            virtuals.push(d.deviceid);
+            virtuals.push(*d);
         }
     }
     // One remote source and one master make the synchronous freeze atomic.
@@ -137,20 +140,12 @@ fn capability() -> io::Result<Capability> {
             "X11 requires one remote keyboard and one virtual server replay keyboard",
         ));
     }
-    let output = u8::try_from(virtuals[0]).map_err(err)?;
-    if output >= 128 {
-        return Err(err("XTest device ID is out of range"));
-    }
-    let input = keyboards
+    let remote = virtuals[0];
+    let peer = keyboards
         .iter()
-        .find(|d| d.deviceid != u16::from(output))
-        .unwrap()
-        .deviceid;
-    if !String::from_utf8_lossy(&keyboards.iter().find(|d| d.deviceid == input).unwrap().name)
-        .contains("XTEST")
-    {
-        return Err(err("remote source must be the server XTEST keyboard"));
-    }
+        .find(|d| d.deviceid != remote.deviceid)
+        .ok_or_else(|| err("missing server keyboard"))?;
+    let input = xrdp_keyboard::source(crate::active_layout_backend(), remote, peer)?;
     if !xkb::use_extension(&conn, 1, 0)
         .map_err(err)?
         .reply()
@@ -185,6 +180,7 @@ fn capability() -> io::Result<Capability> {
         conn,
         root,
         input,
+        xrdp: input == remote.deviceid,
         core,
         core_pointer: devices
             .iter()
@@ -210,6 +206,7 @@ pub(crate) fn status() -> serde_json::Value {
 pub(crate) struct Input {
     conn: RustConnection,
     source: u16,
+    xrdp: bool,
     keys: [KeyCode; 256],
     grabbed: bool,
     batch_pending: bool,
@@ -217,7 +214,7 @@ pub(crate) struct Input {
     epoch: Arc<AtomicU64>,
     valid: Arc<AtomicBool>,
     replay: Arc<Mutex<replay_master::ReplayMaster>>,
-    maps: Arc<mapping::Maps>,
+    maps: Option<mapping::Maps>,
     core: u16,
 }
 
@@ -287,6 +284,7 @@ fn revalidate_capability(admitted: &Capability) -> io::Result<()> {
         || current.core != admitted.core
         || current.core_pointer != admitted.core_pointer
         || current.input != admitted.input
+        || current.xrdp != admitted.xrdp
         || current.keys != admitted.keys
     {
         return Err(err(
@@ -310,7 +308,11 @@ pub(crate) fn open(epoch: Arc<AtomicU64>) -> io::Result<(Input, Output)> {
         select_key_names(&c.conn, device)?;
         select_key_names(&replay.conn, device)?;
     }
-    let maps = Arc::new(mapping::Maps::new(&c.conn, [c.core, c.input])?);
+    // On XRDP the master can still carry XTEST's repeat controls until the
+    // first key switches it to the remote slave. Validate that pair on use.
+    let maps = (!c.xrdp)
+        .then(|| mapping::Maps::new(&c.conn, [c.core, c.input]))
+        .transpose()?;
     revalidate_capability(&c)?;
     let replay = Arc::new(Mutex::new(replay));
     let output = Output {
@@ -321,6 +323,7 @@ pub(crate) fn open(epoch: Arc<AtomicU64>) -> io::Result<(Input, Output)> {
     let input = Input {
         conn: c.conn,
         source: c.input,
+        xrdp: c.xrdp,
         keys: c.keys,
         grabbed: false,
         batch_pending: false,
@@ -340,8 +343,27 @@ impl Input {
         self.epoch.fetch_add(1, Ordering::AcqRel);
     }
 
-    fn translate(&self, event: Event) -> io::Result<Option<InputEvent>> {
-        if let Err(error) = self.maps.validate_event(&self.conn, &event) {
+    fn validate_input(&mut self, event: &Event) -> io::Result<()> {
+        if let Some(maps) = &self.maps {
+            return maps.validate_event(&self.conn, event);
+        }
+        if !xrdp_keyboard::first_key(event, self.source)? {
+            return Ok(());
+        }
+        let current = capability()?;
+        if !current.xrdp
+            || current.core != self.core
+            || current.input != self.source
+            || current.keys != self.keys
+        {
+            return Err(err("XRDP source or physical key names changed"));
+        }
+        self.maps = Some(mapping::Maps::new(&self.conn, [self.core, self.source])?);
+        Ok(())
+    }
+
+    fn translate(&mut self, event: Event) -> io::Result<Option<InputEvent>> {
+        if let Err(error) = self.validate_input(&event) {
             self.revoke();
             return Err(error);
         }
@@ -359,7 +381,7 @@ impl Input {
             }
             _ => return Ok(None),
         };
-        if source != self.source {
+        if source != self.source || self.maps.is_none() {
             return Ok(None);
         }
         let key = self
@@ -467,11 +489,17 @@ impl Input {
     }
 
     fn grab_with_client_focus(&mut self, retain_client_focus: bool) -> io::Result<()> {
+        // OBS-30 and OBS-35: the experimental XRDP input source must never
+        // open a replay master on this desktop. Keep the existing XTEST
+        // hosts unchanged. Reject before freezing a key or acquiring a grab.
+        if self.xrdp {
+            return Err(self.transient_grab_refusal("kde_xrdp_replay_unverified"));
+        }
         let acquisition_epoch = self.epoch.load(Ordering::Acquire);
         if self.grabbed || self.batch_pending || !self.pending.is_empty() {
             return Err(self.transient_grab_refusal("busy_input"));
         }
-        if !self.valid.load(Ordering::Acquire) {
+        if !self.valid.load(Ordering::Acquire) || self.maps.is_none() {
             return Err(err("X11 input revoked"));
         }
         self.replay.lock().map_err(err)?.validate_owner()?;
@@ -741,7 +769,10 @@ impl Input {
                         break;
                     };
                     if !own_hierarchy(&event, &ids) {
-                        self.maps.validate_event(&replay.conn, &event)?;
+                        self.maps
+                            .as_ref()
+                            .ok_or_else(|| err("X11 input map not admitted"))?
+                            .validate_event(&replay.conn, &event)?;
                     }
                 }
                 ids

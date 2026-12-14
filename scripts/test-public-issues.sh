@@ -16,6 +16,8 @@ search_quiet() {
 }
 
 python3 "$ROOT/tests/test_update_menu.py"
+python3 "$ROOT/tests/test_auto_update.py"
+python3 "$ROOT/tests/test_xrdp_install.py"
 python3 "$ROOT/tests/test_session_services.py"
 node --test "$ROOT/scripts/tests/test_gnome_backend.mjs"
 

@@ -1,0 +1,310 @@
+"""Install the Lay binaries in one verified XRDP login, with rollback."""
+
+from contextlib import ExitStack, nullcontext
+import filecmp
+import fcntl
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+
+from lay_xrdp_refresh import (PROC, ime_ready, inspect_unit, manager, process_environment,
+                              same_desktop, same_profile, UnitStarting)
+from lay_xrdp_xkb import replay_repeat
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+ENGINE = "lay-ibus-engine"
+DAEMON = "lay-daemon"
+HANDOFF = {"lay-ime-us": "xkb:us::eng", "lay-ime-ru": "xkb:ru::rus"}
+
+
+def output(*args):
+    return subprocess.check_output(args, timeout=6, text=True).strip()
+
+
+def login(session):
+    if not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", session):
+        raise RuntimeError("не удалось подтвердить номер сеанса")
+    fields = "Id User Remote Service Type Active State Display".split()
+    data = dict(row.split("=", 1) for row in output(
+        "loginctl", "show-session", session, *("--property=" + name for name in fields)).splitlines())
+    if data["Id"] != session or int(data["User"]) != os.getuid():
+        raise RuntimeError("не подтверждён пользователь сеанса")
+    return data
+
+
+def peer(pid, executable):
+    process = PROC / str(pid)
+    env = process_environment(process)
+    if (pid <= 1 or process.stat().st_uid != os.getuid() or not same_desktop(env)
+            or os.readlink(process / "exe").removesuffix(" (deleted)") != str(executable)):
+        raise RuntimeError(f"не подтверждён процесс {executable} в текущем сеансе")
+    return env
+
+
+def verify_session():
+    session = os.environ["XDG_SESSION_ID"]
+    data = login(session)
+    if (data["Remote"] != "yes" or data["Service"] != "xrdp-sesman"
+            or data["Type"] != "x11" or data["Active"] != "yes"
+            or data["Display"].removesuffix(".0") != os.environ["DISPLAY"].removesuffix(".0")):
+        raise RuntimeError("не подтверждён активный рабочий стол XRDP")
+    pid = int(output("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+                     "--object-path", "/org/freedesktop/DBus", "--method",
+                     "org.freedesktop.DBus.GetConnectionUnixProcessID", "org.kde.KWin")
+              .removeprefix("(uint32 ").removesuffix(",)"))
+    if peer(pid, "/usr/bin/kwin_x11").get("XDG_SESSION_ID") != session:
+        raise RuntimeError("KWin принадлежит другому сеансу")
+    # Resolve IBus from this X server, never from a caller's cached address.
+    address = output("ibus", "address").split(",", 1)[0]
+    if not address.startswith("unix:path=/"):
+        raise RuntimeError("не удалось подтвердить локальную шину IBus")
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(2)
+        sock.connect(address.removeprefix("unix:path="))
+        bus_pid, _, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    peer(bus_pid, "/usr/bin/ibus-daemon")
+    return pid, bus_pid
+
+
+def parent(pid):
+    return int((PROC / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[1])
+
+
+def installer_focused():
+    """Only a foreground update in the terminal that owns the active window."""
+    try:
+        if not os.isatty(0) or os.tcgetpgrp(0) != os.getpgrp():
+            return False
+        window = output("xprop", "-root", "_NET_ACTIVE_WINDOW").split()[-1]
+        pid = int(output("xprop", "-id", window, "_NET_WM_PID").split()[-1])
+        current = os.getppid()
+        while current > 1:
+            if current == pid:
+                return same_desktop(process_environment(PROC / str(pid)))
+            current = parent(current)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    return False
+
+
+def direct_process(pid, name, ibus_pid):
+    """Recognize startwm children and a stranded IBus child, never a foreign login."""
+    proc = PROC / str(pid)
+    env = peer(pid, Path.home() / ".local/lib/lay/bin" / name)
+    args = (proc / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")[1:]
+    if args != ([b"--ibus", b"--managed"] if name == ENGINE else []):
+        raise RuntimeError(f"неизвестный способ запуска {name}")
+    sid = env.get("XDG_SESSION_ID", "")
+    if sid == os.environ["XDG_SESSION_ID"] and same_profile(env):
+        return
+    if name == ENGINE and parent(pid) == ibus_pid and not env.get("LAY_CONFIG_PATH"):
+        # A previous SSH repair may have left the dedicated IBus daemon
+        # running under a closing tty login. Its child owns this exact bus.
+        old = login(sid)
+        if old["Service"] == "sshd" and old["Type"] == "tty" and old["State"] == "closing":
+            return
+    raise RuntimeError(f"другой профиль или сеанс {name}")
+
+
+def snapshot(units, ibus_pid):
+    """Map each component to (pid, transient unit) or None, rejecting duplicates."""
+    result = {}
+    for unit, name in units.items():
+        state = inspect_unit(unit, name)
+        result[name] = (state[0], unit) if state else None
+    for proc in PROC.iterdir():
+        if not proc.name.isdecimal():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            name = Path(os.readlink(proc / "exe").removesuffix(" (deleted)")).name
+            if name not in result or not same_desktop(process_environment(proc)):
+                continue
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        pid = int(proc.name)
+        if result[name]:
+            if result[name][0] != pid:
+                raise RuntimeError(f"несколько экземпляров {name} в сеансе")
+        else:
+            direct_process(pid, name, ibus_pid)
+            result[name] = (pid, None)
+    if result[ENGINE] and not ime_ready(result[ENGINE][0], idle=True, updater_focused=installer_focused()):
+        raise RuntimeError("IME занят вводом или не подтверждён его владелец. "
+                           "Завершите ввод и повторите обновление в активном окне терминала.")
+    return result
+
+
+def stop(name, instance, ibus_pid):
+    pid, unit = instance
+    if unit:
+        state = inspect_unit(unit, name)
+        if not state or state[0] != pid:
+            raise RuntimeError(f"служба {unit} изменилась")
+        manager("stop", unit)
+    else:
+        fd = os.pidfd_open(pid)
+        try:
+            direct_process(pid, name, ibus_pid)
+            events = select.poll()
+            events.register(fd, select.POLLIN)
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            if not events.poll(5000):
+                raise RuntimeError(f"{name} не завершился")
+        finally:
+            os.close(fd)
+
+
+def start(unit, name):
+    keys = ("DISPLAY XAUTHORITY XDG_SESSION_TYPE XDG_SESSION_ID XDG_RUNTIME_DIR "
+            "XDG_CURRENT_DESKTOP KDE_SESSION_VERSION DBUS_SESSION_BUS_ADDRESS GTK_IM_MODULE "
+            "QT_IM_MODULE XMODIFIERS IBUS_ENABLE_SYNC_MODE LAY_CONFIG_PATH DCONF_PROFILE").split()
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    unset = ["WAYLAND_DISPLAY", "IBUS_ADDRESS", *(key for key in keys if key not in env)]
+    args = ["systemd-run", "--user", "--quiet", "--collect", "--unit=" + unit,
+            "--service-type=exec", "--property=UnsetEnvironment=" + " ".join(unset),
+            *("--setenv=" + k + "=" + v for k, v in env.items()),
+            "--", str(Path.home() / ".local/bin" / name)]
+    if name == ENGINE:
+        args.extend(["--ibus", "--managed"])
+    bus = f"unix:path=/run/user/{os.getuid()}/bus"
+    subprocess.run(args, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=bus), check=True, timeout=15)
+
+
+def confirm(units):
+    # A successful exec can still be followed by a startup failure.
+    previous = None
+    for _ in range(25):
+        time.sleep(0.2)
+        try:
+            states = {name: inspect_unit(unit, name) for unit, name in units.items()}
+        except UnitStarting:
+            continue
+        if all(state and state[1] for state in states.values()) and ime_ready(states[ENGINE][0], idle=False):
+            if previous == states:
+                return
+            previous = states
+        else:
+            previous = None
+    raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
+
+
+def prepare(stage):
+    """Use the ordinary release installer and its model checks before stopping anything."""
+    local = Path.home() / ".local"
+    binaries = local / "lib/lay/bin"
+    models = Path(os.environ.get("LAY_L2_MODEL_DIR", local / "share/lay/nanda_wave/l2"))
+    subprocess.run([SCRIPTS / "install-release-binaries.sh"], check=True,
+                   env=dict(os.environ, LAY_INSTALL_LIBEXEC_DIR=str(stage / "bin"),
+                            LAY_INSTALL_BIN_DIR=str(stage / "links"), LAY_L2_MODEL_DIR=str(stage / "l2")))
+    version = output(stage / "bin/lay", "--version")
+    if not re.fullmatch(r"lay \d+\.\d+\.\d+", version):
+        raise RuntimeError("не удалось подтвердить версию сборки")
+    for name in (ENGINE, DAEMON):
+        if output(stage / "bin" / name, "--version") != name + version[3:]:
+            raise RuntimeError(f"версия {name} не совпадает с версией Lay")
+    for link in (stage / "links").iterdir():
+        if not link.is_symlink() or link.readlink() != stage / "bin" / link.name:
+            raise RuntimeError(f"неожиданная ссылка {link.name}")
+        link.unlink()
+        link.symlink_to(binaries / link.name)
+    files = []
+    for directory, target in (("bin", binaries), ("links", local / "bin"), ("l2", models)):
+        for path in sorted((stage / directory).rglob("*")):
+            if path.is_dir():
+                continue
+            dest = target / path.relative_to(stage / directory)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if path.is_symlink() and dest.is_symlink() and path.readlink() == dest.readlink():
+                continue
+            # A second login may already use the correct inode. Retire the
+            # stale XRDP processes, but leave identical files in place.
+            if (not path.is_symlink() and not dest.is_symlink() and dest.is_file()
+                    and path.stat().st_mode == dest.stat().st_mode
+                    and filecmp.cmp(path, dest, shallow=False)):
+                continue
+            if dest.parent.stat().st_dev != stage.stat().st_dev or dest.is_dir():
+                raise RuntimeError(f"невозможна атомарная замена {dest}")
+            files.append((path, dest))
+    return files
+
+
+def install_files(files, rollback):
+    for path, dest in files:
+        if dest.exists() or dest.is_symlink():
+            backup = path.with_name("." + path.name + ".old")
+            os.link(dest, backup, follow_symlinks=False)
+            rollback.callback(os.replace, backup, dest)
+        else:
+            rollback.callback(dest.unlink, missing_ok=True)
+        os.replace(path, dest)
+
+
+def select_engine(engine):
+    # The CLI can exit nonzero after IBus has already selected the engine.
+    subprocess.run(["ibus", "engine", engine], timeout=7, check=False)
+    for _ in range(20):
+        if output("ibus", "engine") == engine:
+            return
+        time.sleep(0.1)
+    raise RuntimeError(f"IBus не подтвердил выбор {engine}")
+
+
+def stop_replacement(unit, name):
+    state = inspect_unit(unit, name)
+    if state and state[1]:
+        manager("stop", unit)
+
+
+def activate(units, files):
+    window_manager, bus = verify_session()
+    before = snapshot(units, bus)
+    original = output("ibus", "engine")
+    if not original:
+        raise RuntimeError("не удалось определить текущий движок IBus")
+    if (verify_session() != (window_manager, bus) or before != snapshot(units, bus)
+            or original != output("ibus", "engine")):
+        raise RuntimeError("сеанс изменился во время проверки")
+
+    # Unwind in reverse order: new processes, files, old services, engine.
+    with replay_repeat(), ExitStack() as rollback:
+        if before[ENGINE] and original in HANDOFF:
+            rollback.callback(select_engine, original)
+            select_engine(HANDOFF[original])
+        for unit, name in units.items():
+            if before[name]:
+                stop(name, before[name], bus)
+                rollback.callback(start, unit, name)
+        install_files(files, rollback)
+        for unit, name in reversed(units.items()):
+            start(unit, name)
+            rollback.callback(stop_replacement, unit, name)
+        confirm(units)
+        if output("ibus", "engine") != original:
+            select_engine(original)
+        if verify_session() != (window_manager, bus):
+            raise RuntimeError("сеанс XRDP изменился при запуске служб")
+        confirm(units)
+        rollback.pop_all()
+
+
+def replace_session(units, *, install):
+    os.environ.pop("IBUS_ADDRESS", None)
+    root = Path.home() / ".local/lib/lay"
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / ".xrdp-install.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        staging = tempfile.TemporaryDirectory(prefix=".install-", dir=root) if install else nullcontext()
+        with staging as directory:
+            files = prepare(Path(directory)) if install else []
+            activate(units, files)
+    print("✓ демон и IME Lay запущены из установленных файлов в текущем сеансе XRDP")
+    return True

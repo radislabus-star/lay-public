@@ -26,7 +26,7 @@ async fn observed_focus(harness: &mut Harness, serial: u32) -> Message {
     message
 }
 
-async fn pending_native(harness: &mut Harness, reply_received: bool) -> PendingFence {
+async fn native_request(harness: &mut Harness, reply_received: bool) -> PendingFenceState {
     let focus = observed_focus(harness, 159_800).await;
     let observed = harness
         .adapter
@@ -54,21 +54,106 @@ async fn pending_native(harness: &mut Harness, reply_received: bool) -> PendingF
             .context_reply(request, nonce, context(CONTEXT_PATH), observed.position,));
     }
     let deadline = Instant::now() + RESTART_BUDGET;
-    harness
-        .adapter
-        .arm_fence(PendingFenceState {
-            nonce,
-            deadline,
-            kind: FenceKind::Acquisition {
-                request,
-                target_path: engine_path(TARGET_PATH),
-            },
-            ready_token: None,
-            marker_observed: false,
-            ready: false,
-        })
-        .unwrap();
-    PendingFence { nonce, deadline }
+    PendingFenceState {
+        nonce,
+        deadline,
+        kind: FenceKind::Acquisition {
+            request,
+            target_path: engine_path(TARGET_PATH),
+        },
+        ready_token: None,
+        marker_observed: false,
+        ready: false,
+    }
+}
+
+async fn pending_native(harness: &mut Harness, reply_received: bool) -> PendingFence {
+    let pending = native_request(harness, reply_received).await;
+    let fence = PendingFence {
+        nonce: pending.nonce,
+        deadline: pending.deadline,
+    };
+    harness.adapter.arm_fence(pending).unwrap();
+    fence
+}
+
+#[test]
+fn kde_native_marker_waits_only_for_the_intervening_bridge() {
+    zbus::block_on(bounded(async {
+        for control in ["ready", "revoked", "expired", "cancelled"] {
+            let mut harness = bootstrap_harness_with_budget(RESTART_BUDGET).await;
+            let mut native = native_request(&mut harness, true).await;
+            let adapter = &harness.adapter;
+            let bridge = PendingFence {
+                nonce: BarrierNonce(159_807),
+                deadline: native.deadline,
+            };
+            adapter
+                .arm_fence(PendingFenceState {
+                    nonce: bridge.nonce,
+                    deadline: bridge.deadline,
+                    kind: FenceKind::Bridge {
+                        ping_position: Default::default(),
+                    },
+                    ready_token: None,
+                    marker_observed: true,
+                    ready: true,
+                })
+                .unwrap();
+            assert!(matches!(
+                adapter.arm_fence(native.clone()),
+                Err(AdapterError::Busy)
+            ));
+            if control == "expired" {
+                native.deadline = Instant::now();
+            }
+            let arm = adapter.arm_kde_native_fence(native.clone());
+            let mut arm = std::pin::pin!(arm);
+            if control == "expired" {
+                assert!(matches!(arm.await, Err(AdapterError::Timeout)));
+            } else {
+                assert!(future::poll_once(&mut arm).await.is_none());
+                if control == "revoked" {
+                    let FenceKind::Acquisition { request, .. } = native.kind else {
+                        unreachable!()
+                    };
+                    adapter
+                        .shared
+                        .reducer
+                        .lock()
+                        .unwrap()
+                        .context_acquisition_failed(request);
+                }
+                if control == "cancelled" {
+                    adapter.cancel_observer();
+                    assert!(matches!(arm.await, Err(AdapterError::Cancelled)));
+                } else {
+                    adapter.take_ready_fence(bridge, true).unwrap();
+                    if control == "revoked" {
+                        assert!(matches!(arm.await, Err(AdapterError::Denied)));
+                        assert!(adapter.shared.pending.lock().unwrap().is_none());
+                        continue;
+                    }
+                    arm.await.unwrap();
+                    let pending = adapter.shared.pending.lock().unwrap();
+                    assert_eq!(pending.as_ref().unwrap().nonce, native.nonce);
+                    assert_eq!(pending.as_ref().unwrap().deadline, native.deadline);
+                    continue;
+                }
+            }
+            assert_eq!(
+                adapter
+                    .shared
+                    .pending
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .nonce,
+                bridge.nonce
+            );
+        }
+    }));
 }
 
 async fn different_field_can_restart(reply_received: bool) {

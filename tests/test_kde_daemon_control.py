@@ -160,6 +160,13 @@ raise SystemExit(int(os.environ['ACTION_EXIT']))
                      "requires isolated graphical session")
 class KdeDaemonMenuTests(unittest.TestCase):
     def test_actual_menu_dispatch_state_and_errors(self):
+        # Like the layout and checkbox fixtures, keep QApplication and its
+        # pending status callbacks out of the next test's GTK main loop.
+        run = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--qt-case"],
+                             text=True, capture_output=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def _exercise_menu(self):
         try:
             from PyQt6 import QtCore, QtWidgets
         except ImportError:
@@ -269,4 +276,7 @@ class KdeDaemonMenuTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--qt-case"]:
+        KdeDaemonMenuTests("_exercise_menu")._exercise_menu()
+    else:
+        unittest.main()

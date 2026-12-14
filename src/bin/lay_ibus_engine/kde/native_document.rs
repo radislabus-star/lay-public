@@ -57,6 +57,39 @@ const MAX_DOCUMENT_CHARS: i32 = 4096;
 const MAX_APPLICATIONS: usize = 128;
 type NativeResult<T> = Result<T, &'static str>;
 
+#[path = "plasma_desktop.rs"]
+mod plasma_desktop;
+
+/// A blank GTK entry may not repeat an empty callback. Plasma Desktop
+/// has no editable field at all. Neither observation authorizes an edit.
+pub(super) async fn kde_confirm_layout_only(idle: bool) -> bool {
+    let deadline = Instant::now() + Duration::from_millis(80);
+    let result = bounded(deadline, async {
+        let desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
+        if plasma_desktop::is_shell(desktop.pid) {
+            let pid = desktop.pid;
+            if !idle || !blocking::unblock(move || plasma_desktop::focused(pid)).await {
+                return Err("native_not_idle_desktop");
+            }
+        } else {
+            bus::confirm_empty_field(desktop.clone()).await?;
+        }
+        let current = super::desktop::kde::observe_focused_window_until(deadline)?;
+        if !super::desktop::kde::same_native_window(&desktop, &current) {
+            return Err("native_field_changed");
+        }
+        Ok(())
+    })
+    .await;
+    if crate::trace::enabled() {
+        crate::trace::record(format!(
+            r#"{{"kind":"ibus_manual_toggle_empty","status":"{}"}}"#,
+            result.as_ref().err().copied().unwrap_or("confirmed")
+        ));
+    }
+    result.is_ok()
+}
+
 pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,
     expected: &SurroundingTextSnapshot,

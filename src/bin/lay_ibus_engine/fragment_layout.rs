@@ -540,10 +540,14 @@ mod tests {
     }
 
     #[test]
-    fn fragment_native_gnome_terminal_keeps_existing_writer_layout_completion() {
-        for (input, expected, is_ru) in [("ghbdtn", "привет", false), ("руддщ", "hello", true)]
-        {
-            let mut engine = composing("gnome", true, "", is_ru);
+    fn fragment_native_terminal_keeps_existing_writer_layout_completion() {
+        for (backend, input, expected, is_ru) in [
+            ("gnome", "ghbdtn", "привет", false),
+            ("gnome", "руддщ", "hello", true),
+            ("kde", "ghbdtn", "привет", false),
+            ("kde", "руддщ", "hello", true),
+        ] {
+            let mut engine = composing(backend, true, "", is_ru);
             engine.set_content_type_state(crate::engine::IBUS_INPUT_PURPOSE_TERMINAL, 0);
             engine.client_context.cursor_cell_width = 8;
             engine.committed_tail.buffer = input.into();

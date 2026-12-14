@@ -745,6 +745,56 @@ impl LayImeBridge {
             .map_err(|error| fdo::Error::Failed(error.to_string()))?;
         let emitter = iface_ref.signal_emitter();
         let mut engine = iface_ref.get_mut().await;
+        let mut blank_observed = false;
+        let mut blank_probe_started = None;
+        if accept_editable_selection && self.bridge_token_is_live(&engine, token.as_ref()) {
+            engine.kde_refresh_idle_terminal_for_layout().await;
+            if let Some(initial) = engine.kde_blank_field_probe() {
+                // Charge the accessibility read to this gesture's existing
+                // refresh budget so the daemon cannot expire before the IME.
+                blank_probe_started = Some(Instant::now());
+                let idle = engine.kde_no_field_state();
+                drop(engine);
+                let confirmed = super::native_document::kde_confirm_layout_only(idle).await;
+                engine = iface_ref.get_mut().await;
+                if self.active_path().as_deref() != Some(path.as_str())
+                    || !self.bridge_token_is_live(&engine, token.as_ref())
+                    || engine.kde_blank_field_probe() != Some(initial)
+                    || engine.kde_no_field_state() != idle
+                {
+                    // A gesture admitted for the old field must never fall
+                    // through to word acquisition on a new observation.
+                    return Ok(ImeManualToggleOutcome::NotHandled);
+                }
+                blank_observed = confirmed;
+            }
+        }
+        // Only the live V3 gesture consumes this layout-only receipt.
+        // A missing or rejected word cannot issue an edit or a second dispatch.
+        if accept_editable_selection
+            && engine.layout_gesture.pending_manual_toggle
+                == engine.layout_gesture.pending_manual_refresh_at.is_some()
+            && engine
+                .layout_gesture
+                .pending_manual_refresh_at
+                .is_none_or(|t| t.elapsed() <= Duration::from_millis(700))
+            && (blank_observed || engine.kde_layout_only_requested())
+            && self.bridge_token_is_live(&engine, token.as_ref())
+        {
+            engine.layout_gesture.pending_manual_toggle = false;
+            engine.layout_gesture.pending_manual_refresh_at = None;
+            let mut engine = engine.begin_context_bridge_output(token.as_ref());
+            let ok = engine.toggle_layout_from_modifier_hotkey();
+            let target_layout_is_ru = engine.layout_gesture.layout_is_ru;
+            engine.complete();
+            return Ok(if ok {
+                ImeManualToggleOutcome::Handled {
+                    target_layout_is_ru,
+                }
+            } else {
+                ImeManualToggleOutcome::NotHandled
+            });
+        }
         if let Some(queued_at) = engine.layout_gesture.pending_manual_refresh_at {
             if queued_at.elapsed() > Duration::from_millis(700)
                 || !(engine.context_reset_rereceipt_manual_wait_allowed()
@@ -890,7 +940,8 @@ impl LayImeBridge {
             // No old text is a source here. The existing same-gesture lease
             // owns one read; only a new exact callback can prepare a handoff.
             engine.layout_gesture.pending_manual_toggle = true;
-            engine.layout_gesture.pending_manual_refresh_at = Some(Instant::now());
+            engine.layout_gesture.pending_manual_refresh_at =
+                Some(blank_probe_started.unwrap_or_else(Instant::now));
             let mut output = EngineOutput::legacy(emitter);
             if let Err(error) = output.require_surrounding_text().await {
                 engine.layout_gesture.pending_manual_toggle = false;
@@ -928,7 +979,8 @@ impl LayImeBridge {
                 .await
                 .map_err(fdo::Error::from)?;
         let outcome = if manual_refresh_allowed && execution == ExecutionReceipt::LocalPending {
-            engine.layout_gesture.pending_manual_refresh_at = Some(Instant::now());
+            engine.layout_gesture.pending_manual_refresh_at =
+                Some(blank_probe_started.unwrap_or_else(Instant::now));
             crate::trace::record(
                 r#"{"kind":"ibus_manual_toggle_refresh","stage":"queued_waiting_exact_snapshot"}"#,
             );

@@ -245,7 +245,13 @@ fi
 
 echo ""
 echo "=== установка release в ~/.local/lib/lay/bin/ ==="
-scripts/install-release-binaries.sh
+# Detect the login here too: an older updater may have launched this file.
+install_session="$(bash "$DIR/update.sh" --install-session)"
+if [[ "$install_session" == xrdp ]]; then
+    /usr/bin/python3 -B "$DIR/scripts/compat/lay_xrdp_refresh.py" --install
+else
+    scripts/install-release-binaries.sh
+fi
 ln -sf "$DIR/scripts/lay-runtime-control.sh" ~/.local/bin/lay-runtime-control
 ln -sf "$DIR/scripts/lay-ime-client-setup.py" ~/.local/bin/lay-ime-setup
 mkdir -p "$HOME/.local/lib/lay"
@@ -305,10 +311,12 @@ mkdir -p ~/.config/systemd/user
 cp "$DIR/systemd/lay-kde-tray.service" ~/.config/systemd/user/lay-kde-tray.service
 cp "$DIR/systemd/lay-host-vm-guard.service" ~/.config/systemd/user/lay-host-vm-guard.service
 systemctl --user daemon-reload
-systemctl --user disable --now lay-ibus-engine.service >/dev/null 2>&1 || true
+if [[ "$install_session" != xrdp ]]; then
+    systemctl --user disable --now lay-ibus-engine.service >/dev/null 2>&1 || true
+    echo "✓ старый lay-ibus-engine.service отключён; IME запускает IBus"
+fi
 echo "✓ lay-daemon.service установлен и включён"
 echo "✓ lay-l3-online.service установлен и включён"
-echo "✓ старый lay-ibus-engine.service отключён; IME запускает IBus"
 if is_kde_available; then
     if python3 "$DIR/scripts/compat/lay-kde-panel-focus.py"; then
         if is_kde_session; then
@@ -320,7 +328,9 @@ if is_kde_available; then
     fi
     install_kde_autostart
     systemctl --user disable lay-kde-tray.service >/dev/null 2>&1 || true
-    if is_kde_session; then
+    if [[ "$install_session" == xrdp ]]; then
+        bash "$DIR/update.sh" --install-xrdp-tray
+    elif is_kde_session; then
         nohup "$HOME/.local/bin/lay-kde-tray" >>"$LAY_KDE_TRAY_LOG" 2>&1 &
     fi
     echo "✓ KDE tray autostart установлен: ~/.config/autostart/lay-kde-tray.desktop"

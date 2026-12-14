@@ -2970,6 +2970,12 @@ fn terminal_delivery_purpose_and_capability_changes_preserve_transport_and_word_
 fn terminal_delivery_unknown_first_word_stays_native_and_autocorrects_exact_suffix_on_space() {
     lay::exact_layout_authority::warm_up_exact_layout_authority_for_ibus()
         .expect("exact preparation available");
+    for advertised_only in [false, true] {
+        assert_native_first_word_correction(advertised_only);
+    }
+}
+
+fn assert_native_first_word_correction(advertised_only: bool) {
     zbus::block_on(async {
         let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
         let mut engine = new_engine(&harness);
@@ -2977,9 +2983,16 @@ fn terminal_delivery_unknown_first_word_stays_native_and_autocorrects_exact_suff
         engine.config.auto_switch_layout = true;
         engine.config.nanda_precognition = false;
         start_source_free_unknown(&mut harness, &mut engine).await;
-        engine.set_content_type_state(10, 0);
-        engine.set_client_capabilities(1 | 1 << 3);
         engine.client_context.cursor_cell_width = 11;
+        if advertised_only {
+            engine.try_install_pending_context_activation();
+            engine.set_client_capabilities(41);
+            let focus = engine.terminal_input_focus_receipt().unwrap();
+            assert!(engine.finish_terminal_focus_probe(Some(&focus), true));
+        } else {
+            engine.set_content_type_state(10, 0);
+            engine.set_client_capabilities(1 | 1 << 3);
+        }
         assert!(!engine.context_word_is_known());
 
         for (index, (key, code)) in [
@@ -3032,6 +3045,21 @@ fn terminal_delivery_unknown_first_word_stays_native_and_autocorrects_exact_suff
             .expect("exact native terminal suffix frame");
         assert!(frame.display_suffix_token.is_none());
         assert!(frame.space_autocorrect_suffix_token.is_some());
+        if advertised_only {
+            assert!(!engine.context_observed_suffix_exact_manual_handoff_allowed());
+            engine.client_context.surrounding_text_callback_observed = true;
+            assert!(engine.capture_space_autocorrect_frame_identity().is_none());
+            engine.client_context.surrounding_text_callback_observed = false;
+            engine.client_context.exact_surrounding_refresh_available = true;
+            assert!(engine.capture_space_autocorrect_frame_identity().is_none());
+            engine.client_context.exact_surrounding_refresh_available = false;
+            engine.config.layout_backend = "gnome".into();
+            assert!(engine.capture_space_autocorrect_frame_identity().is_none());
+            engine.config.layout_backend = "kde".into();
+            let receipt = engine.client_context.terminal_focus_receipt.take();
+            assert!(engine.capture_space_autocorrect_frame_identity().is_none());
+            engine.client_context.terminal_focus_receipt = receipt;
+        }
         engine.client_context.cursor_cell_width = 0;
         assert!(engine.capture_space_autocorrect_frame_identity().is_none());
         engine.client_context.cursor_cell_width = 11;
@@ -3066,6 +3094,12 @@ fn terminal_delivery_unknown_first_word_stays_native_and_autocorrects_exact_suff
             .await
         );
         no_legacy_output(&mut harness).await;
+        if advertised_only {
+            assert!(!engine.defer_pending_ime_auto_undo_until_visible());
+            assert!(engine.shared.lock().unwrap().pending_auto_undo.is_some());
+            engine.client_context.surrounding_text_callback_observed = true;
+            assert!(engine.defer_pending_ime_auto_undo_until_visible());
+        }
     });
 }
 

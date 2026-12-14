@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3646,
+    "correctness": 3650,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 507,
-    "target": 3232
+    "process": 508,
+    "target": 3235
   },
   "package_fixtures": [
     {
@@ -432,6 +432,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::matching_lay_signal_does_not_discard_received_unsettled_key",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_focus_restart::kde_native_marker_waits_only_for_the_intervening_bridge",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -7179,7 +7186,7 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
-      "name": "fragment_layout::tests::fragment_native_gnome_terminal_keeps_existing_writer_layout_completion",
+      "name": "fragment_layout::tests::fragment_native_terminal_keeps_existing_writer_layout_completion",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -7999,6 +8006,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde::chrome::tests::native_prefix_scope_preserves_other_kde_clients",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::correction_return::tests::repeat_requires_confirmed_spelling_in_the_same_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::empty_layout::tests::only_a_current_empty_receipt_confirms_a_blank_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::empty_layout::tests::terminal_layout_command_requires_live_idle_field_without_text_or_selection",
       "target": "bin:lay-ibus-engine"
     },
     {

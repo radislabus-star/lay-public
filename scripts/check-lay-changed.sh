@@ -94,7 +94,8 @@ if has_file_matching '^extension/.*\.json$'; then
   python3 -m json.tool extension/lay@radislabus-star.github.io/metadata.json >/dev/null
 fi
 
-if has_file_matching '(^install\.sh$|^update\.sh$|^uninstall\.sh$|^scripts/(install-remote|build-release-binaries|test-public-issues)\.sh$|^tests/test_public_release_build\.py$)'; then
+if has_file_matching '(^install\.sh$|^update\.sh$|^uninstall\.sh$|^scripts/(install-remote|build-release-binaries|test-public-issues)\.sh$)' ||
+   has_file_matching '(^scripts/compat/lay_xrdp_(install|refresh|xkb)\.py$|^tests/test_(auto_update|update_menu|xrdp_install|public_release_build)\.py$)'; then
   echo "== public install/update/uninstall issue regressions =="
   scripts/test-public-issues.sh
 fi

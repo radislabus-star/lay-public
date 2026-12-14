@@ -22,6 +22,9 @@ use zbus::{Connection, MatchRule, Message, MessageStream};
 use super::*;
 use crate::trace;
 
+#[path = "../kde/native_activation.rs"]
+mod kde_native_activation;
+
 const DBUS_NAME: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_INTERFACE: &str = "org.freedesktop.DBus";
@@ -1539,7 +1542,7 @@ impl ContextAdmissionAdapter {
             );
             self.confirm_unset_global_profile(request, nonce, deadline)
                 .await?;
-            self.arm_and_emit_marker(target_path, request, nonce, deadline)
+            self.arm_and_emit_marker(target_path, request, nonce, deadline, false)
                 .await
         }
         .await;
@@ -1572,17 +1575,28 @@ impl ContextAdmissionAdapter {
             context,
             focus_position,
             request,
-            nonce,
-            deadline,
+            PendingFence { nonce, deadline },
+            false,
         )
         .await
     }
 
+    #[cfg(test)]
     pub(crate) fn start_native_activation(
         &self,
         target_path: EnginePath,
         context: ContextKey,
         focus_position: Sequence,
+    ) -> Result<(), AdapterError> {
+        self.start_native_activation_for_focus(target_path, context, focus_position, false)
+    }
+
+    pub(crate) fn start_native_activation_for_focus(
+        &self,
+        target_path: EnginePath,
+        context: ContextKey,
+        focus_position: Sequence,
+        kde_native: bool,
     ) -> Result<(), AdapterError> {
         let deadline = self.activation_deadline();
         let nonce = self.next_nonce();
@@ -1605,8 +1619,8 @@ impl ContextAdmissionAdapter {
                             context,
                             focus_position,
                             request,
-                            nonce,
-                            deadline,
+                            PendingFence { nonce, deadline },
+                            kde_native,
                         )
                         .await
                     {
@@ -1627,9 +1641,10 @@ impl ContextAdmissionAdapter {
         context: ContextKey,
         focus_position: Sequence,
         request: RequestGeneration,
-        nonce: BarrierNonce,
-        deadline: Instant,
+        fence: PendingFence,
+        kde_native: bool,
     ) -> Result<PendingFence, AdapterError> {
+        let PendingFence { nonce, deadline } = fence;
         let trace_target = trace::enabled().then(|| target_path.as_str().to_owned());
         let trace_context = trace::enabled().then(|| context.path.as_str().to_owned());
         let result = async {
@@ -1662,7 +1677,7 @@ impl ContextAdmissionAdapter {
             }
             self.confirm_unset_global_profile(request, nonce, deadline)
                 .await?;
-            self.arm_and_emit_marker(target_path, request, nonce, deadline)
+            self.arm_and_emit_marker(target_path, request, nonce, deadline, kde_native)
                 .await
         }
         .await;
@@ -2538,9 +2553,10 @@ impl ContextAdmissionAdapter {
         request: RequestGeneration,
         nonce: BarrierNonce,
         deadline: Instant,
+        kde_native: bool,
     ) -> Result<PendingFence, AdapterError> {
         let trace_target = trace::enabled().then(|| target_path.as_str().to_owned());
-        let arm_result = self.arm_fence(PendingFenceState {
+        let pending = PendingFenceState {
             nonce,
             deadline,
             kind: FenceKind::Acquisition {
@@ -2550,7 +2566,12 @@ impl ContextAdmissionAdapter {
             ready_token: None,
             marker_observed: false,
             ready: false,
-        });
+        };
+        let arm_result = if kde_native {
+            self.arm_kde_native_fence(pending).await
+        } else {
+            self.arm_fence(pending)
+        };
         if let Some(target) = trace_target.as_deref() {
             trace::record_native_activation(trace::NativeActivationTrace {
                 stage: "marker_arm",
@@ -2987,6 +3008,7 @@ impl ContextAdmissionAdapter {
             *slot = None;
             drop(slot);
             if bridge {
+                self.shared.changed.notify(usize::MAX);
                 trace::record_admission_timing(
                     "bridge_expired_at_take",
                     None,
@@ -3008,6 +3030,7 @@ impl ContextAdmissionAdapter {
         *slot = None;
         drop(slot);
         if bridge {
+            self.shared.changed.notify(usize::MAX);
             trace::record_admission_timing(
                 "bridge_taken",
                 None,

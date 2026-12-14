@@ -64,10 +64,12 @@ fn current_config() -> LayConfig {
     }
 }
 
+#[cfg(not(test))]
 fn sync_hot_runtime(config: &LayConfig) {
     sync_hot_field_runtime(config);
 }
 
+#[cfg(not(test))]
 fn sync_hot_field_runtime(config: &LayConfig) {
     lay::hot_field::set_process_policy(daemon_hot_field_policy(config));
 }
@@ -104,6 +106,7 @@ pub(super) fn active_text_backend() -> TextBackendPreference {
     current_config().active_text_backend()
 }
 
+#[cfg(not(test))]
 pub(super) fn active_auto_replace() -> bool {
     let cfg = current_config();
     cfg.active_text_backend().daemon_owns_text_mutation() && cfg.auto_replace

@@ -1,3 +1,58 @@
+## 2026-12-14 — KDE X11, three text regressions after the layout-only fix
+
+Base fe5d4af2. The daemon still owns physical Double Shift. Keep its currently
+installed bytes for the Mini c1 trial. Terminal fragments settle the output
+epoch before handoff. A KWin-qualified native terminal with only an advertised
+SurroundingText capability can use the exact observed word and recorded undo.
+Do not treat this as a manual surrounding snapshot. An intervening bridge can
+delay a KDE FocusInId marker inside its original deadline. A confirmed single
+spelling rollback can return to the same undo slot only after exact field
+confirmation, without renewing expiry or repeating learning.
+
+The private Mini p07 runs verified Kitty and Konsole with fragments, Space
+only and Tab, and four alternating GTK undo and reapply gestures. See
+docs/architecture/decisions/2026-12-14-kde-xrdp-terminal-boundary.json.
+These results do not authorize an XRDP replay master or certify arbitrary
+previously committed text, a browser matrix, GNOME windows or a public release.
+Keep the Mini installer rollback files and compare the loaded SHA-256 values
+against the pinned trial before attributing a client result to this code.
+
+The Mini installer activated the verified IME in c1 over 1.0.163. The
+running executable matched p07 and p08 (7164920f3f6c). The existing daemon
+and CLI hashes matched the private runs. Only the two c1 services restarted.
+The installed path is shared within the Mini account. No user-session typing
+was automated for this trial. See c1_trial in the decision above for hashes,
+rollback files and the 3686 passing correctness and package checks. Before
+running these suites on a changed test list, verify both the row counts and
+the known_failures.json manifest hash. General replay of unrecorded committed
+text on XRDP remains open. Keep the extra XInput master disabled.
+
+## 2026-12-14 — OBS-35 and OBS-37, Plasma X11 on XRDP
+
+The local candidate follows fda2d2f8. The stable 1.0.163 pair on the Mini
+missed both left Shift taps in a focused empty GTK entry. XI2 reported source
+7 on xrdpKeyboard while the daemon followed XTEST 5. Selecting the remote
+source alone left the IME waiting for text even on a confirmed blank.
+
+The daemon still owns the gesture. The V3 handler can switch layout using an
+empty editable observation, an idle terminal receipt or a confirmed Plasma
+desktop with no word. Revalidate the same context after a bounded read. Do
+not add another gesture detector or create an XRDP replay master.
+
+The private Xorg checks observed four changes per GTK entry, Konsole, Kitty
+and Plasma Desktop. Each input client received z, я, z, я. Both terminals
+also switched after Tab. The installed pair in c1 passed both directions
+on the desktop and in GTK, Konsole and Kitty. A blocked GTK main loop and
+a Kitty process without GLFW_IM_MODULE=ibus did not pass. Use the actual
+Plasma environment and let GTK process callbacks during input.
+
+Separate failures remain on private Xorg. Kitty produced a mixed token after
+a fragment flip and undo. Konsole passed the wrong layout word through on
+Space. GTK restored the exact typo but the next gesture required isolated
+replay and was rejected. These are text operations. Do not treat successful
+layout switches as a passing text matrix. Receipts and artifact identities
+are in the 2026-12-14 KDE XRDP layout decision. No new release.
+
 ## 2026-12-14 — Plasma controls and update checks for 1.0.163
 
 The baseline is the published v1.0.162 at 1081a7b2. The release isolates

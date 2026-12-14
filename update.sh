@@ -10,6 +10,30 @@ is_plasma() {
     [[ "${desktop,,}" =~ (^|:)(kde|plasma(x11|wayland)?)(:|-|$) ]]
 }
 
+xrdp_session() {
+    local session="${XDG_SESSION_ID:-}" transient
+    is_plasma || return 1
+    [[ -n "${XRDP_SESSION:-}" ]] && return 0
+    [[ "$session" =~ ^[a-zA-Z0-9_]{1,48}$ ]] || return 1
+    # The layout follower may outlive either member of a dedicated pair.
+    # A missing daemon never transfers ownership to a different login.
+    for transient in "/run/user/$(id -u)" "${XDG_RUNTIME_DIR:-}"; do
+        [[ "$transient" == /* ]] || continue
+        transient="$transient/systemd/transient"
+        if [[ -f "$transient/lay-xrdp-$session-daemon.service" ||
+              -f "$transient/lay-xrdp-$session-layout.service" ||
+              -f "$transient/lay-xrdp-$session-ime.service" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+valid_xrdp_endpoint() {
+    [[ -z "${WAYLAND_DISPLAY:-}" && "${XDG_SESSION_TYPE:-x11}" == x11 &&
+       "${DISPLAY:-}" =~ ^:[0-9]+([.]0)?$ && "${XDG_SESSION_ID:-}" =~ ^[a-zA-Z0-9_]{1,48}$ ]]
+}
+
 timer_status() {
     local state active
     state="$(systemctl --user show lay-auto-update.timer --property=UnitFileState --value)"
@@ -33,6 +57,10 @@ timer_status() {
 }
 
 case "$MODE" in
+    --install-session)
+        # Also used by install.sh when launched by a previous release.
+        if xrdp_session; then echo xrdp; else echo standard; fi
+        exit 0 ;;
     --menu)
         terminal_command='bash "$1" --interactive; result=$?; printf "\nНажми Enter, чтобы закрыть окно..."; read -r; exit "$result"'
         terminals=(gnome-terminal kgx konsole wezterm kitty xterm)
@@ -63,7 +91,7 @@ case "$MODE" in
         systemctl --user disable --now lay-auto-update.timer
         timer_status disabled
         exit 0 ;;
-    --check|--interactive|--automatic|--resume|--source-only) ;;
+    --check|--interactive|--automatic|--resume|--source-only|--install-xrdp-tray) ;;
     *) echo "Неизвестный режим: $MODE" >&2; exit 2 ;;
 esac
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/lay"
@@ -78,6 +106,68 @@ regular_or_absent() {
 regular_or_absent "$state_dir/update.lock"
 exec 9>>"$state_dir/update.lock"
 flock -n 9 || { echo "Другое обновление Lay уже выполняется." >&2; exit 75; }
+
+restart_kde_tray() {
+    ready_dir="$(mktemp -d "$state_dir/.tray-XXXXXXXX")"
+    trap 'rm -f -- "$ready_dir/ready"; rmdir -- "$ready_dir"' EXIT
+    tray_pid=""
+    candidates=()
+    if running="$(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$')"; then
+        mapfile -t candidates <<<"$running"
+    elif [[ "$?" != 1 ]]; then
+        echo "Не удалось проверить запущенные процессы трея Lay." >&2
+        exit 1
+    fi
+    if (( ${#candidates[@]} )); then
+        /usr/bin/python3 "$source_dir/scripts/lay_session.py" stop-tray "${candidates[@]}"
+    fi
+    if [[ "$MODE" == --automatic && -n "${INVOCATION_ID:-}" ]]; then
+        # A child of the oneshot service is killed at exit, even with nohup.
+        # Use the same user's manager and pin the updater's graphical session.
+        display_env=()
+        for key in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID XRDP_SESSION LAY_CONFIG_PATH; do
+            if [[ -v "$key" ]]; then
+                display_env+=("--setenv=$key")
+            else
+                display_env+=("--property=UnsetEnvironment=$key")
+            fi
+        done
+        unit="lay-kde-tray-$INVOCATION_ID.service"
+        systemd-run --user --quiet --collect --service-type=exec --unit="$unit" "${display_env[@]}" \
+            --setenv="LAY_UPDATE_TRAY_READY_DIR=$ready_dir" \
+            -- "$HOME/.local/bin/lay-kde-tray" 9>&-
+    else
+        regular_or_absent "$state_dir/kde-tray.log"
+        LAY_UPDATE_TRAY_READY_DIR="$ready_dir" nohup "$HOME/.local/bin/lay-kde-tray" \
+            9>&- >"$state_dir/kde-tray.log" 2>&1 &
+        tray_pid=$!
+    fi
+    # exec success cannot confirm that Qt constructed the tray and started its event loop.
+    for ((attempt=0; attempt<80; attempt++)); do
+        [[ ! -f "$ready_dir/ready" ]] || break
+        if [[ -n "$tray_pid" ]]; then
+            if ! kill -0 "$tray_pid" 2>/dev/null; then wait "$tray_pid"; break; fi
+        elif (( attempt % 10 == 0 )); then
+            systemctl --user is-active --quiet "$unit" || break
+        fi
+        sleep 0.1
+    done
+    [[ -f "$ready_dir/ready" ]] || { echo "Трей Lay не подтвердил запуск." >&2; exit 1; }
+}
+
+if [[ "$MODE" == --install-xrdp-tray ]]; then
+    # Called by install.sh after switching the dedicated daemon and IME.
+    # A previous tray may still hold this display's singleton lock.
+    source_dir="$(dirname "$SCRIPT")"
+    if ! xrdp_session || ! valid_xrdp_endpoint ||
+       [[ ! -f "$source_dir/scripts/lay_session.py" || ! -x "$HOME/.local/bin/lay-kde-tray" ]]; then
+        echo "Не подтверждён запуск трея Lay из установщика XRDP." >&2
+        exit 75
+    fi
+    regular_or_absent "$state_dir/kde-tray.log"
+    restart_kde_tray
+    exit 0
+fi
 
 # Git hooks can export paths that override even an explicit git -C.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
@@ -107,16 +197,23 @@ pending="$state_dir/pending-release"
 part='(0|[1-9][0-9]*)'
 identity="v${part}[.]${part}[.]$part [a-f0-9]{40}"
 install_pattern="^install $identity$"
+session_pattern="^(refresh|desktop) $identity [a-f0-9]{64}$"
 local_tag=""
 if [[ "$MODE" == --resume ]]; then
     # Explicit recovery only. No fallback to a stale version for a normal
     # lookup, scheduled upgrade, invalid release response or failed TLS check.
     regular_or_absent "$pending"
-    if [[ ! -s "$pending" || ! "$(cat "$pending")" =~ $install_pattern ]]; then
+    record=""
+    if [[ -s "$pending" ]]; then record="$(cat "$pending")"; fi
+    if [[ ! "$record" =~ $install_pattern && ! "$record" =~ $session_pattern ]]; then
         echo "Нет прерванной установки с сохранённым коммитом Lay." >&2
         exit 1
     fi
-    read -r _ local_tag local_commit < "$pending"
+    read -r _ local_tag local_commit _ <<<"$record"
+    if [[ "$record" =~ $session_pattern && "$local_tag" != "v$installed" ]]; then
+        echo "Версия Lay изменилась после прерывания обновления. Проверьте обновления заново." >&2
+        exit 1
+    fi
 fi
 if ! release="$(python3 - "$api" "$installed" "$local_tag" <<'PY'
 import json, re, socket, sys, time, urllib.error, urllib.request
@@ -204,25 +301,6 @@ if [[ "$MODE" == --resume ]]; then
 else
     printf '=== проверка обновлений ===\nустановлено: %s\nстабильный релиз: %s\nисточник: %s\n' "$installed" "$version" "$source"
 fi
-xrdp_session() {
-    local session="${XDG_SESSION_ID:-}" transient
-    is_plasma || return 1
-    [[ -n "${XRDP_SESSION:-}" ]] && return 0
-    [[ "$session" =~ ^[a-zA-Z0-9_]{1,48}$ ]] || return 1
-    # The layout follower may outlive either member of a dedicated pair.
-    # A missing daemon never transfers ownership to a different login.
-    for transient in "/run/user/$(id -u)" "${XDG_RUNTIME_DIR:-}"; do
-        [[ "$transient" == /* ]] || continue
-        transient="$transient/systemd/transient"
-        if [[ -f "$transient/lay-xrdp-$session-daemon.service" ||
-              -f "$transient/lay-xrdp-$session-layout.service" ||
-              -f "$transient/lay-xrdp-$session-ime.service" ]]; then
-            return 0
-        fi
-    done
-    return 1
-}
-
 refresh_xrdp() {
     /usr/bin/python3 -B "$source_dir/scripts/compat/lay_xrdp_refresh.py"
     echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
@@ -230,9 +308,7 @@ refresh_xrdp() {
 dedicated=0
 if xrdp_session; then
     dedicated=1
-    if [[ "$MODE" != --check && "$MODE" != --source-only ]] &&
-       [[ -n "${WAYLAND_DISPLAY:-}" || "${XDG_SESSION_TYPE:-x11}" != x11 ||
-          ! "${DISPLAY:-}" =~ ^:[0-9]+([.]0)?$ || ! "${XDG_SESSION_ID:-}" =~ ^[a-zA-Z0-9_]{1,48}$ ]]; then
+    if [[ "$MODE" != --check && "$MODE" != --source-only ]] && ! valid_xrdp_endpoint; then
         echo "Не удалось подтвердить графический сеанс XRDP. Обновление отложено." >&2
         exit 75
     fi
@@ -248,7 +324,6 @@ fi
 if [[ "$relation" != newer && -e "$pending" ]]; then
     # A failed installer may have replaced the CLI, or left the old one.
     record="$(cat "$pending")"
-    session_pattern="^(refresh|desktop) $identity [a-f0-9]{64}$"
     if [[ ! "$record" =~ $install_pattern && ! "$record" =~ $session_pattern ]]; then
         echo "Повреждена запись незавершённого обновления Lay. Проверьте $pending." >&2
         exit 1
@@ -632,55 +707,15 @@ elif [[ "$resume" != "desktop $target" ]]; then
 fi
 record_progress "$pending" "desktop $target"
 if [[ "$kind" == kde ]]; then
-    ready_dir="$(mktemp -d "$state_dir/.tray-XXXXXXXX")"
-    trap 'rm -f -- "$ready_dir/ready"; rmdir -- "$ready_dir"' EXIT
-    tray_pid=""
-    candidates=()
-    if running="$(pgrep -u "$(id -u)" -f '(^|/)lay-kde-tray(\.py)?$')"; then
-        mapfile -t candidates <<<"$running"
-    elif [[ "$?" != 1 ]]; then
-        echo "Не удалось проверить запущенные процессы трея Lay." >&2
-        exit 1
-    fi
-    if (( ${#candidates[@]} )); then
-        /usr/bin/python3 "$source_dir/scripts/lay_session.py" stop-tray "${candidates[@]}"
-    fi
-    if [[ "$MODE" == --automatic && -n "${INVOCATION_ID:-}" ]]; then
-        # A child of the oneshot service is killed at exit, even with nohup.
-        # Use the same user's manager and pin the updater's graphical session.
-        display_env=()
-        for key in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID XRDP_SESSION LAY_CONFIG_PATH; do
-            if [[ -v "$key" ]]; then
-                display_env+=("--setenv=$key")
-            else
-                display_env+=("--property=UnsetEnvironment=$key")
-            fi
-        done
-        unit="lay-kde-tray-$INVOCATION_ID.service"
-        systemd-run --user --quiet --collect --service-type=exec --unit="$unit" "${display_env[@]}" \
-            --setenv="LAY_UPDATE_TRAY_READY_DIR=$ready_dir" \
-            -- "$HOME/.local/bin/lay-kde-tray" 9>&-
-    else
-        regular_or_absent "$state_dir/kde-tray.log"
-        LAY_UPDATE_TRAY_READY_DIR="$ready_dir" nohup "$HOME/.local/bin/lay-kde-tray" \
-            9>&- >"$state_dir/kde-tray.log" 2>&1 &
-        tray_pid=$!
-    fi
-    # exec success cannot confirm that Qt constructed the tray and started its event loop.
-    for ((attempt=0; attempt<80; attempt++)); do
-        [[ ! -f "$ready_dir/ready" ]] || break
-        if [[ -n "$tray_pid" ]]; then
-            if ! kill -0 "$tray_pid" 2>/dev/null; then wait "$tray_pid"; break; fi
-        elif (( attempt % 10 == 0 )); then
-            systemctl --user is-active --quiet "$unit" || break
-        fi
-        sleep 0.1
-    done
-    [[ -f "$ready_dir/ready" ]] || { echo "Трей Lay не подтвердил запуск." >&2; exit 1; }
+    restart_kde_tray
 elif [[ "$kind" == gnome ]]; then
     bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
 fi
 record_progress "$receipt" "$tag $commit"
 rm -f -- "$pending"
 echo "✓ установлен стабильный Lay $version"
-echo "Активный IME продолжит текущую сессию ввода; глобальный IBus не перезапускался."
+if (( dedicated )); then
+    echo "Демон, IME и трей Lay проверены в текущем сеансе XRDP. Глобальный IBus не перезапускался."
+else
+    echo "Активный IME продолжит текущую сессию ввода; глобальный IBus не перезапускался."
+fi

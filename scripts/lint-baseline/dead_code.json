@@ -1518,37 +1518,6 @@
       "locations": [
         {
           "byte_end": 1979,
-          "byte_start": 1963,
-          "file": "src/bin/lay_daemon/config_runtime.rs"
-        }
-      ],
-      "message": "function `sync_hot_runtime` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/lay_daemon/config_runtime.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "fn sync_hot_runtime(config: &LayConfig) {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-daemon"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
-          "byte_end": 1979,
           "byte_start": 1964,
           "file": "src/nanda_wave/lexical_grokking/typed_edit_traversal.rs"
         }
@@ -1635,37 +1604,6 @@
           "lib"
         ],
         "name": "lay"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
-          "byte_end": 2066,
-          "byte_start": 2044,
-          "file": "src/bin/lay_daemon/config_runtime.rs"
-        }
-      ],
-      "message": "function `sync_hot_field_runtime` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/lay_daemon/config_runtime.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "fn sync_hot_field_runtime(config: &LayConfig) {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-daemon"
       }
     },
     {
@@ -2567,37 +2505,6 @@
           "lib"
         ],
         "name": "lay"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
-          "byte_end": 3105,
-          "byte_start": 3086,
-          "file": "src/bin/lay_daemon/config_runtime.rs"
-        }
-      ],
-      "message": "function `active_auto_replace` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/lay_daemon/config_runtime.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn active_auto_replace() -> bool {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-daemon"
       }
     },
     {

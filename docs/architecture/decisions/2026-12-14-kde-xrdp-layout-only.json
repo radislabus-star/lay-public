@@ -1,0 +1,60 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fda2d2f8218f088d04c009da4caf22dc13fb5874",
+  "protected_paths": [
+    "docs/development/lay2-handoff.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_daemon/config_runtime.rs",
+    "src/bin/lay_daemon/kde/xrdp_keyboard.rs",
+    "src/bin/lay_daemon/native_input/x11.rs",
+    "src/bin/lay_daemon/native_input/x11_tests.rs",
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/mod.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "title": "OBS-35 and OBS-37. Double left Shift on the XRDP keyboard and Plasma desktop",
+  "reason": "The user requested an end-to-end repair on Plasma c1. Stock v1.0.163 installed and loaded on Mini. XI2 source 7 sends the remote keys while the daemon selects XTEST 5. Once the source is corrected, the V3 handler waits for word evidence when a GTK entry is empty or Plasma Desktop holds focus. The isolated desktop case fails even with 3804a2fd. Evidence in /home/ubu/.cache/lay/development/release-163-20261214/real-desktop/REPORT.md and desk163both-fresh-tray.log.",
+  "decision": "Port the tested input-only subset of 3804a2fd onto the installer fix fda2d2f8. Keep the sole physical detector in the daemon. Admit only the exact XRDP source under the KDE backend and validate its physical map. In ManualToggleV3 use the existing layout operation for an independently confirmed blank, a verified idle terminal or an authenticated foreground Plasma desktop with no owned text. Recheck the live context after the bounded read. No general fallback on missing text. No new replay master on XRDP.",
+  "impact_analysis": "Authorized integration task on Mini KDE XRDP. Shared seams are the X11 source selector and the existing V3 authority entry. GNOME, failed observation, active editing, stale gestures, selection and protected fields must not acquire layout-only authority via this change. Preserve ordinary Shift, input delivery, correction, composition, models, verifier and executor. Roll back the scoped pair to the saved installed files together. No new detector or pending timer.",
+  "verification": "Run scoped source gates, repeat idle gestures on the actual virtual device, validate XKB, IBus and the next typed character. Test focus, held Shift, Tab and word cases separately. Verify running process bytes before reporting the result. Retain the previous exact replay limitation as a distinct failure.",
+  "not_tested": "The repeated shifts were sent to xrdpKeyboard from XInput, not via a physical USB keyboard or a human RDP client. No all-browser or GNOME acceptance. No reboot test. Unresolved text controls are excluded from the layout-only verdict.",
+  "evidence": {
+    "root": "/home/ubu/.cache/lay/development/release-163-20261214/gesture-c1",
+    "source": "rust-live.sha256",
+    "binaries": {
+      "lay": "590e745b61c17348900b25d9c5fb8f3418b6038139975e53de6ca5b98bc5bc34",
+      "lay-daemon": "cdf35bf31475420713d63eeebe628436b31a8da547f382a46afd6773e8151db3",
+      "lay-ibus-engine": "de561e1da90ddc1313fce36f1c90f65234eacdf7cded5bf4e4c0518ce3310431"
+    },
+    "baseline": "ds-gtk-red.log",
+    "installation": "ds-c1-apply1.log",
+    "live": [
+      "ds-desktop-live.log",
+      "ds-gtk-live-pump.log",
+      "ds-terminal-live.log",
+      "ds-kitty-env-real.log",
+      "ds-kitty-user-env.log"
+    ],
+    "private": "ds163{a,akon,akitty,bdesktop,bkontab,bkittytab,brapid,bheld,bnonempty,ceight}-*{tray.log,inputs.sha256}",
+    "failed": "ds163c{kittymixed,konmixed,typomissing}-*-tray.log",
+    "observations": "16/16 isolated idle changes. GTK, Konsole and Kitty each delivered z, я, z, я. Four consecutive switches on Plasma Desktop. Held Shift produced ЯяЯя. GTK 5 and 8 rapid pairs passed. Both terminal Tab probes passed exact strings for 0, 2 and 1 gestures. No observable edit or mode change at the start of a nonempty GTK field. In c1 the replaced process bytes matched. Desktop and GTK switched RU to EN and back. Konsole and Kitty delivered z, я with matching XKB, KDE and IBus. Kitty matched the existing window input environment. In that case the first line after Tab read привет plus one space and the next line after Tab and Double Shift read ghbdtn plus one space. Original focus and Russian layout restored.",
+    "limits": "The first private desktop run failed on fixture teardown. The new session killed and reaped only its own test shell. The first live GTK probe blocked the GTK loop while observing Shift. The first live Kitty process started from SSH without the Plasma GLFW setting failed. Test failures remain visible. With the actual fragment setting, one Kitty undo left привtn, Konsole kept ghbdtn on Space and GTK refused reapplication after successful typo undo because physical input was not isolated."
+  }
+}

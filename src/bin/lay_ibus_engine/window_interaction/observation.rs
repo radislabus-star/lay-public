@@ -1045,7 +1045,12 @@ impl LayIbusEngine {
     /// lineage. A shorter retained tail remains valid for display or explicit
     /// append, but is not a word-level autocorrection target.
     pub(crate) fn context_observed_suffix_is_exact_current(&self) -> bool {
-        if !self.context_observed_suffix_is_current() {
+        let current = if self.kde_terminal_can_use_observed_keys() {
+            self.context_observed_suffix_readout_is_current()
+        } else {
+            self.context_observed_suffix_is_current()
+        };
+        if !current {
             return false;
         }
         let chars = self.last_tail_token_text().chars().count();
@@ -2059,7 +2064,12 @@ impl LayIbusEngine {
                 .ok_or(())
                 .and_then(|context| {
                     admission
-                        .start_native_activation(target_path, context, observed.position)
+                        .start_native_activation_for_focus(
+                            target_path,
+                            context,
+                            observed.position,
+                            self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde,
+                        )
                         .map_err(|_| ())
                 })
         } else {
@@ -7282,6 +7292,7 @@ impl LayIbusEngine {
         .identity();
         self.committed_tail.pending_visible_postcondition =
             Some(crate::engine::PendingVisiblePostcondition {
+                kde_correction_return: None,
                 expected_suffix: self.committed_tail.buffer.clone(),
                 expected_external_snapshot,
                 native_document: self
@@ -7342,6 +7353,9 @@ impl LayIbusEngine {
             record_causal_outcome("confirmed_positive", &pending, self.committed_tail.epoch);
             if let Some(text) = pending.layout_sync_text.as_deref() {
                 self.sync_layout_after_committed_text(text, "visible_postcondition_confirmed");
+            }
+            if let Some(record) = pending.kde_correction_return.take() {
+                self.confirm_kde_correction_return(*record);
             }
             if observed == SurroundingSnapshotMatch::TrailingBoundaryElided {
                 "observed_boundary_elided"

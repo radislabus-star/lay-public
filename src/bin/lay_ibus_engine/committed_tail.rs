@@ -1113,14 +1113,15 @@ impl LayIbusEngine {
             return Ok((None, ExecutionReceipt::Rejected));
         }
         plan.suppress_next_autocorrect = origin.is_manual();
-        // Native GNOME terminal keys use the compositor layout. Keep the
-        // existing writer's queued layout completion for this caller; an
-        // in-place InputMode update only changes the managed IME decoder.
-        let native_gnome_terminal = self.config.active_layout_backend()
-            == lay::desktop::LayoutBackend::Gnome
-            && self.uses_native_terminal_input();
+        // Native terminal keys follow the desktop layout. Settle the writer's
+        // tail before the desktop changes IBus factories so the next letter
+        // continues the same word, including its already converted prefix.
+        let native_desktop_terminal = matches!(
+            self.config.active_layout_backend(),
+            lay::desktop::LayoutBackend::Gnome | lay::desktop::LayoutBackend::Kde
+        ) && self.uses_native_terminal_input();
         let fragment_word_mode = (!origin.is_manual() || self.fragment_word_mode_return_needed())
-            && !native_gnome_terminal;
+            && !native_desktop_terminal;
         if emitter.is_legacy()
             && self.text_target_edit_route(plan.backspaces)
                 == TextTargetEditRoute::ExactSurroundingText
@@ -1187,7 +1188,7 @@ impl LayIbusEngine {
             }
         };
         let handled = if !origin.is_manual()
-            && native_gnome_terminal
+            && native_desktop_terminal
             && self.context_bridge_token.is_none()
         {
             // This letter's key callback has already settled. Reuse the
@@ -1350,6 +1351,10 @@ impl LayIbusEngine {
         let Some(pending) = self.take_pending_ime_auto_undo() else {
             return Ok(None);
         };
+        // Backspace can undo the original correction, never a manual gesture.
+        if complete_manual_layout && pending.kde_repeat.is_some() {
+            return Ok(None);
+        }
         let (rejected_context, accepted_context) = ime_auto_undo_contexts(
             &self.committed_tail.buffer,
             &pending.original,
@@ -1413,11 +1418,16 @@ impl LayIbusEngine {
             } else if complete_manual_layout {
                 self.sync_layout_after_manual_toggle(&pending.original);
             }
-            self.record_reverted_system_apply(
-                &accepted_context,
-                &rejected_context,
-                pending.transition,
-            );
+            if pending.kde_repeat.is_none() {
+                self.record_reverted_system_apply(
+                    &accepted_context,
+                    &rejected_context,
+                    pending.transition,
+                );
+            }
+            if !complete_manual_layout && !fragment_word_mode {
+                self.stage_kde_correction_return(pending);
+            }
             trace::record(r#"{"kind":"ibus_auto_undo","status":"restored_exact_original"}"#);
             self.trace_key("double_shift_auto_undo", 0, 0, true, None);
             return Ok(Some(target_layout_is_ru));

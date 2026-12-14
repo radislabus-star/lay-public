@@ -1,0 +1,88 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe5d4af238296c9b0463ea5d731372d7b75b2967",
+  "protected_paths": [
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_focus_restart.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
+    "src/bin/lay_ibus_engine/fragment_layout.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/mod.rs",
+    "src/bin/lay_ibus_engine/kde/native_activation.rs",
+    "src/bin/lay_ibus_engine/kde/terminal.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "KDE terminal word continuity, native focus ordering and confirmed correction returns",
+  "reason": "The user requested repair of the outstanding c1 failures. In isolated X11 Kitty, the first four letters transform and the activated engine starts without the owned prefix. A subsequent manual request reverses two characters. Konsole delivers letters but has no fragment admission and passes Space through. Evidence under /home/ubu/.cache/lay/development/release-163-20261214/gesture-c1 in ds163ckittymixed-ckittymixed-tray.log and ds163ckonmixed-ckonmixed-tray.log. The idle Shift gesture is working.",
+  "decision": "Compare the base against reusing the existing writer postcondition and callback settlement for proven KDE native terminal keys. Inspect the first missing Konsole receipt independently before changing eligibility. Keep one physical detector, one request, one authorized writer and one layout controller. Reject caching across focus changes and constructing text from a later fragment. Konsole advertises SurroundingText but delivers no snapshot. For exact automatic suffix frames only, match the existing proven KDE terminal erase profile when no callback was observed. Require the exact live suffix and keep manual surrounding handoff unchanged. Extend the existing terminal delivery regression with the advertised capability and counterexamples. A second refusal with fragment mode off was recorded in fld163p03konalone-p03konalone-tray.log. An active terminal applied the exact projection on Space, then deferred its undo to an unavailable snapshot. Use the same proved terminal profile at the undo wait decision. Preserve the undo record, expiry, exact source and terminal writer validation. GTK reapplication after manual undo. In fld163p03typomissing-p03typomissing-tray.log GTK confirmed both the correction and rollback. The second manual gesture had no record left, so it asked for a layout projection. Stage the inverse single-word edit on the existing exact postcondition and return it to the same undo slot only after client confirmation, same focus and epoch. Preserve original expiry and emit no repeated rejection feedback. Exclude Backspace, layout projections, paired actions, missing or contradictory snapshots, terminals, atomic, native ranges and other desktops. Avoid a new replay master, another commit path or cached editable snapshot. One bounded word pair, no new timer, no model lookup. Check exact surfaces, separator, caret and layout in GTK, held shift, focus changes, stale acknowledgements and both terminal controls. Remove just this scope if not confirmed. Bind the unchanged zero known failures to the updated test catalog. No exemptions.",
+  "impact_analysis": "C04 C07 C09. The writer route already settles the callback epoch for GNOME. Its KDE counterpart must preserve the same field and epoch contract. Background layout work can add latency versus an in-place request. Compare observed end-to-end delay, next key and source transfer. No extra worker, resident model, word cache, timer, delivery operation or setting. Candidate ranking, learning, Space triggers, retained models, upgrade format and external APIs stay unchanged. Failed authorization, protected fields, stale focus and managed clients cannot gain editing authority. Rollback restores the exact fe5d4af2 executable on c1.",
+  "verification": "The Mini p07 cases ran in private Xorg on the remote keyboard source with the existing CLI and daemon and a candidate engine. Logs and file hashes are indexed by the receipt. Each text case checks client contents with separators and layout. The GTK exercise also verifies every caret. No X11 replay master. Source-gate results are recorded separately.",
+  "not_tested": "The base evidence does not certify the proposed changes, a physical USB keyboard, Wayland or arbitrary editors.",
+  "p02": {
+    "source": "Red assertion in field14-red3.log. Native writer test passed in field14-p01.log. Temporary trace used only in private p02.",
+    "evidence": "/home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/fld163p02kittymixed-p02kittymixed-tray.log",
+    "observations": "Kitty cycles 0, 2, 1 exact with trailing space, layout transitions 233.4, 237.0, 234.3 ms from first press. IME transfer now reports matching epoch. Konsole failed the zero-cycle check, caps=41, exact refresh off, observed suffix current but exact frame rejected.",
+    "konsole": "/home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/fld163p02konmixed-p02konmixed-tray.log"
+  },
+  "p04": {
+    "observed": "With p04, 3/3 of the Space-only checks passed in Konsole on a repeat, and both terminal Tab controls passed. Earlier cold Konsole run failed before the first letter. Request 3 accepted the right focus, then nonce 7 could not arm while bridge 5 occupied the slot. The next 14 callbacks were refused.",
+    "log": "/home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/fld163p04konalone-p04konalone-tray.log",
+    "decision": "KDE native activations only. Reuse adapter.changed and the original absolute activation deadline for a bridge that won the slot after admission. Do not clear, steal or reuse any fence. The reducer must still validate exactly the original request, focus, nonce and lifecycle before a single marker. Existing acquisition and concurrent bridge refusal rules stand. Notify observers when a bridge leaves the slot.",
+    "alternatives": [
+      "Failing immediately loses the whole first word.",
+      "Sleeping or starting a new activation could accept stale focus and resets the bound."
+    ],
+    "impact": "Additional event wait only during KDE contention, bounded by existing deadline. No spin, no new DBus calls, no persistence, no models, learning, output or layout path changes. On GNOME keep immediate busy refusal. One extra notification at bridge completion can wake listeners with their existing revalidation. Reject timeout, revocation, cancellation, wrong nonce and competitor acquisition. One adapter slot and original observer path. Revert this unit separately if ordering or non-KDE controls regress.",
+    "checks": "Prove deterministic busy order and deadline, negative stale owner and concurrent activation. Rerun terminal field matrix and affected source gates. No claim for Wayland or other clients."
+  },
+  "p07": {
+    "proof": "/home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/mini-proof.json",
+    "scope": "private Mini Plasma X11 with xrdpKeyboard. Not the user session. Not a release gate.",
+    "artifacts": {
+      "lay": "d69f166679ee2ac4088860a9459e8ff69aa8ccc27680edf6157a1e8f67eadfa3",
+      "daemon": "cdf35bf31475420713d63eeebe628436b31a8da547f382a46afd6773e8151db3",
+      "ime": "7164920f3f6cea4a7974c72411b406cdf38f781284031bf9bbf5238f5de23abc"
+    },
+    "terminal_text": "Kitty 9/9 and Konsole 9/9. For each of fragments, Space only and Tab, verify the client text after 0, 2 and 1 gestures. Each intermediate layout is checked. Timings include both taps and observation.",
+    "terminal_median_ms": 235.6,
+    "terminal_p95_ms": 240.7,
+    "gtk": "Five observed text and caret states: application, undo, repeat, undo, repeat. The first implementation bound the pre-publication epoch. The confirmed dispatch itself republishes the tail, so bind the receipt after its layout synchronization. Keep original expiry and decline a changed focus, epoch or observation.",
+    "controls": "Four consecutive layout changes in each terminal, GTK and Plasma desktop. Five rapid transitions, ordinary held Shift and a nonempty field at cursor zero. See mini-proof.json.",
+    "not_tested": "Wayland, USB hardware, browser matrix and general physical replay of pre-existing committed text. GNOME negative controls are source tests only."
+  },
+  "c1_trial": {
+    "verified_at": "2026-12-14T17:06:15+02:00",
+    "source": "check-lay-changed passed. 3650 correctness and 36 package checks. No known failures. The new manifest has two additional tests, updated counts and a matching empty known-failure list. cargo check passed for the library and binaries.",
+    "private": "p08 produced the byte-identical engine from p07. All 14 private runs were rechecked against expected text and states. No new gestures were counted.",
+    "installation": "On Mini the XRDP installer changed only lay-ibus-engine. Confirmed the c1 D-Bus owner and executable 999610 and daemon 999621 against disk and private run hashes. Tray, other session processes, config and foreground window unchanged. The shared per-user install location also supplies future launches.",
+    "rollback": "/home/e/.local/state/lay/c1-field-163-fe5d4af2-p08/old",
+    "directory": "/home/ubu/.cache/lay/development/release-163-20261214/field-c1-164",
+    "receipts": {
+      "mini-proof.json": "38c043b027ca08e04b8a70d4b11d25fbec7b5d9c6f1adc6e00b4cf0a7f263a51",
+      "source-gate-summary.json": "e2313daea343aca1c2dd86f244c37f1eb4c433ab61a34d4856ece6ceeecf73a7",
+      "field-approve-changed.log": "5c6b29254f95b2c40e1d3dfd41ab46ba42bbb51e06d457e5e2a2c186794f26e8",
+      "p08-artifacts.json": "d5b94a5416702741c92ba079ecdc96451c96d8f27c2e3a03c1771148adb1e786",
+      "directrun08-remote.log": "e382c16bded997f92c9bc5a527f111648eca3e08c051bc3178e3aeca8c37d7f3",
+      "installed-c1-stats.log": "24e97b7cf2a3bec038e3ac696c9cd318851f5310d7bb9ede56278041562ff361"
+    },
+    "limits": "No typing in the user session for this change. GNOME field behavior, hardware keyboards, browsers and arbitrary unrecorded committed words on XRDP remain outside this result. No publication or authority change."
+  }
+}

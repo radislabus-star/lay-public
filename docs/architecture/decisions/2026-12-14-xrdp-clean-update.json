@@ -1,0 +1,46 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "240876b610de8834a82e33caf7a5cc2283f48ebe",
+  "protected_paths": [
+    "install.sh",
+    "scripts/check-lay-changed.sh",
+    "scripts/compat/lay_xrdp_install.py",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "scripts/compat/lay_xrdp_xkb.py",
+    "scripts/test-public-issues.sh",
+    "tests/test_auto_update.py",
+    "tests/test_input_access_ui.py",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_update_menu.py",
+    "tests/test_xrdp_install.py",
+    "update.sh"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "Replace the verified Plasma XRDP runtime during installation",
+  "reason": "The Mini had a stale daemon executable, a missing transient IME unit, and an IBus child from a closed SSH login on the same display. The installed files matched 1.0.163. The updater stopped at refresh and could not resume that phase offline. The new daemon rejected an XTEST repeat flag that differed from the XRDP keyboard.",
+  "decision": "Prepare and verify the replacement before retiring old Lay components. Fence cleanup to the XRDP user, login, X display, bus and profile. Preserve input and the original language, replace only managed files and verify the new process identity and IME owner. Restrict any repeat adjustment to the verified XTEST keyboard with the existing master and XRDP state as reference. Keep ambiguous installations pending. Resume the pinned release at the original session step. Reuse the same display-specific tray stop and ready handshake on a direct XRDP reinstall. Keep the desktop refresh after a menu update under the existing updater.",
+  "impact_analysis": "User-authorized installation and recovery in KDE on XRDP. Active production evidence in the 14 December Mini inspection. Only installer and desktop service lifecycle change. Do not edit the Rust input routes, field text, layout selection policy, GNOME controls, models, learning, verifier or user preferences. Restore the prior files and session if cutover fails. Revert this scoped patch to restore the previous installer. Additional test-only scope after the 277-case run exposed a leaked Qt tray timer polling daemon-is-active in the next GTK test. Use the same process isolation as the neighboring Qt menu tests. No production timer or input behavior changes. Include the new XRDP lifecycle tests and installer tests in the public installer regression command already run by CI. Run that command for changes to these helpers too. No existing guard is removed. The new combined display run also exposed a second in-process QApplication in the input access menu test. Isolate that test alongside the daemon menu, with no change to the privilege helper.",
+  "verification": "Run red and green installer cases, negative ownership and rollback checks, offline continuation and desktop identity checks, native isolated Xorg comparison and live X11 endpoint verification. Check previous launcher compatibility and independent GNOME process identity. Reproduce the Qt menu to GTK dialog sequence past the two-second status interval and repeat the original single-process group.",
+  "not_tested": "A successful installation does not certify physical gestures. The known Double Shift input failure on the Plasma desktop is independent of activating the correct binaries.",
+  "evidence": {
+    "location": "~/.cache/lay/development/release-163-20261214/recovery-c1/",
+    "root_cause": "An installation receipt describes the checkout. It cannot certify the two running executables or the typed IME owner on this display.",
+    "private_xorg": "updater163ab-fresh-tray.log records repeat alignment, refusal to change an ambiguous source and rollback. updater163ae-fresh-tray.log records a failed activation restoring both old files, a successful retry and language retention. Real Xorg, Konsole, IBus and Lay, with test login and unit dispatch.",
+    "live_xrdp": "direct-c1-remote.log records both PID changes and matching executables under the real user manager. The 1.0.163 binaries were byte-identical so the installer reused them. The original focus, language, profiles and local services survived. c1/after-tray.log and c1/installed-settings.log confirm a new tray owner, a working settings window and no pending update.",
+    "negative_controls": "redfirst-remote.log and trayred-remote.log show pre-fix failures. Verified wrong-display and foreign-profile rejection, dirty or changed release rejection, busy input refusal and rollback. A local retry is pinned to the original commit and desktop.",
+    "scope": "Desktop lifecycle only. No new mutation or input authority. No claim for an end-to-end future release download or physical input.",
+    "test_isolation": "The first reduced Qt daemon menu to GTK sequence failed with a stray daemon-is-active call. Stopping only the captured timer passed the reduced check but failed in the combined suite. Isolate both Qt tray fixtures like their neighbors. Preserve the exact GTK command assertions and all menu assertions."
+  }
+}

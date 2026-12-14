@@ -57,8 +57,7 @@ class UpdateMenuTests(unittest.TestCase):
         (seed / 'scripts').mkdir()
         shutil.copy2(ROOT / 'scripts/lay_session.py', seed / 'scripts')
         (seed / 'scripts/compat').mkdir()
-        helper = ROOT / 'scripts/compat/lay_xrdp_refresh.py'
-        if helper.exists():
+        for helper in (ROOT / 'scripts/compat').glob('lay_xrdp_*.py'):
             shutil.copy2(helper, seed / 'scripts/compat')
         (seed / 'scripts/check-gnome-extension-runtime.sh').write_text(
             'test -f "$HOME/unlocked" || exit 75\n'
@@ -578,6 +577,32 @@ class UpdateMenuTests(unittest.TestCase):
                          (self.home / 'runtime-calls').read_text().splitlines())
 
     def test_update_waits_for_the_local_tray_only(self):
+        self.tray_replacement('--automatic')
+
+    def test_direct_xrdp_installation_replaces_only_its_own_tray_without_network(self):
+        self.api.unlink()
+        self.env.update(XRDP_SESSION='5000', XDG_SESSION_ID='c123', XDG_SESSION_TYPE='x11')
+        (self.repo / 'scripts').mkdir()
+        shutil.copy2(ROOT / 'scripts/lay_session.py', self.repo / 'scripts')
+        self.tray_replacement('--install-xrdp-tray')
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertFalse((self.home / '.state/lay/installed-release').exists())
+        self.assertFalse((self.home / 'runtime-calls').exists())
+
+    def test_direct_installation_tray_entry_refuses_other_desktops(self):
+        self.env.update(XDG_CURRENT_DESKTOP='GNOME', DISPLAY=':602', XRDP_SESSION='5000',
+                        XDG_SESSION_TYPE='x11', XDG_SESSION_ID='c123', WAYLAND_DISPLAY='')
+        (self.repo / 'scripts').mkdir()
+        shutil.copy2(ROOT / 'scripts/lay_session.py', self.repo / 'scripts')
+        self.script('pgrep', 'touch "$HOME/inspected"; exit 1')
+        self.script('lay-kde-tray', 'touch "$HOME/launched"; exit 1')
+        self.update('--install-xrdp-tray', expected=75)
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', WAYLAND_DISPLAY='wayland-0')
+        self.update('--install-xrdp-tray', expected=75)
+        self.assertFalse((self.home / 'inspected').exists())
+        self.assertFalse((self.home / 'launched').exists())
+
+    def tray_replacement(self, mode):
         self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':602', WAYLAND_DISPLAY='',
                         DBUS_SESSION_BUS_ADDRESS='unix:path=/private-update-test')
         self.script('pkill', 'touch "$HOME/foreign-stop"')
@@ -623,7 +648,7 @@ class UpdateMenuTests(unittest.TestCase):
                     self.assertEqual(line(child), 'ready')
                 self.script('pgrep', '\n'.join(f'echo {child.pid}' for child in children))
                 with ThreadPoolExecutor(max_workers=1) as executor:
-                    updating = executor.submit(self.update, '--automatic', input='')
+                    updating = executor.submit(self.update, mode, input='')
                     self.assertEqual(line(own), 'stopping')
                     self.assertFalse(updating.done())
                     own.stdin.write('release\n')
@@ -669,6 +694,45 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertIn('обновлений нет', self.update('--check').stdout)
         self.assertEqual((self.home / '.state/lay/installed-release').read_text().split(),
                          ['v0.0.2', self.git('rev-parse', 'HEAD', cwd=self.cache)])
+
+    def test_offline_resume_refresh_keeps_the_session_and_does_not_reinstall(self):
+        self.env.update(DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.script('systemctl', 'exit 7')
+        self.update('--automatic', expected=7)
+        (self.home / 'installed').unlink()
+        self.script('systemctl', 'echo "$*" >> "$HOME/recovered"')
+        self.api.unlink()
+        self.env['DISPLAY'] = ':603'
+        self.update('--resume', input='y\n', expected=75)
+        self.assertFalse((self.home / 'recovered').exists())
+        self.env['DISPLAY'] = ':602'
+        self.update('--resume', input='y\n')
+        self.assertEqual((self.home / 'recovered').read_text(), '--user try-restart lay-daemon\n')
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertFalse((self.home / '.state/lay/pending-release').exists())
+
+    def test_offline_resume_desktop_does_not_repeat_the_runtime_restart(self):
+        self.env.update(XDG_CURRENT_DESKTOP='GNOME', DISPLAY=':602', WAYLAND_DISPLAY='')
+        self.update('--automatic', expected=75)
+        (self.home / 'unlocked').touch()
+        self.api.unlink()
+        self.update('--resume', input='y\n')
+        self.assertEqual((self.home / 'extension-log').read_text(), 'refreshed\n')
+        self.assertEqual((self.home / 'runtime-calls').read_text().count('try-restart'), 1)
+
+    def test_offline_resume_after_cli_change_refuses_to_replace_newer_or_older_files(self):
+        self.script('systemctl', 'exit 7')
+        self.update('--automatic', expected=7)
+        pending = self.home / '.state/lay/pending-release'
+        original = pending.read_bytes()
+        (self.home / 'installed').unlink()
+        self.api.unlink()
+        for version in ('0.0.1', '0.0.3'):
+            self.script('lay', f'echo lay {version}')
+            result = self.update('--resume', input='y\n', expected=1)
+            self.assertIn('Версия Lay изменилась', result.stderr)
+            self.assertEqual(original, pending.read_bytes())
+            self.assertFalse((self.home / 'installed').exists())
 
     def test_partial_binary_install_retries_the_installer(self):
         seed = self.base / 'release-seed'
@@ -1347,8 +1411,12 @@ exec /usr/bin/git "$@"''')
                           "passive:daemon-word-buffer", "active:composition", ""):
                 with patch.dict(replies, InputState=state):
                     self.assertFalse(ready(78, idle=True))
+                    self.assertEqual(ready(78, idle=True, updater_focused=True),
+                                     state == "passive:daemon-word-buffer")
             with patch.dict(replies, OwnsActiveText=True):
                 self.assertFalse(ready(78, idle=True))
+                with patch.dict(replies, InputState="passive:daemon-word-buffer"):
+                    self.assertFalse(ready(78, idle=True, updater_focused=True))
             bus.call_sync.side_effect = OSError("no bus")
             self.assertFalse(ready(78, idle=True))
 

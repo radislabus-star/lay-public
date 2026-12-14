@@ -100,6 +100,25 @@ class UpdateInstallTests(unittest.TestCase):
         self.assertEqual((ROOT / "update.sh").read_bytes(), owner.read_bytes())
         self.assertTrue((self.home / ".config/systemd/user/lay-auto-update.timer").exists())
 
+    def test_xrdp_installer_prepares_before_cutover_and_stops_on_failed_activation(self):
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XRDP_SESSION="5012",
+                        XDG_SESSION_ID="c12", XDG_SESSION_TYPE="x11", DISPLAY=":22")
+        helper = self.source / "scripts/compat/lay_xrdp_refresh.py"
+        helper.parent.mkdir()
+        helper.write_text(
+            "import sys, pathlib\n"
+            "assert sys.argv[1:] == ['--install']\n"
+            "with (pathlib.Path.home() / 'calls').open('a') as f: f.write('cutover\\n')\n"
+            "sys.exit(75)\n")
+        result = self.install()
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        calls = (self.home / 'calls').read_text().splitlines()
+        self.assertEqual(calls[-1], "cutover")
+        self.assertIn("build", calls)
+        self.assertNotIn("binaries", calls)
+        self.assertNotIn("session-services", calls)
+        self.assertEqual('{"manual_corrections": 3}', self.personal.read_text())
+
     def test_legacy_soft_budget_is_replaced_before_compilation(self):
         old = self.home / '.config/systemd/user/lay-auto-update.service'
         old.parent.mkdir(parents=True)

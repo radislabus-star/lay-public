@@ -4218,3 +4218,16 @@ OriginalRED15/16, pre-install external-contextRED17/18; finalshort18/18 and
 fullIME1140/1140,graph/registryPASS,sourced8a90c49. Only observation.rs + KDE
 Firefox pure preedit_echo predicate plus tests/generated metadata. Runtime not
 yet changed. See owner for exact receipts and rejected provisional variant.
+
+## 2026-12-14 — KDE native acquisition interleaved with a bridge read
+
+Base fe5d4af2, Mini X11. In the p04 cold Konsole case, request 3 accepted
+the field before bridge 5 took the only slot. Marker 7 got refused_busy and
+the first word lost admission. This is the opposite ordering to the Oct 21
+bridge wait. Reuse the same event and deadline for KDE native activation.
+Never replace the slot, acquire a new request or change the output route.
+The controlled order failed before the wait and passed afterwards including
+revocation, expiry and cancellation. The two p05 cold starts passed 6/6 lines
+and a separate rapid test passed five transitions. This does not quantify
+the probability of collision. No physical replay change or desktop install.
+Evidence in /home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/REPORT.md.
