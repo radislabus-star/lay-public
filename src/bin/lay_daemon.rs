@@ -1,4 +1,4 @@
-//! lay-daemon — Caramba/Punto-style keyboard daemon for Linux desktops.
+//! lay-daemon — Keyboard layout switching and typing assistance for Linux.
 //!
 //! Базовый replay-принцип: запоминаем физические нажатия клавиш и при двойном
 //! Shift:
@@ -54,7 +54,7 @@ use nanda_precognition_runtime::*;
 #[command(
     name = "lay-daemon",
     version,
-    about = "Caramba-style daemon for Linux Wayland"
+    about = "Keyboard layout switching and typing assistance for Linux"
 )]
 struct Args {
     /// Read-only native X11 input capability; does not start listeners or emit keys.

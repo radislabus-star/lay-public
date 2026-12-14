@@ -37,7 +37,7 @@ Model reproduction independently matches model.bin,model.json and heldout
 JSONL byte-for-byte. Model SHA256:
 28dc04cccc131c0b78167758982402ae519509d98bc9f0abcff22782286cdca9.
 Full comparison and limitations remain in fragment-layout-contour-2026-10-30.md:
-no original Caramba weights, noun-form RU proof scope,13 clean EN ambiguities,
+no original proprietary weights, noun-form RU proof scope,13 clean EN ambiguities,
 and3 fewer EN restorations in exchange for fewer wrong changes. Default OFF.
 
 Actual installed updater entrypoints verified after publication:

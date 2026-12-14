@@ -1170,6 +1170,20 @@ exec /usr/bin/git "$@"''')
         self.assertTrue((self.home / ".state/lay/pending-release").read_text().startswith("refresh "))
         self.assertIn("lay-xrdp-c123-daemon.service", calls.read_text())
 
+    def test_xrdp_layout_unit_alone_still_protects_the_global_daemon(self):
+        runtime = self.base / "run"
+        transient = runtime / "systemd/transient"
+        transient.mkdir(parents=True)
+        (transient / "lay-xrdp-c123-layout.service").touch()
+        self.env.update(XDG_RUNTIME_DIR=str(runtime), XDG_CURRENT_DESKTOP="KDE",
+                        XDG_SESSION_TYPE="x11", XDG_SESSION_ID="c123",
+                        DISPLAY=":652", WAYLAND_DISPLAY="")
+        self.update("--automatic", expected=75)
+        calls = (self.home / "runtime-calls").read_text()
+        self.assertIn("lay-xrdp-c123-daemon.service", calls)
+        self.assertNotIn("try-restart lay-daemon", calls)
+        self.assertFalse((self.home / ".state/lay/installed-release").exists())
+
     def test_xrdp_requires_its_own_units_even_when_the_ordinary_daemon_is_running(self):
         self.env.update(XDG_CURRENT_DESKTOP="KDE", XDG_SESSION_TYPE="x11",
                         XRDP_SESSION="5012", XDG_SESSION_ID="c123", DISPLAY=":652", WAYLAND_DISPLAY="")
@@ -1254,6 +1268,10 @@ exec /usr/bin/git "$@"''')
             refresh()
             self.assertEqual([daemon], restarted)
             restarted.clear()
+            with patch.dict(os.environ, {"LAY_CONFIG_PATH": "/session/other.json"}):
+                with self.assertRaisesRegex(RuntimeError, "профил"):
+                    refresh()
+            self.assertEqual([], restarted)
             for key, wrong in [("DISPLAY", ":63"), ("XDG_SESSION_ID", "c4"),
                                ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/other")]:
                 with self.subTest(key=key):
@@ -1266,6 +1284,44 @@ exec /usr/bin/git "$@"''')
             with self.assertRaises(RuntimeError):
                 refresh()
             self.assertEqual([], restarted)
+
+    def test_xrdp_waits_for_the_same_activating_unit_only_after_its_own_restart(self):
+        import runpy
+        from unittest.mock import patch
+        with patch.object(sys, "path", list(sys.path)):
+            refresh = runpy.run_path(str(ROOT / "scripts/compat/lay_xrdp_refresh.py"),
+                                     run_name="fixture")["refresh"]
+        state = refresh.__globals__
+        before = state["inspect_unit"]
+        actions = []
+        starting = set()
+        daemon = "lay-xrdp-c1-daemon.service"
+
+        def inspect(unit, name):
+            if name == "lay-ibus-engine":
+                return 102, True
+            if starting:
+                starting.clear()
+                return before(unit, name)
+            return (103, True) if actions else (101, False)
+
+        def manager(command, *args):
+            if command == "show":
+                return (f"Id={args[0]}\nLoadState=loaded\nTransient=yes\nMainPID=0\n"
+                        "ActiveState=activating\nSubState=start")
+            actions.append((command, args))
+            starting.add(daemon)
+
+        with patch.dict(os.environ, {"XDG_SESSION_ID": "c1", "DISPLAY": ":10"}, clear=True), \
+                patch.dict(state, {"manager": manager, "inspect_unit": inspect,
+                                   "ime_ready": lambda pid, **kw: pid == 102}), \
+                patch.object(state["time"], "sleep"):
+            starting.add(daemon)
+            with self.assertRaises(RuntimeError):
+                refresh()
+            self.assertEqual(actions, [])
+            self.assertTrue(refresh())
+            self.assertEqual(actions, [("try-restart", (daemon,))])
 
     def test_xrdp_refuses_missing_or_ambiguous_live_input(self):
         import runpy

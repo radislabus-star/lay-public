@@ -367,38 +367,48 @@ def settings_script() -> Path:
     )
 
 
+def start_gtk_dialog(argv: list[str]) -> subprocess.Popen[bytes]:
+    # GDK may discover another login's wayland-0 on a shared runtime dir,
+    # even when this tray has no WAYLAND_DISPLAY.
+    env = os.environ.copy()
+    if (env.get("XDG_SESSION_TYPE") == "x11" and env.get("DISPLAY")
+            and not env.get("WAYLAND_DISPLAY")):
+        env["GDK_BACKEND"] = "x11"
+    return subprocess.Popen(argv, env=env, start_new_session=True)
+
+
 def open_settings() -> bool:
     try:
         script = settings_script()
         if not script.is_file():
             return False
-        subprocess.Popen(["gjs", "-m", str(script)], start_new_session=True)
+        start_gtk_dialog(["gjs", "-m", str(script)])
         return True
     except OSError:
         return False
 
 
+def temporary_session() -> bool:
+    if not (os.environ.get("XDG_SESSION_ID") or os.environ.get("XRDP_SESSION")):
+        return False
+    try:
+        result = subprocess.run([str(Path.home() / ".local/bin/lay-runtime-control"), "session-kind"],
+                                text=True, capture_output=True, timeout=1, check=False)
+        return result.stdout.strip() == "xrdp" or result.returncode == 75
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return bool(os.environ.get("XRDP_SESSION"))
+
+
 def open_logs() -> bool:
-    command = (
-        "journalctl --user -u lay-daemon.service -u lay-l3-online.service "
-        "-u lay-l2-online.service -n 250 --no-pager; "
-        "printf '\\nНажми Enter, чтобы закрыть окно...'; read -r"
-    )
-    variants = [
-        ("konsole", ["-e", "bash", "-lc", command]),
-        ("gnome-terminal", ["--", "bash", "-lc", command]),
-        ("kgx", ["--", "bash", "-lc", command]),
-        ("xterm", ["-e", "bash", "-lc", command]),
-    ]
-    for binary, args in variants:
-        if not shutil.which(binary):
-            continue
-        try:
-            subprocess.Popen([binary, *args], start_new_session=True)
-            return True
-        except Exception:
-            continue
-    return False
+    try:
+        controller = Path.home() / ".local/bin/lay-runtime-control"
+        child = subprocess.Popen([str(controller), "open-logs"], start_new_session=True)
+        # Catch immediate session validation or terminal-launch failures.
+        return child.wait(timeout=0.15) == 0
+    except subprocess.TimeoutExpired:
+        return True
+    except OSError:
+        return False
 
 
 def session_files() -> str:
@@ -689,12 +699,18 @@ def main() -> int:
             self.menu.addAction(title)
             self.menu.addSeparator()
 
+            self.temporary = temporary_session()
+            if self.temporary:
+                note = QAction("XRDP · ввод и запуск задаёт сеанс", self.menu)
+                note.setEnabled(False)
+                self.menu.addAction(note)
             enabled = QAction("Lay включён", self.menu)
             self.enabled_action = enabled
             enabled.setCheckable(True)
             enabled.triggered.connect(self._set_enabled)
             self.menu.addAction(enabled)
             full_restart = QAction("Полный перезапуск Lay", self.menu)
+            full_restart.setEnabled(not self.temporary)
             full_restart.triggered.connect(self._full_restart)
             self.menu.addAction(full_restart)
             daemon_menu = self.menu.addMenu("Демон Lay")
@@ -713,6 +729,7 @@ def main() -> int:
             self.menu.addAction(layout)
 
             mode_menu = self.menu.addMenu(f"Режим ввода: {input_mode_label(cfg.get('text_backend'))}")
+            mode_menu.setEnabled(not self.temporary)
             mode_group = QActionGroup(mode_menu)
             mode_group.setExclusive(True)
             for value, label in (("uinput", "Быстрый ввод"), ("ime", "IME-подсказки")):
@@ -920,8 +937,8 @@ def main() -> int:
                 QMessageBox.information(None, "Lay", "Диагностика уже открыта или настройка ещё выполняется. Заверши или отмени запрос прав администратора.")
                 return
             try:
-                self.input_access_process = subprocess.Popen(
-                    [str(Path.home() / ".local/bin/lay-input-access")], start_new_session=True)
+                self.input_access_process = start_gtk_dialog(
+                    [str(Path.home() / ".local/bin/lay-input-access")])
             except OSError:
                 QMessageBox.warning(None, "Lay", "Не удалось открыть диагностику доступа. Повтори установку Lay.")
 
@@ -931,8 +948,7 @@ def main() -> int:
 
         def _open_ime_setup(self) -> None:
             try:
-                subprocess.Popen([str(Path.home() / ".local/bin/lay-ime-setup"), "--gui"],
-                                 start_new_session=True)
+                start_gtk_dialog([str(Path.home() / ".local/bin/lay-ime-setup"), "--gui"])
             except OSError:
                 QMessageBox.warning(None, "Lay", "Не удалось открыть настройку подсказок. Повтори установку Lay.")
 
@@ -946,13 +962,14 @@ def main() -> int:
                         QMessageBox.warning(None, "Обновление Lay", "Не удалось выполнить обновление или открыть терминал. Запусти lay-update в терминале.")
             active = daemon_active()
             self.enabled_action.setChecked(active is True)
-            self.enabled_action.setEnabled(active is not None)
+            self.enabled_action.setEnabled(active is not None and not self.temporary)
             self.tray.setIcon(self._icon(active))
             label = f"Службы: {daemon_label(active)}"
             self.tray.setToolTip(f"Lay\n{label}")
             self.status_action.setText(label)
             for operation, action in self.daemon_actions.items():
-                action.setEnabled(active is not None and (not active if operation == "start" else active))
+                allowed = not self.temporary or operation == "restart"
+                action.setEnabled(allowed and active is not None and (not active if operation == "start" else active))
 
         def _activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
             if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.Context):

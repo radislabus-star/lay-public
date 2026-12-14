@@ -5,8 +5,8 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.162';
-export const APP_RELEASE_DATE = '2026-12-13';
+export const APP_VERSION = '1.0.163';
+export const APP_RELEASE_DATE = '2026-12-14';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
 export const APP_ICON_NAME = 'input-keyboard-symbolic';
 export const PANEL_ICON_SIZE = 14;
@@ -316,7 +316,10 @@ export function openUpdateCheck(onError) {
 export function openInputAccess(onError, imeSetup = false) {
     const command = `${GLib.get_home_dir()}/.local/bin/${imeSetup ? 'lay-ime-setup' : 'lay-input-access'}`;
     try {
-        const child = Gio.Subprocess.new(imeSetup ? [command, '--gui'] : [command], Gio.SubprocessFlags.NONE);
+        const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
+        if (isPlasmaX11())
+            launcher.setenv('GDK_BACKEND', 'x11', true);
+        const child = launcher.spawnv(imeSetup ? [command, '--gui'] : [command]);
         child.wait_check_async(null, (process, result) => {
             try { process.wait_check_finish(result); }
             catch (error) { onError('Не удалось открыть диагностику Lay. Повтори установку Lay.'); }
@@ -344,7 +347,19 @@ export function autoUpdateControl(action, onDone, onError) {
     } catch (error) { onError(error.message); }
 }
 
+export function isPlasmaDesktop() {
+    return ['XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION']
+        .some(key => /kde|plasma/i.test(GLib.getenv(key) || ''));
+}
+
+export function isPlasmaX11() {
+    return isPlasmaDesktop() && GLib.getenv('XDG_SESSION_TYPE') === 'x11'
+        && !!GLib.getenv('DISPLAY') && !GLib.getenv('WAYLAND_DISPLAY');
+}
+
 export function openDiagnosticsLog() {
+    if (isPlasmaDesktop())
+        return runtimeControl('open-logs') !== null;
     const command = 'journalctl --user -u lay-daemon.service -u lay-l3-online.service '
         + '-u lay-l2-online.service -n 250 --no-pager; '
         + 'printf "\\nНажми Enter, чтобы закрыть окно..."; read -r';

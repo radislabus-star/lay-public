@@ -13,6 +13,7 @@ import {
     SAFETY_OPTIONS,
     TRIGGER_OPTIONS,
     applyInputChannel,
+    isPlasmaDesktop,
     loadConfig,
     openDiagnosticsLog,
     openUri,
@@ -133,6 +134,15 @@ export class LaySettingsView {
         const row = new Adw.ComboRow({title, subtitle, model});
         const selected = Math.max(0, options.findIndex(([id]) => id === this.cfg[key]));
         row.selected = selected;
+        if (key === 'text_backend' && isPlasmaDesktop()) {
+            const controller = GLib.get_home_dir() + '/.local/bin/lay-runtime-control';
+            const session = runStatusCommand([controller, 'session-kind']);
+            if (session.text === 'xrdp' || session.code === 75) {
+                row.subtitle = 'Временный сеанс XRDP задаёт режим ввода при входе';
+                row.sensitive = false;
+                return row;
+            }
+        }
         row.connect('notify::selected', () => {
             const id = options[row.selected]?.[0];
             if (!id || id === this.cfg[key])

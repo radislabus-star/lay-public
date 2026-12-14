@@ -38,7 +38,7 @@ Examples:
 
 - XNeur / gxneur
 - Tapper
-- old Punto Switcher-like utilities
+- older automatic layout switchers
 - small DE-specific scripts around XKB
 
 What they prove:

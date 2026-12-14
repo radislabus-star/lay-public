@@ -18,6 +18,36 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("QT_QPA_PLATFORM") in ("offscreen", "minimal"),
                      "requires an isolated graphical session")
 class KdeCheckboxMenuTests(unittest.TestCase):
+    def test_settings_follow_the_x11_tray_without_changing_wayland(self):
+        spec = importlib.util.spec_from_file_location("lay_tray_dialog", ROOT / "scripts/lay-kde-tray.py")
+        tray = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tray)
+        for session, display, wayland, backend in (("x11", ":10.0", "", "x11"),
+                                                   ("wayland", ":1", "wayland-0", "wayland,x11"),
+                                                   ("x11", "", "", "wayland,x11")):
+            with patch.dict(os.environ, XDG_SESSION_TYPE=session, DISPLAY=display,
+                            WAYLAND_DISPLAY=wayland, GDK_BACKEND="wayland,x11"), \
+                    patch.object(subprocess, "Popen") as start:
+                self.assertTrue(tray.open_settings())
+                start.assert_called_once_with(
+                    ["gjs", "-m", str(tray.settings_script())],
+                    env=dict(os.environ, GDK_BACKEND=backend), start_new_session=True)
+                self.assertEqual(os.environ["GDK_BACKEND"], "wayland,x11")
+
+    def test_journal_uses_the_same_session_controller_as_settings(self):
+        spec = importlib.util.spec_from_file_location("lay_tray_logs", ROOT / "scripts/lay-kde-tray.py")
+        tray = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tray)
+        with patch.object(subprocess, "Popen") as start:
+            start.return_value.wait.side_effect = subprocess.TimeoutExpired("terminal", 0.15)
+            self.assertTrue(tray.open_logs())
+            start.assert_called_once_with(
+                [str(Path.home() / ".local/bin/lay-runtime-control"), "open-logs"],
+                start_new_session=True)
+            start.return_value.wait.side_effect = None
+            start.return_value.wait.return_value = 75
+            self.assertFalse(tray.open_logs())
+
     def test_real_pointer_keyboard_state_and_dismissal(self):
         if not any(importlib.util.find_spec(name) for name in ("PyQt6", "PyQt5")):
             self.skipTest("requires PyQt5 or PyQt6")
@@ -312,6 +342,12 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     warning.assert_called_once()
                     unchanged.assert_not_called()
                     self.assertEqual(tray.CONFIG_PATH.read_text(), "{bad")
+                with patch.object(tray, "temporary_session", return_value=True):
+                    popup()
+                    self.assertFalse(modes().isEnabled())
+                    self.assertFalse(action("Полный перезапуск Lay").isEnabled())
+                    self.assertFalse(action("Lay включён").isEnabled())
+                    self.assertTrue(action("Настройки").isEnabled())
             except BaseException as error:
                 failures.append(error)
             finally:

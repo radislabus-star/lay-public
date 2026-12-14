@@ -77,6 +77,14 @@ def session_processes(action, candidates):
             continue
 
 
+def same_profile(peer):
+    """Match the runtime's selected config without following a peer-supplied path."""
+    def selected(env):
+        return env.get("LAY_CONFIG_PATH", os.path.join(env.get("HOME", ""), ".config/lay/config.json"))
+
+    return selected(os.environ) == selected(peer)
+
+
 def loaded_files(proc, installed):
     """Report file identity on this desktop. Never signal or execute a candidate."""
     result = {"lay-daemon": [], "lay-ibus-engine": []}
@@ -92,7 +100,8 @@ def loaded_files(proc, installed):
                 continue
             link = process / "exe"
             executable = os.readlink(link).removesuffix(" (deleted)")
-            if Path(executable).name != name or not same_desktop(process_environment(process)):
+            peer = process_environment(process)
+            if Path(executable).name != name or not same_desktop(peer):
                 continue
             try:
                 match = link.samefile(installed / name)
@@ -100,7 +109,10 @@ def loaded_files(proc, installed):
                 if link.exists():
                     result[name].append("установленный файл не найден")
                 continue
-            result[name].append("установленный файл" if match else "другой файл")
+            state = "установленный файл" if match else "другой файл"
+            if not same_profile(peer):
+                state += ", другой профиль"
+            result[name].append(state)
         except (FileNotFoundError, ProcessLookupError):
             continue
     return result

@@ -1,5 +1,5 @@
 [Unit]
-Description=lay — Caramba/Punto-style layout switcher daemon
+Description=Lay — keyboard layout switcher
 After=graphical-session.target
 PartOf=graphical-session.target
 

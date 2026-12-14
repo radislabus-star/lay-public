@@ -1,24 +1,41 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "a8dc85bd151ea593ce8662654235925aa365ad5d",
+  "base": "1081a7b26caa444fa1236c167f532176dbac23ff",
   "components": [
     "tooling",
     "kde-common"
   ],
   "shared_paths": [
-    "scripts/lay-ime-client-setup.py",
-    "tests/test_ime_client_setup.py",
-    "scripts/compat/lay_xrdp_refresh.py",
-    "update.sh",
-    "tests/test_update_menu.py",
-    "scripts/cargo-guard.sh",
-    "scripts/build-release-binaries.sh",
-    "tests/test_public_release_build.py",
-    "Cargo.toml",
     "Cargo.lock",
+    "Cargo.toml",
     "VERSIONING.md",
+    "data/layout_fragments/README.md",
+    "docs/architecture/decisions/2026-10-30-fragment-layout-contour.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/release-1.0.113-publication.md",
+    "docs/publicity/habr-article-ru-habr-ready.md",
+    "docs/publicity/habr-article-ru.md",
+    "docs/publicity/short-posts.md",
+    "docs/publicity/tproger-pitch-ru.md",
+    "docs/research/linux-input-correction-best-practices-2026-05-17.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "extension/lay@radislabus-star.github.io/settings.js",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "scripts/lay-kde-tray.py",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay_session.py",
+    "src/bin/lay_daemon.rs",
+    "src/main.rs",
+    "systemd/lay-daemon.service",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_kde_profile_report.py",
+    "tests/test_runtime_layout_status.py",
+    "tests/test_settings_ui.py",
+    "tests/test_update_menu.py",
+    "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-13-ime-client-launcher-ownership-and-session.json"
+  "decision": "docs/architecture/decisions/2026-12-14-plasma-session-release.json"
 }

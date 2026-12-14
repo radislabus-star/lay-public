@@ -1,3 +1,33 @@
+## 2026-12-14 — Plasma controls and update checks for 1.0.163
+
+The baseline is the published v1.0.162 at 1081a7b2. The release isolates
+dialogs, diagnostics and the lifecycle of the dedicated desktop services.
+A separate settings identity alone still opened a window on GNOME Wayland.
+Binding only GTK children in Plasma X11 to GDK X11 restored all three windows.
+The standard daemon journal belonged to GNOME. The dedicated journal showed
+the correct service. The standalone control probe and the GTK settings call
+now share the session boundary. An externally created temporary service cannot
+be safely stopped and recreated from the tray.
+
+The Mini also exposed an IME with the right executable but a different runtime
+profile. Compare the selected configuration without running the observed
+process. Preserve the refusal when a service, identity or idle proof is missing.
+A layout unit alone is enough to prevent a global restart. A transient service
+still activating after an approved restart may finish within the existing wait.
+No restart is repeated. Four regression cases failed on the previous code and
+passed after the update. See 163xrred.log and 163xrgreen.log under
+~/.cache/lay/development/github-issues-20261210-ObdnzOPw/ and the release
+evidence in ~/.cache/lay/development/release-163-20261214/REPORT.md.
+PRs #82, #80, #79, #77 and #76 remain open at the first public check.
+
+The input work in private commit 3804a2fd remains separate. Neither its X11
+source selection nor the empty-field gesture change is in this release. The
+private trials showed a Konsole Space failure and a refused GTK repeat after
+a successful undo. The working desktop still had a stale daemon and an IME
+in another profile. No physical gesture acceptance or deployment is claimed.
+Keep these as separate open items. See the trial report in
+~/.cache/lay/development/kde-session-20261214/REPORT.md.
+
 ## Closed: earlier fragment recognition rejected — 2026-11-13
 
 User explicitly chose to preserve quality and reject the early-prefix variant.
@@ -1496,7 +1526,7 @@ without changing frozen116files;private diagnostic preparedCACHE/release162-glue
 Latestuser clarified original independent ENG↔RU fragment contour: already
 implemented/published113,f7e1ccfc,owncompact687981byte model,menu switch default
 OFF,source files layout_fragments.rs and typing_rule_graph/rules/fragment.rs.
-No originalCarambaweights copied;10/10focusednative113;scope/qualitylimits in
+No original proprietary weights copied;10/10focusednative113;scope/qualitylimits in
 fragment-layout-contour-2026-10-30.md. User now asks to record «тыего»→«ты его»
 for a followingrelease:TD162 tech_debt/162-glued-pronoun-space.md,next after
 current116. Reuse glued_phrase.rs,prove first candidate loss,no deliverychange.
@@ -1675,7 +1705,7 @@ No local installation/restart performed; user receives updates through menu.
 New flag fragment_layout_autoflip defaults OFF,uses existing config publication
 and menu switches. New pure scorer/adapter only; no IME,decoder,focus,ownership,
 keyboard,manual Double Shift or output source changes. Own compact model687981
-bytes; not original Caramba weights. Exact reproduction and40000 interpretation
+bytes; not original proprietary weights. Exact reproduction and40000 interpretation
 parity verified. Quality tradeoffs and13 residual clean EN ambiguities recorded;
 no perfect-accuracy or Wave-promotion claim. Private no-display client failed
 before first scenario with flag ON/OFF; not counted as functional PASS.

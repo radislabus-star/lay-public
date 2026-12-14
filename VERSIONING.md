@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.162`
+- `1.0.163`
+
+1.0.163 separates Plasma X11 windows and XRDP service controls across concurrent logins. The tray reports a different process profile even if the binary matches. Updates retain the session boundary while a dedicated unit starts or only the layout service remains. Keyboard input and text delivery are unchanged.
 
 1.0.162 Route Plasma XRDP update recovery to verified session services and preserve effective IME client launchers.
 

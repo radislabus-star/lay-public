@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lay_session import process_environment, same_desktop
+from lay_session import process_environment, same_desktop, same_profile
 sys.path.pop(0)
 
 PROC = Path("/proc")
@@ -20,11 +20,18 @@ def manager(*args):
     return subprocess.check_output(["systemctl", "--user", *args], env=env, text=True, timeout=15)
 
 
+class UnitStarting(RuntimeError):
+    """A verified transient unit is still moving to its running state."""
+
+
 def inspect_unit(unit, name):
     lines = manager("show", unit, "--property=Id,Transient,MainPID,ActiveState,SubState,LoadState")
     data = dict(line.split("=", 1) for line in lines.splitlines())
     if data.get("LoadState") == "not-found":
         return None
+    if (data.get("Id") == unit and data.get("Transient") == "yes"
+            and data.get("LoadState") == "loaded" and data.get("ActiveState") == "activating"):
+        raise UnitStarting(f"служба {unit} ещё запускается")
     if (data.get("Id") != unit or data.get("Transient") != "yes"
             or data.get("LoadState") != "loaded" or data.get("ActiveState") != "active"
             or data.get("SubState") != "running" or int(data["MainPID"]) <= 1):
@@ -39,6 +46,8 @@ def inspect_unit(unit, name):
                        for row in (process / "cgroup").read_text().splitlines())
             or os.readlink(link).removesuffix(" (deleted)") != str(expected)):
         raise RuntimeError(f"служба {unit} не принадлежит этому сеансу Lay")
+    if not same_profile(env):
+        raise RuntimeError(f"служба {unit} использует другой профиль Lay")
     return int(data["MainPID"]), link.samefile(expected)
 
 
@@ -87,7 +96,7 @@ def refresh():
 
     before = snapshot()
     if None in before.values():
-        raise RuntimeError("не найдена полная пара служб Lay для XRDP")
+        raise RuntimeError("нет полной пары служб Lay для XRDP. Сохраните работу и войдите в сеанс Plasma заново")
     ime = f"lay-xrdp-{session}-ime.service"
     stale = [unit for unit, (_, current) in before.items() if not current]
     if not stale:
@@ -101,7 +110,11 @@ def refresh():
     manager("try-restart", *stale)
     for _ in range(25):
         time.sleep(0.2)
-        after = snapshot()
+        try:
+            after = snapshot()
+        except UnitStarting:
+            # One restart only. Never issue another command or accept a stale PID.
+            continue
         if (all(state and state[1] for state in after.values())
                 and ime_ready(after[ime][0], idle=False)):
             return True

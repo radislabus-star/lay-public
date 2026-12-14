@@ -14,7 +14,47 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gjs') and os.environ.get('DISPLAY'),
                      'requires GJS, libadwaita and an X display')
 class SettingsUiTests(unittest.TestCase):
-    def check_widget(self, body, *, before='{}', linked=False, hung=False):
+    @unittest.skipUnless(shutil.which('xdotool') and shutil.which('dbus-run-session'),
+                         'requires private D-Bus and X11 window probes')
+    def test_plasma_settings_are_unique_per_session_and_profile(self):
+        # A settings process can stay registered on the shared user bus.
+        # Measure actual mapped windows rather than just the child exit code.
+        module = ROOT / 'extension/lay@radislabus-star.github.io/settings.js'
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, HOME=directory, XDG_CURRENT_DESKTOP='KDE',
+                       XDG_SESSION_TYPE='x11', GSK_RENDERER='cairo', GTK_A11Y='none')
+            env.pop('GDK_BACKEND', None)
+            env.pop('WAYLAND_DISPLAY', None)
+            case = r"""
+set -eu
+trap 'for pid in ${pids:-}; do kill "$pid" 2>/dev/null || true; done; wait' EXIT
+open_settings() {
+    XDG_SESSION_ID=$1 LAY_CONFIG_PATH="$HOME/$2.json" gjs -m "$module" &
+    child=$!
+    pids="${pids:-} $child"
+    for retry in {1..80}; do
+        if xdotool search --onlyvisible --all --pid "$child" --name '^Настройки Lay$' >/dev/null; then
+            return 0
+        fi
+        kill -0 "$child" || return 1
+        sleep 0.05
+    done
+    return 1
+}
+module=$1
+XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome DESKTOP_SESSION=gnome open_settings old default
+open_settings old default
+open_settings c1 default
+open_settings c1 second
+XDG_SESSION_ID=c1 LAY_CONFIG_PATH="$HOME/second.json" timeout 4 gjs -m "$module"
+xdotool search --onlyvisible --all --pid "$child" --name '^Настройки Lay$'
+"""
+            result = subprocess.run(['dbus-run-session', '--', 'bash', '-c', case, 'case', module],
+                                    env=env, text=True, capture_output=True, timeout=22)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+
+    def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False):
         with tempfile.TemporaryDirectory(prefix='lay-preferences-') as directory:
             home = Path(directory)
             selected = home / 'profile' / 'config.json'
@@ -34,6 +74,10 @@ class SettingsUiTests(unittest.TestCase):
                 'lay-runtime-control': 'if [ "$1" = daemon-is-active ]; then exit 0; fi\n'
                                        'echo "$*" >>"$HOME/actions"',
             }
+            kind = 'xrdp' if transient else 'standard'
+            commands['lay-runtime-control'] = (
+                f'if [ "$1" = session-kind ]; then echo {kind}; exit 0; fi\n'
+                + commands['lay-runtime-control'])
             for name, program in commands.items():
                 path = fake / name
                 path.write_text('#!/bin/sh\n' + program + '\n')
@@ -67,6 +111,8 @@ function check(condition, message) { if (!condition) throw new Error(message); }
 '''.replace('MODULE', json.dumps(module)) + body + '\nprint("verified");\n')
             env = dict(os.environ, HOME=str(home), LAY_CONFIG_PATH=str(selected),
                        PATH=str(fake) + os.pathsep + os.environ['PATH'])
+            if transient:
+                env['XDG_CURRENT_DESKTOP'] = 'KDE'
             try:
                 result = subprocess.run(['gjs', '-m', str(script)], env=env, text=True,
                                         capture_output=True, timeout=5)
@@ -80,6 +126,14 @@ function check(condition, message) { if (!condition) throw new Error(message); }
             if before == '{bad' or linked:
                 self.assertEqual(selected.read_text(), before)
                 self.assertFalse((home / 'actions').exists())
+
+    def test_temporary_input_mode_cannot_change_the_selected_profile(self):
+        self.check_widget("""
+const mode = row('Режим ввода');
+check(!mode.sensitive && mode.subtitle.includes('XRDP'), 'Missing XRDP scope');
+mode.selected = 0;
+check(read().text_backend === 'ime', 'Session mode was rewritten');
+""", before='{"text_backend":"ime"}', transient=True)
 
     def test_create_selected_profile_on_first_save(self):
         self.check_widget("learn.active = true; check(read().learning_log, 'First write failed');",

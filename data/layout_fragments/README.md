@@ -1,7 +1,7 @@
 # Optional layout fragment model
 
 `model.bin` is independently trained for Lay. It is not the proprietary model
-from the supplied Caramba reverse-engineering report. The report informs the
+from the supplied reverse-engineering report. The report informs the
 search/scoring method, not training labels or literal word exceptions.
 
 The immutable source and trainer hashes, settings, sizes and surface-heldout

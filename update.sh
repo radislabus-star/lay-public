@@ -206,12 +206,21 @@ else
 fi
 xrdp_session() {
     local session="${XDG_SESSION_ID:-}" transient
-    transient="/run/user/$(id -u)/systemd/transient"
     is_plasma || return 1
     [[ -n "${XRDP_SESSION:-}" ]] && return 0
-    [[ "$session" =~ ^[a-zA-Z0-9_]{1,48}$ ]] &&
-        [[ -f "$transient/lay-xrdp-$session-daemon.service" ||
-           -f "$transient/lay-xrdp-$session-ime.service" ]]
+    [[ "$session" =~ ^[a-zA-Z0-9_]{1,48}$ ]] || return 1
+    # The layout follower may outlive either member of a dedicated pair.
+    # A missing daemon never transfers ownership to a different login.
+    for transient in "/run/user/$(id -u)" "${XDG_RUNTIME_DIR:-}"; do
+        [[ "$transient" == /* ]] || continue
+        transient="$transient/systemd/transient"
+        if [[ -f "$transient/lay-xrdp-$session-daemon.service" ||
+              -f "$transient/lay-xrdp-$session-layout.service" ||
+              -f "$transient/lay-xrdp-$session-ime.service" ]]; then
+            return 0
+        fi
+    done
+    return 1
 }
 
 refresh_xrdp() {

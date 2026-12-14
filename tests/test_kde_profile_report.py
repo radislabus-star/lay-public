@@ -156,6 +156,11 @@ class ProfileReport(unittest.TestCase):
             self.assertFalse(session.loaded_files(procs, installed)["lay-daemon"])
             create(43, "lay-daemon", here, True)
             self.assertEqual(session.loaded_files(procs, installed)["lay-daemon"], ["установленный файл"])
+            with patch.dict(os.environ, {"LAY_CONFIG_PATH": "/session/active.json"}):
+                observed = session.loaded_files(procs, installed)
+                self.assertIn("другой профиль", observed["lay-ibus-engine"][0])
+                self.assertIn("установленный файл", observed["lay-ibus-engine"][0])
+                self.assertNotIn("/session/", str(observed))
 
 
 if __name__ == "__main__":

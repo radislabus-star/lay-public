@@ -105,6 +105,47 @@ kde_session() {
     esac
 }
 
+# Resolve the dedicated desktop before launching a terminal. Its own
+# process may have inherited the user manager's display or login ID.
+session_daemon_unit() {
+    local session="${XDG_SESSION_ID:-}" transient="$XDG_RUNTIME_DIR/systemd/transient"
+    local valid=0
+    [[ $session =~ ^[a-zA-Z0-9_]{1,48}$ ]] && valid=1
+    if kde_session && { [[ -n ${XRDP_SESSION:-} ]] ||
+        [[ $valid == 1 && ( -f "$transient/lay-xrdp-$session-daemon.service" ||
+                            -f "$transient/lay-xrdp-$session-layout.service" ||
+                            -f "$transient/lay-xrdp-$session-ime.service" ) ]]; }; then
+        if [[ $valid != 1 || ${XDG_SESSION_TYPE:-x11} != x11 || -n ${WAYLAND_DISPLAY:-} ||
+              ! ${DISPLAY:-} =~ ^:[0-9]+([.]0)?$ ]]; then
+            echo "Не удалось подтвердить сеанс Plasma XRDP." >&2
+            return 75
+        fi
+        printf 'lay-xrdp-%s-daemon.service\n' "$session"
+    else
+        printf '%s\n' lay-daemon.service
+    fi
+}
+
+open_logs() {
+    local daemon="$1" terminal mode
+    local -a units=(-u "$daemon")
+    if [[ $daemon == lay-daemon.service ]]; then
+        units+=(-u lay-l3-online.service -u lay-l2-online.service)
+    else
+        units+=(-u "${daemon%-daemon.service}-ime.service" -u "${daemon%-daemon.service}-layout.service")
+    fi
+    for terminal in konsole gnome-terminal kgx xterm; do
+        command -v "$terminal" >/dev/null || continue
+        case "$terminal" in konsole|xterm) mode=-e ;; *) mode=-- ;; esac
+        exec "$terminal" "$mode" bash -c '
+            journalctl --user "$@" -n 250 --no-pager
+            printf "\nНажми Enter, чтобы закрыть окно..."
+            read -r
+        ' lay-logs "${units[@]}"
+    done
+    return 1
+}
+
 current_kde_ime() {
     local layouts index confirmed profile attempt status
     # Device creation can briefly expose an old list with a new group index.
@@ -367,6 +408,23 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
     return 0
 fi
 
+daemon_unit="$(session_daemon_unit)"
+if [[ $daemon_unit != lay-daemon.service ]]; then
+    # The login owns these transient units. Stopping one destroys its
+    # definition. Never substitute the other desktop's persistent service.
+    if [[ ${1:-} == daemon-restart || ${1:-} == restart ]]; then
+        user_systemctl is-active --quiet "$daemon_unit"
+        user_systemctl try-restart "$daemon_unit"
+        exit 0
+    fi
+    case "${1:-status}" in
+        start|stop|channel|full-restart|daemon-start|daemon-stop)
+            echo "Службы временного сеанса XRDP управляются при входе. Используйте «Перезапустить демон»." >&2
+            exit 75
+            ;;
+    esac
+fi
+
 case "${1:-status}" in
     start)
         user_systemctl start lay-daemon.service
@@ -391,8 +449,18 @@ case "${1:-status}" in
         # Explicit daemon controls must not cycle IBus or change input sources.
         user_systemctl "${1#daemon-}" lay-daemon.service
         ;;
+    session-kind)
+        if [[ $daemon_unit == lay-daemon.service ]]; then
+            echo standard
+        else
+            echo xrdp
+        fi
+        ;;
+    open-logs)
+        open_logs "$daemon_unit"
+        ;;
     daemon-is-active)
-        user_systemctl is-active --quiet lay-daemon.service
+        user_systemctl is-active --quiet "$daemon_unit"
         ;;
     channel)
         if user_systemctl is-active --quiet lay-daemon.service; then
@@ -402,7 +470,7 @@ case "${1:-status}" in
         fi
         ;;
     status)
-        daemon="$(user_systemctl is-active lay-daemon.service || true)"
+        daemon="$(user_systemctl is-active "$daemon_unit" || true)"
         printf 'daemon=%s\n' "${daemon:-unknown}"
         report_status=0
         if ! count="$(session_lay_ibus_engines list report | wc -l)"; then
@@ -422,7 +490,7 @@ case "${1:-status}" in
         exit "$report_status"
         ;;
     *)
-        echo "usage: lay-runtime-control {daemon-start|daemon-stop|daemon-restart|daemon-is-active|start|stop|restart|full-restart|channel [ime|uinput|auto]|status}" >&2
+        echo "usage: lay-runtime-control {daemon-start|daemon-stop|daemon-restart|daemon-is-active|session-kind|open-logs|start|stop|restart|full-restart|channel [ime|uinput|auto]|status}" >&2
         exit 2
         ;;
 esac

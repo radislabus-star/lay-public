@@ -236,10 +236,13 @@ class KdeDaemonMenuTests(unittest.TestCase):
                 setup = next(action for widget in app.topLevelWidgets() if isinstance(widget, QtWidgets.QMenu)
                              for action in widget.actions() if action.text() == "Настроить подсказки…")
                 with patch.object(tray.subprocess, "Popen") as launch:
-                    setup.trigger()
-                    launch.assert_called_once_with(
-                        [str(Path.home() / ".local/bin/lay-ime-setup"), "--gui"],
-                        start_new_session=True)
+                    with patch.dict(os.environ, XDG_SESSION_TYPE="x11", DISPLAY=":10.0",
+                                    WAYLAND_DISPLAY="", GDK_BACKEND="wayland,x11"):
+                        setup.trigger()
+                        launch.assert_called_once_with(
+                            [str(Path.home() / ".local/bin/lay-ime-setup"), "--gui"],
+                            env=dict(os.environ, GDK_BACKEND="x11"), start_new_session=True)
+                        self.assertEqual(os.environ["GDK_BACKEND"], "wayland,x11")
                 with patch.object(tray.subprocess, "Popen", side_effect=FileNotFoundError("isolated helper missing")):
                     setup.trigger()
                 self.assertEqual(len(warnings), 4)
