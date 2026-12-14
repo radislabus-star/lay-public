@@ -1,3 +1,22 @@
+## 2026-12-14 — updater confirmation on top of 1.0.164
+
+The interactive and offline resume modes share one Bash case after read.
+On the Mini the old script declined ДА, дА and Yes. With the change, all
+99 isolated updater and menu tests passed. No live install or input changes.
+See docs/architecture/decisions/2026-12-14-updater-confirmation.json.
+
+Terminal suggestion policy remains a separate design. Only use an existing,
+valid observation of the question immediately before the caret. A terminal
+can advertise surrounding text without supplying it (engine.rs,
+has_proven_terminal_input). A tail of user keystrokes cannot prove what a
+program printed. Check a bounded suffix of a new prompt once, retain only
+its answer choices for that field, and stop suppressing on mismatch, submit,
+cancel or loss of the observation. No polling, per-key text fetch or global
+single-letter exceptions. First document which terminals supply that evidence.
+
+Open PRs checked at 23:11 and 23:17 Istanbul time on 14 December. #82,
+#80, #79, #77 and #76 are still open with unchanged heads.
+
 ## 2026-12-14 — KDE X11, three text regressions after the layout-only fix
 
 Base fe5d4af2. The daemon still owns physical Double Shift. Keep its currently

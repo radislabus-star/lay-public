@@ -369,7 +369,11 @@ if [[ "$MODE" == --interactive || "$MODE" == --resume ]]; then
         prompt="Завершить установку $tag из локальной копии без проверки последней версии?"
     fi
     read -r -p "$prompt [y/N] " answer || answer=""
-    case "$answer" in y|Y|yes|YES|д|Д|да|Да) ;; *) echo "Обновление отменено."; exit 0 ;; esac
+    # Cyrillic character classes and case conversion depend on the terminal locale.
+    case "$answer" in
+        [yY]|[yY][eE][sS]|д|Д|да|дА|Да|ДА) ;;
+        *) echo "Обновление отменено."; exit 0 ;;
+    esac
 fi
 if is_plasma && [[ "$MODE" != --automatic || -z "${INVOCATION_ID:-}" ]]; then
     regular_or_absent "$state_dir/kde-tray.log"

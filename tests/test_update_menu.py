@@ -319,6 +319,23 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual('user edits', (self.repo / 'Cargo.toml').read_text())
         self.assertFalse(self.cache.exists())
 
+    def test_interactive_confirmation_matches_only_whole_answers_in_any_case(self):
+        installed = self.home / 'installed'
+        for reply in ('', '\n', 'НЕТ\n', 'давайте\n', 'yesterday\n'):
+            with self.subTest(reply=reply):
+                result = self.update('--interactive', input=reply)
+                self.assertIn('Обновление отменено', result.stdout)
+                self.assertFalse(installed.exists())
+                self.assertFalse(self.cache.exists())
+        for locale, reply in (('C.UTF-8', 'ДА'), ('C', 'дА'), ('C', 'Yes')):
+            with self.subTest(locale=locale, reply=reply):
+                self.env['LC_ALL'] = locale
+                self.script('lay', 'echo "lay 0.0.1"')
+                result = self.update('--interactive', input=reply + '\n')
+                self.assertNotIn('Обновление отменено', result.stdout)
+                self.assertEqual('--update', installed.read_text())
+                installed.unlink()
+
     def fail_git_fetch(self, error, failures):
         self.script('git', textwrap.dedent(f"""\
             if [[ "$3" = fetch ]]; then

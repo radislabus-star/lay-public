@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "820f472b207fc33b436078a5bded1328be6953f2",
+  "title": "Recognize complete affirmative answers after the updater reads a line",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The shared interactive and offline resume prompt in 1.0.164 rejects ДА and Yes. Both installed scripts matched baseline SHA-256 8f892cd363213c142e480082fba1b874d272d268f59bafd2dca0cde641854e60. The failure occurs after Bash read returns.",
+  "decision": "Limit the edit to the updater's existing confirmation case and its isolated menu tests. Match whole y, yes, д and да forms regardless of case, including under the C locale. Retain the negative default on empty input, read failure or unrelated words. Use Bash patterns and explicit Cyrillic literals so no external process or locale conversion is needed. Leave automatic updates, release verification, installer and resume pinning unchanged.",
+  "consequences": "A prefix match could authorize an unintended update. Verify longer words beginning with y or да are declined. Keep the existing read and all decisions about authorization in the updater. No per-key work, IPC, cache, deadlines, input or hint changes. No effect on ranking, models, learning, desktop adapters or delivery. Revert the case and its tests together to restore 1.0.164 behavior.",
+  "verification": "In an isolated Mini clone of 820f472b the new regression failed for all three positive replies. The patch passed the focused confirmation, resume and dirty-checkout tests (3/3), then all 99 tests in tests/test_update_menu.py. The fixture uses local tags and a mock installer. Blank input, EOF, НЕТ, давайте and yesterday all declined without staging a release.",
+  "not_tested": "No installation on a working desktop, publication, or physical input tests. The change runs after Enter in the script and has no path to Double Shift, Tab or IME suggestion rendering.",
+  "evidence": "~/.cache/lay/development/updater-confirmation-20261214/{red,green,menu}.log"
+}
