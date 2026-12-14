@@ -342,3 +342,28 @@ was already confirmed. Keep the preceding diagnostic resources available
 until the replacement bundle and link have all been published. The empty
 model directory variable selects the same default in the installer and verifier.
 These are completion conditions for this batch, not extra defects in the count.
+
+## 1.0.167 — interrupted transport and retry identity
+
+Discovery must finish reading the API response within the retry policy. A
+short read after headers belongs to the same attempt. An unreachable Git
+origin and a confirmed connection reset with a truncated pack can use the
+existing verified official archive. An isolated index failure, TLS error,
+missing tag or bad manifest still fails closed. The connection reset and
+early EOF sequence came from the Mini update service log on December 14.
+
+The private cache uses the release repository's object format from its first
+fetch. Verify working files including executable bits even when Git normally
+ignores them. Compare an active managed checkout with the recorded commit
+before reporting success. Verify the proposed version before changing files
+behind installed launchers. A previously completed release pins its commit
+on repair. An older response cannot displace a newer pending installation.
+The session identity includes custom profiles. A different profile cannot
+take over an interrupted desktop activation even on a later release.
+Direct XRDP installations without a source receipt require live verification.
+
+The release fixtures use private Git origins, HTTP responses, service
+stand-ins and isolated desktop activation. No changes to gesture, composition
+or delivery. See the [decision](decisions/2026-12-15-release-167.json).
+The reproducible test identities, first-failure output and checks are kept
+under ~/.cache/lay/development/releases-166-171-20261215/167/.

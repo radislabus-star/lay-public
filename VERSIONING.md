@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.166`
+- `1.0.167`
+
+1.0.167 checks the release cache and the session that owns a retry, verifies the package before switching sources and handles interrupted downloads.
 
 1.0.166 Recovers interrupted desktop updates, verifies model and maintenance files and protects local offline installs.
 

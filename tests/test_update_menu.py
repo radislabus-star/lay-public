@@ -34,7 +34,7 @@ class UpdateMenuTests(unittest.TestCase):
                         XDG_DATA_HOME=str(self.home / '.data'),
                         XDG_CURRENT_DESKTOP='', XDG_SESSION_DESKTOP='', DESKTOP_SESSION='',
                         PATH=str(self.bin) + os.pathsep + os.environ['PATH'],
-                        GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
+                        GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1', GIT_DEFAULT_HASH='sha1',
                         LAY_UPDATE_RELEASE_API=self.api.as_uri())
         self.env.pop('INVOCATION_ID', None)
         self.env.pop('XRDP_SESSION', None)
@@ -55,6 +55,8 @@ class UpdateMenuTests(unittest.TestCase):
         seed = self.base / 'release-seed'
         self.git('clone', '-q', str(self.origin), str(seed))
         (seed / 'scripts').mkdir()
+        (seed / 'scripts/lay-runtime-control.sh').write_text('#!/bin/bash\nexit 0\n')
+        (seed / 'scripts/lay-runtime-control.sh').chmod(0o755)
         shutil.copy2(ROOT / 'scripts/lay_session.py', seed / 'scripts')
         (seed / 'scripts/compat').mkdir()
         for helper in (ROOT / 'scripts/compat').glob('lay_xrdp_*.py'):
@@ -171,6 +173,12 @@ class UpdateMenuTests(unittest.TestCase):
                 code = fixture['latest_code'] if url == latest else fixture['api_code']
                 if isinstance(code, list):
                     code = code.pop(0)
+                if code == 'interrupted-body':
+                    from http.client import IncompleteRead
+                    class Truncated(Response):
+                        def read(self, *args):
+                            raise IncompleteRead(b'{"tag_n', 32)
+                    return Truncated()
                 if code == 'refused':
                     raise urllib.error.URLError(ConnectionRefusedError('Connection refused'))
                 if code in ('temporary', 'unknown'):
@@ -189,6 +197,14 @@ class UpdateMenuTests(unittest.TestCase):
 
     def http_calls(self):
         return [json.loads(line) for line in (self.home / 'http-calls').read_text().splitlines()]
+
+    def test_release_regression_dropped_response_after_headers(self):
+        self.rate_limited_http(code=['interrupted-body', 200])
+        result = self.update('--check')
+        self.assertIn('0.0.1 → 0.0.2', result.stdout)
+        first, second = self.http_calls()
+        self.assertEqual(first, second)
+        self.assertFalse(self.cache.exists())
 
     def test_release_lookup_retries_transient_dns_on_the_same_url(self):
         for code, latest, methods in ((['temporary', 200], 200, ['GET', 'GET']),
@@ -1512,6 +1528,161 @@ exec /usr/bin/git "$@"''')
         self.assertNotIn("try-restart", calls)
         self.assertFalse((self.home / "installed").exists())
         self.assertFalse((self.home / "fetches").exists())
+
+    def test_release_regression_unreachable_network_before_git_connect(self):
+        commit = self.simulate_official_archive(
+            error="Failed to connect to github.com port 443 after 0 ms: Network is unreachable")
+        self.update("--automatic")
+        self.assertEqual((self.home / ".state/lay/installed-release").read_text().strip(),
+                         "v0.0.2 " + commit)
+        self.assertTrue(Path(str(self.cache) + "-archive-" + commit, "install.sh").is_file())
+
+    def test_git_disconnect_during_pack_uses_verified_archive(self):
+        error = ("error: RPC failed; curl 56 Recv failure: Connection reset by peer\n"
+                 "error: 10492 bytes of body are still expected\n"
+                 "fetch-pack: unexpected disconnect while reading sideband packet\n"
+                 "fatal: early EOF\nfatal: fetch-pack: invalid index-pack output")
+        commit = self.simulate_official_archive(error=error)
+        self.update("--automatic")
+        self.assertEqual((self.home / ".state/lay/installed-release").read_text().strip(),
+                         "v0.0.2 " + commit)
+
+    def test_git_index_error_alone_does_not_allow_archive_fallback(self):
+        self.simulate_official_archive(error="early EOF, invalid index-pack output")
+        self.update("--automatic", expected=128)
+        self.assertEqual(1, len((self.home / "http-calls").read_text().splitlines()))
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_release_regression_stale_discovery_cannot_discard_a_later_pending_release(self):
+        pending = self.home / ".state/lay/pending-release"
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        receipt = "install v0.0.10 " + "c" * 40 + "\n"
+        pending.write_text(receipt)
+        self.update("--automatic", expected=75)
+        self.assertEqual(pending.read_text(), receipt)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse(self.cache.exists())
+
+    def test_release_regression_check_rejects_source_drift_behind_runtime_launcher(self):
+        self.update("--automatic")
+        (self.bin / "lay-runtime-control").symlink_to(self.cache / "scripts/lay-runtime-control.sh")
+        self.update("--check")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "different checkout", cwd=self.cache)
+        changed = self.git("rev-parse", "HEAD", cwd=self.cache)
+        result = self.update("--check", expected=1)
+        self.assertNotIn("обновлений нет", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), changed)
+
+    def test_release_regression_repair_rejects_retargeting_a_completed_release(self):
+        self.update("--automatic")
+        previous = self.git("rev-parse", "HEAD", cwd=self.cache)
+        (self.home / "installed").unlink()
+        (self.home / "bad-files").touch()
+        seed = self.base / "release-seed"
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "different server source", cwd=seed)
+        self.git("tag", "-f", "v0.0.2", cwd=seed)
+        self.git("push", "-q", "--force", "origin", "refs/tags/v0.0.2", cwd=seed)
+        self.update("--automatic", expected=1)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), previous)
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_release_regression_rejected_manifest_does_not_replace_active_sources(self):
+        self.update("--automatic")
+        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+        seed = self.base / "release-seed"
+        script = seed / "scripts/lay_session.py"
+        script.write_text("raise RuntimeError('invalid release')\n")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qam", "version bump missing", cwd=seed)
+        self.git("tag", "v0.0.3", cwd=seed)
+        self.git("push", "-q", "origin", "refs/tags/v0.0.3", cwd=seed)
+        self.api.write_text(json.dumps(dict(tag_name="v0.0.3", draft=False, prerelease=False)))
+        self.update("--automatic", expected=1)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        self.assertNotEqual(script.read_bytes(), (self.cache / "scripts/lay_session.py").read_bytes())
+
+    def test_release_regression_filemode_setting_cannot_mask_changed_executable(self):
+        self.update("--automatic")
+        (self.home / "installed").unlink()
+        self.git("config", "core.filemode", "false", cwd=self.cache)
+        script = self.cache / "scripts/lay-runtime-control.sh"
+        (self.bin / "lay-runtime-control").symlink_to(script)
+        script.chmod(0o644)
+        self.update("--automatic", expected=1)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse(os.access(script, os.X_OK))
+
+    def test_release_regression_refresh_cannot_finish_in_another_profile(self):
+        self.env["LAY_CONFIG_PATH"] = str(self.home / "work profile.json")
+        self.env["XDG_CURRENT_DESKTOP"] = "GNOME"
+        self.update("--automatic", expected=75)
+        pending = self.home / ".state/lay/pending-release"
+        before = pending.read_bytes()
+        (self.home / "unlocked").touch()
+        self.env["LAY_CONFIG_PATH"] = str(self.home / "other.json")
+        self.update("--resume", input="y\n", expected=75)
+        self.assertEqual(pending.read_bytes(), before)
+        self.assertFalse((self.home / "extension-log").exists())
+        self.env["LAY_CONFIG_PATH"] = str(self.home / "work profile.json")
+        self.update("--resume", input="y\n")
+        self.assertFalse(pending.exists())
+
+    def test_release_regression_first_fetch_with_different_user_object_format(self):
+        self.env["GIT_DEFAULT_HASH"] = "sha256"
+        self.update("--automatic")
+        self.assertEqual(self.git("rev-parse", "--show-object-format", cwd=self.cache), "sha1")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache),
+                         self.git("rev-parse", "v0.0.2^{}", cwd=self.origin))
+
+    def test_repair_does_not_skip_modified_current_launcher(self):
+        self.update("--automatic")
+        script = self.cache / "scripts/lay-runtime-control.sh"
+        (self.bin / "lay-runtime-control").symlink_to(script)
+        current = script.read_bytes()
+        self.update("--check")
+        script.write_bytes(current + b"# changed")
+        self.update("--check", expected=1)
+        self.update("--automatic", expected=1)
+        self.assertEqual(script.read_bytes(), current + b"# changed")
+
+    def test_timer_cannot_discard_pending_profile_on_newer_version(self):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", LAY_CONFIG_PATH=str(self.home / "a.json"))
+        self.update("--automatic", expected=75)
+        pending = self.home / ".state/lay/pending-release"
+        previous = pending.read_bytes()
+        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+        seed = self.base / "release-seed"
+        for name in ("install.sh", "Cargo.toml"):
+            path = seed / name
+            path.write_text(path.read_text().replace("0.0.2", "0.0.3"))
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qam", "new release", cwd=seed)
+        self.git("tag", "v0.0.3", cwd=seed)
+        self.git("push", "-q", "origin", "refs/tags/v0.0.3", cwd=seed)
+        self.api.write_text(json.dumps(dict(tag_name="v0.0.3", draft=False, prerelease=False)))
+        (self.home / "unlocked").touch()
+        self.env["LAY_CONFIG_PATH"] = str(self.home / "b.json")
+        self.update("--automatic", expected=75)
+        self.assertEqual(pending.read_bytes(), previous)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        self.env["LAY_CONFIG_PATH"] = str(self.home / "a.json")
+        self.update("--automatic")
+        self.assertFalse(pending.exists())
+        self.assertTrue((self.home / ".state/lay/installed-release").read_text().startswith("v0.0.3 "))
+
+    def test_release_regression_timer_cannot_certify_unverified_direct_xrdp_install(self):
+        self.update("--automatic")
+        (self.home / ".state/lay/installed-release").unlink()
+        (self.home / "installed").unlink()
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XDG_SESSION_TYPE="x11",
+                        XRDP_SESSION="5012", XDG_SESSION_ID="c123", DISPLAY=":652", WAYLAND_DISPLAY="")
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        verifier.write_text("import sys\nif sys.argv[1] == 'xrdp-check': sys.exit(75)\n")
+        result = self.update("--automatic", expected=75)
+        self.assertNotIn("обновлений нет", result.stdout)
+        self.assertFalse((self.home / "installed").exists())
 
     def test_concurrent_update_is_excluded(self):
         state = self.home / '.state/lay'

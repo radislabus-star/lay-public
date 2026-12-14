@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "aecfea1d44be5d156db9c4c703f7c675a613d144",
+  "title": "Keep release retries pinned to their source, profile and verified installation",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "After an interrupted update the same version can refer to a different source tree or user profile. The Git path can also change the tree behind installed launchers before rejecting the package. Discovery and archive failures strand recoverable downloads.",
+  "decision": "Keep the installed script as sole owner. Distinguish an unavailable transport from invalid metadata. Bind retries to the previous tag, commit and current desktop profile, validate the prospective manifest before checkout, and create private Git caches with the object format used by the release. Preserve read-only checks.",
+  "alternatives": "Force-resetting a managed directory can lose work. Starting an alternate updater adds competing locks and a second policy. Retain the single process and validate each transition before acting.",
+  "consequences": "Strict validation can defer an update when a profile changes. Keep ordinary default identities compatible and leave the installed release untouched on refusal. Bound network retries and reject changed metadata, unsafe transports or modified trees. Never move a pending update to another profile. No foreground application or global restart. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Use private tagged Git repositories, process stubs, simulated transport responses, an actual installer and independent Plasma session checks. Test both recovery and refusal with no contact to production providers. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/167/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

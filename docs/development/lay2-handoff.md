@@ -1,3 +1,10 @@
+## 2026-12-15 — 1.0.167 stable release retries
+
+Builds on 1.0.166. Keep the existing updater entrypoint, pinned release and desktop owners. Track the cache format, changes to files and permissions, pending versions and profiles, premature source switches, invalid retags and unverified XRDP approvals. The Mini journal also showed a reset during Git pack transfer. Verify archive fallback and absence of cache damage with a negative control.
+
+See [the update decision](../architecture/decisions/2026-12-15-release-167.json).
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/167/`.
+
 ## 2026-12-15 — 1.0.166 desktop update recovery
 
 Branch `codex/verified-releases-166-171-20261215` starts at 587ead3a.

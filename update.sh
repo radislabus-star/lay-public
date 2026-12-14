@@ -223,7 +223,7 @@ if [[ "$MODE" == --resume ]]; then
     fi
 fi
 if ! release="$(python3 - "$api" "$installed" "$local_tag" <<'PY'
-import json, re, socket, sys, time, urllib.error, urllib.request
+import http.client, json, re, socket, sys, time, urllib.error, urllib.request
 
 
 def transport_error(error):
@@ -232,17 +232,18 @@ def transport_error(error):
         return "Временная ошибка DNS"
     if isinstance(reason, ConnectionRefusedError):
         return "Соединение отклонено"
-    if isinstance(reason, (TimeoutError, ConnectionError)):
+    if isinstance(reason, (TimeoutError, ConnectionError, http.client.IncompleteRead)):
         return "Соединение прервано"
     return None
 
 
-def open_release(request):
+def read_release(request, read):
     deadline = time.monotonic() + 20
     for attempt in (1, 2, 3):
         try:
-            return urllib.request.urlopen(request, timeout=max(.1, deadline - time.monotonic()))
-        except OSError as error:
+            with urllib.request.urlopen(request, timeout=max(.1, deadline - time.monotonic())) as response:
+                return read(response)
+        except (OSError, http.client.IncompleteRead) as error:
             cause = transport_error(error)
             if not cause or attempt == 3 or time.monotonic() + attempt >= deadline:
                 raise
@@ -254,9 +255,8 @@ def discover(source):
     request = urllib.request.Request(source, headers={
         "Accept": "application/vnd.github+json", "User-Agent": "Lay-updater"})
     try:
-        with open_release(request) as response:
-            data = json.load(response)
-    except OSError as error:
+        data = read_release(request, json.load)
+    except (OSError, http.client.IncompleteRead) as error:
         cause = transport_error(error)
         if isinstance(error, urllib.error.HTTPError) and error.code in (403, 429, 502, 503, 504):
             cause = f"HTTP {error.code}"
@@ -267,10 +267,9 @@ def discover(source):
               file=sys.stderr)
         request = urllib.request.Request(source, method="HEAD", headers={
             "User-Agent": "Lay-updater", "Cache-Control": "no-cache"})
-        with open_release(request) as response:
-            match = re.fullmatch(
-                r"https://github\.com/radislabus-star/lay-public/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)",
-                response.geturl())
+        match = re.fullmatch(
+            r"https://github\.com/radislabus-star/lay-public/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)",
+            read_release(request, lambda response: response.geturl()))
         if match is None:
             raise ValueError("не удалось подтвердить официальный тег стабильного релиза")
         return match.group(1), source
@@ -315,6 +314,36 @@ refresh_xrdp() {
 verify_release() {
     /usr/bin/python3 -B "$verifier" "$1" "$version"
 }
+# Neither a missing .git nor core.worktree may redirect the updater into
+# another checkout. Check both the reported directory and the command status.
+verify_source_root() {
+    local reported physical
+    [[ -d "$1/.git" && ! -L "$1/.git" ]] &&
+        reported="$(git -C "$1" rev-parse --show-toplevel)" &&
+        physical="$(cd "$1" && pwd -P)" &&
+        [[ "$reported" == "$physical" ]] || {
+        echo "Каталог обновления не является отдельным репозиторием Lay." >&2; exit 1;
+    }
+}
+verify_managed_checkout() {
+    local extra config
+    [[ ! -L "$source_dir" && -d "$source_dir" &&
+       ! -L "$source_dir/.lay-updater-owner" && -f "$source_dir/.lay-updater-owner" ]] &&
+    [[ "$(cat "$source_dir/.lay-updater-owner")" == lay-stable-updater-v1 ]] || {
+        echo "Отказ: каталог не принадлежит updater: $source_dir" >&2; exit 1;
+    }
+    verify_source_root "$source_dir"
+    # Cargo reads local configuration even when ignored by Git.
+    # Do not let assume-unchanged or sparse index bits hide local changes.
+    git -C "$source_dir" ls-files -v | awk '$1 != "H" { bad=1 } END { exit bad+0 }' &&
+        git -C "$source_dir" -c core.filemode=true diff --quiet &&
+        git -C "$source_dir" diff --cached --quiet &&
+        extra="$(git -C "$source_dir" ls-files --others --exclude-standard -- . ':(exclude).lay-updater-owner')" &&
+        config="$(git -C "$source_dir" ls-files --others -- .cargo/config .cargo/config.toml)" &&
+        [[ -z "$extra" && -z "$config" ]] || {
+        echo "Отказ: исходники updater изменены; изменения сохранены." >&2; exit 1;
+    }
+}
 dedicated=0
 if xrdp_session; then
     dedicated=1
@@ -328,6 +357,7 @@ session_only=0
 runtime_only=0
 pending_tag=""
 pending_commit=""
+previous_endpoint=""
 if [[ "$relation" != newer ]]; then
     regular_or_absent "$pending"
     regular_or_absent "$receipt"
@@ -339,7 +369,12 @@ if [[ "$relation" != newer && -e "$pending" ]]; then
         echo "Повреждена запись незавершённого обновления Lay. Проверьте $pending." >&2
         exit 1
     fi
-    read -r _ pending_tag pending_commit _ <<<"$record"
+    read -r _ pending_tag pending_commit previous_endpoint <<<"$record"
+    if [[ "$pending_tag" != "$tag" ]] &&
+       [[ "$(printf '%s\n' "$pending_tag" "$tag" | LC_ALL=C sort -V | tail -1)" == "$pending_tag" ]]; then
+        echo "Ожидает завершения более новая установка $pending_tag. Используйте lay-update --resume." >&2
+        exit 75
+    fi
 fi
 if [[ "$relation" == current ]]; then
     # Only the matching installed CLI may resume directly at desktop refresh.
@@ -351,19 +386,34 @@ if [[ "$relation" == current ]]; then
         echo "Не удалось подтвердить запись об установке Lay." >&2
         resume="legacy"
     elif [[ -s "$receipt" && -f "$source_dir/.lay-updater-owner" &&
-            -L "$HOME/.local/bin/lay-runtime-control" &&
-            "$(readlink -f "$HOME/.local/bin/lay-runtime-control")" == "$source_dir/scripts/lay-runtime-control.sh" &&
-            "$(cat "$receipt")" != "$tag "* ]]; then
-        resume="legacy"
+            -L "$HOME/.local/bin/lay-runtime-control" ]]; then
+        launcher="$(readlink -f "$HOME/.local/bin/lay-runtime-control" || true)"
+        recorded="$(cat "$receipt")"
+        if [[ "$launcher" == "$source_dir/scripts/lay-runtime-control.sh" ]]; then
+            verify_managed_checkout
+            if ! active_commit="$(git -C "$source_dir" rev-parse --verify HEAD)" ||
+               [[ "$recorded" != "$tag $active_commit" ]]; then
+                resume=legacy
+            fi
+        elif [[ "$launcher" == "$source_dir-archive-"*/scripts/lay-runtime-control.sh &&
+                ( "$recorded" != "$tag "* ||
+                  "$launcher" != "$source_dir-archive-${recorded#* }/scripts/lay-runtime-control.sh" ) ]]; then
+            resume=legacy
+        fi
     fi
     if [[ -z "$resume" && ( -e "$verifier" || -e "$HOME/.local/lib/lay/bin/.release-sha256" ||
           "$SCRIPT" == "$HOME/.local/lib/lay/update.sh" ) ]]; then
         if ! verify_release files; then
             echo "Установленные файлы Lay требуют восстановления." >&2
             resume=legacy
-        elif (( dedicated )) && [[ "$MODE" != --automatic ]] && ! verify_release xrdp-check; then
+        elif (( dedicated )) && [[ "$MODE" != --automatic || ! -s "$receipt" || ! -d "$source_dir" ]] &&
+                ! verify_release xrdp-check; then
             echo "Сеанс XRDP требует восстановления." >&2
             [[ "$MODE" != --check ]] || exit 1
+            if [[ "$MODE" == --automatic ]]; then
+                echo "Не подтверждены исходники для автоматического восстановления XRDP." >&2
+                exit 75
+            fi
             session_only=1
         elif (( ! dedicated )) && ! verify_release check; then
             echo "Сеанс Lay требует восстановления." >&2
@@ -413,40 +463,16 @@ fi
 if is_plasma && [[ "$MODE" != --automatic || -z "${INVOCATION_ID:-}" ]]; then
     regular_or_absent "$state_dir/kde-tray.log"
 fi
-# Neither a missing .git nor core.worktree may redirect the updater into
-# another checkout. Check both the reported directory and the command status.
-verify_source_root() {
-    local reported physical
-    [[ -d "$1/.git" && ! -L "$1/.git" ]] &&
-        reported="$(git -C "$1" rev-parse --show-toplevel)" &&
-        physical="$(cd "$1" && pwd -P)" &&
-        [[ "$reported" == "$physical" ]] || {
-        echo "Каталог обновления не является отдельным репозиторием Lay." >&2; exit 1;
-    }
-}
 if [[ -e "$source_dir" || -L "$source_dir" ]]; then
-    [[ ! -L "$source_dir" && -d "$source_dir" &&
-       ! -L "$source_dir/.lay-updater-owner" && -f "$source_dir/.lay-updater-owner" ]] &&
-    [[ "$(cat "$source_dir/.lay-updater-owner")" == lay-stable-updater-v1 ]] || {
-        echo "Отказ: каталог не принадлежит updater: $source_dir" >&2; exit 1;
-    }
-    verify_source_root "$source_dir"
-    # Cargo reads local configuration even when ignored by Git.
-    # Do not let assume-unchanged or sparse index bits hide local changes.
-    git -C "$source_dir" ls-files -v | awk '$1 != "H" { bad=1 } END { exit bad+0 }' &&
-        git -C "$source_dir" diff --quiet && git -C "$source_dir" diff --cached --quiet &&
-        extra="$(git -C "$source_dir" ls-files --others --exclude-standard -- . ':(exclude).lay-updater-owner')" &&
-        config="$(git -C "$source_dir" ls-files --others -- .cargo/config .cargo/config.toml)" &&
-        [[ -z "$extra" && -z "$config" ]] || {
-        echo "Отказ: исходники updater изменены; изменения сохранены." >&2; exit 1;
-    }
+    verify_managed_checkout
 else
     [[ "$MODE" != --resume ]] || { echo "Локальная копия Lay не найдена." >&2; exit 1; }
     # Never leave an unmarked directory at the permanent path on interruption.
     mkdir -p "${source_dir%/*}"
     staging="$(mktemp -d "${source_dir%/*}/.init-XXXXXXXX")"
     trap 'rm -rf -- "$staging"' EXIT
-    git -C "$staging" init --quiet
+    # Published tag and archive receipts both identify SHA-1 Git objects.
+    git -C "$staging" init --quiet --object-format=sha1
     verify_source_root "$staging"
     git -C "$staging" remote add origin "$repository"
     printf 'lay-stable-updater-v1\n' > "$staging/.lay-updater-owner"
@@ -622,14 +648,18 @@ fetch_sources() {
         else
             fetch_status=$?
         fi
-        # Retry only failures before Git can talk to the origin. Do not retry
-        # credentials, TLS verification, an invalid tag or a rejected fetch.
+        # A reset during a pack transfer needs both transport and truncation
+        # evidence. An index, TLS, tag or authentication failure alone is final.
         case "$fetch_status:$fetch_error" in
+            128:*"RPC failed; curl 56 Recv failure: Connection reset by peer"*"fetch-pack: unexpected disconnect"*"fatal: early EOF"*)
+                reason="Соединение с Git прервано во время загрузки" ;;
             128:*"Could not resolve host:"*)
                 reason="DNS не смог определить адрес сервера Git" ;;
             128:*"Failed to connect to github.com port 443 after "*" ms: Could not connect to server"|\
             128:*"Failed to connect to github.com port 443"*"Connection refused"|\
-            128:*"Failed to connect to github.com port 443"*"Connection timed out")
+            128:*"Failed to connect to github.com port 443"*"Connection timed out"|\
+            128:*"Failed to connect to github.com port 443"*"Network is unreachable"|\
+            128:*"Failed to connect to github.com port 443"*"No route to host")
                 reason="Не удалось подключиться к github.com:443" ;;
             *)
                 printf '%s\n' "$fetch_error" >&2
@@ -639,7 +669,12 @@ fetch_sources() {
               "$api" == https://api.github.com/repos/radislabus-star/lay-public/releases/latest ]]; then
             echo "$reason. Запрашиваю резервную копию $tag через GitHub API и codeload.github.com." >&2
             pin=""
-            if [[ "$tag" == "$pending_tag" ]]; then pin="$pending_commit"; fi
+            if [[ "$tag" == "$pending_tag" ]]; then
+                pin="$pending_commit"
+            elif [[ -s "$receipt" ]]; then
+                saved="$(cat "$receipt")"
+                if [[ "$saved" =~ ^$identity$ && "$saved" == "$tag "* ]]; then pin="${saved#* }"; fi
+            fi
             commit="$(release_archive fetch "$pin")"
             use_archive=1
             break
@@ -677,22 +712,33 @@ if [[ "$pending_tag" == "$tag" && "$pending_commit" != "$commit" ]]; then
     echo "Для незавершённого выпуска $tag на сервере изменился коммит. Обновление остановлено." >&2
     exit 1
 fi
+if [[ -s "$receipt" ]]; then
+    recorded="$(cat "$receipt")"
+    if [[ "$recorded" =~ ^$identity$ && "$recorded" == "$tag "* && "$recorded" != "$tag $commit" ]]; then
+        echo "Коммит уже установленного выпуска $tag изменился. Восстановление остановлено." >&2
+        exit 1
+    fi
+fi
 if (( use_archive )); then
     # Installed launchers refer to this immutable tree after the updater exits.
     source_dir="$source_dir-archive-$commit"
     export PYTHONDONTWRITEBYTECODE=1
     echo "✓ резервные исходники проверены по дереву Git ($commit)"
-else
-    # Keep ignored local files when the release starts tracking their names.
-    git -C "$source_dir" checkout --quiet --no-overwrite-ignore --detach "$commit"
 fi
 # Only the version of the top-level Lay package can authorize installation.
-package="$(awk -F '"' '
+candidate_manifest() {
+    if (( use_archive )); then
+        cat "$source_dir/Cargo.toml"
+    else
+        git -C "$source_dir" show "$commit:Cargo.toml"
+    fi
+}
+package="$(candidate_manifest | awk -F '"' '
     /^[[:space:]]*\[/ { pkg = ($0 ~ /^[[:space:]]*\[package\][[:space:]]*(#.*)?$/) }
     pkg && /^[[:space:]]*name[[:space:]]*=[[:space:]]*"/ { name=$2 }
     pkg && /^[[:space:]]*version[[:space:]]*=[[:space:]]*"/ { version=$2 }
     END { print name, version }
-' "$source_dir/Cargo.toml")"
+')"
 [[ "$package" == "lay $version" ]] || {
     echo "Версия исходников не совпадает со стабильным релизом." >&2; exit 1;
 }
@@ -710,27 +756,40 @@ elif [[ "${desktop,,}" =~ (^|:)gnome(:|-|$) ]]; then kind=gnome
 fi
 x_display="${DISPLAY:-}"
 bus="${DBUS_SESSION_BUS_ADDRESS:-}"
-endpoint="$(printf '%s\0' "$kind" "${WAYLAND_DISPLAY:-${x_display%.0}}" "${bus%%,guid=*}" | sha256sum)"
+profile=()
+if [[ -v LAY_CONFIG_PATH && "$LAY_CONFIG_PATH" != "$HOME/.config/lay/config.json" ]]; then
+    profile=("$LAY_CONFIG_PATH")
+fi
+endpoint="$(printf '%s\0' "$kind" "${WAYLAND_DISPLAY:-${x_display%.0}}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
 target="$tag $commit ${endpoint%% *}"
+legacy_endpoint=""
 if (( dedicated )); then
     # Keep an XRDP retry separate from an ordinary desktop reusing its
     # display. Migrate an older matching receipt only to the scoped refresh.
     legacy="$target"
-    endpoint="$(printf '%s\0' "$kind-xrdp-$XDG_SESSION_ID" "${x_display%.0}" "${bus%%,guid=*}" | sha256sum)"
+    legacy_endpoint="${endpoint%% *}"
+    endpoint="$(printf '%s\0' "$kind-xrdp-$XDG_SESSION_ID" "${x_display%.0}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
     target="$tag $commit ${endpoint%% *}"
     if [[ "$resume" == "desktop $legacy" || "$resume" == "refresh $legacy" ]]; then
         resume="refresh $target"
     fi
 fi
-if [[ "$resume" == "desktop $tag $commit "* || "$resume" == "refresh $tag $commit "* ]]; then
-    if [[ "$resume" != "desktop $target" && "$resume" != "refresh $target" ]]; then
-        echo "Завершите обновление в исходном графическом сеансе Lay." >&2
-        exit 75
-    fi
+# A newer tag does not grant another login permission to take over a retry.
+if [[ -n "$previous_endpoint" && "$previous_endpoint" != "${endpoint%% *}" &&
+      "$previous_endpoint" != "$legacy_endpoint" ]]; then
+    echo "Завершите обновление в исходном графическом сеансе Lay." >&2
+    exit 75
+fi
+if [[ "$resume" == "desktop $target" || "$resume" == "refresh $target" ]]; then
     if ! verify_release files; then
         echo "Повторная установка повреждённых файлов Lay." >&2
         resume=""
     fi
+fi
+if (( ! use_archive )); then
+    # Installed commands may still point into this checkout. Reject the
+    # prospective package and any foreign desktop retry before moving it.
+    git -C "$source_dir" checkout --quiet --no-overwrite-ignore --detach "$commit"
 fi
 if [[ "$resume" != "desktop $target" && "$resume" != "refresh $target" ]]; then
     record_progress "$pending" "install $tag $commit"
