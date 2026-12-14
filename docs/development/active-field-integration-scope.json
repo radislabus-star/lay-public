@@ -1,16 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "73645e1ff66493ca9346856262105212c3b0842d",
+  "base": "587ead3a6b8ec17f0762eec78af161bd248fb719",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "install.sh",
-    "update.sh",
-    "scripts/install-release-binaries.sh",
     "scripts/lay_update_runtime.py",
+    "scripts/install-release-binaries.sh",
+    "scripts/resolve-l2-package.sh",
     "scripts/test-install-release-binaries.sh",
-    "scripts/test-public-issues.sh"
+    "install.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-update-loaded-runtime.json"
+  "decision": "docs/architecture/decisions/2026-12-15-release-166.json"
 }

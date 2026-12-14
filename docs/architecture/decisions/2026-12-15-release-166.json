@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "587ead3a6b8ec17f0762eec78af161bd248fb719",
+  "title": "Recover incomplete desktop activation and validate the installed model and maintenance files",
+  "protected_paths": [
+    "scripts/lay_update_runtime.py",
+    "scripts/install-release-binaries.sh",
+    "scripts/resolve-l2-package.sh",
+    "scripts/test-install-release-binaries.sh",
+    "install.sh",
+    "tests/test_update_runtime.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "After an interrupted IBus restore, check and repair both accepted XKB with no owner. The two states were indistinguishable from user-disabled input on the Mini. Installation also relies on success of individual moves and validates only binary checksums.",
+  "decision": "Use a session-scoped handoff record to distinguish an interrupted same-language transfer. Only the original idle channel may resume. Check service identity and direct socket ownership. Stage resources, bind model and helper digests to the installed set, and retain evidence of a partially promoted CLI.",
+  "alternatives": "A global desktop restart disturbs other profiles and active text. Rebuilding every time an engine is absent reactivates user-disabled components and cannot resolve a failed language restore. Use the existing updater and verifier.",
+  "consequences": "State survives a process exit but must never override an intervening different engine, login or profile. Resume only on a matching fallback with explicit repair. Recheck PID ownership. Unverifiable files can defer completion. Avoid any new disk work on input. Allow bounded streaming of the installed model on release checks only. Discard temporary files after failures. Older installations without new receipts retain an upgrade route. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Test interrupted handoff and a deliberately disabled engine, service races, alternate sockets, damaged releases, missing resources, offline model selection and destination failures. Use a separate Plasma X11 session for actual activation and rollback. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/166/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

@@ -71,6 +71,39 @@ loader.exec_module(module)
 assert module.setup_helper() == pathlib.Path(sys.argv[2]) / 'input-access/scripts/setup-input-access.sh'
 PY
 
+echo "== an offline model may be supplied by a verified local symlink =="
+offline_link() {
+    local home="$TMP/offline-link"
+    mkdir -p "$home/missing"
+    ln -s "$FIXTURE" "$home/missing/$PACKAGE_NAME"
+    LAY_L2_OFFLINE=1 run_install "$home" >/dev/null || return 1
+    cmp "$FIXTURE" "$home/models/$PACKAGE_NAME"
+}
+echo "== directory collisions do not silently redirect the model or the index =="
+destination_collision() {
+    local home name
+    for name in "$PACKAGE_NAME" "$SIDECAR_NAME"; do
+        home="$TMP/directory-$name"
+        mkdir -p "$home/models/$name"
+        if run_install "$home" >"$TMP/directory.log" 2>&1; then return 1; fi
+        test ! -e "$home/libexec/lay" && test -z "$(ls -A "$home/models/$name")" || return 1
+    done
+}
+echo "== a blocked resource cannot leave a mixed diagnostic installation =="
+resource_failure() {
+    local home="$TMP/resources"
+    mkdir -p "$home/libexec/input-access/udev/70-lay-input.rules"
+    printf 'previous' >"$home/libexec/lay-input-access"
+    if run_install "$home" >"$TMP/resource.log" 2>&1; then return 1; fi
+    test "$(cat "$home/libexec/lay-input-access")" = previous &&
+        test ! -e "$home/libexec/input-access/scripts/setup-input-access.sh"
+}
+faults=0
+for fault in offline_link destination_collision resource_failure; do
+    if "$fault"; then echo "$fault PASS"; else echo "$fault FAIL" >&2; faults=1; fi
+done
+test "$faults" = 0
+
 echo "== a broken release cannot replace even the first binary =="
 cp "$SOURCE_DIR/lay" "$TMP/previous"
 printf 'new version\n' >> "$SOURCE_DIR/lay"

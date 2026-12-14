@@ -19,7 +19,7 @@ package_matches_contract() {
     local path="$1"
     local actual_bytes actual_sha256
     [[ -f "$path" ]] || return 1
-    actual_bytes="$(stat -c %s -- "$path")"
+    actual_bytes="$(stat -Lc %s -- "$path")"
     [[ "$actual_bytes" == "$EXPECTED_BYTES" ]] || return 1
     actual_sha256="$(sha256sum -- "$path" | awk '{print $1}')"
     [[ "$actual_sha256" == "$EXPECTED_SHA256" ]]
@@ -28,7 +28,7 @@ package_matches_contract() {
 describe_mismatch() {
     local path="$1"
     local actual_bytes actual_sha256
-    actual_bytes="$(stat -c %s -- "$path" 2>/dev/null || printf 'unreadable')"
+    actual_bytes="$(stat -Lc %s -- "$path" 2>/dev/null || printf 'unreadable')"
     actual_sha256="$(sha256sum -- "$path" 2>/dev/null | awk '{print $1}')"
     printf 'canonical L2 package failed verification: %s\n' "$path" >&2
     printf 'expected bytes=%s sha256=%s\n' "$EXPECTED_BYTES" "$EXPECTED_SHA256" >&2

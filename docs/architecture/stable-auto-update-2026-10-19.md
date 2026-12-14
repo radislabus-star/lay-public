@@ -314,3 +314,22 @@ The user separately dedicated the remote development host to programming/tests.
 Future normal remote jobs use all20CPU and up to28GiB, without an early24GiB
 soft threshold, leaving about3GiB for KDE/kernel/SSH. This is a developer-host
 policy, not a shipped updater budget increase or a local GNOME policy change.
+
+## 1.0.166 — scope of the activation check
+
+A simulated interruption after handoff left no engine and an XKB layout.
+On 1.0.165 both repair and check accepted it, as they did a deliberate stop.
+The normal owner now records just the prior Lay engine under a hash of the
+login, displays, bus and profile. It may retry that selection only while
+the observed layout matches the existing same-language fallback. A different
+engine takes precedence. The read-only check never selects an engine.
+No typed data is retained. The transfer marker is separate from the
+installation receipt because same-version runtime repairs skip installation.
+
+The Mini regression set also covers the configured L1.1 endpoint, missing
+systemd definitions, an already replaced learner, interrupted binary promotion,
+helper integrity, model and index integrity, offline linked packages,
+directory collisions and partial diagnostic provisioning. See the [decision](decisions/2026-12-15-release-166.json).
+Evidence under ~/.cache/lay/development/releases-166-171-20261215/166/
+separates simulated owner failures, isolated Plasma and release checks.
+The unchanged editor and correction routes receive no new field acceptance.

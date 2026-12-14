@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.165`
+- `1.0.166`
+
+1.0.166 Recovers interrupted desktop updates, verifies model and maintenance files and protects local offline installs.
 
 1.0.165 verifies the installed release and the processes using it. It recovers stale desktop components, detects broken launchers and stages binaries and the dictionary index before replacement. The updater also accepts complete uppercase confirmation replies.
 

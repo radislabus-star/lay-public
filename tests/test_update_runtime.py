@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -237,3 +238,127 @@ class RuntimeTest(unittest.TestCase):
                 patch.object(runtime, "output") as manager, self.assertRaisesRegex(RuntimeError, "L3"):
             runtime.refresh_unit("lay-nanda-wave-train", 5)
         manager.assert_not_called()
+
+    def test_interrupted_handoff_is_not_a_disabled_engine(self):
+        state = dict(pid=8, layout="lay-ime-ru")
+
+        def switch(name, *, fallback=False):
+            if fallback:
+                state.update(pid=None, layout="xkb:ru::rus")
+                return state["layout"]
+            if not state.get("can_restore"):
+                raise RuntimeError("interrupted restore")
+            state.update(pid=109, layout=name)
+            return name
+
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)), patch.multiple(
+                runtime, unit_pid=lambda unit: None, loaded_files=lambda *a: {},
+                engine_pid=lambda **kw: state["pid"], engine=lambda: state["layout"],
+                server_pid=lambda: None, loaded=lambda pid, name: pid == 109, switch=switch):
+            with self.assertRaisesRegex(RuntimeError, "interrupted restore"):
+                runtime.verify_runtime(True)
+            state["can_restore"] = True
+            with self.assertRaises(RuntimeError):
+                runtime.verify_runtime(False)
+            with patch.dict(os.environ, LAY_CONFIG_PATH="different-profile"):
+                runtime.verify_runtime(True)
+                self.assertIsNone(state["pid"])
+            with patch.dict(os.environ, WAYLAND_DISPLAY="another"):
+                runtime.verify_runtime(True)
+                self.assertIsNone(state["pid"])
+            runtime.verify_runtime(True)
+            self.assertEqual((state["layout"], state["pid"]), ("lay-ime-ru", 109))
+            state.update(pid=None, layout="xkb:ru::rus")
+            runtime.verify_runtime(True)
+            self.assertIsNone(state["pid"])
+            state.update(pid=8, layout="lay-ime-ru", can_restore=False)
+            with self.assertRaisesRegex(RuntimeError, "interrupted restore"):
+                runtime.verify_runtime(True)
+            state["layout"] = "xkb:us::eng"
+            runtime.verify_runtime(True)
+            self.assertEqual(state["layout"], "xkb:us::eng")
+            self.assertIsNone(state["pid"])
+
+    def test_custom_lexical_server_socket_is_the_only_one_contacted(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            path = str(self.root / "private.sock")
+            server.bind(path)
+            server.listen()
+            with patch.dict(os.environ, LAY_L11_SOCKET=path, XDG_RUNTIME_DIR=str(self.root)):
+                self.assertEqual(runtime.server_pid(), os.getpid())
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)):
+            self.assertIsNone(runtime.server_pid())
+
+    def test_missing_service_does_not_count_as_deliberately_stopped(self):
+        for state in ("not-found", "error"):
+            result = f"Id=lay-daemon.service\nLoadState={state}\nActiveState=inactive\nMainPID=0"
+            with patch.object(runtime, "output", return_value=result), self.assertRaises(RuntimeError):
+                runtime.unit_pid("lay-daemon.service")
+        for state in ("loaded", "masked"):
+            result = f"Id=lay-daemon.service\nLoadState={state}\nActiveState=inactive\nMainPID=0"
+            with patch.object(runtime, "output", return_value=result):
+                self.assertIsNone(runtime.unit_pid("lay-daemon.service"))
+
+    def test_daemon_already_replaced_learner_before_its_turn(self):
+        with patch.object(runtime, "unit_pid", return_value=91), \
+                patch.object(runtime, "loaded", return_value=True) as verify, \
+                patch.object(runtime, "output") as manager:
+            runtime.refresh_unit("lay-nanda-wave-train", 80)
+            verify.assert_called_once_with(91, "lay-nanda-wave-train")
+            manager.assert_not_called()
+            verify.return_value = False
+            with self.assertRaises(RuntimeError):
+                runtime.refresh_unit("lay-nanda-wave-train", 80)
+            manager.assert_not_called()
+
+    def test_interruption_after_binary_promotion_can_identify_but_never_confirm(self):
+        current = self.binaries()
+        previous = current.read_bytes()
+        (self.bin / ".next-release-sha256").write_bytes(previous)
+        current.write_text("0" * 64 + "  lay\n")
+        self.assertEqual(runtime.identify(), "1.0.165")
+        with self.assertRaises(RuntimeError):
+            runtime.verify_files("1.0.165")
+        (self.bin / "lay").write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(runtime.identify(), "1.0.165")
+        (self.bin / runtime.ENGINE).unlink()
+        with self.assertRaises(RuntimeError):
+            runtime.identify()
+
+    def installed_assets(self):
+        self.binaries()
+        lib = self.bin.parent
+        models = self.root / "models"
+        models.mkdir()
+        env = patch.dict(os.environ, LAY_L2_MODEL_DIR=str(models))
+        env.start()
+        self.addCleanup(env.stop)
+        for folder, manifest, names in (
+                (models, self.bin / ".release-l2-sha256", ["v13.bin", "v13.dafsa"]),
+                (lib, lib / ".release-helpers-sha256",
+                 ["verify/lay_session.py", "verify/lay-runtime-control.sh",
+                  "verify/compat/lay_xrdp_refresh.py", "verify/lay_update_runtime.py", "update.sh"])):
+            with manifest.open("w") as out:
+                for name in names:
+                    file = folder / name
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_bytes(name.encode())
+                    out.write(hashlib.sha256(file.read_bytes()).hexdigest() + "  " + name + "\n")
+        (lib / "update.sh").chmod(0o755)
+        (self.root / "bin/lay-update").symlink_to(lib / "update.sh")
+        runtime.main("files", "1.0.165")
+        return models
+
+    def test_maintenance_helper_corruption_requires_repair(self):
+        self.installed_assets()
+        (self.bin.parent / "verify/lay-runtime-control.sh").unlink()
+        with self.assertRaisesRegex(RuntimeError, "lay-runtime-control"):
+            runtime.main("files", "1.0.165")
+
+    def test_model_and_compiled_index_are_both_part_of_installation(self):
+        models = self.installed_assets()
+        for name in ("v13.bin", "v13.dafsa"):
+            (models / name).write_bytes(b"corrupt")
+            with self.assertRaisesRegex(RuntimeError, name):
+                runtime.main("files", "1.0.165")
+            (models / name).write_bytes(name.encode())

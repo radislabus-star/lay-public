@@ -10,9 +10,12 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
-from lay_session import loaded_files, process_environment, same_desktop, same_profile
+# Identification is the recovery entry point even if lay_session.py is missing.
+if __name__ != "__main__" or sys.argv[1:] != ["identify"]:
+    from lay_session import loaded_files, process_environment, same_desktop, same_profile
 
 LOCAL = Path.home() / ".local"
 BIN = LOCAL / "lib/lay/bin"
@@ -34,8 +37,9 @@ def require(condition, reason):
         raise RuntimeError(reason)
 
 
-def digest_of(binary):
-    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+def digest_of(binary, *, executable=True):
+    require(binary.is_file() and not binary.is_symlink()
+            and (not executable or os.access(binary, os.X_OK)),
             f"повреждён файл {binary.name}")
     actual = hashlib.sha256()
     with binary.open("rb") as stream:
@@ -47,14 +51,16 @@ def digest_of(binary):
 def identify():
     # A missing CLI must not make its own repair impossible. Never run a
     # known-damaged executable to determine whether a downgrade is allowed.
-    manifest = BIN / ".release-sha256"
-    require(manifest.is_file() and not manifest.is_symlink(), "нет списка контрольных сумм")
-    lines = manifest.read_text().splitlines()
+    manifests = [manifest.read_text().splitlines()
+                 for manifest in (BIN / ".release-sha256", BIN / ".next-release-sha256")
+                 if manifest.is_file() and not manifest.is_symlink()]
+    require(manifests, "нет списка контрольных сумм")
 
     def version_of(name):
         executable = BIN / name
-        expected = [line.partition("  ")[0] for line in lines if line.partition("  ")[2] == name]
-        require(expected == [digest_of(executable)], f"не подтверждён файл {name}")
+        digest = digest_of(executable)
+        require(any([line.partition("  ")[0] for line in lines if line.partition("  ")[2] == name]
+                    == [digest] for lines in manifests), f"не подтверждён файл {name}")
         label, _, version = output(executable, "--version").partition(" ")
         require(label == name and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version),
                 f"не подтверждена версия {name}")
@@ -70,6 +76,7 @@ def identify():
 
 
 def verify_files(version):
+    require(not os.path.lexists(BIN / ".next-release-sha256"), "незавершённая замена файлов Lay")
     manifest = BIN / ".release-sha256"
     require(manifest.is_file() and not manifest.is_symlink(), "нет списка контрольных сумм")
     missing = NAMES.copy()
@@ -86,6 +93,33 @@ def verify_files(version):
     for name in ("lay", "lay-daemon", ENGINE):
         require(output(BIN / name, "--version") == f"{name} {version}",
                 f"версия {name} отличается от {version}")
+
+
+def verify_assets():
+    lib = BIN.parent
+    helpers = {"verify/lay_session.py", "verify/lay-runtime-control.sh", "verify/lay_update_runtime.py",
+               "verify/compat/lay_xrdp_refresh.py", "update.sh"}
+    model_dir = Path(os.environ.get("LAY_L2_MODEL_DIR", LOCAL / "share/lay/nanda_wave/l2"))
+    for folder, manifest, expected in (
+            (lib, lib / ".release-helpers-sha256", helpers),
+            (model_dir, BIN / ".release-l2-sha256", None)):
+        require(manifest.is_file() and not manifest.is_symlink(), f"нет списка {manifest.name}")
+        names = set()
+        for line in manifest.read_text().splitlines():
+            digest, _, name = line.partition("  ")
+            allowed = name in expected if expected else re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", name)
+            require(allowed and name not in names and re.fullmatch("[0-9a-f]{64}", digest),
+                    f"повреждён список {manifest.name}")
+            names.add(name)
+            require(digest_of(folder / name, executable=name == "update.sh") == digest,
+                    f"контрольная сумма {name} не совпадает")
+        if expected:
+            require(names == expected, "неполный комплект обновлятора")
+        else:
+            require(len(names) == (1 if os.environ.get("LAY_SKIP_EXACT_V13_SIDECAR") == "1" else 2),
+                    "неполный комплект L2")
+    link = LOCAL / "bin/lay-update"
+    require(link.is_symlink() and link.readlink() == lib / "update.sh", "повреждена ссылка lay-update")
 
 
 def loaded(pid, name):
@@ -106,6 +140,8 @@ def unit_pid(unit):
         "systemctl", "--user", "show", unit,
         "--property=Id,LoadState,MainPID,ActiveState").splitlines())
     if data["ActiveState"] == "inactive" and data["MainPID"] == "0":
+        require(data.get("Id") == unit and data.get("LoadState") in {"loaded", "masked"},
+                f"не удалось загрузить {unit}")
         return None
     require(data["Id"] == unit and data["LoadState"] == "loaded"
             and data["ActiveState"] == "active", f"служба {unit} не готова")
@@ -117,7 +153,14 @@ def unit_pid(unit):
 
 
 def server_pid():
-    path = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "lay-l11.sock"
+    # Keep the lookup order of default_l11_socket_path, including private profiles.
+    if "LAY_L11_SOCKET" in os.environ:
+        path = Path(os.environ["LAY_L11_SOCKET"])
+    elif "XDG_RUNTIME_DIR" in os.environ:
+        path = Path(os.environ["XDG_RUNTIME_DIR"]) / "lay-l11.sock"
+    else:
+        suffix = os.environ.get("UID", os.environ.get("USER", "default"))
+        path = Path(os.environ.get("TMPDIR", "/tmp")) / f"lay-l11.sock-{suffix}"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
         peer.settimeout(2)
         try:
@@ -184,11 +227,13 @@ def retire(pid, name, still_owned):
         os.close(fd)
 
 
-def refresh_engine(pid, previous):
+def refresh_engine(pid, previous, record=None):
     require(engine_pid(idle=True) == pid and engine() == previous, "сменился активный IME")
     handoff = previous in LAYOUTS
     safe = None
     try:
+        if handoff and record is not None:
+            begin_transfer(record, previous)
         safe = switch(previous, fallback=True) if handoff else previous
         require(safe and safe not in LAYOUTS and engine() == safe, "IBus не подтвердил передачу ввода")
         if engine_pid() == pid:
@@ -211,7 +256,10 @@ def refresh_engine(pid, previous):
 
 def refresh_unit(name, old):
     unit = UNITS[name]
-    require(unit_pid(unit) == old and not loaded(old, name), f"сменился процесс {unit}")
+    current = unit_pid(unit)
+    if current and loaded(current, name):
+        return  # Restarting the daemon may also have refreshed its dependent.
+    require(current == old, f"сменился процесс {unit}")
     if name == "lay-nanda-wave-train":
         require(unit_pid(UNITS["lay-daemon"]), "L3 не должен запускать остановленный демон")
     for operation in ("try-restart", "restart"):
@@ -252,8 +300,39 @@ def snapshot():
     return {key: (pid, loaded(pid, key)) for key, pid in processes.items() if pid}, layout
 
 
+def transfer_record():
+    # Never carry a pending language restore into a different login or profile.
+    identity = "\0".join(os.environ.get(key, "") for key in
+                         ("XDG_SESSION_ID", "WAYLAND_DISPLAY", "DISPLAY",
+                          "DBUS_SESSION_BUS_ADDRESS", "LAY_CONFIG_PATH"))
+    key = hashlib.sha256(os.fsencode(identity)).hexdigest()
+    return Path(os.environ.get("XDG_RUNTIME_DIR", Path.home())) / f".lay-ime-transfer-{key}"
+
+
+def begin_transfer(record, previous):
+    with tempfile.NamedTemporaryFile(dir=record.parent, mode="w", delete=False) as pending:
+        pending.write(previous)
+    os.replace(pending.name, record)
+
+
 def verify_runtime(repair):
     before, layout = snapshot()
+    record = transfer_record()
+    if os.path.lexists(record):
+        require(record.is_file() and not record.is_symlink() and record.stat().st_uid == os.getuid(),
+                "повреждена запись о передаче ввода")
+        previous = record.read_text()
+        require(previous in LAYOUTS, "неизвестный движок в записи о передаче ввода")
+        fallback = output("bash", "-ec", 'source "$1"; xkb_fallback_for_lay_ime "$2"',
+                          "lay-update", Path(__file__).with_name("lay-runtime-control.sh"), previous)
+        if layout == fallback:
+            require(repair, "не завершено восстановление IME")
+            require(engine() == fallback, "во время восстановления сменился IME")
+            switch(previous)
+            before, layout = snapshot()
+            require(layout == previous and ENGINE in before, "не подтверждено восстановление IME")
+        if repair:
+            record.unlink()
     stale = {name: pid for name, (pid, matches) in before.items() if not matches}
     if stale:
         names = ", ".join(stale)
@@ -267,7 +346,8 @@ def verify_runtime(repair):
             if name in stale:
                 refresh_unit(name, stale[name])
         if ENGINE in stale:
-            refresh_engine(stale[ENGINE], layout)
+            refresh_engine(stale[ENGINE], layout, record)
+            record.unlink(missing_ok=True)
         after, selected = snapshot()
         required = before.keys() & UNITS.keys()
         require(required <= after.keys() and layout == selected
@@ -293,6 +373,7 @@ def main(action, version=None):
         print("lay", identify())
         return
     verify_files(version)
+    verify_assets()
     if action == "files":
         return
     if action == "xrdp-check":

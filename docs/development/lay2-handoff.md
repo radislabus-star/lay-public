@@ -1,3 +1,17 @@
+## 2026-12-15 — 1.0.166 desktop update recovery
+
+Branch `codex/verified-releases-166-171-20261215` starts at 587ead3a.
+Ten failures on the preceding code, seven verifier tests and three installer
+faults. See [the decision](../architecture/decisions/2026-12-15-release-166.json).
+No typing or gesture route changes. Test activation in private Plasma,
+including the unchanged XRDP owner. Leave user sessions installed as found.
+
+Upstream review 2026-12-15 01:41 and 01:47 Istanbul. The user requested
+closure of all five PRs. At 01:49 #77, #80, #76, #79 and #82 were closed
+without merging or deleting branches. Zero remain. libc 0.2.191 was already
+present. Leave dependency changes separate from the functional batches.
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/166/`.
+
 ## 2026-12-15 — verify loaded desktop processes during update
 
 Work from `codex/update-loaded-ime-20261215`, based on 73645e1f. The

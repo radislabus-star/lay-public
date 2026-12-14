@@ -261,7 +261,8 @@ ln -sf "$DIR/scripts/lay-ime-client-setup.py" ~/.local/bin/lay-ime-setup
 mkdir -p "$HOME/.local/lib/lay"
 verify_dir="$HOME/.local/lib/lay/verify"
 mkdir -p "$verify_dir/compat"
-for helper in lay_session.py lay-runtime-control.sh compat/lay_xrdp_refresh.py lay_update_runtime.py; do
+helpers=(lay_session.py lay-runtime-control.sh compat/lay_xrdp_refresh.py lay_update_runtime.py)
+for helper in "${helpers[@]}"; do
     install -m 0644 "$DIR/scripts/$helper" "$verify_dir/$helper.tmp.$$"
     mv -fT "$verify_dir/$helper.tmp.$$" "$verify_dir/$helper"
     cmp -s "$DIR/scripts/$helper" "$verify_dir/$helper"
@@ -271,6 +272,13 @@ mv -fT "$HOME/.local/lib/lay/.update.sh.tmp.$$" "$HOME/.local/lib/lay/update.sh"
 ln -sfn "$HOME/.local/lib/lay/update.sh" "$HOME/.local/bin/lay-update"
 [[ -L "$HOME/.local/bin/lay-update" && "$HOME/.local/bin/lay-update" -ef "$HOME/.local/lib/lay/update.sh" ]]
 cmp -s "$DIR/update.sh" "$HOME/.local/bin/lay-update"
+(
+    cd "$HOME/.local/lib/lay"
+    manifest="$(mktemp .helpers-XXXXXXXX)"
+    trap 'rm -f -- "$manifest"' EXIT
+    sha256sum -- "${helpers[@]/#/verify/}" update.sh > "$manifest"
+    mv -fT -- "$manifest" .release-helpers-sha256
+)
 ln -sf "$DIR/scripts/lay-kde-tray.py" ~/.local/bin/lay-kde-tray
 ln -sf "$DIR/scripts/lay-host-vm-guard.sh" ~/.local/bin/lay-host-vm-guard
 rm -f ~/.local/bin/lay-nanda-train ~/.local/bin/lay-nanda-eval ~/.local/bin/lay-nanda-loop

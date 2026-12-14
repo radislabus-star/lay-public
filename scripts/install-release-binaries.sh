@@ -32,17 +32,27 @@ elif [[ "$#" != 0 ]]; then
   exit 2
 fi
 
+for name in "$L2_PACKAGE_NAME" "$EXACT_V13_SIDECAR_NAME"; do
+  if [[ ! "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ || -d "$L2_PACKAGE_DIR/$name" ]]; then
+    echo "invalid L2 file destination: $name" >&2
+    exit 1
+  fi
+done
+[[ "$L2_PACKAGE_NAME" != "$EXACT_V13_SIDECAR_NAME" ]] || {
+  echo "model and index must have distinct names" >&2; exit 1;
+}
 L2_PACKAGE_SOURCE="$("$ROOT/scripts/resolve-l2-package.sh")"
 
 mkdir -p "$INSTALL_DIR" "$LINK_DIR"
 
 mkdir -p "$L2_PACKAGE_DIR"
 L2_PACKAGE_DESTINATION="$L2_PACKAGE_DIR/$L2_PACKAGE_NAME"
-L2_PACKAGE_TEMPORARY="$L2_PACKAGE_DIR/.${L2_PACKAGE_NAME}.tmp.$$"
 EXACT_V13_SIDECAR_DESTINATION="$L2_PACKAGE_DIR/$EXACT_V13_SIDECAR_NAME"
-EXACT_V13_SIDECAR_TEMPORARY="$L2_PACKAGE_DIR/.${EXACT_V13_SIDECAR_NAME}.tmp.$$"
 stage="$(mktemp -d "$INSTALL_DIR/.release-XXXXXXXX")"
-trap 'rm -rf -- "$stage"; rm -f -- "$L2_PACKAGE_TEMPORARY" "$EXACT_V13_SIDECAR_TEMPORARY"' EXIT
+trap 'rm -rf -- "$stage" "${model_stage:-}"' EXIT
+model_stage="$(mktemp -d "$L2_PACKAGE_DIR/.model-XXXXXXXX")"
+L2_PACKAGE_TEMPORARY="$model_stage/$L2_PACKAGE_NAME"
+EXACT_V13_SIDECAR_TEMPORARY="$model_stage/$EXACT_V13_SIDECAR_NAME"
 names=()
 stage_binary() {
   local source="$SOURCE_DIR/$1" name="$2"
@@ -83,20 +93,37 @@ if [[ "${LAY_SKIP_EXACT_V13_SIDECAR:-0}" != "1" ]]; then
   fi
   chmod 0644 "$EXACT_V13_SIDECAR_TEMPORARY"
 fi
-# Keep the diagnostic and its existing provisioning payload with managed runtime
-# files, so updates replace them and normal uninstall removes them together.
-install -m 0755 "$ROOT/scripts/lay-input-access.py" "$INSTALL_DIR/.lay-input-access.tmp.$$"
-mv -f "$INSTALL_DIR/.lay-input-access.tmp.$$" "$INSTALL_DIR/lay-input-access"
-ln -sfn "$INSTALL_DIR/lay-input-access" "$LINK_DIR/lay-input-access"
-for resource in scripts/setup-input-access.sh udev/70-lay-input.rules \
-    udev/99-lay-uinput.legacy.rules systemd/lay-uinput.conf; do
-  install -D -m 0644 "$ROOT/$resource" "$INSTALL_DIR/input-access/$resource"
-done
-
-mv -f "$L2_PACKAGE_TEMPORARY" "$L2_PACKAGE_DESTINATION"
+models=("$L2_PACKAGE_NAME")
 if [[ "${LAY_SKIP_EXACT_V13_SIDECAR:-0}" != "1" ]]; then
-  mv -f "$EXACT_V13_SIDECAR_TEMPORARY" "$EXACT_V13_SIDECAR_DESTINATION"
+  models+=("$EXACT_V13_SIDECAR_NAME")
 fi
+(cd "$model_stage" && sha256sum -- "${models[@]}") > "$stage/.release-l2-sha256"
+
+# Finish provisioning checks before publishing any part of the diagnostic.
+resources=(scripts/setup-input-access.sh udev/70-lay-input.rules
+           udev/99-lay-uinput.legacy.rules systemd/lay-uinput.conf)
+for dest in "$INSTALL_DIR/lay-input-access" "$LINK_DIR/lay-input-access" \
+    "$INSTALL_DIR/.release-sha256" "$INSTALL_DIR/.release-l2-sha256" \
+    "$INSTALL_DIR/.next-release-sha256" "${resources[@]/#/$INSTALL_DIR/input-access/}"; do
+  [[ ! -d "$dest" ]] || { echo "release destination is a directory: $dest" >&2; exit 1; }
+done
+install -m 0755 "$ROOT/scripts/lay-input-access.py" "$stage/lay-input-access"
+for resource in "${resources[@]}"; do
+  install -D -m 0644 "$ROOT/$resource" "$stage/input-access/$resource"
+  mkdir -p "$INSTALL_DIR/input-access/$(dirname "$resource")"
+done
+for resource in "${resources[@]}"; do
+  mv -fT -- "$stage/input-access/$resource" "$INSTALL_DIR/input-access/$resource"
+done
+mv -fT -- "$stage/lay-input-access" "$INSTALL_DIR/lay-input-access"
+ln -sfnT -- "$INSTALL_DIR/lay-input-access" "$LINK_DIR/lay-input-access"
+for name in "${models[@]}"; do
+  mv -fT -- "$model_stage/$name" "$L2_PACKAGE_DIR/$name"
+done
+mv -fT -- "$stage/.release-l2-sha256" "$INSTALL_DIR/.release-l2-sha256"
+# An interrupted install can identify a promoted binary without treating
+# the uncommitted set as a complete release.
+mv -fT -- "$stage/.release-sha256" "$INSTALL_DIR/.next-release-sha256"
 
 # A failed build, corrupt model or incomplete staging must not publish the CLI.
 for name in "${names[@]}"; do
@@ -107,8 +134,8 @@ for name in "${names[@]}"; do
   ln -sfnT -- "$dest" "$LINK_DIR/$name"
   [[ -L "$LINK_DIR/$name" && "$LINK_DIR/$name" -ef "$dest" ]]
 done
-(cd "$INSTALL_DIR" && sha256sum --strict --quiet --check "$stage/.release-sha256")
-mv -fT -- "$stage/.release-sha256" "$INSTALL_DIR/.release-sha256"
+(cd "$INSTALL_DIR" && sha256sum --strict --quiet --check .next-release-sha256)
+mv -fT -- "$INSTALL_DIR/.next-release-sha256" "$INSTALL_DIR/.release-sha256"
 
 
 printf 'Installed %s release binaries in %s\n' "$(( ${#binaries[@]} + 2 ))" "$INSTALL_DIR"
