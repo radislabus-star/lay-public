@@ -1,11 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "aecfea1d44be5d156db9c4c703f7c675a613d144",
+  "base": "f2a080354526aaecb35395ffdd88a5f81b774fba",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "update.sh"
+    "scripts/lay-ime-client-setup.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-release-167.json"
+  "decision": "docs/architecture/decisions/2026-12-15-release-168.json"
 }

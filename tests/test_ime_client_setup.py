@@ -58,6 +58,94 @@ class ClientSetupTests(unittest.TestCase):
         self.env["PATH"] = os.pathsep.join((str(command.parent), str(binary.parent), self.env["PATH"]))
         return command, binary
 
+    def test_release_regression_private_wrapper_recovers_user_execute_permission(self):
+        command, _ = self.command_fixture()
+        self.run_setup()
+        command.chmod(0o600)
+        self.desktop.write_text(self.desktop.read_text() + "TryExec=kitty\n")
+        self.env["PATH"] = os.pathsep.join((str(command.parent), str(self.home / 'tools')))
+        self.run_setup()
+        self.assertEqual(command.stat().st_mode & 0o777, 0o700)
+        self.assertTrue(json.loads(self.run_setup('--json').stdout)["kitty_command_configured"])
+
+    def test_release_regression_target_tracks_upgraded_symlink(self):
+        command, binary = self.command_fixture(existing_link=True)
+        original_link = os.readlink(command)
+        old = binary.with_name("kitty-old")
+        binary.rename(old)
+        binary.symlink_to(old)
+        self.run_setup()
+        binary.unlink()
+        binary.write_text("#!/bin/sh\nprintf '%s' \"$GLFW_IM_MODULE-current\"\n")
+        binary.chmod(0o755)
+        old.unlink()
+        result = subprocess.run([command], env=self.env, text=True, capture_output=True)
+        self.assertEqual((result.returncode, result.stdout), (0, "ibus-current"))
+        self.run_setup("--remove")
+        self.assertEqual(os.readlink(command), original_link)
+
+    def test_release_regression_desktop_hardlink_is_not_detached(self):
+        self.desktop.parent.mkdir(parents=True)
+        os.link(self.source, self.desktop)
+        self.run_setup(ok=False)
+        self.assertTrue(self.desktop.samefile(self.source))
+        self.assertFalse(self.config.exists())
+
+    def test_release_regression_desktop_preserves_original_line_endings(self):
+        self.desktop.parent.mkdir(parents=True)
+        original = (DESKTOP.replace("\n", "\r\n") + "# local\n# last").encode()
+        self.desktop.write_bytes(original)
+        self.run_setup()
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_bytes(), original)
+
+    def test_release_regression_missing_tryexec_suppresses_menu_entry(self):
+        self.source.write_text(DESKTOP + "TryExec=/absent/kitty\n")
+        self.run_setup(ok=False)
+        self.assertFalse(self.desktop.exists())
+        self.source.write_text(DESKTOP + "TryExec=sh\n")
+        self.run_setup()
+        self.desktop.write_text(self.desktop.read_text().replace("TryExec=sh", "TryExec=missing"))
+        self.assertFalse(json.loads(self.run_setup("--json").stdout)["kitty_launcher_configured"])
+
+    def test_release_regression_excluded_desktop_not_reported_ready(self):
+        self.env["XDG_CURRENT_DESKTOP"] = "KDE"
+        for rule in ("NoDisplay=true", "OnlyShowIn=GNOME;", "NotShowIn=KDE;"):
+            with self.subTest(rule=rule):
+                self.source.write_text(DESKTOP + rule + "\n")
+                self.run_setup(ok=False)
+                self.assertFalse(self.desktop.exists())
+        self.source.write_text(DESKTOP + "OnlyShowIn=KDE;GNOME;\n")
+        self.run_setup()
+        self.assertTrue(json.loads(self.run_setup("--json").stdout)["kitty_launcher_configured"])
+
+    def test_release_regression_non_application_entry_lacks_mandatory_keys(self):
+        for missing in ("Type=Application\n", "Name=Kitty\n"):
+            with self.subTest(missing=missing):
+                self.source.write_text(DESKTOP.replace(missing, ""))
+                self.run_setup(ok=False)
+                self.assertFalse(self.desktop.exists())
+
+    def test_release_regression_unwritable_second_config_restores_entire_profile(self):
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.write_text(DESKTOP)
+        self.config.mkdir()
+        obstruction = self.config / "plasma-workspace"
+        obstruction.write_text("existing")
+        self.run_setup(ok=False)
+        self.assertEqual(self.desktop.read_text(), DESKTOP)
+        self.assertFalse((self.config / "environment.d/90-lay-glfw-ime.conf").exists())
+        self.assertEqual(obstruction.read_text(), "existing")
+
+    def test_release_regression_command_from_cwd_not_saved_in_profile(self):
+        command, binary = self.command_fixture()
+        self.env["PATH"] = os.pathsep.join((str(command.parent), ".", str(self.home / 'tools')))
+        result = subprocess.run([sys.executable, SCRIPT], env=self.env, cwd=binary.parent,
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(command.exists())
+        self.assertFalse(self.desktop.exists())
+
     def test_setup_only_tracks_launcher_and_desktop_actions(self):
         extra = "[X-KDE-Private]\nExec=custom --do-not-run\n"
         self.source.write_text(DESKTOP + "[Desktop Action New]\nExec=kitty --detach\n" + extra)
@@ -238,6 +326,16 @@ class ClientSetupTests(unittest.TestCase):
         before = command.read_bytes()
         self.run_setup(ok=False)
         self.assertEqual(command.read_bytes(), before)
+        self.assertEqual(subprocess.run([command], env=self.env, timeout=2).returncode, 126)
+        self.assertFalse(json.loads(self.run_setup('--json').stdout)["kitty_command_configured"])
+
+    def test_existing_crlf_markers_round_trip_after_user_edit(self):
+        self.run_setup()
+        self.desktop.write_bytes(self.desktop.read_bytes().replace(b'\n', b'\r\n'))
+        self.run_setup()
+        self.assertEqual(self.desktop.read_bytes().count(b"X-Lay-IBus-Launcher=true"), 1)
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_bytes(), DESKTOP.replace("\n", "\r\n").encode())
 
     def test_shadowed_command_is_not_reported_as_configured(self):
         _command, binary = self.command_fixture(existing_link=True)
@@ -476,6 +574,13 @@ class ClientSetupTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('DISPLAY'), 'requires an isolated X server')
     def test_plasma_dialog_updates_its_own_menu_cache(self):
+        self.exercise_plasma_dialog(0)
+
+    @unittest.skipUnless(os.environ.get('DISPLAY'), 'requires an isolated X server')
+    def test_release_regression_plasma_cache_failure_remains_visible(self):
+        self.exercise_plasma_dialog(2)
+
+    def exercise_plasma_dialog(self, result):
         try:
             import gi
             gi.require_version('Gtk', '3.0')
@@ -486,12 +591,15 @@ class ClientSetupTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
 
+        messages = []
         def activate():
             for window in Gtk.Window.list_toplevels():
                 if window.get_title() == 'Подсказки Lay':
                     for child in window.get_child().get_children():
                         if isinstance(child, Gtk.Button) and child.get_label().startswith('Настроить'):
                             child.clicked()
+                    messages.extend(child.get_text() for child in window.get_child().get_children()
+                                    if isinstance(child, Gtk.Label))
                     window.destroy()
                     return False
             Gtk.main_quit()
@@ -505,7 +613,11 @@ class ClientSetupTests(unittest.TestCase):
                 patch.object(module.shutil, 'which', side_effect=lambda command: command), \
                 patch.object(module.subprocess, 'run') as invoke:
             GLib.idle_add(activate)
+            invoke.return_value = subprocess.CompletedProcess([], result)
             module.show_dialog()
+        if result:
+            self.assertIn('kbuildsycoca6', '\n'.join(messages))
+            self.assertNotIn('Настройки сохранены.', '\n'.join(messages))
         self.assertEqual([call.args[0] for call in invoke.call_args_list],
                          [['update-desktop-database', str(self.home / '.local/share/applications')],
                           ['kbuildsycoca6', '--noincremental']])

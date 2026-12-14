@@ -244,3 +244,24 @@ Fresh GNOME acceptance of the same runtime remains NOT_TESTED. The remote
 worker currently has GNOME Shell 42.9, outside the extension's declared
 45/46/47/50 support; a mock or older Shell render check cannot certify a full
 supported GNOME extension session.
+
+## 1.0.168 — setup before a terminal opens
+
+The explicit setup tool owns only its managed launcher and user defaults.
+The existing launch path must be usable. Reject a missing prerequisite,
+incomplete metadata, a hidden desktop entry or a command whose resolution
+depends on the working directory. Do not detach linked user files. Keep
+original line endings when removing managed prefixes. On a partial write
+restore the previous contents of files that still contain our own writes.
+
+A link to a moving package version should continue to follow the user's
+original target. The generated wrapper refuses recursion at startup. Status
+checks the target installed on disk. Repairing the execute bit must preserve
+private modes. The settings window reports a failed cache rebuild.
+
+Ten failing regression methods were reproduced and passed after the repair
+under a private X server. This measures client configuration, including a
+GTK dialog, not the contents of a physical input field. The IME, delivery,
+text ownership, gestures, suggestions and correction owners are unchanged.
+See the [setup decision](decisions/2026-12-15-release-168.json) and private
+evidence in ~/.cache/lay/development/releases-166-171-20261215/168/.

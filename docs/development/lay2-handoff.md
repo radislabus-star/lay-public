@@ -1,3 +1,10 @@
+## 2026-12-15 — 1.0.168 terminal client setup
+
+On the Mini the ten setup regression methods all fail on the preceding launcher code and pass with the repair. Preserve user commands, menu metadata, file modes, desktop line endings and existing login preferences. Confirm the real command in a disposable Plasma instance. Production desktops and live keyboard input remain out of scope.
+
+[Setup decision](../architecture/decisions/2026-12-15-release-168.json)
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/168/`.
+
 ## 2026-12-15 — 1.0.167 stable release retries
 
 Builds on 1.0.166. Keep the existing updater entrypoint, pinned release and desktop owners. Track the cache format, changes to files and permissions, pending versions and profiles, premature source switches, invalid retags and unverified XRDP approvals. The Mini journal also showed a reset during Git pack transfer. Verify archive fallback and absence of cache damage with a negative control.

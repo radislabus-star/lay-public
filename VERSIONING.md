@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.167`
+- `1.0.168`
+
+1.0.168 preserves user terminal launchers, repairs executable permissions on the owned command, and checks the actual desktop menu constraints.
 
 1.0.167 checks the release cache and the session that owns a retry, verifies the package before switching sources and handles interrupted downloads.
 

@@ -57,11 +57,50 @@ def write(path, text, mode=0o644):
             Path(f.name).unlink(missing_ok=True)
 
 
-def kitty_command_text(record):
+def desktop_text(path):
+    # Universal newline translation would also rewrite the user's comments.
+    return path.read_bytes().decode("utf-8")
+
+
+def install_files(files, command):
+    """Undo a partial setup while the files still contain our own writes."""
+    previous = {}
+    for path, _, _ in files:
+        if path.exists():
+            previous[path] = (desktop_text(path), path.stat().st_mode & 0o777)
+        else:
+            previous[path] = None
+    written = []
+    try:
+        for path, text, mode in files:
+            if previous[path] == (text, mode):
+                continue
+            write(path, text, mode)
+            written.append((path, text))
+        # Replace the optional user link last, in a single rename.
+        if command:
+            path = command[0]
+            mode = path.stat().st_mode & 0o777 if path.is_file() and not path.is_symlink() else 0o755
+            write(*command, mode=mode | 0o100)
+    except OSError:
+        for path, text in reversed(written):
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != text.encode():
+                continue
+            old = previous[path]
+            if old is None:
+                path.unlink()
+            else:
+                write(path, *old)
+        raise
+
+
+def kitty_command_text(record, *, legacy=False):
+    target = shlex.quote(record["target"])
+    guard = "" if legacy else f'if [ "$0" -ef {target} ]; then exit 126; fi\n'
     return ("#!/bin/sh\n" + COMMAND_MARKER + "\n# " + json.dumps(record) + "\n"
             'if [ -z "${GLFW_IM_MODULE:-}" ]; then\n'
             '    export GLFW_IM_MODULE=ibus\nfi\n'
-            "exec " + shlex.quote(record["target"]) + ' "$@"\n')
+            + guard + "exec " + target + ' "$@"\n')
 
 
 def owned_kitty_command(path):
@@ -78,7 +117,7 @@ def owned_kitty_command(path):
                 or not Path(record["target"]).is_absolute()
                 or record["previous_link"] is not None and not isinstance(record["previous_link"], str)):
             return None
-        return record if text == kitty_command_text(record) else None
+        return record if text in (kitty_command_text(record), kitty_command_text(record, legacy=True)) else None
     except (ValueError, UnicodeError):
         return None
 
@@ -86,16 +125,21 @@ def owned_kitty_command(path):
 def kitty_command_plan(home):
     path = home / ".local/bin/kitty"
     if path.is_symlink():
-        record = dict(target=str(path.resolve(strict=True)), previous_link=os.readlink(path))
+        record = dict(previous_link=os.readlink(path))
     elif path.exists():
         record = owned_kitty_command(path)
-        if record is None:
+        if record is None or path.stat().st_nlink != 1:
             raise RuntimeError(f"preserving existing custom Kitty command: {path}")
     else:
         found = shutil.which("kitty")
         if not found:
             return None
-        record = dict(target=str(Path(found).resolve(strict=True)), previous_link=None)
+        if not Path(found).is_absolute():
+            raise RuntimeError("refusing to save a Kitty command relative to the current directory")
+        record = dict(target=found, previous_link=None)
+    if record["previous_link"] is not None:
+        # A package update can redirect a stable link to another version.
+        record["target"] = str(path.parent / record["previous_link"])
     target = Path(record["target"])
     if (target.resolve(strict=True) == path.parent.resolve() / path.name
             or not target.is_file() or not os.access(target, os.X_OK)):
@@ -117,13 +161,14 @@ def remove_kitty_command(home):
             os.replace(original, path)
 
 
-def launcher_commands(text):
+def launcher_commands(text, *, restoring_command=False):
     """Index the Exec lines we can both validate and manage in a Kitty launcher."""
     main = "[Desktop Entry]"
     group = None
     seen = set()
     commands = {}
     assigned = set()
+    metadata = {}
     for index, line in enumerate(text.splitlines()):
         raw = line
         line = line.strip()
@@ -141,9 +186,11 @@ def launcher_commands(text):
             continue
         key = key.strip()
         value = value.strip()
-        if group == main and (
-                key == "Type" and value != "Application"
-                or key in ("Hidden", "DBusActivatable") and value.lower() != "false"):
+        if group == main and key in ("Name", "Type", "TryExec", "NoDisplay", "OnlyShowIn", "NotShowIn"):
+            if not value or key in metadata:
+                return {}
+            metadata[key] = value
+        if group == main and key in ("Hidden", "DBusActivatable") and value.lower() != "false":
             return {}
         if key == "Exec":
             if group in assigned or not value:
@@ -153,6 +200,18 @@ def launcher_commands(text):
                 return {}
             assigned.add(group)
             commands[index] = value
+    if not metadata.get("Name") or metadata.get("Type") != "Application":
+        return {}
+    if "TryExec" in metadata and not shutil.which(metadata["TryExec"]):
+        if not (restoring_command and metadata["TryExec"] == "kitty"):
+            return {}
+    desktops = set(os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")) - {""}
+    if metadata.get("NoDisplay", "false").lower() != "false":
+        return {}
+    if desktops and "OnlyShowIn" in metadata and desktops.isdisjoint(metadata["OnlyShowIn"].split(";")):
+        return {}
+    if not desktops.isdisjoint(metadata.get("NotShowIn", "").split(";")):
+        return {}
     return commands if main in assigned and seen == assigned else {}
 
 
@@ -188,27 +247,30 @@ def configure(remove=False):
     envs = session_files(config)
     previous = previous_session_files(config)
     for path in (desktop, *envs):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
             raise RuntimeError(f"preserving linked user setting or nonregular file: {path}")
     mode = desktop.stat().st_mode & 0o777 if desktop.is_file() else 0o644
     if remove:
         # Read all inputs before changing an already working profile.
         owned = [path for path, content in envs.items()
                  if path.is_file() and path.read_text() in (content, previous[path])]
-        original = desktop.read_text().splitlines(keepends=True) if desktop.is_file() else []
-        if DESKTOP_MARKER in original:
+        original = desktop_text(desktop).splitlines(keepends=True) if desktop.is_file() else []
+        markers = [line.rstrip("\r\n") + "\n" for line in original]
+        if DESKTOP_MARKER in markers:
             lines = []
             for index, line in enumerate(original):
-                if (line == EXEC_MARKER and index + 1 < len(original)
+                if markers[index] in (DESKTOP_MARKER, LOCAL_COPY):
+                    continue
+                if (markers[index] == EXEC_MARKER and index + 1 < len(original)
                         and original[index + 1].startswith("Exec=" + EXEC_PREFIX)):
                     continue
-                if (index and original[index - 1] == EXEC_MARKER
+                if (index and markers[index - 1] == EXEC_MARKER
                         and line.startswith("Exec=" + EXEC_PREFIX)):
                     line = "Exec=" + line[len("Exec=" + EXEC_PREFIX):]
                 lines.append(line)
             # A legacy global marker cannot prove ownership of each Exec prefix.
-            text = "".join(line for line in lines if line not in (DESKTOP_MARKER, LOCAL_COPY))
-            if LOCAL_COPY not in original and source and text == source.read_text():
+            text = "".join(lines)
+            if LOCAL_COPY not in markers and source and text == desktop_text(source):
                 desktop.unlink()
             else:
                 write(desktop, text, mode=mode)
@@ -221,35 +283,35 @@ def configure(remove=False):
     if conflicts:
         raise RuntimeError("another input method is selected: " + ", ".join(conflicts))
     local = desktop.is_file()
-    text = desktop.read_text() if local else source.read_text() if source else ""
-    active = launcher_commands(text)
+    text = desktop_text(desktop) if local else desktop_text(source) if source else ""
+    command = kitty_command_plan(home)
+    restoring = bool(command and str(command[0].parent) in os.get_exec_path())
+    active = launcher_commands(text, restoring_command=restoring)
     if (local or source) and not active:
         raise RuntimeError("preserving incomplete Kitty launcher")
     for path, content in envs.items():
         if path.exists() and path.read_text() not in (content, previous[path]):
             raise RuntimeError(f"preserving existing custom file: {path}")
-    command = kitty_command_plan(home)
     lines = []
     for index, line in enumerate(text.splitlines(keepends=True)):
         if index in active and line.startswith("Exec=") and "GLFW_IM_MODULE=" not in line:
             lines.append(EXEC_MARKER)
             line = "Exec=" + EXEC_PREFIX + line[5:]
         lines.append(line)
-    if lines and DESKTOP_MARKER not in lines:
+    if lines and DESKTOP_MARKER.strip() not in text.splitlines():
         entry = next(i for i, line in enumerate(lines) if line.strip() == "[Desktop Entry]")
         lines.insert(entry + 1, DESKTOP_MARKER + (LOCAL_COPY if local else ""))
     text = "".join(lines)
+    files = []
     if text:
-        commands = launcher_commands(text)
+        commands = launcher_commands(text, restoring_command=restoring)
         if not commands or not all(sets_ibus(command) for command in commands.values()):
             raise RuntimeError("Kitty launcher does not confirm IBus, preserving existing settings")
-        write(desktop, text, mode=mode)
+        files.append((desktop, text, mode))
     for path, content in envs.items():
-        write(path, content, mode=path.stat().st_mode & 0o777 if path.is_file() else 0o644)
+        files.append((path, content, path.stat().st_mode & 0o777 if path.is_file() else 0o644))
+    install_files(files, command)
     if command:
-        path = command[0]
-        mode = path.stat().st_mode & 0o777 if path.is_file() and not path.is_symlink() else 0o755
-        write(*command, mode=mode)
         selected = shutil.which("kitty")
         if (not os.environ.get("GLFW_IM_MODULE")
                 and (not selected or Path(selected).resolve() != command[0].resolve())):
@@ -257,7 +319,7 @@ def configure(remove=False):
                 f"Kitty menu setup saved, but PATH bypasses {command[0]}. "
                 f"Put {command[0].parent} before other Kitty directories in PATH, "
                 "then run setup again.")
-    return "IME clients configured. New Kitty commands and menu launches use IBus; existing windows stay open. Other session defaults apply at next login."
+    return "IME client settings saved. Existing windows stay open. Session defaults apply at next login."
 
 
 def hint_status():
@@ -354,9 +416,13 @@ def status():
     selected = shutil.which("kitty")
     command_configured = False
     try:
-        if owned_kitty_command(command) and kitty_command_plan(Path.home()):
+        record = owned_kitty_command(command)
+        if record:
+            target = Path(record["target"])
             command_configured = bool(selected and os.access(command, os.X_OK)
-                                      and Path(selected).resolve() == command.resolve())
+                                      and Path(selected).samefile(command)
+                                      and target.is_file() and os.access(target, os.X_OK)
+                                      and not target.samefile(command))
     except (OSError, RuntimeError):
         pass
     command_needed = bool(selected) and not env["GLFW_IM_MODULE"]
@@ -405,9 +471,15 @@ def show_dialog():
                 if version not in ("5", "6"):
                     version = "6" if shutil.which("kbuildsycoca6") else "5"
                 commands.append(["kbuildsycoca" + version, "--noincremental"])
+            failed = []
             for command in commands:
                 if shutil.which(command[0]):
-                    subprocess.run(command, capture_output=True, timeout=15, check=False)
+                    result = subprocess.run(command, capture_output=True, timeout=15, check=False)
+                    if result.returncode:
+                        failed.append(command[0])
+            if failed:
+                refresh("Файлы записаны. Не удалось выполнить " + ", ".join(failed))
+                return
             refresh("Настройки сохранены. Открой новое окно Kitty обычным способом. Для остальных приложений может потребоваться повторный вход в сеанс.")
         except (OSError, RuntimeError, UnicodeError, subprocess.TimeoutExpired) as error:
             refresh("Настройка не завершена: " + str(error))

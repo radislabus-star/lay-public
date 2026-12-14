@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f2a080354526aaecb35395ffdd88a5f81b774fba",
+  "title": "Make terminal client setup reversible and stop reporting unusable launchers as ready",
+  "protected_paths": [
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "A terminal configured through a hidden or incomplete launcher cannot be found in Plasma. Setup also freezes redirect targets and can report success when the actual command, menu cache or session file is unusable.",
+  "decision": "Keep the existing client setup owner. Validate menu visibility, required metadata and launch prerequisites before writing. Retain the original path of a linked command, check execute permission and preserve user files and line endings. Recover on write failures and report menu cache failures.",
+  "alternatives": "Replacing package launchers directly or updating global desktop variables would affect unrelated logins. Confine work to the explicit per-user setup tool and existing files.",
+  "consequences": "Keep users' custom launchers, other input methods and explicit application arguments intact. Do not edit Kitty, desktop services, selected engines or global search paths. Startup probes remain read-only. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Check the setup and removal entry points on temporary profiles and the existing desktop menu action. In a separate Plasma desktop confirm command execution without setting the application input environment by hand. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/168/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

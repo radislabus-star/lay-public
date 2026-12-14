@@ -20,8 +20,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/metadata.json": {
-    "mtime": 1797290388.0,
-    "ast_hash": "8c3fc5d3ef8124503e3ce91daa4ddc3f",
+    "mtime": 1797290891.0,
+    "ast_hash": "598e8acc2896b93cca5565ae06eed493",
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/prefs.js": {
@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/tray_support.js": {
-    "mtime": 1797290388.0,
-    "ast_hash": "234a90959833b341ffe249096aef4355",
+    "mtime": 1797290891.0,
+    "ast_hash": "9d62254aebc15264314575a7f83db9d4",
     "semantic_hash": ""
   },
   "install-extension.sh": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1797290388.0,
-    "ast_hash": "630db9e204346a3c8daee04d6fa41b43",
+    "mtime": 1797290891.0,
+    "ast_hash": "f1261bd52afd12790893e6f0b7368069",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797289812.6486742,
-    "ast_hash": "ba36185e407a9e2d48d29524d4c0ea9f",
+    "mtime": 1797290764.4939945,
+    "ast_hash": "25fda9155350bba87e11804b2683da0f",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -7545,8 +7545,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/ime-hint-presentation-2026-10-19.md": {
-    "mtime": 1797285581.0,
-    "ast_hash": "bb521291b01f932ce2985c67e0aa56ae",
+    "mtime": 1797290891.0,
+    "ast_hash": "4bc33d982976dd00402f9e9b228a396d",
     "semantic_hash": ""
   },
   "docs/release-1.0.91.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797290388.0,
-    "ast_hash": "78776b9b0694f463ae194d76ee658e01",
+    "mtime": 1797290891.0,
+    "ast_hash": "a9e710bb621e7a5a128187714c357fbd",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -7900,8 +7900,8 @@
     "semantic_hash": ""
   },
   "scripts/lay-ime-client-setup.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "92ab8bfcc68c5c748deafc06409cfd3e",
+    "mtime": 1797290786.0,
+    "ast_hash": "ad159acea02d8441a88097860ce9a273",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/replay_suppression.rs": {
@@ -7915,8 +7915,8 @@
     "semantic_hash": ""
   },
   "tests/test_ime_client_setup.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "8dcfadd363c948a8cb5057737f9b3121",
+    "mtime": 1797290786.0,
+    "ast_hash": "0fef94a4f2116721690ba4c2a0166169",
     "semantic_hash": ""
   },
   "tests/test_kde_ime_startup.py": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797289852.0,
-    "ast_hash": "f74c616e41a9ce278e8c8b4bb91d3a96",
+    "mtime": 1797290876.0,
+    "ast_hash": "c030f5971cc766891a8a3d1f6d0f20b1",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10782,6 +10782,11 @@
   "docs/architecture/decisions/2026-12-15-release-167.json": {
     "mtime": 1797289976.0,
     "ast_hash": "7c154ada3b53509b198ac574ae9d1513",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-15-release-168.json": {
+    "mtime": 1797290876.0,
+    "ast_hash": "9573f06c3f2b665d834bab1fc3b24fa2",
     "semantic_hash": ""
   }
 }
