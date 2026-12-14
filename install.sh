@@ -247,6 +247,10 @@ echo ""
 echo "=== установка release в ~/.local/lib/lay/bin/ ==="
 # Detect the login here too: an older updater may have launched this file.
 install_session="$(bash "$DIR/update.sh" --install-session)"
+if [[ -d "$HOME/.local/bin/lay-update" ]]; then
+    echo "Не удалось обновить Lay. На месте команды lay-update находится каталог." >&2
+    exit 1
+fi
 if [[ "$install_session" == xrdp ]]; then
     /usr/bin/python3 -B "$DIR/scripts/compat/lay_xrdp_refresh.py" --install
 else
@@ -264,7 +268,8 @@ for helper in lay_session.py lay-runtime-control.sh compat/lay_xrdp_refresh.py l
 done
 install -m 0755 "$DIR/update.sh" "$HOME/.local/lib/lay/.update.sh.tmp.$$"
 mv -fT "$HOME/.local/lib/lay/.update.sh.tmp.$$" "$HOME/.local/lib/lay/update.sh"
-ln -sfnT "$HOME/.local/lib/lay/update.sh" "$HOME/.local/bin/lay-update"
+ln -sfn "$HOME/.local/lib/lay/update.sh" "$HOME/.local/bin/lay-update"
+[[ -L "$HOME/.local/bin/lay-update" && "$HOME/.local/bin/lay-update" -ef "$HOME/.local/lib/lay/update.sh" ]]
 cmp -s "$DIR/update.sh" "$HOME/.local/bin/lay-update"
 ln -sf "$DIR/scripts/lay-kde-tray.py" ~/.local/bin/lay-kde-tray
 ln -sf "$DIR/scripts/lay-host-vm-guard.sh" ~/.local/bin/lay-host-vm-guard

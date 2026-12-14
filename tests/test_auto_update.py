@@ -108,6 +108,15 @@ class UpdateInstallTests(unittest.TestCase):
         self.assertEqual('repair', (self.home / "verified").read_text())
         self.assertTrue((self.home / ".config/systemd/user/lay-auto-update.timer").exists())
 
+    def test_directory_at_menu_command_refuses_install_before_replacing_binaries(self):
+        destination = self.bin / "lay-update"
+        destination.mkdir()
+        result = self.install()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("lay-update", result.stderr)
+        self.assertEqual([], list(destination.iterdir()))
+        self.assertNotIn("binaries", (self.home / "calls").read_text())
+
     def test_xrdp_installer_prepares_before_cutover_and_stops_on_failed_activation(self):
         self.env.update(XDG_CURRENT_DESKTOP="KDE", XRDP_SESSION="5012",
                         XDG_SESSION_ID="c12", XDG_SESSION_TYPE="x11", DISPLAY=":22")

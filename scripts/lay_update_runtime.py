@@ -34,6 +34,41 @@ def require(condition, reason):
         raise RuntimeError(reason)
 
 
+def digest_of(binary):
+    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+            f"повреждён файл {binary.name}")
+    actual = hashlib.sha256()
+    with binary.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            actual.update(block)
+    return actual.hexdigest()
+
+
+def identify():
+    # A missing CLI must not make its own repair impossible. Never run a
+    # known-damaged executable to determine whether a downgrade is allowed.
+    manifest = BIN / ".release-sha256"
+    require(manifest.is_file() and not manifest.is_symlink(), "нет списка контрольных сумм")
+    lines = manifest.read_text().splitlines()
+
+    def version_of(name):
+        executable = BIN / name
+        expected = [line.partition("  ")[0] for line in lines if line.partition("  ")[2] == name]
+        require(expected == [digest_of(executable)], f"не подтверждён файл {name}")
+        label, _, version = output(executable, "--version").partition(" ")
+        require(label == name and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version),
+                f"не подтверждена версия {name}")
+        return version
+
+    try:
+        return version_of("lay")
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        daemon = version_of("lay-daemon")
+        require(daemon == version_of(ENGINE), "невозможно определить версию без команды lay")
+        print("Повреждена команда lay. Версию подтвердили демон и IME.", file=sys.stderr)
+        return daemon
+
+
 def verify_files(version):
     manifest = BIN / ".release-sha256"
     require(manifest.is_file() and not manifest.is_symlink(), "нет списка контрольных сумм")
@@ -45,13 +80,8 @@ def verify_files(version):
         missing.remove(name)
         binary = BIN / name
         link = LOCAL / "bin" / name
-        require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK)
-                and link.is_symlink() and link.readlink() == binary, f"повреждён файл или ссылка {name}")
-        actual = hashlib.sha256()
-        with binary.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                actual.update(block)
-        require(actual.hexdigest() == digest, f"контрольная сумма {name} не совпадает")
+        require(link.is_symlink() and link.readlink() == binary, f"повреждена ссылка {name}")
+        require(digest_of(binary) == digest, f"контрольная сумма {name} не совпадает")
     require(not missing, "неполный комплект Lay")
     for name in ("lay", "lay-daemon", ENGINE):
         require(output(BIN / name, "--version") == f"{name} {version}",
@@ -162,7 +192,10 @@ def refresh_engine(pid, previous):
         safe = switch(previous, fallback=True) if handoff else previous
         require(safe and safe not in LAYOUTS and engine() == safe, "IBus не подтвердил передачу ввода")
         if engine_pid() == pid:
-            retire(pid, ENGINE, lambda: engine() == safe and engine_pid(idle=True) == pid)
+            # OwnsActiveText requires the active field's admission token.
+            # We checked it immediately before handoff. Once XKB owns the
+            # field, recheck the selected engine and unique bus owner only.
+            retire(pid, ENGINE, lambda: engine() == safe and engine_pid() == pid)
     finally:
         # A concurrent user switch to another IME is not ours to undo.
         if handoff and safe and engine() == safe:
@@ -255,7 +288,10 @@ def verify_xrdp():
         print(f"✓ {unit} PID {state[0]} — установленный файл")
 
 
-def main(action, version):
+def main(action, version=None):
+    if action == "identify":
+        print("lay", identify())
+        return
     verify_files(version)
     if action == "files":
         return

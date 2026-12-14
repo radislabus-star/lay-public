@@ -184,13 +184,14 @@ if [[ "$MODE" == --source-only ]]; then
     git merge --ff-only "$upstream"
     exit 0
 fi
-installed_cli="$HOME/.local/bin/lay"
-if [[ -f "$HOME/.local/lib/lay/bin/.release-sha256" ]]; then
+verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
+if [[ -f "$HOME/.local/lib/lay/bin/.release-sha256" && -f "$verifier" ]]; then
     # A missing or misdirected launcher is itself repairable. Never use its
     # version as authority for upgrades or downgrades.
-    installed_cli="$HOME/.local/lib/lay/bin/lay"
+    installed="$(/usr/bin/python3 -B "$verifier" identify)"
+else
+    installed="$("$HOME/.local/bin/lay" --version)"
 fi
-installed="$("$installed_cli" --version)"
 [[ "$installed" == "lay "* ]] || {
     echo "Не удалось подтвердить версию установленного Lay." >&2; exit 1;
 }
@@ -311,7 +312,6 @@ refresh_xrdp() {
     /usr/bin/python3 -B "$source_dir/scripts/compat/lay_xrdp_refresh.py"
     echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
 }
-verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
 verify_release() {
     /usr/bin/python3 -B "$verifier" "$1" "$version"
 }

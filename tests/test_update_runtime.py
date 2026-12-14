@@ -43,12 +43,31 @@ class RuntimeTest(unittest.TestCase):
 
     def test_complete_installation_and_same_version_tampering(self):
         self.binaries()
+        self.assertEqual("1.0.165", runtime.identify())
         runtime.verify_files("1.0.165")
         with self.assertRaises(RuntimeError):
             runtime.verify_files("1.0.164")
         (self.bin / runtime.ENGINE).write_text("#!/bin/sh\necho lay-ibus-engine 1.0.165\n#wrong\n")
         with self.assertRaisesRegex(RuntimeError, runtime.ENGINE):
             runtime.verify_files("1.0.165")
+
+    def test_bad_cli_requires_two_matching_witnesses_before_repair(self):
+        self.binaries()
+        marker = self.root / "must-not-run"
+        cli = self.bin / "lay"
+        cli.write_text(f"#!/bin/sh\ntouch '{marker}'\necho lay 5.0.0\n")
+        self.assertEqual("1.0.165", runtime.identify())
+        self.assertFalse(marker.exists())
+        cli.unlink()
+        self.assertEqual("1.0.165", runtime.identify())
+        with self.assertRaises(RuntimeError):
+            runtime.verify_files("1.0.165")
+        with patch.object(runtime, "output", side_effect=["lay-daemon 1.0.165", "lay-ibus-engine 1.0.166"]), \
+                self.assertRaisesRegex(RuntimeError, "невозможно"):
+            runtime.identify()
+        (self.bin / runtime.ENGINE).unlink()
+        with self.assertRaises(RuntimeError):
+            runtime.identify()
 
     def test_missing_duplicate_and_unexpected_files(self):
         manifest = self.binaries()
@@ -147,13 +166,15 @@ class RuntimeTest(unittest.TestCase):
                 self.assertEqual(name, runtime.switch(name))
 
     def test_ime_requires_new_owner_and_same_layout(self):
-        with patch.object(runtime, "engine_pid", side_effect=[8, 8, 12]), \
+        with patch.object(runtime, "engine_pid", side_effect=[8, 8, 8, 12]) as owner, \
                 patch.object(runtime, "engine", side_effect=["lay-ime-us", "xkb:us::eng",
-                                                             "xkb:us::eng", "lay-ime-us"]), \
+                                                             "xkb:us::eng", "xkb:us::eng", "lay-ime-us"]), \
                 patch.object(runtime, "switch", side_effect=["xkb:us::eng", "lay-ime-us"]), \
                 patch.object(runtime, "retire") as retire, patch.object(runtime, "loaded", return_value=True) as verify:
+            retire.side_effect = lambda pid, name, same_owner: self.assertTrue(same_owner())
             runtime.refresh_engine(8, "lay-ime-us")
             self.assertEqual(retire.call_args.args[:2], (8, runtime.ENGINE))
+            self.assertEqual(owner.call_args_list, [call(idle=True), call(), call(), call()])
             verify.assert_called_once_with(12, runtime.ENGINE)
 
     def test_external_layout_change_is_not_overwritten(self):

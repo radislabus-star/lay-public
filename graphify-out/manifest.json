@@ -50,8 +50,8 @@
     "semantic_hash": "5275471b604b12b7e282a3bde6476734"
   },
   "install.sh": {
-    "mtime": 1797284170.0,
-    "ast_hash": "a31b4e62b078c0c483f9f7930c90ea2d",
+    "mtime": 1797285232.0,
+    "ast_hash": "f02646803ff4ff29f681c7ae8ca9ca7d",
     "semantic_hash": ""
   },
   "scripts/bump-lay-version.sh": {
@@ -2395,8 +2395,8 @@
     "semantic_hash": "af02ec825c8a92959fa5982c49fbc88a"
   },
   "update.sh": {
-    "mtime": 1797284198.0,
-    "ast_hash": "9fe52f94b434294642ae55313327e2f6",
+    "mtime": 1797285300.0,
+    "ast_hash": "cad33ffbaef0c48b33239212619afbf6",
     "semantic_hash": ""
   },
   ".codex/hooks.json": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1797283512.8518033,
-    "ast_hash": "63145bb37499475b31a4b6792d8ea660",
+    "mtime": 1797284758.0,
+    "ast_hash": "7777fdb407aa034782f907b623009b8b",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797283577.4094474,
-    "ast_hash": "0ccece3fd928b609d8975b52201ba56d",
+    "mtime": 1797285347.3885126,
+    "ast_hash": "f82b511bc464e6f2290cbb174566a391",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -7580,8 +7580,8 @@
     "semantic_hash": ""
   },
   "tests/test_auto_update.py": {
-    "mtime": 1797284170.0,
-    "ast_hash": "4e6cfde0be88f8c6978e218666eede1d",
+    "mtime": 1797285232.0,
+    "ast_hash": "f97abb7aba811267c5050e2a9313d077",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-stable-auto-update.md": {
@@ -10765,13 +10765,13 @@
     "semantic_hash": ""
   },
   "scripts/lay_update_runtime.py": {
-    "mtime": 1797284314.0,
-    "ast_hash": "3d50eb87dc203dcf7da89915d160b0ab",
+    "mtime": 1797285417.0,
+    "ast_hash": "a15fc00652f16c64716a4a1c77b142c5",
     "semantic_hash": ""
   },
   "tests/test_update_runtime.py": {
-    "mtime": 1797284314.0,
-    "ast_hash": "6f8d2f28c504b37c24d2f5f0a471e1c3",
+    "mtime": 1797285417.0,
+    "ast_hash": "7d0c42f7eb6101ff6e452cc2323298dc",
     "semantic_hash": ""
   }
 }
