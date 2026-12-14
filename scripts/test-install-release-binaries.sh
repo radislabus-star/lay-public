@@ -71,6 +71,27 @@ loader.exec_module(module)
 assert module.setup_helper() == pathlib.Path(sys.argv[2]) / 'input-access/scripts/setup-input-access.sh'
 PY
 
+echo "== a broken release cannot replace even the first binary =="
+cp "$SOURCE_DIR/lay" "$TMP/previous"
+printf 'new version\n' >> "$SOURCE_DIR/lay"
+mv "$SOURCE_DIR/lay-l11-serve" "$TMP/hold"
+if run_install "$HOME_OK" >"$TMP/late.log" 2>&1; then exit 1; fi
+cmp "$TMP/previous" "$HOME_OK/libexec/lay"
+mv "$TMP/hold" "$SOURCE_DIR/lay-l11-serve"
+mv "$SOURCE_DIR/lay-nanda-wave-train" "$TMP/compiler"
+cp "$TMP/previous" "$SOURCE_DIR/lay-nanda-wave-train"
+if run_install "$HOME_OK" >"$TMP/compile.log" 2>&1; then exit 1; fi
+cmp "$TMP/previous" "$HOME_OK/libexec/lay"
+mv "$TMP/compiler" "$SOURCE_DIR/lay-nanda-wave-train"
+mv "$HOME_OK/bin/lay-ibus-engine" "$TMP/old-link"
+mkdir "$HOME_OK/bin/lay-ibus-engine"
+if run_install "$HOME_OK" >"$TMP/link.log" 2>&1; then exit 1; fi
+cmp "$TMP/previous" "$HOME_OK/libexec/lay"
+rmdir "$HOME_OK/bin/lay-ibus-engine"
+mv "$TMP/old-link" "$HOME_OK/bin/lay-ibus-engine"
+(cd "$HOME_OK/libexec" && test "$(wc -l <.release-sha256)" -eq 10 &&
+    sha256sum --check --strict --quiet .release-sha256)
+
 echo "== offline update reuses the verified installed package =="
 rm -rf "$HOME_OK/cache"
 mv "$FIXTURE" "$TMP/fixture-away"

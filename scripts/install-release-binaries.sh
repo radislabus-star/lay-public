@@ -36,28 +36,53 @@ L2_PACKAGE_SOURCE="$("$ROOT/scripts/resolve-l2-package.sh")"
 
 mkdir -p "$INSTALL_DIR" "$LINK_DIR"
 
-install_binary() {
-  local source_name="$1"
-  local installed_name="$2"
-  local source="$SOURCE_DIR/$source_name"
-  local destination="$INSTALL_DIR/$installed_name"
-  local temporary="$INSTALL_DIR/.${installed_name}.tmp.$$"
-  if [[ ! -x "$source" ]]; then
+mkdir -p "$L2_PACKAGE_DIR"
+L2_PACKAGE_DESTINATION="$L2_PACKAGE_DIR/$L2_PACKAGE_NAME"
+L2_PACKAGE_TEMPORARY="$L2_PACKAGE_DIR/.${L2_PACKAGE_NAME}.tmp.$$"
+EXACT_V13_SIDECAR_DESTINATION="$L2_PACKAGE_DIR/$EXACT_V13_SIDECAR_NAME"
+EXACT_V13_SIDECAR_TEMPORARY="$L2_PACKAGE_DIR/.${EXACT_V13_SIDECAR_NAME}.tmp.$$"
+stage="$(mktemp -d "$INSTALL_DIR/.release-XXXXXXXX")"
+trap 'rm -rf -- "$stage"; rm -f -- "$L2_PACKAGE_TEMPORARY" "$EXACT_V13_SIDECAR_TEMPORARY"' EXIT
+names=()
+stage_binary() {
+  local source="$SOURCE_DIR/$1" name="$2"
+  if [[ ! -f "$source" || ! -x "$source" ]]; then
     echo "release binary missing: $source" >&2
     exit 1
   fi
-  install -m 0755 "$source" "$temporary"
-  mv -f "$temporary" "$destination"
-  ln -sfn "$destination" "$LINK_DIR/$installed_name"
+  if [[ -d "$INSTALL_DIR/$name" || -d "$LINK_DIR/$name" ]]; then
+    echo "release destination is a directory: $name" >&2
+    exit 1
+  fi
+  install -m 0755 "$source" "$stage/$name"
+  cmp -s -- "$source" "$stage/$name"
+  names+=("$name")
 }
 
 for binary in "${binaries[@]}"; do
-  install_binary "$binary" "$binary"
+  stage_binary "$binary" "$binary"
 done
+stage_binary lay-l11-restore lay-l1.1-restore
+stage_binary lay-l11-serve lay-l1.1-serve
+(cd "$stage" && sha256sum -- "${names[@]}") > "$stage/.release-sha256"
 
-install_binary lay-l11-restore lay-l1.1-restore
-install_binary lay-l11-serve lay-l1.1-serve
-
+install -m 0644 "$L2_PACKAGE_SOURCE" "$L2_PACKAGE_TEMPORARY"
+actual_bytes="$(stat -c %s -- "$L2_PACKAGE_TEMPORARY")"
+actual_sha256="$(sha256sum -- "$L2_PACKAGE_TEMPORARY" | awk '{print $1}')"
+if [[ "$actual_bytes" != "$L2_PACKAGE_BYTES" || "$actual_sha256" != "$L2_PACKAGE_SHA256" ]]; then
+  echo "canonical L2 package changed during installation" >&2
+  exit 1
+fi
+if [[ "${LAY_SKIP_EXACT_V13_SIDECAR:-0}" != "1" ]]; then
+  "$stage/lay-nanda-wave-train" \
+    --compile-v13-exact-sidecar "$L2_PACKAGE_TEMPORARY" \
+    --out "$EXACT_V13_SIDECAR_TEMPORARY"
+  if [[ ! -s "$EXACT_V13_SIDECAR_TEMPORARY" ]]; then
+    echo "exact V13 sidecar compiler did not produce an artifact" >&2
+    exit 1
+  fi
+  chmod 0644 "$EXACT_V13_SIDECAR_TEMPORARY"
+fi
 # Keep the diagnostic and its existing provisioning payload with managed runtime
 # files, so updates replace them and normal uninstall removes them together.
 install -m 0755 "$ROOT/scripts/lay-input-access.py" "$INSTALL_DIR/.lay-input-access.tmp.$$"
@@ -68,34 +93,23 @@ for resource in scripts/setup-input-access.sh udev/70-lay-input.rules \
   install -D -m 0644 "$ROOT/$resource" "$INSTALL_DIR/input-access/$resource"
 done
 
-mkdir -p "$L2_PACKAGE_DIR"
-L2_PACKAGE_DESTINATION="$L2_PACKAGE_DIR/$L2_PACKAGE_NAME"
-L2_PACKAGE_TEMPORARY="$L2_PACKAGE_DIR/.${L2_PACKAGE_NAME}.tmp.$$"
-EXACT_V13_SIDECAR_DESTINATION="$L2_PACKAGE_DIR/$EXACT_V13_SIDECAR_NAME"
-EXACT_V13_SIDECAR_TEMPORARY="$L2_PACKAGE_DIR/.${EXACT_V13_SIDECAR_NAME}.tmp.$$"
-trap 'rm -f "$L2_PACKAGE_TEMPORARY" "$EXACT_V13_SIDECAR_TEMPORARY"' EXIT
-install -m 0644 "$L2_PACKAGE_SOURCE" "$L2_PACKAGE_TEMPORARY"
-actual_bytes="$(stat -c %s -- "$L2_PACKAGE_TEMPORARY")"
-actual_sha256="$(sha256sum -- "$L2_PACKAGE_TEMPORARY" | awk '{print $1}')"
-if [[ "$actual_bytes" != "$L2_PACKAGE_BYTES" || "$actual_sha256" != "$L2_PACKAGE_SHA256" ]]; then
-  echo "canonical L2 package changed during installation" >&2
-  exit 1
-fi
-if [[ "${LAY_SKIP_EXACT_V13_SIDECAR:-0}" != "1" ]]; then
-  "$INSTALL_DIR/lay-nanda-wave-train" \
-    --compile-v13-exact-sidecar "$L2_PACKAGE_TEMPORARY" \
-    --out "$EXACT_V13_SIDECAR_TEMPORARY"
-  if [[ ! -s "$EXACT_V13_SIDECAR_TEMPORARY" ]]; then
-    echo "exact V13 sidecar compiler did not produce an artifact" >&2
-    exit 1
-  fi
-  chmod 0644 "$EXACT_V13_SIDECAR_TEMPORARY"
-fi
 mv -f "$L2_PACKAGE_TEMPORARY" "$L2_PACKAGE_DESTINATION"
 if [[ "${LAY_SKIP_EXACT_V13_SIDECAR:-0}" != "1" ]]; then
   mv -f "$EXACT_V13_SIDECAR_TEMPORARY" "$EXACT_V13_SIDECAR_DESTINATION"
 fi
-trap - EXIT
+
+# A failed build, corrupt model or incomplete staging must not publish the CLI.
+for name in "${names[@]}"; do
+  dest="$INSTALL_DIR/$name"
+  if [[ ! -f "$dest" || -L "$dest" || ! -x "$dest" ]] || ! cmp -s -- "$stage/$name" "$dest"; then
+    mv -fT -- "$stage/$name" "$dest"
+  fi
+  ln -sfnT -- "$dest" "$LINK_DIR/$name"
+  [[ -L "$LINK_DIR/$name" && "$LINK_DIR/$name" -ef "$dest" ]]
+done
+(cd "$INSTALL_DIR" && sha256sum --strict --quiet --check "$stage/.release-sha256")
+mv -fT -- "$stage/.release-sha256" "$INSTALL_DIR/.release-sha256"
+
 
 printf 'Installed %s release binaries in %s\n' "$(( ${#binaries[@]} + 2 ))" "$INSTALL_DIR"
 printf 'Installed canonical L2 package in %s\n' "$L2_PACKAGE_DESTINATION"

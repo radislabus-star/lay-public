@@ -42,6 +42,7 @@ class UpdateInstallTests(unittest.TestCase):
                         PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
         shutil.copy2(ROOT / "install.sh", self.source / "install.sh")
         shutil.copy2(ROOT / "update.sh", self.source / "update.sh")
+        shutil.copy2(ROOT / "Cargo.toml", self.source / "Cargo.toml")
         self.shell(self.bin / "cargo", "exit 0")
         self.shell(self.bin / "rustc", "echo rust-test")
         self.shell(self.bin / "systemctl",
@@ -60,6 +61,12 @@ class UpdateInstallTests(unittest.TestCase):
         }
         for name, body in scripts.items():
             self.shell(self.source / "scripts" / name, body)
+        shutil.copy2(ROOT / "scripts/lay_session.py", self.source / "scripts")
+        (self.source / "scripts/compat").mkdir()
+        shutil.copy2(ROOT / "scripts/compat/lay_xrdp_refresh.py", self.source / "scripts/compat")
+        (self.source / "scripts/lay_update_runtime.py").write_text(
+            'from pathlib import Path\nimport sys\n'
+            '(Path.home() / "verified").write_text(sys.argv[1])\n')
         for name in ("lay-runtime-control.sh", "lay-kde-tray.py", "lay-host-vm-guard.sh"):
             self.shell(self.source / "scripts" / name, "exit 0")
         for name in ("lay-auto-update.service", "lay-auto-update.timer"):
@@ -98,13 +105,14 @@ class UpdateInstallTests(unittest.TestCase):
         self.assertFalse(owner.is_symlink())
         self.assertEqual(owner, (self.bin / "lay-update").resolve())
         self.assertEqual((ROOT / "update.sh").read_bytes(), owner.read_bytes())
+        self.assertEqual('repair', (self.home / "verified").read_text())
         self.assertTrue((self.home / ".config/systemd/user/lay-auto-update.timer").exists())
 
     def test_xrdp_installer_prepares_before_cutover_and_stops_on_failed_activation(self):
         self.env.update(XDG_CURRENT_DESKTOP="KDE", XRDP_SESSION="5012",
                         XDG_SESSION_ID="c12", XDG_SESSION_TYPE="x11", DISPLAY=":22")
         helper = self.source / "scripts/compat/lay_xrdp_refresh.py"
-        helper.parent.mkdir()
+        helper.parent.mkdir(exist_ok=True)
         helper.write_text(
             "import sys, pathlib\n"
             "assert sys.argv[1:] == ['--install']\n"

@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "73645e1ff66493ca9346856262105212c3b0842d",
+  "title": "Verify the installed release and retire stale desktop processes before acknowledging an update",
+  "protected_paths": [
+    "install.sh",
+    "update.sh",
+    "scripts/install-release-binaries.sh",
+    "scripts/lay_update_runtime.py",
+    "scripts/test-install-release-binaries.sh",
+    "tests/test_update_runtime.py",
+    "tests/test_update_menu.py",
+    "tests/test_auto_update.py",
+    "scripts/test-public-issues.sh"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The desktop updater accepted CLI 1.0.164 while IBus still owned an unlinked 1.0.157 engine and two worker processes used replaced files. A subsequent version check returned success.",
+  "decision": "Stage and verify the whole release before activation. Bind the desktop receipt to actual loaded files. Refresh only stale Lay processes owned by the current profile and desktop, using the existing manager and same-language IBus handoff. Keep the existing XRDP owner. Leave interrupted work pending. Recheck on retries and read-only checks.",
+  "alternatives": "A global IBus restart would interrupt unrelated input contexts. Comparing version strings misses same-version replacements.",
+  "consequences": "Unconfirmed session ownership, active input and failed replacement defer completion. Preserve stopped services and unselected engines. No change to correction, learning, models, focus, layout policy, text delivery or desktop transport.",
+  "verification": "Exercise staged installation failures, interrupted refresh, live identity checks, cross-session isolation and existing update suites. Verify desktop activation independently.",
+  "not_tested": "No new field interaction or physical delivery claim."
+}

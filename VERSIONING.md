@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.164`
+- `1.0.165`
+
+1.0.165 verifies the installed release and the processes using it. It recovers stale desktop components, detects broken launchers and stages binaries and the dictionary index before replacement. The updater also accepts complete uppercase confirmation replies.
 
 1.0.164 repairs stale or missing Lay services during Plasma XRDP updates, restores Double Shift switching on remote keyboards and keeps terminal words and confirmed spelling corrections reversible.
 

@@ -1,5 +1,40 @@
 # Stable releases and menu auto-update
 
+## Installed files and loaded processes, 2026-12-15
+
+[Decision](decisions/2026-12-15-update-loaded-runtime.json). The first broken
+transition was after installation. The CLI reported 1.0.164 while the GNOME
+IBus owner still used an unlinked 1.0.157 executable. L1.1 and the online
+learner also held replaced files. Version discovery alone accepted this state.
+
+The binary installer prepares the ten executables, checks destinations and
+builds the index before publishing the binaries. It checks every launcher and
+compares installed bytes to a SHA-256 manifest made from staging. The manifest
+detects local damage. Release authenticity remains the pinned upstream tree.
+An interrupted sequence of renames still needs the install phase on retry.
+
+The interactive, automatic and resume paths verify files, refresh the current
+desktop, verify again after desktop activation and only then complete the
+receipt. A legacy caller delegates verification to the new installer. Matching
+versions with stale processes need no rebuild. A damaged installation goes
+through normal installation. A read-only check never initiates recovery.
+
+An ordinary desktop verifies the user, profile, desktop, executable and
+service identity. The kernel socket peer identifies the on-demand dictionary
+reader. Systemd owns the daemon and learner. An unreadable executable during
+execve triggers a bounded read retry. Only a still-stale owner can receive a
+second restart. The session bus identifies the IME independently of systemd.
+An owned composition defers retirement. An active Lay engine first hands off
+to the matching XKB language. A pinned stale reader can receive SIGKILL only
+after a TERM timeout and a fresh ownership check. No command restarts global
+IBus. XRDP keeps its dedicated activation and rollback owner.
+
+Local observations in `~/.cache/lay/development/update-loaded-ime-20261215/`
+include `live-before.log`, `live-restored.log`, `live-workers.log` and
+`installer-red.log`. They establish the original mismatch, targeted recovery
+and a separate partial-install defect. They do not establish physical input
+acceptance. Input authority, text delivery and layout policy are unchanged.
+
 ## Update identity and recovery, 2026-12-13
 
 [Decision](decisions/2026-12-13-stable-update-integrity.json). The 1.0.151

@@ -184,7 +184,13 @@ if [[ "$MODE" == --source-only ]]; then
     git merge --ff-only "$upstream"
     exit 0
 fi
-installed="$("$HOME/.local/bin/lay" --version)"
+installed_cli="$HOME/.local/bin/lay"
+if [[ -f "$HOME/.local/lib/lay/bin/.release-sha256" ]]; then
+    # A missing or misdirected launcher is itself repairable. Never use its
+    # version as authority for upgrades or downgrades.
+    installed_cli="$HOME/.local/lib/lay/bin/lay"
+fi
+installed="$("$installed_cli" --version)"
 [[ "$installed" == "lay "* ]] || {
     echo "Не удалось подтвердить версию установленного Lay." >&2; exit 1;
 }
@@ -305,6 +311,10 @@ refresh_xrdp() {
     /usr/bin/python3 -B "$source_dir/scripts/compat/lay_xrdp_refresh.py"
     echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
 }
+verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
+verify_release() {
+    /usr/bin/python3 -B "$verifier" "$1" "$version"
+}
 dedicated=0
 if xrdp_session; then
     dedicated=1
@@ -315,6 +325,7 @@ if xrdp_session; then
 fi
 resume=""
 session_only=0
+runtime_only=0
 pending_tag=""
 pending_commit=""
 if [[ "$relation" != newer ]]; then
@@ -345,7 +356,24 @@ if [[ "$relation" == current ]]; then
             "$(cat "$receipt")" != "$tag "* ]]; then
         resume="legacy"
     fi
-    if [[ -z "$resume" ]]; then
+    if [[ -z "$resume" && ( -e "$verifier" || -e "$HOME/.local/lib/lay/bin/.release-sha256" ||
+          "$SCRIPT" == "$HOME/.local/lib/lay/update.sh" ) ]]; then
+        if ! verify_release files; then
+            echo "Установленные файлы Lay требуют восстановления." >&2
+            resume=legacy
+        elif (( dedicated )) && [[ "$MODE" != --automatic ]] && ! verify_release xrdp-check; then
+            echo "Сеанс XRDP требует восстановления." >&2
+            [[ "$MODE" != --check ]] || exit 1
+            session_only=1
+        elif (( ! dedicated )) && ! verify_release check; then
+            echo "Сеанс Lay требует восстановления." >&2
+            [[ "$MODE" != --check ]] || exit 1
+            runtime_only=1
+        fi
+    fi
+    if (( runtime_only || session_only )); then
+        echo "Повторная сборка не требуется."
+    elif [[ -z "$resume" ]]; then
         # The same files may already be current in the other desktop.
         if [[ "$MODE" == --automatic && -s "$receipt" && -d "$source_dir" &&
               "$(cat "$receipt")" == "$tag "* ]] && (( dedicated )); then
@@ -365,6 +393,7 @@ else
 fi
 if [[ "$MODE" == --interactive || "$MODE" == --resume ]]; then
     prompt="Собрать и установить стабильный релиз?"
+    if (( runtime_only || session_only )); then prompt="Восстановить процессы Lay в этом сеансе?"; fi
     if [[ "$MODE" == --resume ]]; then
         prompt="Завершить установку $tag из локальной копии без проверки последней версии?"
     fi
@@ -374,6 +403,12 @@ if [[ "$MODE" == --interactive || "$MODE" == --resume ]]; then
         [yY]|[yY][eE][sS]|д|Д|да|дА|Да|ДА) ;;
         *) echo "Обновление отменено."; exit 0 ;;
     esac
+fi
+if (( runtime_only )); then
+    verify_release repair
+    verify_release check
+    echo "✓ процессы Lay соответствуют установленной версии $version"
+    exit 0
 fi
 if is_plasma && [[ "$MODE" != --automatic || -z "${INVOCATION_ID:-}" ]]; then
     regular_or_absent "$state_dir/kde-tray.log"
@@ -552,6 +587,10 @@ PY
 }
 
 if (( session_only )); then
+    [[ -s "$receipt" && "$(cat "$receipt")" == "$tag "* ]] || {
+        echo "Не подтверждена установленная версия для восстановления сеанса." >&2
+        exit 75
+    }
     read -r _ installed_commit < "$receipt"
     archive="$source_dir-archive-$installed_commit"
     if [[ -L "$HOME/.local/bin/lay-runtime-control" &&
@@ -565,6 +604,7 @@ if (( session_only )); then
         echo "Установленная версия не совпадает с исходниками обновления." >&2; exit 1;
     }
     refresh_xrdp
+    verify_release xrdp-check
     exit 0
 fi
 export GIT_TERMINAL_PROMPT=0
@@ -687,11 +727,16 @@ if [[ "$resume" == "desktop $tag $commit "* || "$resume" == "refresh $tag $commi
         echo "Завершите обновление в исходном графическом сеансе Lay." >&2
         exit 75
     fi
-else
+    if ! verify_release files; then
+        echo "Повторная установка повреждённых файлов Lay." >&2
+        resume=""
+    fi
+fi
+if [[ "$resume" != "desktop $target" && "$resume" != "refresh $target" ]]; then
     record_progress "$pending" "install $tag $commit"
     (
         cd "$source_dir"
-        bash ./install.sh --update
+        LAY_UPDATER_REFRESH=verified-v1 bash ./install.sh --update
     )
 fi
 actual="$("$HOME/.local/bin/lay" --version)"
@@ -704,10 +749,10 @@ fi
 # A separate XRDP instance can share a user manager with the local GNOME
 # desktop. Never direct its refresh at the other login's global unit.
 if (( dedicated )); then
+    verify_release files
     refresh_xrdp
-elif [[ "$resume" != "desktop $target" ]]; then
-    # Respect a stop performed while a long build was running.
-    systemctl --user try-restart lay-daemon
+else
+    verify_release repair
 fi
 record_progress "$pending" "desktop $target"
 if [[ "$kind" == kde ]]; then
@@ -715,11 +760,16 @@ if [[ "$kind" == kde ]]; then
 elif [[ "$kind" == gnome ]]; then
     bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
 fi
+if (( dedicated )); then
+    verify_release xrdp-check
+else
+    verify_release check
+fi
 record_progress "$receipt" "$tag $commit"
 rm -f -- "$pending"
 echo "✓ установлен стабильный Lay $version"
 if (( dedicated )); then
     echo "Демон, IME и трей Lay проверены в текущем сеансе XRDP. Глобальный IBus не перезапускался."
 else
-    echo "Активный IME продолжит текущую сессию ввода; глобальный IBus не перезапускался."
+    echo "Файлы и работающие процессы Lay проверены. Глобальный IBus не перезапускался."
 fi

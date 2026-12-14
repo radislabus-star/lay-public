@@ -63,9 +63,31 @@ class UpdateMenuTests(unittest.TestCase):
             'test -f "$HOME/unlocked" || exit 75\n'
             'echo refreshed >> "$HOME/extension-log"\n')
         (seed / 'Cargo.toml').write_text('[package]\nname = "lay"\nversion = "0.0.2"\n')
+        # This fake release has no binaries or desktop. Exercise the real
+        # updater/receipt phases with an independently failing process witness.
+        (seed / 'scripts/lay_update_runtime.py').write_text(textwrap.dedent("""\
+            from pathlib import Path
+            import subprocess, sys
+            home = Path.home()
+            stale = home / "stale"
+            action = sys.argv[1]
+            if (home / "bad-files").exists():
+                sys.exit(75)
+            if action == "repair" and stale.exists():
+                result = subprocess.call(["systemctl", "--user", "try-restart", "lay-daemon"])
+                if result:
+                    sys.exit(result)
+                if not (home / "stuck").exists():
+                    stale.unlink()
+            if action == "check" and stale.exists():
+                sys.exit(75)
+        """))
         (seed / 'install.sh').write_text(
             'test "$1" = --update || exit 66\n'
             'printf "%s" "$1" > "$HOME/installed"\n'
+            'mkdir -p "$HOME/.local/lib/lay/verify"\n'
+            'cp scripts/lay_update_runtime.py "$HOME/.local/lib/lay/verify/"\n'
+            'rm -f "$HOME/bad-files"; touch "$HOME/stale"\n'
             'printf \'#!/bin/bash\\necho "lay 0.0.2"\\n\' > "$HOME/.local/bin/lay"\n'
             'chmod +x "$HOME/.local/bin/lay"\n')
         self.git('add', '.', cwd=seed)
@@ -750,6 +772,44 @@ class UpdateMenuTests(unittest.TestCase):
             self.assertIn('Версия Lay изменилась', result.stderr)
             self.assertEqual(original, pending.read_bytes())
             self.assertFalse((self.home / 'installed').exists())
+
+    def test_matching_cli_stale_runtime_is_not_current_and_recovers_without_build(self):
+        self.update('--automatic')
+        (self.home / 'installed').unlink()
+        stale = self.home / 'stale'
+        stale.touch()
+        result = self.update('--check', expected=1)
+        self.assertNotIn('обновлений нет', result.stdout)
+        self.update('--interactive', input='n\n')
+        self.assertTrue(stale.exists())
+        self.update('--automatic')
+        self.assertFalse(stale.exists())
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_zero_exit_with_old_process_cannot_finish_update_or_desktop_retry(self):
+        (self.home / 'stuck').touch()
+        self.update('--automatic', expected=75)
+        pending = self.home / '.state/lay/pending-release'
+        self.assertTrue(pending.exists())
+        self.assertFalse((pending.parent / 'installed-release').exists())
+        (self.home / 'installed').unlink()
+        (self.home / 'stuck').unlink()
+        self.update('--automatic')
+        self.assertFalse(pending.exists())
+        self.assertFalse((self.home / 'installed').exists())
+
+    def test_same_version_damaged_files_force_install_even_after_desktop_failure(self):
+        self.env.update(XDG_CURRENT_DESKTOP='GNOME', DISPLAY=':602')
+        self.update('--automatic', expected=75)
+        (self.home / 'installed').unlink()
+        (self.home / 'bad-files').touch()
+        (self.home / 'unlocked').touch()
+        self.update('--automatic')
+        self.assertTrue((self.home / 'installed').exists())
+        (self.home / 'bad-files').touch()
+        self.update('--check', expected=1)
+        self.update('--automatic')
+        self.assertFalse((self.home / 'bad-files').exists())
 
     def test_partial_binary_install_retries_the_installer(self):
         seed = self.base / 'release-seed'

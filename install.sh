@@ -255,9 +255,17 @@ fi
 ln -sf "$DIR/scripts/lay-runtime-control.sh" ~/.local/bin/lay-runtime-control
 ln -sf "$DIR/scripts/lay-ime-client-setup.py" ~/.local/bin/lay-ime-setup
 mkdir -p "$HOME/.local/lib/lay"
+verify_dir="$HOME/.local/lib/lay/verify"
+mkdir -p "$verify_dir/compat"
+for helper in lay_session.py lay-runtime-control.sh compat/lay_xrdp_refresh.py lay_update_runtime.py; do
+    install -m 0644 "$DIR/scripts/$helper" "$verify_dir/$helper.tmp.$$"
+    mv -fT "$verify_dir/$helper.tmp.$$" "$verify_dir/$helper"
+    cmp -s "$DIR/scripts/$helper" "$verify_dir/$helper"
+done
 install -m 0755 "$DIR/update.sh" "$HOME/.local/lib/lay/.update.sh.tmp.$$"
-mv -f "$HOME/.local/lib/lay/.update.sh.tmp.$$" "$HOME/.local/lib/lay/update.sh"
-ln -sfn "$HOME/.local/lib/lay/update.sh" "$HOME/.local/bin/lay-update"
+mv -fT "$HOME/.local/lib/lay/.update.sh.tmp.$$" "$HOME/.local/lib/lay/update.sh"
+ln -sfnT "$HOME/.local/lib/lay/update.sh" "$HOME/.local/bin/lay-update"
+cmp -s "$DIR/update.sh" "$HOME/.local/bin/lay-update"
 ln -sf "$DIR/scripts/lay-kde-tray.py" ~/.local/bin/lay-kde-tray
 ln -sf "$DIR/scripts/lay-host-vm-guard.sh" ~/.local/bin/lay-host-vm-guard
 rm -f ~/.local/bin/lay-nanda-train ~/.local/bin/lay-nanda-eval ~/.local/bin/lay-nanda-loop
@@ -387,6 +395,14 @@ if command -v kbuildsycoca5 >/dev/null 2>&1; then
 fi
 
 if [ "$UPDATE_EXISTING" = 1 ]; then
+    # Older launchers only restart the daemon. Enforce the runtime contract
+    # here too when the caller does not own the new refresh phase.
+    release_version="$(awk -F '"' '/^version = "/ {print $2; exit}' "$DIR/Cargo.toml")"
+    action=files
+    if [[ "$install_session" != xrdp && "${LAY_UPDATER_REFRESH:-}" != verified-v1 ]]; then
+        action=repair
+    fi
+    /usr/bin/python3 -B "$verify_dir/lay_update_runtime.py" "$action" "$release_version"
     echo "✓ файлы Lay обновлены; настройка устройств и IBus сохранена"
     exit 0
 fi

@@ -1,0 +1,273 @@
+"""Verify installed files and service identity on an ordinary Lay desktop."""
+
+import hashlib
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+from lay_session import loaded_files, process_environment, same_desktop, same_profile
+
+LOCAL = Path.home() / ".local"
+BIN = LOCAL / "lib/lay/bin"
+PROC = Path("/proc")
+ENGINE = "lay-ibus-engine"
+SERVER = "lay-l1.1-serve"
+UNITS = {"lay-daemon": "lay-daemon.service", "lay-nanda-wave-train": "lay-l3-online.service"}
+NAMES = {"lay", ENGINE, SERVER, *UNITS, "lay-nanda-wave-eval", "lay-test-input",
+         "lay-ngram-corpus", "lay-memory-report", "lay-l1.1-restore"}
+LAYOUTS = {"lay-ime-us", "lay-ime-ru"}
+
+
+def output(*args):
+    return subprocess.check_output(args, timeout=12, text=True).strip()
+
+
+def require(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+def verify_files(version):
+    manifest = BIN / ".release-sha256"
+    require(manifest.is_file() and not manifest.is_symlink(), "нет списка контрольных сумм")
+    missing = NAMES.copy()
+    for line in manifest.read_text().splitlines():
+        digest, _, name = line.partition("  ")
+        require(name in missing and re.fullmatch("[0-9a-f]{64}", digest),
+                "некорректный список файлов Lay")
+        missing.remove(name)
+        binary = BIN / name
+        link = LOCAL / "bin" / name
+        require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK)
+                and link.is_symlink() and link.readlink() == binary, f"повреждён файл или ссылка {name}")
+        actual = hashlib.sha256()
+        with binary.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                actual.update(block)
+        require(actual.hexdigest() == digest, f"контрольная сумма {name} не совпадает")
+    require(not missing, "неполный комплект Lay")
+    for name in ("lay", "lay-daemon", ENGINE):
+        require(output(BIN / name, "--version") == f"{name} {version}",
+                f"версия {name} отличается от {version}")
+
+
+def loaded(pid, name):
+    """Only this user's canonical path, desktop and profile authorize recovery."""
+    process = PROC / str(pid)
+    link = process / "exe"
+    expected = BIN / name
+    require(pid > 1 and process.stat().st_uid == os.getuid()
+            and os.readlink(link).removesuffix(" (deleted)") == str(expected),
+            f"не подтверждён процесс {name} ({pid})")
+    peer = process_environment(process)
+    require(same_desktop(peer) and same_profile(peer), f"{name} из другого сеанса или профиля")
+    return link.samefile(expected)
+
+
+def unit_pid(unit):
+    data = dict(line.split("=", 1) for line in output(
+        "systemctl", "--user", "show", unit,
+        "--property=Id,LoadState,MainPID,ActiveState").splitlines())
+    if data["ActiveState"] == "inactive" and data["MainPID"] == "0":
+        return None
+    require(data["Id"] == unit and data["LoadState"] == "loaded"
+            and data["ActiveState"] == "active", f"служба {unit} не готова")
+    pid = int(data["MainPID"])
+    require(pid > 1 and any(line.endswith("/" + unit)
+                            for line in (PROC / str(pid) / "cgroup").read_text().splitlines()),
+            f"не подтверждена служба {unit}")
+    return pid
+
+
+def server_pid():
+    path = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "lay-l11.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+        peer.settimeout(2)
+        try:
+            peer.connect(str(path))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return None  # The dictionary service starts on demand.
+        pid, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        require(uid == os.getuid() and pid > 1, "не подтверждён владелец сокета L1.1")
+        return pid
+
+
+def engine_pid(*, idle=False):
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    registry = "org.freedesktop.DBus"
+    ime = "io.github.radislabus_star.LayIme"
+
+    def ask(method, key):
+        return bus.call_sync(registry, "/org/freedesktop/DBus", registry, method,
+                             GLib.Variant("(s)", (key,)), None,
+                             Gio.DBusCallFlags.NO_AUTO_START, 1500, None).unpack()[0]
+
+    if not ask("NameHasOwner", ime):
+        return None
+    owner = ask("GetNameOwner", ime)
+    pid = ask("GetConnectionUnixProcessID", owner)
+    if idle:
+        owns = bus.call_sync(owner, "/io/github/radislabus_star/LayIme", ime, "OwnsActiveText",
+                             None, None, Gio.DBusCallFlags.NO_AUTO_START, 1500, None).unpack()[0]
+        require(owns is False, "завершите ввод перед заменой IME")
+    require(ask("GetNameOwner", ime) == owner, "во время проверки сменился IME")
+    return pid
+
+
+def engine():
+    return output("ibus", "engine")
+
+
+def switch(layout, *, fallback=False):
+    # Reuse the runtime controller's language mapping and readback. Do not
+    # activate the desktop source again or restart IBus.
+    script = 'source "$1"; layout="$2"; '
+    if fallback:
+        script += 'layout="$(xkb_fallback_for_lay_ime "$layout")"; '
+    return output("bash", "-ec", script + 'sync_ibus_engine "$layout"; echo "$layout"',
+                  "lay-update", Path(__file__).with_name("lay-runtime-control.sh"), layout)
+
+
+def retire(pid, name, still_owned):
+    """Escalate only against the pinned stale reader, never a service group."""
+    fd = os.pidfd_open(pid)
+    try:
+        dead = select.poll()
+        dead.register(fd, select.POLLIN)
+        for action in (signal.SIGTERM, signal.SIGKILL):
+            if dead.poll(0):
+                return
+            require(still_owned() and not loaded(pid, name), f"владелец {name} изменился")
+            signal.pidfd_send_signal(fd, action)
+            if dead.poll(2500):
+                return
+        raise RuntimeError(f"не удалось завершить {name} ({pid})")
+    finally:
+        os.close(fd)
+
+
+def refresh_engine(pid, previous):
+    require(engine_pid(idle=True) == pid and engine() == previous, "сменился активный IME")
+    handoff = previous in LAYOUTS
+    safe = None
+    try:
+        safe = switch(previous, fallback=True) if handoff else previous
+        require(safe and safe not in LAYOUTS and engine() == safe, "IBus не подтвердил передачу ввода")
+        if engine_pid() == pid:
+            retire(pid, ENGINE, lambda: engine() == safe and engine_pid(idle=True) == pid)
+    finally:
+        # A concurrent user switch to another IME is not ours to undo.
+        if handoff and safe and engine() == safe:
+            switch(previous)
+    for _ in range(40):
+        current = engine_pid()
+        if engine() == previous and (current is None and not handoff
+                                     or current is not None and loaded(current, ENGINE)):
+            return
+        time.sleep(0.1)
+    raise RuntimeError("IBus не подтвердил новый IME и исходную раскладку")
+
+
+def refresh_unit(name, old):
+    unit = UNITS[name]
+    require(unit_pid(unit) == old and not loaded(old, name), f"сменился процесс {unit}")
+    if name == "lay-nanda-wave-train":
+        require(unit_pid(UNITS["lay-daemon"]), "L3 не должен запускать остановленный демон")
+    for operation in ("try-restart", "restart"):
+        try:
+            output("systemctl", "--user", operation, unit)
+        except subprocess.CalledProcessError:
+            if operation == "restart":
+                raise
+        # Type=simple can return during execve, while /proc/PID/exe is
+        # temporarily unreadable. Retry observation only, never restart a
+        # replacement PID or a unit that has been stopped in the meantime.
+        for attempt in range(20):
+            try:
+                current = unit_pid(unit)
+                require(current, f"служба {unit} остановлена")
+                if loaded(current, name):
+                    return
+                require(current == old, f"служба {unit} запустила другой файл")
+                break
+            except (FileNotFoundError, PermissionError, ProcessLookupError):
+                if attempt == 19:
+                    raise
+                time.sleep(0.1)
+    raise RuntimeError(f"служба {unit} продолжает использовать прежний файл")
+
+
+def snapshot():
+    processes = {name: unit_pid(unit) for name, unit in UNITS.items()}
+    processes[ENGINE] = engine_pid()
+    processes[SERVER] = server_pid()
+    desktop = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    layout = engine() if processes[ENGINE] or desktop else None
+    require(layout not in LAYOUTS or processes[ENGINE], "выбранный IME не подтвердил запуск")
+    for name, states in loaded_files(PROC, BIN).items():
+        # A second process may be a separate profile. Never stop it or infer
+        # ownership from its name alone.
+        require(len(states) <= int(bool(processes[name])), f"неоднозначный владелец {name} в сеансе")
+    return {key: (pid, loaded(pid, key)) for key, pid in processes.items() if pid}, layout
+
+
+def verify_runtime(repair):
+    before, layout = snapshot()
+    stale = {name: pid for name, (pid, matches) in before.items() if not matches}
+    if stale:
+        names = ", ".join(stale)
+        require(repair, f"работают старые файлы Lay — {names}")
+        print(f"Обнаружены старые процессы Lay — {names}. Восстанавливаю…", flush=True)
+        if ENGINE in before:
+            require(engine_pid(idle=True) == before[ENGINE][0], "сменился IME")
+        if SERVER in stale:
+            retire(stale[SERVER], SERVER, lambda: server_pid() == stale[SERVER])
+        for name in UNITS:
+            if name in stale:
+                refresh_unit(name, stale[name])
+        if ENGINE in stale:
+            refresh_engine(stale[ENGINE], layout)
+        after, selected = snapshot()
+        required = before.keys() & UNITS.keys()
+        require(required <= after.keys() and layout == selected
+                and all(match for _, match in after.values()), "замена процессов Lay не подтверждена")
+        before = after
+    for name, (pid, _) in before.items():
+        print(f"✓ {name} PID {pid} — установленный файл")
+
+
+def verify_xrdp():
+    # Read-only checks use the same dedicated session owner as activation.
+    from compat.lay_xrdp_refresh import ime_ready, inspect_unit, session_units
+    for unit, name in session_units().items():
+        state = inspect_unit(unit, name)
+        require(state and state[1], f"не подтверждён файл {unit}")
+        if name == ENGINE:
+            require(ime_ready(state[0], idle=False), "не подтверждён IME в сеансе XRDP")
+        print(f"✓ {unit} PID {state[0]} — установленный файл")
+
+
+def main(action, version):
+    verify_files(version)
+    if action == "files":
+        return
+    if action == "xrdp-check":
+        return verify_xrdp()
+    require(action in ("check", "repair"), "неизвестный режим проверки")
+    verify_runtime(action == "repair")
+
+
+if __name__ == "__main__":
+    try:
+        main(*sys.argv[1:])
+    except Exception as error:
+        print(f"Проверка Lay не завершена. {error}", file=sys.stderr)
+        sys.exit(75)

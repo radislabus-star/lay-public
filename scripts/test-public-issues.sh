@@ -16,6 +16,7 @@ search_quiet() {
 }
 
 python3 "$ROOT/tests/test_update_menu.py"
+python3 "$ROOT/tests/test_update_runtime.py"
 python3 "$ROOT/tests/test_auto_update.py"
 python3 "$ROOT/tests/test_xrdp_install.py"
 python3 "$ROOT/tests/test_session_services.py"

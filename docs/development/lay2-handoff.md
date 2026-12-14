@@ -1,3 +1,14 @@
+## 2026-12-15 — verify loaded desktop processes during update
+
+Work from `codex/update-loaded-ime-20261215`, based on 73645e1f. The
+confirmation spelling fix is included. The separate terminal hint experiment
+is excluded. See the [updater contract](../architecture/stable-auto-update-2026-10-19.md).
+Check installed executables and active owners on every activation and retry.
+Preserve the current language, deliberately stopped units, other desktops and
+unfinished input. Verification artifacts belong in
+`~/.cache/lay/development/update-loaded-ime-20261215/`. The version on disk
+does not validate the live session. Physical input routes are unchanged.
+
 ## 2026-12-14 — updater confirmation on top of 1.0.164
 
 The interactive and offline resume modes share one Bash case after read.
