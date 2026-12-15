@@ -89,6 +89,13 @@ class XrdpInstallTests(unittest.TestCase):
         self.assertEqual(self.events, [("stop", install.DAEMON, "old"),
                                       ("start", self.ime, "old"), ("start", self.daemon, "old")])
 
+    def test_existing_pair_recovery_never_installs_missing_units(self):
+        replace = self.mock("replace_session", return_value=True)
+        with patch.object(refresh, "inspect_unit", side_effect=[(71, False), None]):
+            with self.assertRaises(refresh.IncompletePair):
+                refresh.run(install=False, existing_only=True)
+        replace.assert_not_called()
+
     def test_failed_activation_restores_files_links_language_and_previous_services(self):
         self.lifecycle()
         install.confirm.side_effect = RuntimeError("no IME owner")
@@ -236,6 +243,96 @@ class XrdpInstallTests(unittest.TestCase):
             refresh.refresh()
         self.assertEqual(inspect.call_count, 4)
         manager.assert_not_called()
+
+    def stale_ime(self, engine="lay-ime-us"):
+        self.active_engine = engine
+        self.restart_calls = []
+        self.selection_calls = []
+        self.session = (12, 21)
+
+        def loaded(unit, name):
+            if unit == self.daemon:
+                return 71, True
+            return (82, True) if self.restart_calls else (72, False)
+
+        def restart(command, *units):
+            self.restart_calls.append((command, *units))
+            if self.active_engine in install.HANDOFF:
+                self.active_engine = None  # The old Lay service has just left the bus.
+
+        def select(name):
+            self.selection_calls.append(name)
+            self.active_engine = name
+
+        self.mock("verify_session", side_effect=lambda: self.session)
+        self.mock("installer_focused", return_value=True)
+        self.mock("output", side_effect=lambda *args: self.active_engine)
+        self.mock("select_engine", side_effect=select)
+        self.enter(patch.object(refresh, "inspect_unit", side_effect=loaded))
+        self.enter(patch.object(refresh, "manager", side_effect=restart))
+        self.enter(patch.object(refresh, "time"))
+        self.enter(patch.object(refresh, "ime_ready", return_value=True))
+
+    def test_stale_ime_refresh_preserves_original_language_and_healthy_daemon(self):
+        self.stale_ime()
+        def ready(pid, *, idle, updater_focused=False):
+            # The old field token is not valid while XKB owns the input.
+            if idle and self.active_engine in install.HANDOFF.values():
+                self.fail("idle queried after handoff")
+            return not idle or updater_focused
+        refresh.ime_ready.side_effect = ready
+        for language in ("lay-ime-us", "lay-ime-ru", "xkb:de::ger"):
+            with self.subTest(language=language):
+                self.active_engine = language
+                self.restart_calls.clear()
+                self.selection_calls.clear()
+                self.assertTrue(refresh.run(install=False))
+                self.assertEqual(self.active_engine, language)
+                self.assertEqual(self.restart_calls, [("try-restart", self.ime)])
+                expected = [install.HANDOFF[language], language] if language in install.HANDOFF else []
+                self.assertEqual(self.selection_calls, expected)
+
+    def test_stale_ime_refresh_never_restores_into_a_different_session(self):
+        self.stale_ime()
+        def switched(*args):
+            self.restart_calls.append(args)
+            self.session = (12, 22)
+        refresh.manager.side_effect = switched
+        with self.assertRaises(RuntimeError):
+            refresh.run(install=False)
+        self.assertEqual(self.selection_calls, ["xkb:us::eng"])
+
+    def test_stale_ime_refresh_requires_idle_input_before_handoff(self):
+        self.stale_ime()
+        refresh.ime_ready.return_value = False
+        with self.assertRaises(RuntimeError):
+            refresh.run(install=False)
+        self.assertEqual((self.restart_calls, self.selection_calls), ([], []))
+
+    def test_stale_ime_refresh_rechecks_input_before_selecting_xkb(self):
+        self.stale_ime()
+        refresh.ime_ready.side_effect = [True, False, False]
+        with self.assertRaises(RuntimeError):
+            refresh.run(install=False, existing_only=True)
+        self.assertEqual((self.restart_calls, self.selection_calls), ([], []))
+
+    def test_stale_ime_refresh_does_not_override_an_intervening_language(self):
+        self.stale_ime()
+        def switched(*args):
+            self.restart_calls.append(args)
+            self.active_engine = "xkb:de::ger"
+        refresh.manager.side_effect = switched
+        with self.assertRaises(RuntimeError):
+            refresh.run(install=False, existing_only=True)
+        self.assertEqual(self.selection_calls, ["xkb:us::eng"])
+        self.assertEqual(self.active_engine, "xkb:de::ger")
+
+    def test_stale_ime_refresh_rechecks_language_after_restart_failure(self):
+        self.stale_ime("lay-ime-ru")
+        refresh.manager.side_effect = RuntimeError("failed restart")
+        with self.assertRaisesRegex(RuntimeError, "failed restart"):
+            refresh.run(install=False)
+        self.assertEqual(self.selection_calls, ["xkb:ru::rus", "lay-ime-ru"])
 
     def test_release_regression_changed_bus_does_not_receive_rollback_language(self):
         self.lifecycle()

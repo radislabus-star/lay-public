@@ -888,6 +888,112 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual((self.home / 'extension-log').read_text(), 'refreshed\n')
         self.assertEqual((self.home / 'runtime-calls').read_text().count('try-restart'), 1)
 
+    def pending_desktop_in_another_login(self, *, stub_refresh=False):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0", DISPLAY=":0")
+        original_env = self.env.copy()
+        self.update("--automatic", expected=75)
+        verify = self.home / ".local/lib/lay/verify"
+        helper = verify / "compat/lay_xrdp_refresh.py"
+        helper.parent.mkdir()
+        shutil.copy2(ROOT / "scripts/lay_session.py", verify)
+        shutil.copy2(ROOT / "scripts/compat/lay_xrdp_refresh.py", helper)
+        if stub_refresh:
+            helper.write_text(textwrap.dedent("""\
+                from pathlib import Path
+                import sys
+                assert sys.argv[1:] == ["--existing"]
+                (Path.home() / "calls").open("a").write("refresh\\n")
+                (Path.home() / "xr-stale").unlink()
+            """))
+        pending = self.home / ".state/lay/pending-release"
+        self.assertTrue(pending.read_text().startswith("desktop v0.0.2 "))
+        receipt = pending.with_name("installed-release")
+        receipt.write_text("v0.0.1 " + self.git("rev-parse", "HEAD") + "\n")
+        (self.home / "installed").unlink()
+        (self.home / "runtime-calls").unlink()
+        (self.bin / "lay-runtime-control").symlink_to(self.cache / "scripts/lay-runtime-control.sh")
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XRDP_SESSION="5012", XDG_SESSION_ID="c123",
+                        DISPLAY=":652", WAYLAND_DISPLAY="", XDG_SESSION_TYPE="x11",
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/test-private",
+                        LAY_CONFIG_PATH=str(self.home / ".config/lay/xrdp.json"))
+        self.fail_git_fetch("network not expected", 7)
+        return original_env, pending, receipt
+
+    def test_xrdp_current_while_gnome_desktop_pending_preserves_both_receipts(self):
+        original_env, pending, receipt = self.pending_desktop_in_another_login()
+        saved = pending.read_bytes(), receipt.read_bytes()
+        for mode in ("--check", "--interactive"):
+            result = self.update(mode, input="y\n")
+            self.assertIn("XRDP", result.stdout)
+            self.assertIn("другом сеансе", result.stdout + result.stderr)
+            self.assertNotIn("установлен стабильный", result.stdout)
+            self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
+            self.assertFalse((self.home / "installed").exists())
+            self.assertFalse((self.home / "runtime-calls").exists())
+        self.env = original_env
+        (self.home / "unlocked").touch()
+        self.update("--resume", input="y\n")
+        self.assertFalse(pending.exists())
+        self.assertEqual(receipt.read_text().split(), ["v0.0.2", self.git("rev-parse", "HEAD", cwd=self.cache)])
+
+    def test_xrdp_stale_during_foreign_desktop_refuses_missing_pair(self):
+        _, pending, receipt = self.pending_desktop_in_another_login()
+        saved = pending.read_bytes(), receipt.read_bytes()
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        with verifier.open("a") as helper:
+            helper.write('if action == "xrdp-check": sys.exit(75)\n')
+        self.update("--check", expected=1)
+        self.update("--interactive", input="n\n")
+        calls = self.home / "runtime-calls"
+        self.assertFalse(calls.exists())
+        self.script("systemctl", 'echo "$*" >> "$HOME/runtime-calls"; echo LoadState=not-found')
+        result = self.update("--interactive", input="y\n", expected=75)
+        self.assertIn("неполная пара", result.stderr)
+        self.assertIn("lay-xrdp-c123-daemon.service", calls.read_text())
+        self.assertNotIn("try-restart lay-daemon", calls.read_text())
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
+        self.assertFalse((self.home / "installed").exists())
+
+    def test_xrdp_stale_during_foreign_desktop_rechecks_after_repair(self):
+        _, pending, receipt = self.pending_desktop_in_another_login(stub_refresh=True)
+        saved = pending.read_bytes(), receipt.read_bytes()
+        (self.home / "xr-stale").touch()
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        with verifier.open("a") as helper:
+            helper.write('if action == "xrdp-check":\n'
+                         '    (home / "calls").open("a").write("verify\\n")\n'
+                         '    if (home / "xr-stale").exists(): sys.exit(75)\n')
+        self.update("--interactive", input="y\n")
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["verify", "refresh", "verify"])
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse((self.home / "fetches").exists())
+
+    def test_xrdp_foreign_revalidates_launcher_before_repair(self):
+        _, pending, receipt = self.pending_desktop_in_another_login(stub_refresh=True)
+        saved = pending.read_bytes(), receipt.read_bytes()
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        with verifier.open("a") as helper:
+            helper.write('if action == "xrdp-check":\n'
+                         '    (home / ".local/bin/lay-runtime-control").unlink()\n'
+                         '    sys.exit(75)\n')
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertFalse((self.home / "calls").exists())
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
+
+    def test_xrdp_foreign_desktop_requires_exact_tree_and_files(self):
+        _, pending, receipt = self.pending_desktop_in_another_login()
+        saved = pending.read_bytes(), receipt.read_bytes()
+        (self.home / "bad-files").touch()
+        self.update("--interactive", input="y\n", expected=75)
+        (self.home / "bad-files").unlink()
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "wrong same-version tree", cwd=self.cache)
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
+        self.assertFalse((self.home / "runtime-calls").exists())
+        self.assertFalse((self.home / "installed").exists())
+
     def test_tray_process_failure_does_not_record_an_update(self):
         self.env.update(XDG_CURRENT_DESKTOP='plasmawayland')
         self.script('pgrep', 'exit 1')
@@ -1359,6 +1465,7 @@ exec /usr/bin/git "$@"''')
 
     def test_xrdp_refresh_is_bounded_to_the_proven_pair_and_checks_reloaded_files(self):
         import runpy
+        from types import SimpleNamespace
         from unittest.mock import patch
         with patch.object(sys, "path", list(sys.path)):
             module = runpy.run_path(str(ROOT / "scripts/compat/lay_xrdp_refresh.py"), run_name="fixture")
@@ -1404,7 +1511,11 @@ exec /usr/bin/git "$@"''')
         d = proc(111, daemon, "lay-daemon", True)
         proc(112, ime, "lay-ibus-engine", True)
         repaired = False
-        with patch.dict(os.environ, env, clear=True), patch.dict(refresh.__globals__, {
+        login = SimpleNamespace(verify_session=lambda: (1, 2), installer_focused=lambda: False,
+                                output=lambda *args: "xkb:de::ger", HANDOFF={},
+                                select_engine=lambda name: self.fail("unexpected engine change"))
+        with patch.dict(sys.modules, {"lay_xrdp_install": login}), \
+                patch.dict(os.environ, env, clear=True), patch.dict(refresh.__globals__, {
                 "manager": control, "PROC": self.base, "ime_ready": lambda pid, **kw: False,
                 "time": type("Clock", (), {"sleep": staticmethod(lambda _: None)})}):
             with self.assertRaises(RuntimeError):

@@ -391,3 +391,85 @@ On the private Mini worker all six input-access installer cases and four device 
 The X11 probe is checked separately in a private Plasma instance. It cannot certify Wayland event handling. Issue 83 remains open. On the separate GNOME 50.1 Wayland fixture with 1.0.166, both GTK backends received two left Shift pairs while focus stayed in the test field. The daemon had no keyboard device. Automatic Space corrected the word with Lay active. An isolated double Space test with automatic replacements disabled left both spaces. No change to gesture authority. The synthetic input receipt is in ~/.cache/lay/development/releases-166-171-20261215/rdp83/confirmed.txt.
 
 [Decision](decisions/2026-12-15-release-171.json). The original failures and passing cases are in before.log and after.log under ~/.cache/lay/development/releases-166-171-20261215/171/. Full build, desktop and publication results are recorded separately there.
+
+## 2026-12-15 · Shared installation and separate desktop activation
+
+[Decision](decisions/2026-12-15-xrdp-local-update.json). Integration preflight for
+a dedicated Plasma X11 login on Mini at 967458ec9e197bca36d2621266bdf367c00d4aef.
+One user, two buses, one installation. In the reported incident the shared
+1.0.171 files matched their manifests. The last completed receipt was 1.0.164.
+The pending desktop hash matched the locked local GNOME session. In the XRDP
+login a verified daemon was current, and the IME still mapped the old deleted
+executable. The menu asked for a build before rejecting the login. During
+scoped recovery the new IME acquired its bus name but IBus had no selected
+engine. The original lay-ime-us was restored and rechecked on the same bus.
+
+Only update.sh, scripts/compat/lay_xrdp_refresh.py and the corresponding
+tests/test_update_menu.py and tests/test_xrdp_install.py are in implementation
+scope. Keep the existing cancel, read-only check, updater lock, manifests,
+immutable tag and commit, same-profile service inspection, focus and idle
+guards. No changes to the launcher environment, GNOME extension, input
+drivers or text routes. The updater is outside the typing path. The candidate
+lattice, ranking, feedback, package and delta loading and per-key latency,
+allocation and RSS budgets are unchanged. Extra source and bus checks run
+only during maintenance. Retain the existing bounded waits.
+
+The old refusal protects other profiles but leaves the local processes stale.
+A lock preflight alone cannot cover a screen that locks during a build.
+Per-desktop copies of the release record require invalidation on every
+installation and a migration for this exact legacy case. Instead, use the
+existing session-only route for a verified current release on a separate
+dedicated desktop. Do not fetch, change the checkout, publish a receipt,
+clear a foreign retry or silently certify a failing desktop. A future release,
+changed source, failed verification or changed owner invalidates the narrow
+recovery. Retain ordinary refusal for a different version or profile.
+Changing an IBus selection can affect the wrong user during a race. Keep the
+existing verified KWin and private bus identities, check idle input, transfer
+only an active Lay engine to its matching XKB language and confirm the same
+engine and pair on return. Do not touch the keyboard during a status check.
+
+Acceptance requires every selected regression and the affected installer,
+runtime and menu suites. Check both recovery and refusal, exact record bytes,
+no mutation on check or cancellation, and the original owner's later retry.
+Keep the installed and private evidence distinct. Revert the two script
+changes together if identity or language preservation fails. No new
+persistent state to retire. A source change does not certify physical input.
+
+Evidence from the Mini, 2026-12-15. The initial seven tests against 967458ec
+reported seven assertion failures in six test methods, including both US
+and RU subtests. The busy-input control already passed. The first private
+KWin/X11 run exposed an additional failure. Once XKB took the field,
+InputState could no longer validate the retired Lay context. Recheck idle
+state before transfer, then verify the temporary engine, login, pair and
+unique bus owner without asking for the inactive field token. Respect an
+intervening user selection. Do not let a missing member invoke the full
+installer during an unrelated desktop's pending activation.
+
+The final menu handles an exact current desktop-phase retry from another
+login only in a dedicated XRDP interactive or read-only check, with a
+verified managed Git checkout. An offline archive remains outside this
+exception. The installed refresh helper must match its own manifest.
+Revalidate the pending identity, receipt, launcher, origin, checkout and
+files after confirmation. The original owner retains exclusive completion
+authority. Existing-only recovery rejects an incomplete pair.
+
+All 14 focused checks and all 369 checks in the isolated installer, tray,
+settings, runtime and update suites passed. In private Plasma, the installed
+helper replaced only the stale engine twice. The original lay-ime-ru and
+lay-ime-us each survived, with the same daemon, KWin, profile and IBus.
+The fixture substitutes login/session unit management with isolated child
+processes. It uses real KWin, Xorg, Konsole, IBus and Lay binaries. No field
+input or physical gesture claim. There is no change to dispatch, key
+handling, text or layout policy during normal typing. No release gate or
+new release claimed. Technical evidence and logs are retained under
+~/.cache/lay/development/cross-session-171-1797320675569/.
+
+### Update terminal output accepted on 2026-12-15
+
+Keep the installed version, stable version and release source in the menu's
+terminal. For each process that the verifier actually checked, show its name,
+PID and the result of comparing the running executable to the installed file.
+Keep the final outcome visible until Enter. Report only the services in the
+current scope. An XRDP session can confirm its own daemon and IME while another
+desktop's activation is outstanding. Do not hide pending work or report a
+successful file comparison for an absent or unverified process.

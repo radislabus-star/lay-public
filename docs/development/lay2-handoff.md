@@ -1,3 +1,31 @@
+## 2026-12-15 · Local Mini updater repair, pending the next bug-fix batch
+
+The 1.0.171 installer on the shared home left the locked GNOME desktop
+step pending. The KDE menu was the failing caller. A separate XRDP session
+can now check the same verified release and repair only its existing pair.
+The original desktop retains its pending step. Keep the accepted verbose
+terminal output with installed and stable versions, source, each verified
+process name and PID, and the final result.
+
+The Mini's live KDE daemon and IME matched the installed 1.0.171 files.
+The new tray registered with Plasma. The scoped updater and refresh helper
+were locally backported using the installer helper packaging step, with
+backups in ~/.local/state/lay/xrdp-update-171-backup-dwQ1Eq1n on Mini.
+The menu command in the tray environment returned 0 for both --check and
+--interactive. Both original release records were byte-identical afterwards.
+The locked GNOME activation is still outstanding. No global IBus restart,
+keystrokes in user windows, main workstation update, new tag or release.
+Do not count this as an additional published release. Keep the two defects
+in the next batch. Only a managed Git checkout is covered by this exception.
+
+[Decision](../architecture/decisions/2026-12-15-xrdp-local-update.json)
+and [verification scope](../architecture/stable-auto-update-2026-10-19.md).
+Local evidence at ~/.cache/lay/development/cross-session-171-1797320675569/,
+including live-updater-verified.log, mini-updater-hotfix.log and 172/worker/.
+The private run used real KWin, Konsole and IBus with simulated login and
+service management. 14 focused and 369 suite tests passed. No physical input
+acceptance is claimed. Public PR check at 2026-12-15T11:09:16+03:00 found 0.
+
 ## 2026-12-15 — 1.0.171 input access installation and diagnostics
 
 On the private Mini worker all six input-access installer cases and four device diagnostic cases failed with the earlier helpers and passed with the patch. The sandbox uses its own device nodes and substitutes administrative commands. Source and target preflight, failure of the second install, desktop selection, malformed replies and recovery messages remain independently observable. No change to logind policy, device permissions or run-time event acquisition.

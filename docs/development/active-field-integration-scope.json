@@ -1,12 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ce646a5b7d109dfdbd897089613bf1942fec0175",
+  "base": "967458ec9e197bca36d2621266bdf367c00d4aef",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/setup-input-access.sh",
-    "scripts/lay-input-access.py"
+    "update.sh",
+    "scripts/compat/lay_xrdp_refresh.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-release-171.json"
+  "decision": "docs/architecture/decisions/2026-12-15-xrdp-local-update.json"
 }

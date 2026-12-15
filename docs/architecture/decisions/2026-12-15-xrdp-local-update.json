@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "967458ec9e197bca36d2621266bdf367c00d4aef",
+  "title": "Repair a verified Plasma XRDP session while a separate desktop awaits activation",
+  "protected_paths": [
+    "update.sh",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "tests/test_update_menu.py",
+    "tests/test_xrdp_install.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "On Mini, the user timer installed 1.0.171 into the shared home. The GNOME shell was locked and its desktop step remained pending. Plasma offered to rebuild the same release, then rejected the login. Its daemon used 1.0.171 and the IME still used a deleted 1.0.164 executable. Restarting that IME left IBus without a selected engine even after both units reported current.",
+  "decision": "Use the existing session-only recovery for a current, independently verified dedicated XRDP login. Keep foreign release and desktop records intact. Require the exact managed tree and verified installed files. Only the original endpoint may complete its outstanding step. Preserve the active language through the dedicated IME replacement with the existing IBus handoff and session verification.",
+  "alternatives": "Deferring all installations during lock does not recover an already shared partial update. Per-login release receipts add a second installation history, invalidation and migration. A scoped same-build check uses the current release identity and live verified processes without introducing another release owner.",
+  "consequences": "Unverified, busy or changing sessions defer. Do not select an engine in another login. No GNOME extension changes, global IBus restart, service changes outside this session, new source of truth, per-key RPC, candidate, ranking, learning or delivery change. Roll back the scripts together. Do not change the last successful receipt or advance a foreign retry.",
+  "verification": "Compare the actual menu script with the previous version using isolated tagged repositories. Ensure original-owner completion remains possible and test mismatched source, read-only status, refused recovery, repeated verification, busy input and US/RU engine changes. Use private worker fixtures. Preserve live evidence separately in ~/.cache/lay/development/cross-session-171-1797320675569/.",
+  "not_tested": "No physical text or keystroke claim. The correction and text delivery routes are unchanged."
+}

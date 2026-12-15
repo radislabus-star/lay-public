@@ -308,8 +308,14 @@ else
     printf '=== проверка обновлений ===\nустановлено: %s\nстабильный релиз: %s\nисточник: %s\n' "$installed" "$version" "$source"
 fi
 refresh_xrdp() {
-    /usr/bin/python3 -B "$source_dir/scripts/compat/lay_xrdp_refresh.py"
-    echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
+    if [[ -n "$session_pin" ]]; then
+        # Run the verified helper shipped with this updater. Only its
+        # installer dependencies come from the pinned release directory.
+        PYTHONPATH="$source_dir/scripts/compat" /usr/bin/python3 -sB \
+            "${verifier%/*}/compat/lay_xrdp_refresh.py" --existing
+    else
+        /usr/bin/python3 -B "$source_dir/scripts/compat/lay_xrdp_refresh.py"
+    fi
 }
 verify_release() {
     /usr/bin/python3 -B "$verifier" "$1" "$version"
@@ -344,6 +350,26 @@ verify_managed_checkout() {
         echo "Отказ: исходники updater изменены; изменения сохранены." >&2; exit 1;
     }
 }
+# There is no global completion receipt yet. Only the exact installed
+# release, its active checkout and its unchanged desktop retry may be used.
+# Recheck after the prompt before allowing any operation on the session.
+verify_session_pin() {
+    local recorded="" launcher="$HOME/.local/bin/lay-runtime-control"
+    regular_or_absent "$pending"
+    regular_or_absent "$receipt"
+    if [[ -e "$receipt" ]]; then recorded="$(cat "$receipt")"; fi
+    verify_managed_checkout
+    if [[ ! -s "$pending" || "$(cat "$pending")" != "$record" ||
+          ( -e "$receipt" && ! "$recorded" =~ ^$identity$ ) ||
+          ( "$recorded" == "$tag "* && "$recorded" != "$session_pin" ) ||
+          ! -L "$launcher" || "$(readlink -f "$launcher")" != "$source_dir/scripts/lay-runtime-control.sh" ||
+          "$(git -C "$source_dir" remote get-url origin)" != "$repository" ||
+          "$(git -C "$source_dir" rev-parse --verify HEAD)" != "$pending_commit" ]]; then
+        echo "Не подтверждены файлы текущего выпуска для восстановления XRDP." >&2
+        exit 75
+    fi
+}
+
 dedicated=0
 if xrdp_session; then
     dedicated=1
@@ -352,8 +378,27 @@ if xrdp_session; then
         exit 75
     fi
 fi
+# A desktop retry belongs to the original graphical endpoint, even if a
+# different display for this user happens to run the next timer job.
+kind=other
+if is_plasma; then kind=kde
+elif [[ "${desktop,,}" =~ (^|:)gnome(:|-|$) ]]; then kind=gnome
+fi
+x_display="${DISPLAY:-}"
+bus="${DBUS_SESSION_BUS_ADDRESS:-}"
+profile=()
+if [[ -v LAY_CONFIG_PATH && "$LAY_CONFIG_PATH" != "$HOME/.config/lay/config.json" ]]; then
+    profile=("$LAY_CONFIG_PATH")
+fi
+endpoint="$(printf '%s\0' "$kind" "${WAYLAND_DISPLAY:-${x_display%.0}}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
+legacy_endpoint=""
+if (( dedicated )); then
+    legacy_endpoint="${endpoint%% *}"
+    endpoint="$(printf '%s\0' "$kind-xrdp-${XDG_SESSION_ID:-}" "${x_display%.0}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
+fi
 resume=""
 session_only=0
+session_pin=""
 runtime_only=0
 pending_tag=""
 pending_commit=""
@@ -378,7 +423,16 @@ if [[ "$relation" != newer && -e "$pending" ]]; then
 fi
 if [[ "$relation" == current ]]; then
     # Only the matching installed CLI may resume directly at desktop refresh.
-    if [[ -n "$pending_tag" ]]; then
+    if (( dedicated )) && valid_xrdp_endpoint &&
+       [[ ( "$MODE" == --interactive || "$MODE" == --check ) &&
+          "${record:-}" == "desktop $tag $pending_commit $previous_endpoint" &&
+          "$previous_endpoint" != "${endpoint%% *}" && "$previous_endpoint" != "$legacy_endpoint" ]]; then
+        # A separate desktop already verified the shared files. It still owns
+        # its pending activation. Only inspect or repair this login's pair.
+        echo "Обновление Lay в другом сеансе ожидает завершения. Проверяю только этот сеанс XRDP."
+        session_pin="$tag $pending_commit"
+        verify_session_pin
+    elif [[ -n "$pending_tag" ]]; then
         resume="$record"
     elif [[ -e "$receipt" && ! "$(cat "$receipt")" =~ ^$identity$ ]]; then
         # A partial receipt cannot prove a complete installation. Offer the
@@ -401,10 +455,11 @@ if [[ "$relation" == current ]]; then
             resume=legacy
         fi
     fi
-    if [[ -z "$resume" && ( -e "$verifier" || -e "$HOME/.local/lib/lay/bin/.release-sha256" ||
-          "$SCRIPT" == "$HOME/.local/lib/lay/update.sh" ) ]]; then
+    if [[ -z "$resume" && ( -n "$session_pin" || -e "$verifier" ||
+          -e "$HOME/.local/lib/lay/bin/.release-sha256" || "$SCRIPT" == "$HOME/.local/lib/lay/update.sh" ) ]]; then
         if ! verify_release files; then
             echo "Установленные файлы Lay требуют восстановления." >&2
+            [[ -z "$session_pin" ]] || exit 75
             resume=legacy
         elif (( dedicated )) && [[ "$MODE" != --automatic || ! -s "$receipt" || ! -d "$source_dir" ]] &&
                 ! verify_release xrdp-check; then
@@ -423,6 +478,9 @@ if [[ "$relation" == current ]]; then
     fi
     if (( runtime_only || session_only )); then
         echo "Повторная сборка не требуется."
+    elif [[ -n "$session_pin" ]]; then
+        echo "✓ В сеансе XRDP работают демон и IME Lay $version."
+        exit 0
     elif [[ -z "$resume" ]]; then
         # The same files may already be current in the other desktop.
         if [[ "$MODE" == --automatic && -s "$receipt" && -d "$source_dir" &&
@@ -463,7 +521,10 @@ fi
 if is_plasma && [[ "$MODE" != --automatic || -z "${INVOCATION_ID:-}" ]]; then
     regular_or_absent "$state_dir/kde-tray.log"
 fi
-if [[ -e "$source_dir" || -L "$source_dir" ]]; then
+if [[ -n "$session_pin" ]]; then
+    verify_session_pin
+    verify_release files
+elif [[ -e "$source_dir" || -L "$source_dir" ]]; then
     verify_managed_checkout
 else
     [[ "$MODE" != --resume ]] || { echo "Локальная копия Lay не найдена." >&2; exit 1; }
@@ -612,7 +673,7 @@ except Exception as error:
 PY
 }
 
-if (( session_only )); then
+if (( session_only )) && [[ -z "$session_pin" ]]; then
     [[ -s "$receipt" && "$(cat "$receipt")" == "$tag "* ]] || {
         echo "Не подтверждена установленная версия для восстановления сеанса." >&2
         exit 75
@@ -629,8 +690,11 @@ if (( session_only )); then
     [[ "$(cat "$receipt")" == "$tag $commit" ]] || {
         echo "Установленная версия не совпадает с исходниками обновления." >&2; exit 1;
     }
+fi
+if (( session_only )); then
     refresh_xrdp
     verify_release xrdp-check
+    echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
     exit 0
 fi
 export GIT_TERMINAL_PROMPT=0
@@ -748,28 +812,10 @@ record_progress() {
     printf '%s\n' "$2" > "$tmp"
     mv -fT -- "$tmp" "$1"
 }
-# A desktop retry belongs to the original graphical endpoint, even if a
-# different display for this user happens to run the next timer job.
-kind=other
-if is_plasma; then kind=kde
-elif [[ "${desktop,,}" =~ (^|:)gnome(:|-|$) ]]; then kind=gnome
-fi
-x_display="${DISPLAY:-}"
-bus="${DBUS_SESSION_BUS_ADDRESS:-}"
-profile=()
-if [[ -v LAY_CONFIG_PATH && "$LAY_CONFIG_PATH" != "$HOME/.config/lay/config.json" ]]; then
-    profile=("$LAY_CONFIG_PATH")
-fi
-endpoint="$(printf '%s\0' "$kind" "${WAYLAND_DISPLAY:-${x_display%.0}}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
 target="$tag $commit ${endpoint%% *}"
-legacy_endpoint=""
 if (( dedicated )); then
-    # Keep an XRDP retry separate from an ordinary desktop reusing its
-    # display. Migrate an older matching receipt only to the scoped refresh.
-    legacy="$target"
-    legacy_endpoint="${endpoint%% *}"
-    endpoint="$(printf '%s\0' "$kind-xrdp-$XDG_SESSION_ID" "${x_display%.0}" "${bus%%,guid=*}" "${profile[@]}" | sha256sum)"
-    target="$tag $commit ${endpoint%% *}"
+    # Migrate an older matching receipt only to the scoped refresh.
+    legacy="$tag $commit $legacy_endpoint"
     if [[ "$resume" == "desktop $legacy" || "$resume" == "refresh $legacy" ]]; then
         resume="refresh $target"
     fi

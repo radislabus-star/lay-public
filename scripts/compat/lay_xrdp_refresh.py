@@ -1,5 +1,6 @@
 """Refresh only the verified Lay pair on a dedicated Plasma/XRDP display."""
 
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 import re
@@ -99,6 +100,36 @@ def session_units():
     return {f"lay-xrdp-{session}-{role}.service": name for role, name in COMPONENTS}
 
 
+@contextmanager
+def preserve_engine(require_idle):
+    """Keep the original XRDP language selected when its IME leaves the bus."""
+    from lay_xrdp_install import HANDOFF, output, select_engine, verify_session
+
+    os.environ.pop("IBUS_ADDRESS", None)
+    session = verify_session()
+    original = output("ibus", "engine")
+    if not original or verify_session() != session or output("ibus", "engine") != original:
+        raise RuntimeError("сеанс или движок IBus изменился перед обновлением")
+    temporary = HANDOFF.get(original)
+    require_idle()
+    try:
+        if temporary:
+            select_engine(temporary)
+        if verify_session() != session or output("ibus", "engine") != (temporary or original):
+            raise RuntimeError("сеанс или движок IBus изменился перед перезапуском")
+        yield temporary is not None
+    finally:
+        if verify_session() != session:
+            raise RuntimeError("сеанс XRDP изменился при восстановлении IBus")
+        selected = output("ibus", "engine")
+        if temporary and selected == temporary:
+            select_engine(original)
+        elif selected != original:
+            raise RuntimeError("движок IBus изменился во время обновления")
+    if verify_session() != session or output("ibus", "engine") != original:
+        raise RuntimeError("не удалось подтвердить исходный движок IBus")
+
+
 def refresh():
     units = session_units()
 
@@ -114,25 +145,47 @@ def refresh():
         if not ime_ready(before[ime][0], idle=False) or snapshot() != before:
             raise RuntimeError("не подтверждён владелец IME в сеансе XRDP")
         return True
-    if snapshot() != before or not ime_ready(before[ime][0], idle=True):
-        raise RuntimeError("сеанс изменился или IME занят вводом")
-    # try-restart never starts an already stopped component. Successful
-    # dispatch does not mean that the new executable owns the IME yet.
-    manager("try-restart", *stale)
-    for _ in range(25):
-        time.sleep(0.2)
-        try:
-            after = snapshot()
-            if (all(state and state[1] for state in after.values())
-                    and ime_ready(after[ime][0], idle=False) and snapshot() == after):
-                return True
-        except UnitStarting:
-            # One restart only. Never issue another command or accept a stale PID.
-            continue
-    raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
+
+    def require_idle():
+        if snapshot() != before:
+            raise RuntimeError("сеанс изменился перед перезапуском")
+        if ime_ready(before[ime][0], idle=True):
+            return
+        from lay_xrdp_install import installer_focused
+        if not installer_focused() or not ime_ready(before[ime][0], idle=True, updater_focused=True):
+            raise RuntimeError("сеанс изменился или IME занят вводом")
+
+    require_idle()
+    transfer = preserve_engine(require_idle) if ime in stale else nullcontext(False)
+    with transfer as handed_off:
+        # InputState needs the active field. Once XKB has taken over, only
+        # the same units and the unique owner can be checked on the old IME.
+        if handed_off:
+            if snapshot() != before or not ime_ready(before[ime][0], idle=False):
+                raise RuntimeError("сменился владелец IME после передачи ввода")
+        else:
+            require_idle()
+        # try-restart never starts an already stopped component.
+        manager("try-restart", *stale)
+        for _ in range(25):
+            time.sleep(0.2)
+            try:
+                after = snapshot()
+                if (all(state and state[1] for state in after.values())
+                        and ime_ready(after[ime][0], idle=False) and snapshot() == after):
+                    break
+            except UnitStarting:
+                continue
+        else:
+            raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
+    if snapshot() != after or not ime_ready(after[ime][0], idle=False):
+        raise RuntimeError("состав служб XRDP изменился после восстановления")
+    return True
 
 
-def run(*, install):
+def run(*, install, existing_only=False):
+    if existing_only:
+        return refresh()
     if not install:
         try:
             return refresh()
@@ -144,9 +197,9 @@ def run(*, install):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] not in ([], ["--install"]):
-            raise SystemExit("usage: lay_xrdp_refresh.py [--install]")
-        run(install=bool(sys.argv[1:]))
+        if sys.argv[1:] not in ([], ["--install"], ["--existing"]):
+            raise SystemExit("usage: lay_xrdp_refresh.py [--install | --existing]")
+        run(install=sys.argv[1:] == ["--install"], existing_only=sys.argv[1:] == ["--existing"])
     except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Обновление Lay в сеансе XRDP отложено. {error}", file=sys.stderr)
         sys.exit(75)
