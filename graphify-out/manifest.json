@@ -2470,8 +2470,8 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797326360.0,
-    "ast_hash": "8d2ac6e67840f62cd70a8ff64bbc56fa",
+    "mtime": 1797336879.0,
+    "ast_hash": "20135a60c4b8c47d8231d65922e2bee2",
     "semantic_hash": ""
   },
   "HOW_IT_WORKS.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797325552.3862371,
-    "ast_hash": "e581c82d66f6920d1ecb69e4de95d83b",
+    "mtime": 1797326652.775397,
+    "ast_hash": "3f38df5b0269cca2da8d3a691064ef5a",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797324399.0,
-    "ast_hash": "6f313a7f26e007473e8bbffd912f6bef",
+    "mtime": 1797336854.0,
+    "ast_hash": "195bbd15198f995e103ba0fead052114",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10820,8 +10820,13 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797326535.0,
-    "ast_hash": "6409a21a2de7feaade42af0547fcb2de",
+    "mtime": 1797336879.0,
+    "ast_hash": "f8d01acdb296739b06d5688adddd3bae",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {
+    "mtime": 1797336854.0,
+    "ast_hash": "939fc83e61c78ba48c2f472c332f05ee",
     "semantic_hash": ""
   }
 }

@@ -286,6 +286,20 @@ Rules:
 - Never interpret a publication request as authorization to alter the accepted
   runtime or to prove the accepted behavior again.
 
+## Turn each Lay bug report into a check of the whole failure class
+
+- Before proposing a fix, map the report to the active field, entered text
+  and unaccepted suggestion. For issues outside input, use the owning
+  subsystem's checks. Name the first observable mismatch, matching test IDs
+  and whether coverage is complete, partial, missing or still unknown.
+- Ask whether the existing assertions would actually catch this failure.
+  Once the expected behaviour is clear, [expand the shared class](tests/manual/window_checklist.md#как-расширять-класс-проверок)
+  across applicable fields and clients. Keep the original reproduction,
+  a different example of the same failure and a nearby case that must still
+  work. Add a new class only for a distinct expectation. Avoid duplicate
+  cases per word or app. Verify that the regression detects the fault and
+  passes after repair. Record missing evidence explicitly.
+
 ## Route-sensitive verification — 2026-12-13
 
 - On the dedicated Mini, use the 20-CPU profile and 20 Cargo jobs. Parallelize

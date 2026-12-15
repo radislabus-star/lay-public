@@ -1,9 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "cb8c7c87b13abc8034cccec9fe60cef98ae1bea9",
+  "base": "e1bb2fc3704c035397e8e42b0fb258814178f4e9",
   "components": [
     "tooling"
   ],
   "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-15-window-checklist.json"
+  "decision": "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json"
 }

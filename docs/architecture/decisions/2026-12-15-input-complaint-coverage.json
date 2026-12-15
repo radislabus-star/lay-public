@@ -1,0 +1,13 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "e1bb2fc3704c035397e8e42b0fb258814178f4e9",
+  "title": "Expand regression coverage by failure class when handling reports",
+  "protected_paths": ["AGENTS.md", "tests/manual/window_checklist.md"],
+  "invariants": ["C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "A test can cover the same gesture or application and still miss a failure in a different state or an unchecked intermediate result. A list of individual examples leaves similar clients exposed.",
+  "decision": "Map each report to the relevant field, text and suggestion checks. Identify the first violated expectation and test coverage. Once the intended behaviour is established, extend the shared class across relevant variants. Preserve the original reproducer and a contrasting control. Create a separate class only for an independent requirement.",
+  "consequences": "Contributor instructions and the manual protocol change together. Keep existing scenario IDs and generated rows. Revert this documentation change as one unit if needed. No production edits or change to input, settings, installation or test authority.",
+  "verification": "Check the declared diff, document links, decision record, graph and identical generated worksheets for both quick and full plans. Review a visible hint before Shift and an accepted hint after Tab as separate states.",
+  "not_tested": "No live input or release checks. The change describes the handling of reports and makes no claim about client behaviour."
+}
