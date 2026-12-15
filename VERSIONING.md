@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.168`
+- `1.0.169`
+
+1.0.169 checks the current Plasma XRDP session during installation, readiness verification and rollback.
 
 1.0.168 preserves user terminal launchers, repairs executable permissions on the owned command, and checks the actual desktop menu constraints.
 

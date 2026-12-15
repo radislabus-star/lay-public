@@ -1,3 +1,14 @@
+## 2026-12-15 — 1.0.169 dedicated XRDP installation
+
+The private Mini fixtures reproduced ten failures in the original XRDP installer. All ten pass after the change. Verify manual activation against the same foreground terminal, login and private bus. Preserve model and data paths. Require consecutive readiness on the same pair and verify both services again after reading the engine. A rollback must stop only a replacement whose identity is known and avoid language commands in a different session.
+
+This evidence covers packaging, process ownership and deterministic service transitions. It does not certify a live desktop. Require a private Plasma X11 installation and rollback with the candidate binaries. No changes to typing, autocorrection, IME integration, gesture processing or text delivery.
+
+GitHub PR check 2026-12-15T02:49:10+03:00. Open requests 0.
+
+[Decision](../architecture/decisions/2026-12-15-release-169.json)
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/169/`.
+
 ## 2026-12-15 — 1.0.168 terminal client setup
 
 On the Mini the ten setup regression methods all fail on the preceding launcher code and pass with the repair. Preserve user commands, menu metadata, file modes, desktop line endings and existing login preferences. Confirm the real command in a disposable Plasma instance. Production desktops and live keyboard input remain out of scope.

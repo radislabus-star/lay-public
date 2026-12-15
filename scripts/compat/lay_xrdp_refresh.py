@@ -111,7 +111,7 @@ def refresh():
     ime = next(unit for unit, name in units.items() if name == "lay-ibus-engine")
     stale = [unit for unit, (_, current) in before.items() if not current]
     if not stale:
-        if not ime_ready(before[ime][0], idle=False):
+        if not ime_ready(before[ime][0], idle=False) or snapshot() != before:
             raise RuntimeError("не подтверждён владелец IME в сеансе XRDP")
         return True
     if snapshot() != before or not ime_ready(before[ime][0], idle=True):
@@ -123,12 +123,12 @@ def refresh():
         time.sleep(0.2)
         try:
             after = snapshot()
+            if (all(state and state[1] for state in after.values())
+                    and ime_ready(after[ime][0], idle=False) and snapshot() == after):
+                return True
         except UnitStarting:
             # One restart only. Never issue another command or accept a stale PID.
             continue
-        if (all(state and state[1] for state in after.values())
-                and ime_ready(after[ime][0], idle=False)):
-            return True
     raise RuntimeError("не удалось подтвердить загруженные файлы и владельца IME")
 
 

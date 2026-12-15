@@ -20,8 +20,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/metadata.json": {
-    "mtime": 1797290891.0,
-    "ast_hash": "598e8acc2896b93cca5565ae06eed493",
+    "mtime": 1797292168.0,
+    "ast_hash": "7f6c99ce853f431609d02102ccde619c",
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/prefs.js": {
@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/tray_support.js": {
-    "mtime": 1797290891.0,
-    "ast_hash": "9d62254aebc15264314575a7f83db9d4",
+    "mtime": 1797292168.0,
+    "ast_hash": "f4a5fc6b828f78f3b5f4af20b388f17c",
     "semantic_hash": ""
   },
   "install-extension.sh": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1797290891.0,
-    "ast_hash": "f1261bd52afd12790893e6f0b7368069",
+    "mtime": 1797292168.0,
+    "ast_hash": "cd9afd216b9f005a1e2c8f90db168cc0",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797290764.4939945,
-    "ast_hash": "25fda9155350bba87e11804b2683da0f",
+    "mtime": 1797292014.2086194,
+    "ast_hash": "aee5135476babe4d467824809bcd3fc1",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -7590,8 +7590,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/stable-auto-update-2026-10-19.md": {
-    "mtime": 1797290388.0,
-    "ast_hash": "96af63f203aabf4b50b5d2416f9747b8",
+    "mtime": 1797292168.0,
+    "ast_hash": "d15e8444dee85c2918f97cbd46d13508",
     "semantic_hash": ""
   },
   "docs/release-1.0.93.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797290891.0,
-    "ast_hash": "a9e710bb621e7a5a128187714c357fbd",
+    "mtime": 1797292168.0,
+    "ast_hash": "f99d2c4df6d4c666090036a97eeb6f8e",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797290876.0,
-    "ast_hash": "c030f5971cc766891a8a3d1f6d0f20b1",
+    "mtime": 1797292144.0,
+    "ast_hash": "b3a5655c9aa8b4ac6f0124594f639e1e",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10685,8 +10685,8 @@
     "semantic_hash": ""
   },
   "scripts/compat/lay_xrdp_refresh.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "18a7ae603c4b5ce2065d1e60dd8a4766",
+    "mtime": 1797291092.0,
+    "ast_hash": "61b40be676738728e63d6575954b239d",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-14-plasma-session-release.json": {
@@ -10715,8 +10715,8 @@
     "semantic_hash": ""
   },
   "scripts/compat/lay_xrdp_install.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "31df9d6108df109abaadba53fe12dc43",
+    "mtime": 1797291144.0,
+    "ast_hash": "3e49b00d4382f2e00dfb2b17e4d9bc75",
     "semantic_hash": ""
   },
   "scripts/compat/lay_xrdp_xkb.py": {
@@ -10750,8 +10750,8 @@
     "semantic_hash": ""
   },
   "tests/test_xrdp_install.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "9b240e6f97a632de3af8dbc3c755a44a",
+    "mtime": 1797291144.0,
+    "ast_hash": "462291fd27aaebbc6a0c54a020e83d9b",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-14-updater-confirmation.json": {
@@ -10787,6 +10787,11 @@
   "docs/architecture/decisions/2026-12-15-release-168.json": {
     "mtime": 1797290876.0,
     "ast_hash": "9573f06c3f2b665d834bab1fc3b24fa2",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-15-release-169.json": {
+    "mtime": 1797292144.0,
+    "ast_hash": "80d5efc832c676ebebd56c4ed6e2cf2a",
     "semantic_hash": ""
   }
 }

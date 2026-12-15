@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "8cc00df582736753a960cd2d2642a0d85902d9f8",
+  "title": "Protect the current XRDP login during update and rollback",
+  "protected_paths": [
+    "scripts/compat/lay_xrdp_install.py",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "tests/test_xrdp_install.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The dedicated updater can use the current directory for an empty model variable, replace a special file, share a redirected lock, start a process with different model paths or acknowledge a pair that ceased to be ready. Focus, bus and service ownership may change while the updater is waiting.",
+  "decision": "Use the existing dedicated XRDP installer and service verifier. Validate target kinds, environment, session and lock identity. Check the foreground terminal witness twice, require consecutive readiness and verify the same pair on return. Resolve a starting replacement during rollback. Check the session before selecting a language, including rollback.",
+  "alternatives": "Do not restart the common user service, change the input policy, or add a new observer. Keep the existing private bus and service manager boundaries.",
+  "consequences": "Operations can defer when login, bus, foreground, files or readiness changes. No change to ordinary GNOME paths or trigger and delivery routes. Only dedicated XRDP installation, rollback, and verification of the currently installed pair. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Exercise the real packager against temporary homes, timed service transitions and changes in ownership. Repeat private KWin X11 and IBus activation, forced failure and process rollback under distinct service names. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/169/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

@@ -59,7 +59,9 @@ class XrdpInstallTests(unittest.TestCase):
         self.mock("stop_replacement", side_effect=self.action("undo"))
         self.mock("output", side_effect=["lay-ime-ru", "lay-ime-ru", "xkb:ru::rus"])
         self.mock("select_engine", side_effect=self.action("select"))
-        self.mock("confirm")
+        ready = {install.ENGINE: (82, True), install.DAEMON: (81, True)}
+        self.mock("confirm", return_value=ready)
+        self.mock("inspect_unit", side_effect=lambda unit, name: ready[name])
 
     def test_partial_pair_and_orphan_are_retired_before_installing_and_verified_twice(self):
         self.lifecycle()
@@ -116,7 +118,7 @@ class XrdpInstallTests(unittest.TestCase):
         self.assertEqual(self.old.read_text(), "old")
         self.assertFalse(list(self.bin.parent.glob(".install-*")))
 
-    def test_real_packager_stages_links_and_preserves_identical_installed_files(self):
+    def stage_fixture(self):
         release = self.home / "release"
         release.mkdir()
         package = self.home / "package"
@@ -133,6 +135,10 @@ class XrdpInstallTests(unittest.TestCase):
                                                "b00361a396177a9cb410ff61f20015ad")
         stage = self.home / "stage"
         stage.mkdir()
+        return stage, release
+
+    def test_real_packager_stages_links_and_preserves_identical_installed_files(self):
+        stage, release = self.stage_fixture()
         files = install.prepare(stage)
         self.assertEqual(self.old.read_text(), "old")
         with ExitStack() as rollback:
@@ -145,6 +151,116 @@ class XrdpInstallTests(unittest.TestCase):
         (release / install.ENGINE).write_text("#!/bin/sh\necho 'lay-ibus-engine 1.0.150'\n")
         with self.assertRaisesRegex(RuntimeError, "версия"):
             install.prepare(self.home / "mixed-stage")
+
+    def test_release_regression_empty_model_directory_keeps_default_target(self):
+        stage, _ = self.stage_fixture()
+        os.environ["LAY_L2_MODEL_DIR"] = ""
+        targets = {dest for _, dest in install.prepare(stage)}
+        self.assertIn(self.home / ".local/share/lay/nanda_wave/l2/test.bin", targets)
+        self.assertTrue(all(dest.is_absolute() for dest in targets))
+
+    def test_release_regression_special_destination_must_survive_update(self):
+        stage, _ = self.stage_fixture()
+        pipe = self.bin / "lay"
+        os.mkfifo(pipe)
+        with self.assertRaises(RuntimeError):
+            install.prepare(stage)
+        self.assertTrue(pipe.is_fifo())
+
+    def test_release_regression_redirected_lock_never_authorizes_activation(self):
+        target = self.home / "foreign-file"
+        target.write_text("unchanged")
+        (self.bin.parent / ".xrdp-install.lock").symlink_to(target)
+        activate = self.mock("activate")
+        with self.assertRaises((OSError, RuntimeError)):
+            install.replace_session(self.units, install=False)
+        activate.assert_not_called()
+        self.assertEqual(target.read_text(), "unchanged")
+
+    def test_release_regression_start_inherits_session_model_and_cache_locations(self):
+        os.environ.update(LAY_L2_MODEL_DIR=str(self.home / "language models"),
+                          XDG_DATA_HOME=str(self.home / "data"), LAY_L11_SOCKET="private.sock")
+        os.environ.pop("XDG_CACHE_HOME", None)
+        with patch.object(install.subprocess, "run") as run:
+            install.start(self.ime, install.ENGINE)
+        args = run.call_args.args[0]
+        for key in ("LAY_L2_MODEL_DIR", "XDG_DATA_HOME", "LAY_L11_SOCKET"):
+            self.assertIn(f"--setenv={key}={os.environ[key]}", args)
+        self.assertIn("XDG_CACHE_HOME", next(v for v in args if "UnsetEnvironment" in v).split())
+
+    def test_release_regression_readiness_requires_consecutive_observations(self):
+        self.mock("time")
+        pair = [(71, True), (72, True)]
+        inspect = self.mock("inspect_unit", side_effect=[*pair, install.UnitStarting(), *pair, *pair])
+        self.mock("ime_ready", return_value=True)
+        install.confirm(self.units)
+        self.assertEqual(inspect.call_count, 7)
+
+    def test_release_regression_rollback_waits_for_verified_replacement(self):
+        self.mock("time")
+        inspect = self.mock("inspect_unit", side_effect=[install.UnitStarting(), (74, True)])
+        manager = self.mock("manager")
+        install.stop_replacement(self.ime, install.ENGINE)
+        manager.assert_called_once_with("stop", self.ime)
+        manager.reset_mock()
+        inspect.side_effect = [install.UnitStarting(), (75, False)]
+        install.stop_replacement(self.ime, install.ENGINE)
+        manager.assert_not_called()
+
+    def test_release_regression_installer_focus_changed_during_ancestry_walk(self):
+        self.mock("output", side_effect=["window id # 0x20", "pid = 175", "window id # 0x30"])
+        self.mock("process_environment", return_value=self.env)
+        with patch.object(os, "isatty", return_value=True), patch.object(os, "getppid", return_value=175), \
+                patch.object(os, "tcgetpgrp", return_value=os.getpgrp()):
+            self.assertFalse(install.installer_focused())
+
+    def test_release_regression_ibus_daemon_from_another_login_rejected(self):
+        current = dict(Remote="yes", Type="x11", Service="xrdp-sesman", Active="yes", Display=":17")
+        self.mock("login", side_effect=[current, current, current,
+                                        dict(Type="tty", Service="sshd", State="closing")])
+        self.mock("output", side_effect=["(uint32 48,)", "unix:path=/private/bus"] * 2)
+        self.mock("peer", side_effect=[self.env, dict(self.env, XDG_SESSION_ID="other")] * 2)
+        with patch.object(install.socket, "socket") as sock:
+            sock.return_value.__enter__.return_value.getsockopt.return_value = install.struct.pack(
+                "3i", 49, os.getuid(), os.getgid())
+            with self.assertRaises(RuntimeError):
+                install.verify_session()
+            self.assertEqual(install.verify_session(), (48, 49))
+
+    def test_release_regression_refresh_cannot_confirm_departed_daemon(self):
+        manager = self.enter(patch.object(refresh, "manager"))
+        self.enter(patch.object(refresh, "ime_ready", return_value=True))
+        inspect = self.enter(patch.object(refresh, "inspect_unit", side_effect=[
+            (71, True), (72, True), None, (72, True)]))
+        with self.assertRaises(RuntimeError):
+            refresh.refresh()
+        self.assertEqual(inspect.call_count, 4)
+        manager.assert_not_called()
+
+    def test_release_regression_changed_bus_does_not_receive_rollback_language(self):
+        self.lifecycle()
+        install.verify_session.side_effect = [(12, 21)] * 2 + [(12, 25)] * 4
+        with self.assertRaisesRegex(RuntimeError, "изменился"):
+            install.activate(self.units, [(self.new, self.old)])
+        self.assertEqual([x[1] for x in self.events if x[0] == "select"], ["xkb:ru::rus"])
+        self.assertNotIn(("start", self.daemon, "old"), self.events)
+        self.assertNotIn(("start", self.ime, "old"), self.events)
+        self.assertEqual(self.old.read_text(), "old")
+
+    def test_bus_changes_during_final_confirmation(self):
+        self.lifecycle()
+        install.verify_session.side_effect = [(12, 21)] * 3 + [(13, 25)] * 4
+        with self.assertRaisesRegex(RuntimeError, "изменился"):
+            install.activate(self.units, [(self.new, self.old)])
+        self.assertEqual(self.old.read_text(), "old")
+        self.assertEqual([x[1] for x in self.events if x[0] == "select"], ["xkb:ru::rus", "lay-ime-ru"])
+
+    def test_disappearing_process_during_last_bus_check_rolls_back_files(self):
+        self.lifecycle()
+        install.inspect_unit.side_effect = [None, (82, True)]
+        with self.assertRaisesRegex(RuntimeError, "состав служб"):
+            install.activate(self.units, [(self.new, self.old)])
+        self.assertEqual(self.old.read_text(), "old")
 
     def test_unrelated_window_is_not_the_installers_foreground_terminal(self):
         self.mock("output", side_effect=["window id # 0x200000", "pid = 175"])

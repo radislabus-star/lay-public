@@ -1,11 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f2a080354526aaecb35395ffdd88a5f81b774fba",
+  "base": "8cc00df582736753a960cd2d2642a0d85902d9f8",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-ime-client-setup.py"
+    "scripts/compat/lay_xrdp_install.py",
+    "scripts/compat/lay_xrdp_refresh.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-release-168.json"
+  "decision": "docs/architecture/decisions/2026-12-15-release-169.json"
 }

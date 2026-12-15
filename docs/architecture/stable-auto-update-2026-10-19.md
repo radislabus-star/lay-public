@@ -367,3 +367,11 @@ stand-ins and isolated desktop activation. No changes to gesture, composition
 or delivery. See the [decision](decisions/2026-12-15-release-167.json).
 The reproducible test identities, first-failure output and checks are kept
 under ~/.cache/lay/development/releases-166-171-20261215/167/.
+
+## 2026-12-15 · 1.0.169 dedicated XRDP installation
+
+The private Mini fixtures reproduced ten failures in the original XRDP installer. All ten pass after the change. Verify manual activation against the same foreground terminal, login and private bus. Preserve model and data paths. Require consecutive readiness on the same pair and verify both services again after reading the engine. A rollback must stop only a replacement whose identity is known and avoid language commands in a different session.
+
+This evidence covers packaging, process ownership and deterministic service transitions. It does not certify a live desktop. Require a private Plasma X11 installation and rollback with the candidate binaries. No changes to typing, autocorrection, IME integration, gesture processing or text delivery.
+
+[Decision](decisions/2026-12-15-release-169.json). The original failures and passing cases are in before.log and after.log under ~/.cache/lay/development/releases-166-171-20261215/169/. Full build, desktop and publication results are recorded separately there.
