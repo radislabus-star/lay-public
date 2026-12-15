@@ -1,5 +1,13 @@
 # Native application IME acceptance
 
+Start each affected field with **Double Shift**, then **Tab**, using the
+[shared window checklist](window_checklist.md). Keep a separate worksheet
+per session and target, including each terminal and its actual line editor.
+Verify field identity, typed text and the unaccepted visible suffix before
+DS15/DS16 and TAB01/TAB02. Keep the two actions in separate trials. Capture
+both intermediate states, including the next decoded key in each direction.
+Retain the full native protocol and C10 evidence independently of that plan.
+
 Run on the authorized remote machine, in newly created owned test windows and profiles. Freeze exact IME/daemon hashes, source archive, configuration and app versions before input. Preserve normal client transport selection; never change IME routes or add app-specific production bypasses to obtain PASS.
 
 ## Scope

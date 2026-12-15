@@ -1,8 +1,10 @@
 """Source checks of the manual observer; no browser or production IME launch."""
 from html.parser import HTMLParser
 from pathlib import Path
+import csv
 import subprocess
 import re
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,12 +29,61 @@ class Fields(HTMLParser):
 
 
 class FirefoxDoubleShiftProbeTests(unittest.TestCase):
+    def worksheet(self, *args):
+        run = subprocess.run([sys.executable, str(PAGE.with_name("window_checklist.py")),
+                              "--session", "KDE XRDP", *args], capture_output=True,
+                             text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        rows = list(csv.DictReader(run.stdout.splitlines(), delimiter="\t"))
+        keys = {(r["target"], r["mode"], r["field"], r["case"]) for r in rows}
+        self.assertEqual(len(keys), len(rows))
+        for row in rows:
+            self.assertEqual(row["session"], "KDE XRDP")
+            self.assertEqual(row["status"], "NOT_TESTED")
+            for name in ("focus", "caret_selection", "committed", "typed_ime", "suggestion",
+                         "actual", "layout_next_key", "latency_ms", "first_failure", "evidence"):
+                self.assertEqual(row[name], "")
+            self.assertTrue(row["action"] and row["expected"])
+        return rows
+
+    def test_quick_worksheet_starts_with_shift_then_tab_per_target(self):
+        rows = self.worksheet("--target", "Konsole/Bash", "--target", "Kitty/Bash",
+                              "--target", "Kitty/Zsh")
+        self.assertEqual(len(rows), 33)
+        for target in ("Konsole/Bash", "Kitty/Bash", "Kitty/Zsh"):
+            self.assertEqual([r["case"] for r in rows if r["target"] == target],
+                             ["DS01", "DS02", "DS15", "DS16", "DS03", "DS04", "DS05",
+                              "TAB01", "TAB02", "TAB03", "VIS01"])
+
+    def test_full_worksheet_separates_fields_modes_and_actual_clients(self):
+        rows = self.worksheet("--full", "--browser", "Firefox", "--browser", "Chrome",
+                              "--target", "KWrite")
+        self.assertEqual(len(rows), (2 * (3 * 10 + 1) + 1) * 32)
+        for browser in ("Firefox", "Chrome"):
+            draft = [r for r in rows if r["target"] == browser and r["field"] == "whatsapp-web-draft"]
+            self.assertEqual(len(draft), 32)
+            self.assertEqual({r["mode"] for r in draft}, {"application"})
+            self.assertIn("DS15", {r["case"] for r in draft})
+            for mode in ("normal", "private", "fullscreen"):
+                group = [r for r in rows if r["mode"] == mode and r["target"] == browser]
+                self.assertEqual(len(group), 320)
+                self.assertEqual(len({r["field"] for r in group}), 10)
+                self.assertIn("iframe-rich", {r["field"] for r in group})
+                self.assertIn("HYP01", {r["case"] for r in group})
+                self.assertNotIn("wechat-e", str(group))
+
+    def test_worksheet_refuses_an_empty_run(self):
+        run = subprocess.run([sys.executable, str(PAGE.with_name("window_checklist.py")),
+                              "--session", "KDE XRDP"], capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(run.stdout, "")
+
     def test_observer_semantic_contract(self):
         result = subprocess.run(["node", "--test", "--test-reporter=tap", str(PROOF)], cwd=ROOT,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         counts = dict(re.findall(r"^# (tests|pass|fail|skipped) (\d+)$", result.stdout, re.M))
-        self.assertEqual(counts, {"tests": "49", "pass": "49", "fail": "0", "skipped": "0"}, result.stdout)
+        self.assertEqual(counts, {"tests": "66", "pass": "66", "fail": "0", "skipped": "0"}, result.stdout)
 
     def test_page_has_all_ten_expected_field_cards(self):
         parser = Fields()
@@ -67,9 +118,12 @@ class FirefoxDoubleShiftProbeTests(unittest.TestCase):
                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         import json
-        self.assertEqual(json.loads(result.stdout), ["greeting", "short", "long", "mixed-case", "previous-word", "english-first",
+        self.assertEqual(json.loads(result.stdout), ["greeting", "short", "long", "mixed-case", "previous-word", "english-first", "hyphen",
                         "space-en-ru", "space-ru-en", "clean-en", "typo-undo", "moved-boundary", "completion-tab",
-                        "caret-edit", "selection-replace", "focus-return"])
+                        "caret-edit", "selection-replace", "focus-return",
+                        "typo-cycle", "layout-cycle", "completion-tab-second", "completion-tab-next",
+                        "short-first", "short-context", "hyphen-clean", "hyphen-flip",
+                        "hint-shift", "hint-shift-second"])
 
     def test_chrome_entry_uses_the_same_page_and_observer(self):
         entry = (ROOT / "tests/manual/chrome_double_shift.html").read_text()

@@ -38,12 +38,12 @@
         sequence = plan.sequence;
         const observationLimit = sequence === "burst5" ? 512 : Math.max(128, stages[0].text.length * 12);
         const state = { ...plan, fieldId, status: "RUNNING", step: 0, stageCount: stages.length, milestones: [], observations: [], timings: [], operationTimings: [], burstTargets: [], focusVisitedField: null, reason: null };
-        let pressed = new Set(), taps = 0, shiftSide = null, decoderKey = false, backspaceKey = false;
+        let pressed = new Set(), taps = 0, shiftSide = null;
         let pairStart = null, secondDownAt = null, firstTargetAt = null, pairs = [];
         let requiredKeys = 0, triggerAt = null;
         const phase = () => stages[state.step] || null;
         function stop(reason, status = "BLOCKED") { if (!TERMINAL.has(state.status)) { state.status = status; state.reason = reason; } }
-        const preconditionPending = () => Boolean(phase()?.preconditionReason && requiredKeys === 0);
+        const preconditionPending = () => Boolean(phase()?.preconditionReason && requiredKeys === 0 && !taps && !pressed.size);
         function reportFailure() {
             if (TERMINAL.has(state.status)) return;
             if (preconditionPending()) stop(phase().preconditionReason);
@@ -75,7 +75,10 @@
             if (state.step > 0 && state.stablePrefix && !snapshot.text.startsWith(state.stablePrefix)) {
                 stop("PREVIOUS_TEXT_CHANGED", "FAIL_VISIBLE"); return;
             }
-            if (stage.id.startsWith("decoder_") && decoderKey && snapshot.text === stage.wrongText) {
+            if (stage.forbiddenTargets && (taps || pressed.size) && stage.forbiddenTargets.includes(snapshot.text.trimEnd())) {
+                stop("UNACCEPTED_HINT_INSERTED", "FAIL_VISIBLE"); return;
+            }
+            if (stage.id.startsWith("decoder_") && requiredKeys && snapshot.text === stage.wrongText) {
                 stop("NEXT_LETTER_WRONG_LAYOUT", "FAIL_VISIBLE"); return;
             }
             if (stage.focusEvent) {
@@ -84,7 +87,8 @@
                 if (stage.id === "return_focus" && !state.focusVisitedField) { stop("OTHER_FIELD_FOCUS_UNOBSERVED"); return; }
             }
             if (stage.requiredKey && requiredKeys < (stage.requiredKey.count || 1)) {
-                if (stage.operation && snapshot.text === stage.text && ["input", "compositionend"].includes(snapshot.event)) stop("REQUIRED_TRIGGER_UNOBSERVED");
+                if ((stage.operation || stage.id.startsWith("erase_") || stage.id.startsWith("decoder_")) &&
+                    snapshot.text === stage.text && ["input", "compositionend"].includes(snapshot.event)) stop("REQUIRED_TRIGGER_UNOBSERVED");
                 return;
             }
             if (stage.caret !== undefined || stage.selection) {
@@ -94,12 +98,13 @@
                 } else if (snapshot.caret !== stage.caret || snapshot.anchor !== stage.caret) return;
             }
             if (stage.composing !== undefined && snapshot.composing !== stage.composing) return;
+            const secondHeld = taps % 2 === 1 && pressed.size > 0;
             if (stage.id === "toggle_burst5") {
                 const expected = state.burstTargets.length % 2 === 0 ? stage.text : stage.alternateText;
                 if (state.burstTargets.length < 5 && snapshot.text === expected) {
                     const index = state.burstTargets.length;
-                    const pair = pairs[index] || (pairs.length === index && pairStart !== null ? { firstDownAt: pairStart } : null);
-                    if (!pair || (Number.isFinite(snapshot.at) && Number.isFinite(pair.firstDownAt) && snapshot.at < pair.firstDownAt)) {
+                    const pair = pairs[index] || (pairs.length === index && secondHeld ? { secondDownAt } : null);
+                    if (!pair || (Number.isFinite(snapshot.at) && Number.isFinite(pair.secondDownAt) && snapshot.at < pair.secondDownAt)) {
                         stop("TARGET_WITHOUT_CORRESPONDING_PAIR", "FAIL_VISIBLE"); return;
                     }
                     if (firstTargetAt === null && Number.isFinite(snapshot.at)) firstTargetAt = snapshot.at;
@@ -112,11 +117,16 @@
                 if (state.timings.some((x, i) => i < 4 && Number.isFinite(x.firstTargetAt) && Number.isFinite(pairs[i + 1]?.firstDownAt) && x.firstTargetAt >= pairs[i + 1].firstDownAt)) {
                     stop("TARGET_NOT_READY_BEFORE_NEXT_PAIR", "FAIL_VISIBLE"); return;
                 }
-            } else if (stage.id.startsWith("toggle_") && snapshot.text === stage.text && firstTargetAt === null && Number.isFinite(snapshot.at)) firstTargetAt = snapshot.at;
+            } else if (stage.id.startsWith("toggle_")) {
+                // A spontaneous reversal after undo can match the next target.
+                // An early paint is admissible only after the second keydown.
+                if (snapshot.text !== stage.text) firstTargetAt = null;
+                else if (!pairs.length && !secondHeld) {
+                    stop("TARGET_WITHOUT_CORRESPONDING_PAIR", "FAIL_VISIBLE"); return;
+                } else if (firstTargetAt === null && Number.isFinite(snapshot.at)) firstTargetAt = snapshot.at;
+            }
             if (snapshot.text !== stage.text) return;
             if (stage.id.startsWith("toggle_") && (taps !== (sequence === "burst5" ? 10 : 2) || pressed.size !== 0)) return;
-            if (stage.id.startsWith("decoder_") && !decoderKey) return;
-            if (stage.id.startsWith("erase_") && !backspaceKey && snapshot.inputType !== "deleteContentBackward") return;
             if (stage.id.startsWith("toggle_") && sequence !== "burst5") state.timings.push(timing(pairs[0] || {}, { text: stage.text, at: firstTargetAt }));
             if (stage.operation) {
                 const delta = Number.isFinite(snapshot.at) && Number.isFinite(triggerAt) ? snapshot.at - triggerAt : null;
@@ -125,7 +135,7 @@
             }
             state.milestones.push({ stage: stage.id, ...snapshot, shiftTaps: stage.id.startsWith("toggle_") ? taps : null });
             state.step += 1;
-            pressed = new Set(); taps = 0; shiftSide = null; decoderKey = false; backspaceKey = false;
+            pressed = new Set(); taps = 0; shiftSide = null;
             pairStart = null; secondDownAt = null; firstTargetAt = null; pairs = [];
             requiredKeys = 0; triggerAt = null;
             if (state.step === stages.length) state.status = "PASS_DOM";
@@ -148,6 +158,9 @@
                     requiredKeys >= (stage.requiredKey.count || 1)) {
                     stop("UNEXPECTED_KEY_DURING_ACTION"); return;
                 }
+                if (!requiredKeys && snapshot.text !== state.milestones.at(-1)?.text) {
+                    stop("ACTION_SOURCE_CHANGED"); return;
+                }
                 requiredKeys += 1;
                 if (triggerAt === null && Number.isFinite(snapshot.at)) triggerAt = snapshot.at;
             }
@@ -156,6 +169,9 @@
             }
             if (stage.id.startsWith("toggle_") && /^Shift(Left|Right)$/.test(event.code) && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
                 if (event.type === "keydown") {
+                    if (stage.forbiddenTargets && !pressed.size && snapshot.text !== state.milestones.at(-1)?.text) {
+                        stop("ACTION_SOURCE_CHANGED"); return;
+                    }
                     if (shiftSide && shiftSide !== event.code) { stop("MIXED_SHIFT_SIDES"); return; }
                     if (!pressed.size) { if (taps % 2 === 0) pairStart = snapshot.at; else secondDownAt = snapshot.at; }
                     shiftSide = event.code; pressed.add(event.code);
@@ -166,10 +182,6 @@
                         pairStart = null; secondDownAt = null;
                     }
                 }
-            }
-            if (event.type === "keydown" && !event.ctrlKey && !event.altKey && !event.metaKey) {
-                if (event.code === "KeyZ") decoderKey = true;
-                if (event.code === "Backspace") backspaceKey = true;
             }
             observe(observed);
         }
@@ -228,6 +240,7 @@
         const current = FIELD_IDS.map(id => [...records].reverse().find(r => r.fieldId === id && r.batch === batch));
         const count = status => current.filter(r => r && r.status === status).length;
         byId("summary").textContent = `Пройдено: ${count("PASS_DOM")} · Сбой: ${count("FAIL_REPORTED") + count("FAIL_VISIBLE")} · Прервано: ${count("BLOCKED")} · Не проверено: ${current.filter(r => !r || r.status === "RUNNING").length}`;
+        if (active?.state.hintWitness) byId("summary").textContent += " · Только DOM. Видимость подсказки сверить по кадру.";
         const speed = summarizeTimings(current.filter(Boolean));
         const ms = value => value === null ? "—" : Math.round(value) + " мс";
         byId("speed").textContent = `Скорость по событиям браузера: медиана ${ms(speed.medianMs)} · p95 ${ms(speed.p95Ms)} · максимум ${ms(speed.maxMs)} · замеров ${speed.samples} · без замера ${speed.missing}`;

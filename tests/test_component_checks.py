@@ -16,6 +16,23 @@ SPEC.loader.exec_module(component)
 
 
 class ComponentChecks(unittest.TestCase):
+    def test_active_word_covers_live_stale_tab_and_changed_field_with_one_engine(self):
+        manifest = json.loads(component.MANIFEST.read_text())
+        rows = component.select_rows(manifest, "active-word")
+        self.assertEqual(len(rows), 14)
+        self.assertEqual({row["target"] for row in rows}, {component.ENGINE})
+        names = {row["name"].split("::")[-1] for row in rows}
+        self.assertTrue({
+            "active_composition_toggle_uses_one_typed_ime_authority",
+            "no_surrounding_browser_manual_toggle_rejects_stale_preedit_owner",
+            "firefox_zero_width_visible_completion_tab_appends_once_with_space",
+            "admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion",
+            "td159_stock_completion_first_receipt_rejects_other_field_text_and_caret",
+            "focus_reset_cancels_pending_double_shift",
+        } <= names)
+        with self.assertRaisesRegex(ValueError, "empty component selector"):
+            component.select_rows({"tests": rows[1:]}, "active-word")
+
     def test_kde_focus_covers_the_actual_implementation_in_both_binaries(self):
         manifest = json.loads(component.MANIFEST.read_text())
         families = ((component.DAEMON, "kde_focus::tests::"),

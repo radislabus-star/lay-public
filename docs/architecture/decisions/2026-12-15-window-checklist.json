@@ -1,0 +1,33 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cb8c7c87b13abc8034cccec9fe60cef98ae1bea9",
+  "title": "Exercise Double Shift first for every affected field and terminal",
+  "protected_paths": [
+    "AGENTS.md",
+    "docs/development/lay2-handoff.md",
+    "tests/manual/window_checklist.md",
+    "tests/manual/window_checklist.py",
+    "tests/manual/browser_ime_cases.js",
+    "tests/manual/firefox_double_shift.test.cjs",
+    "tests/manual/firefox_double_shift.js",
+    "tests/manual/browser_ime_standard.md",
+    "tests/manual/native_app_ime_standard.md",
+    "tests/manual/firefox_double_shift.md",
+    "tests/test_firefox_double_shift_probe.py",
+    "scripts/check-lay-component.py",
+    "tests/test_component_checks.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The shared browser plan for spelling undo stops after the first gesture. It can miss loss of the next inverse. Completion covers the first token only. Isolated native clients need the same priorities and separate evidence for each editor and shell. The reported WhatsApp case involves a visible, unaccepted suggestion during Double Shift. It differs from the accepted Tab path.",
+  "decision": "Use the existing field protocols. Attach a per-target checklist and generate blank records from that list. Extend the shared Firefox and Chrome fixture with repeat undo and reapplication, a second-word Tab round trip, the reported short word both alone and after a Latin name, and hyphenated words. Guard against counting a spontaneous reversal as a second gesture. Keep the 60-cell base, five-gesture burst and C10 controls. Separate expected behaviour from observed client support. Always exercise field, prefix and suggestion identity when input can change. Select existing IME tests through the current component runner. Keep actual WhatsApp drafts distinct from ordinary browser fields. Do not edit client software or input authority.",
+  "alternatives": "A shared plan avoids separate incompatible lists per application. Keep existing plans and IDs available for historic receipts. No new input driver or application-dependent fallback.",
+  "consequences": "Only contributor instructions, tests and test fixture tools change. Preserve source, runtime, actions, settings, installation and the separate desktop implementations. This checklist supplies no authority to inject input into existing user windows. Do not count new cases as fixed runtime defects.",
+  "verification": "Verify the red and green fixture plans on the isolated worker. Check exact intermediate strings, gesture counts, final decoder, missing evidence, previous text, scenario identifiers, links and scope. Inspect native results separately when exercising an affected application. Check matched-prefix Shift versus Tab, field replacement, late results, trusted physical probes and per-target evidence. Compare the focused component selection to the canonical list before execution.",
+  "not_tested": "Fixture and checklist checks do not certify physical gestures, installed binaries, actual visual feedback or client support."
+}

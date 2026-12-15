@@ -1,3 +1,78 @@
+## 2026-12-15 · Active field, typed text and visible completion
+
+Use the [per-field checklist](../../tests/manual/window_checklist.md) for
+changes that can affect input. The first 11 cases start with Double Shift
+then Tab. There are 32 cases in all. Check GNOME and KDE independently when a
+shared dependency changes. Do not reopen unrelated window tests for packaging.
+Use the real WhatsApp Web draft as its own target. Defer the requested
+suffix-only switch in `wechat-e`. Keep `yt` and `wechat yt` in the Space checks.
+
+The checkout baseline was `cb8c7c87b13abc8034cccec9fe60cef98ae1bea9`.
+Only the QA tools, fixtures, instructions, records and generated graph changed.
+No new runtime fixes count toward the ten-fix batch. Do not install or publish
+this as an input repair. Current open PR list at 2026-12-15 12:21 +03 was empty.
+
+### Map for the next diagnosis
+
+1. The daemon recognizes Shift in `src/bin/lay_daemon/trigger_fsm.rs` and
+   `manual_trigger_runtime/event.rs`. Check pending undo in
+   `manual_trigger_runtime/fire.rs` and `ime.rs` before assuming IME got the call.
+2. From `src/bin/lay_ibus_engine/bridge.rs` follow ManualToggleV3 into
+   `window_interaction/authority.rs`. Check field identity, editable selection
+   in `manual_selection.rs` and whether the active composition, a committed
+   tail or the daemon owns the target. Choosing a route alone cannot authorize an edit.
+3. Check `window_interaction/observation.rs` and `preedit.rs` for current
+   owner, typed prefix, visible completion, selection, cursor and focus epoch.
+   In `shift.rs` inspect the revalidation and the handoff receipt. The shared
+   projection in `src/manual_toggle.rs` cannot recover a lost handoff.
+   Retain these checks. Compare the first rejected or cancelled transition
+   across desktop adapters before considering any change to delivery.
+
+### Observations and open defects
+
+On Mini, `scripts/check-lay-component.sh active-word` passed 14/14 twice.
+Elapsed time was 46.39 s including test compilation, then 1.04 s with the
+build cached. The shared browser observer ran 66 Node checks. Its Python
+wrapper is part of 41 passing Python tests. The observer initially allowed
+a reversal before the corresponding second gesture. It now requires the
+gesture, stable source and actual decoder keys. Test fixtures never type.
+
+The native pilots used a private Plasma X11 session on Mini, XRDP keyboard
+and synthetic key events. They ran the installed 1.0.171 IME bytes with
+SHA-256 `8c474ed6f3278a6ec7d65bdcd671a73cfc03fda35796d122b766edc9a2c1895c`.
+These targeted runs do not replace the earlier full 440-case browser matrix,
+a physical keyboard check, testing a real account or GNOME acceptance.
+
+- **P1 Firefox, rich field 7.** With visible `ерка`, turning `привет пров`
+  into `привет ghjd` failed twice. Starting with `пров` passed once and
+  failed once. The failed trace shows `observed_suffix_ime_committed_tail`.
+  Chrome passed both text and decoder directions in all four trials.
+- **P1 after Tab, same field.** Both browsers accepted `проверка ` twice.
+  The first gesture left it unchanged in all four trials. Firefox recorded
+  `ime_committed_tail` and `cancelled_exact`. Chrome logged `daemon_word_buffer`.
+  Diagnose these separately. The traces establish the outcomes and handoffs,
+  not the cause. The second run changed the order of the three scenarios.
+- **P1 visual.** Firefox A1 showed only `ерка` despite the observed `пров`.
+  Check cursor geometry and the time of the first frame. Chrome underlined
+  the typed prefix. Keep this separate from conversion success.
+  The user's WhatsApp report remains unverified in a real test draft.
+- **P1 WezTerm with Bash.** 0/8 passed combined text and mode checks.
+  In case 2 two missing layout switches left the expected final text.
+  In case 4 the text converted but IBus stayed RU with KDE in US.
+  Konsole, Kitty and GNOME Terminal with Bash passed 8/8 each. Across their
+  27 gestures the median was 241.9 ms and p95 was 244.7 ms from the first
+  Shift press to observing both modes, including 174 ms of simulated holds
+  and gap. These are separate terminal tests, not the new 32-case checklist.
+- **P2 Ptyxis fixture.** One blocked, seven untested. The line reader did
+  not confirm receipt after Enter, including in the no-Shift control.
+
+Private evidence on the workstation is under
+`/home/ubu/.cache/lay/development/cross-session-171-1797320675569/1721/receipts/`.
+See `active2/SUMMARY.json`, `refresh-hint{A,B}-{firefox,chrome}-tray.log`,
+the numbered frames alongside them, `tfull18.py` and
+`refresh-window-*-tray.log`. Native browser runs read the fields directly.
+The manual page counter remains at zero when driven this way.
+
 ## 2026-12-15 · Local Mini updater repair, pending the next bug-fix batch
 
 The 1.0.171 installer on the shared home left the locked GNOME desktop

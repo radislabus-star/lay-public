@@ -21,6 +21,24 @@ MANIFEST = ROOT / "scripts/test-lanes/manifest.json"
 ENGINE, DAEMON = "bin:lay-ibus-engine", "bin:lay-daemon"
 # These are source test closures, not new runtime routes or release gates.
 RECIPES = {
+    # One engine artifact, no desktop startup. Keep the exact native field
+    # observation and visible suggestion checks in tests/manual/window_checklist.md.
+    "active-word": (
+        (ENGINE, "::manual_toggle_uses_ime_authority_only_for_active_composition"),
+        (ENGINE, "::active_composition_toggle_uses_one_typed_ime_authority"),
+        (ENGINE, "::td121_known_start_owned_preedit_uses_one_manual_word_mode"),
+        (ENGINE, "::td121_marked_client_keeps_exact_owned_word_mode_across_manual_toggles"),
+        (ENGINE, "::no_surrounding_browser_manual_toggle_rejects_stale_preedit_owner"),
+        (ENGINE, "::no_surrounding_browser_accepts_only_its_live_owned_preedit_completion"),
+        (ENGINE, "::firefox_zero_width_visible_completion_tab_appends_once_with_space"),
+        (ENGINE, "::admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion"),
+        (ENGINE, "::terminal_committed_tail_double_shift_round_trips_and_preserves_boundary"),
+        (ENGINE, "::td159_stock_completion_first_receipt_rejects_other_field_text_and_caret"),
+        (ENGINE, "::pending_tab_and_cursor_arrow_retire_the_display_without_accepting_it"),
+        (ENGINE, "::background_result_requires_the_current_focus_tail_and_token_identity"),
+        (ENGINE, "::focus_reset_cancels_pending_double_shift"),
+        (ENGINE, "::td159_owned_preedit_blur_explicit_clear_cannot_commit_or_accept_completion"),
+    ),
     "kde-chrome": ((ENGINE, "window_interaction::native_document::"),
                    (ENGINE, "kde::chrome::tests::"), (ENGINE, "display::tests::")),
     "kde-terminal": ((ENGINE, "terminal"), (ENGINE, "display::tests::")),

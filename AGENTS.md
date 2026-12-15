@@ -300,6 +300,23 @@ Rules:
   adapters independent. A local change must not call or reconfigure the other
   desktop. Test affected clients on their owning desktop. Check both desktops
   if a shared input seam or dispatch can change either route.
+- For any change that can affect input, check **which field owns the word,
+  what the user typed, and which suffix is still only a suggestion**.
+  Start on the isolated worker with `scripts/check-lay-component.sh active-word`.
+  Then verify the affected clients. Record the focused field, current
+  composition or committed text, caret and selection, and a fresh visible
+  suffix before the gesture. Check that changing the field or caret invalidates
+  stale observations, including an A → B → A focus return. Missing evidence
+  is BLOCKED. A source or DOM pass cannot certify a visible IME suggestion.
+- For each affected window and field start with **Double Shift**, then **Tab**.
+  Use the [per-window checklist](tests/manual/window_checklist.md) and generate
+  blank rows with `tests/manual/window_checklist.py` for the
+  actual desktop, client, field, terminal and shell. Include the empty field,
+  active and finished words, an unaccepted visible hint on the first and
+  second word (DS15/DS16), exact spelling and layout undo/reapplication,
+  Tab on the first and second word, the next key and both post-Tab directions.
+  Keep the native and browser standards and C10 checks. A worksheet is a plan.
+  Track missing evidence separately and never extrapolate from one client.
 - Run the extra Double Shift client checks only when the diff can affect
   input routes. Record the dependency reason when omitting them. An unrelated
   tray or packaging change does not trigger a repeat of the field matrix.

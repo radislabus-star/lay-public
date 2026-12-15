@@ -8,6 +8,7 @@
         { id: "mixed-case", label: "Смешанный регистр", ru: "ПрИвЕт", en: "GhBdTn" },
         { id: "previous-word", label: "Предыдущее слово и запятая", ru: "тест, привет", en: "тест, ghbdtn", stablePrefix: "тест, " },
         { id: "english-first", label: "Начало с английской раскладки", ru: "проверка", en: "ghjdthrf", mode: "en" },
+        { id: "hyphen", label: "Double Shift внутри слова с дефисом", ru: "кто-то", en: "rnj-nj" },
     ].map(x => ({ ...x, family: "manual" }));
     const functional = [
         { id: "space-en-ru", label: "Space: EN → RU", mode: "en" },
@@ -19,14 +20,24 @@
         { id: "caret-edit", label: "Курсор → Backspace → ввод" },
         { id: "selection-replace", label: "Выделение → замена" },
         { id: "focus-return", label: "Уход и возврат фокуса" },
+        { id: "typo-cycle", label: "Опечатка → отмена → повтор исправления" },
+        { id: "layout-cycle", label: "Автопереворот → отмена → повтор", mode: "en" },
+        { id: "completion-tab-second", label: "Tab во втором слове → два Double Shift", stablePrefix: "привет " },
+        { id: "completion-tab-next", label: "Tab → сразу следующая буква" },
+        { id: "short-first", label: "Короткое yt в начале строки", mode: "en" },
+        { id: "short-context", label: "Короткое yt после wechat", mode: "en", stablePrefix: "wechat " },
+        { id: "hyphen-clean", label: "Сохранить из-за после Space" },
+        { id: "hyphen-flip", label: "Целиком цш-аш → wi-fi и обратно" },
+        { id: "hint-shift", label: "Подсказка видна → ДШ без Tab, первое слово" },
+        { id: "hint-shift-second", label: "Подсказка видна → ДШ без Tab, второе слово", stablePrefix: "привет " },
     ].map(x => ({ ...x, family: "functional" }));
     const CASES = Object.freeze([...manual, ...functional].map(Object.freeze));
     const type = (text, mode = "ru", hint) => ({ id: "type_" + mode, text,
         hint: hint || `Выбери ${mode.toUpperCase()}. Набери «${text}» физическими клавишами.` });
     const action = (id, text, hint, code, extra = {}) => ({ id, text, hint, requiredKey: { code }, ...extra });
-    const decoder = (text, mode) => ({ id: "decoder_" + mode, text: text + (mode === "ru" ? "я" : "z"),
+    const decoder = (text, mode) => ({ id: "decoder_" + mode, requiredKey: { code: "KeyZ" }, text: text + (mode === "ru" ? "я" : "z"),
         wrongText: text + (mode === "ru" ? "z" : "я"), hint: `Нажми Я/Z: должна добавиться ${mode === "ru" ? "русская я" : "латинская z"}.` });
-    const erase = (text, mode) => ({ id: "erase_" + mode, text, hint: "Backspace один раз: удали только контрольную букву." });
+    const erase = (text, mode) => action("erase_" + mode, text, "Backspace один раз: удали только контрольную букву.", "Backspace");
     const toggle = (text, mode, id = "toggle_" + mode) => ({ id, text, toggleCount: 1,
         hint: `Дважды нажми и отпусти один Shift: должно стать «${text}».` });
     const roundtrip = (ru, en, mode = "ru") => {
@@ -34,11 +45,24 @@
         return [toggle(...first), decoder(...first), erase(...first), toggle(...second), decoder(...second), erase(...second)];
     };
     const space = (text) => action("apply_space", text, `Нажми Space один раз: должно стать «${text}».`, "Space", { operation: "space", composing: false });
+    const probe = (text, mode) => [decoder(text, mode), erase(text, mode)];
+    // Keep the text untouched between undo and reapplication. A decoder probe
+    // here would start a new word and could revoke the edit being checked.
+    const correctionCycle = (original, from, corrected, to) => [
+        type(original, from), space(corrected),
+        toggle(original + " ", from, "toggle_undo"), toggle(corrected, to, "toggle_reapply"),
+        ...probe(corrected, to)
+    ];
+    const completion = (prefix = "") => [
+        type(prefix + "пров", "ru", `Выбери RU. Набери «${prefix}пров». Жди подсказку «проверка». Если её нет, нажми Esc.`),
+        action("accept_tab", prefix + "проверка ", `Если видна подсказка «проверка», нажми Tab один раз. Ожидается «${prefix}проверка » с одним пробелом. Иначе Esc.`,
+            "Tab", { operation: "tab", composing: false, preconditionReason: "EXPECTED_COMPLETION_UNAVAILABLE" })
+    ];
     function buildCase(caseId = "greeting", scenario = "active", sequence = "roundtrip") {
         const spec = CASES.find(x => x.id === caseId);
         if (!spec || !["active", "space"].includes(scenario) || !["roundtrip", "burst5"].includes(sequence)) throw new Error("Invalid case");
         const mode = spec.mode || "ru";
-        let stages;
+        let stages, hintWitness;
         if (spec.family === "manual") {
             const suffix = scenario === "space" ? " " : "", ru = spec.ru + suffix, en = spec.en + suffix;
             const from = mode === "ru" ? ru : en, to = mode === "ru" ? en : ru, targetMode = mode === "ru" ? "en" : "ru";
@@ -54,9 +78,31 @@
             case "clean-en": stages = [type("max", "en"), space("max "), decoder("max ", "en"), erase("max ", "en")]; break;
             case "moved-boundary": stages = [type("должн ыбыть"), space("должны быть "), decoder("должны быть ", "ru"), erase("должны быть ", "ru")]; break;
             case "typo-undo": stages = [type("превет"), space("привет "), toggle("превет ", "ru", "toggle_undo"), decoder("превет ", "ru"), erase("превет ", "ru")]; break;
-            case "completion-tab": stages = [type("пров", "ru", "Выбери RU. Набери «пров». Перед Tab должна быть видна подсказка «проверка»; если её нет — Esc."),
-                action("accept_tab", "проверка ", "Подсказка должна быть «проверка». Нет — Esc. Есть — Tab: «проверка » с одним пробелом, фокус в поле.", "Tab", { operation: "tab", composing: false, preconditionReason: "EXPECTED_COMPLETION_UNAVAILABLE" }),
-                ...roundtrip("проверка ", "ghjdthrf ")]; break;
+            case "completion-tab": stages = [...completion(), ...roundtrip("проверка ", "ghjdthrf ")]; break;
+            case "completion-tab-second": stages = [...completion(spec.stablePrefix), ...roundtrip("привет проверка ", "привет ghjdthrf ")]; break;
+            case "completion-tab-next": stages = [...completion(), ...probe("проверка ", "ru")]; break;
+            case "typo-cycle": stages = correctionCycle("превет", mode, "привет ", "ru"); break;
+            case "layout-cycle": stages = correctionCycle("ghbdtn", mode, "привет ", "ru"); break;
+            case "hyphen-flip": stages = correctionCycle("цш-аш", mode, "wi-fi ", "en"); break;
+            case "hint-shift":
+            case "hint-shift-second": {
+                const prefix = spec.stablePrefix || "", typed = prefix + "пров";
+                hintWitness = { typed: "пров", candidate: "проверка", evidence: "NATIVE_REQUIRED" };
+                const flips = roundtrip(typed, prefix + "ghjd");
+                Object.assign(flips[0], {
+                    hint: "Видно окончание «ерка»? Дважды нажми левый Shift без Tab и пробела. Если подсказки нет, нажми Esc.",
+                    preconditionReason: "EXPECTED_COMPLETION_UNAVAILABLE",
+                    forbiddenTargets: [prefix + "проверка", prefix + "ghjdthrf"],
+                });
+                stages = [type(typed), ...flips];
+                break;
+            }
+            case "hyphen-clean": stages = [type("из-за"), space("из-за "), ...probe("из-за ", "ru")]; break;
+            case "short-first":
+            case "short-context": {
+                const prefix = spec.stablePrefix || "", target = prefix + "не ";
+                stages = [type(prefix + "yt", mode), space(target), ...probe(target, "ru")]; break;
+            }
             case "caret-edit": stages = [type("привет"),
                 action("caret_left", "привет", "Нажми ArrowLeft три раза: курсор после «при».", "ArrowLeft", { requiredKey: { code: "ArrowLeft", count: 3 }, caret: 3 }),
                 action("erase_middle", "првет", "Backspace: удали только «и» в середине слова.", "Backspace", { caret: 2 }),
@@ -75,6 +121,7 @@
             sequence = "functional"; scenario = "fixed";
         }
         return { caseId, label: spec.label, family: spec.family, initialMode: mode, stablePrefix: spec.stablePrefix || null, scenario, sequence, stages,
+            ...(hintWitness ? { hintWitness } : {}),
             expectedToggles: stages.reduce((n, x) => n + (x.toggleCount || 0), 0),
             expectedOperations: stages.filter(x => x.operation).map(x => x.operation) };
     }

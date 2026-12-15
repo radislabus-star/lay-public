@@ -14,7 +14,9 @@ function key(run, code, type, text, extra = {}) {
     run.key({ fieldId: "text", code, type, trusted: true, repeat: false, ...extra }, shot(text));
 }
 function pair(run, text, code = "ShiftLeft") {
-    for (let i = 0; i < 2; i++) { key(run, code, "keydown", text); key(run, code, "keyup", text); }
+    const before = run.state.milestones.at(-1).text;
+    for (let i = 0; i < 2; i++) { key(run, code, "keydown", before); key(run, code, "keyup", before); }
+    run.observe(shot(text));
 }
 function roundTrip(scenario, extra = {}) {
     const run = createRun("text", scenario), suffix = scenario === "space" ? " " : "", ru = "привет" + suffix, en = "ghbdtn" + suffix;
@@ -83,18 +85,19 @@ test("trusted Escape reports failure in every focused field, including iframes",
     assert.equal(unfinished.state.observations.at(-1).text, "привет");
 });
 test("held Shift autorepeat is one tap", () => {
-    const run = createRun("text"); run.observe(shot("привет")); key(run, "ShiftLeft", "keydown", "ghbdtn");
-    for (let i = 0; i < 5; i++) key(run, "ShiftLeft", "keydown", "ghbdtn", { repeat: true });
-    key(run, "ShiftLeft", "keyup", "ghbdtn"); assert.equal(run.state.step, 1);
+    const run = createRun("text"); run.observe(shot("привет")); key(run, "ShiftLeft", "keydown", "привет");
+    for (let i = 0; i < 5; i++) key(run, "ShiftLeft", "keydown", "привет", { repeat: true });
+    key(run, "ShiftLeft", "keyup", "привет"); assert.equal(run.state.step, 1);
+    assert.equal(run.state.status, "RUNNING");
 });
 test("second Shift release must arrive before accepting the conversion", () => {
     const run = createRun("text"); run.observe(shot("привет"));
-    key(run, "ShiftLeft", "keydown", "ghbdtn"); key(run, "ShiftLeft", "keyup", "ghbdtn"); key(run, "ShiftLeft", "keydown", "ghbdtn");
+    key(run, "ShiftLeft", "keydown", "привет"); key(run, "ShiftLeft", "keyup", "привет"); key(run, "ShiftLeft", "keydown", "привет");
     run.observe(shot("ghbdtn")); assert.equal(run.state.step, 1);
     key(run, "ShiftLeft", "keyup", "ghbdtn"); assert.equal(run.state.step, 2);
 });
 test("mixed Shift sides are recorded as unsupported stimulus", () => {
-    const run = createRun("text"); run.observe(shot("привет")); key(run, "ShiftLeft", "keydown", "ghbdtn"); key(run, "ShiftLeft", "keyup", "ghbdtn"); key(run, "ShiftRight", "keydown", "ghbdtn");
+    const run = createRun("text"); run.observe(shot("привет")); key(run, "ShiftLeft", "keydown", "привет"); key(run, "ShiftLeft", "keyup", "привет"); key(run, "ShiftRight", "keydown", "привет");
     assert.equal(run.state.status, "BLOCKED"); assert.equal(run.state.reason, "MIXED_SHIFT_SIDES");
 });
 test("wrong next-letter decoder is a visible failure", () => {
@@ -106,9 +109,11 @@ test("an expected decoder surface without the physical KeyZ observation is insuf
     const run = createRun("text"); run.observe(shot("привет")); pair(run, "ghbdtn"); run.observe(shot("ghbdtnz"));
     assert.equal(run.state.step, 2);
 });
-test("returning to the prior text without observed deletion does not complete erase", () => {
+test("returning to the prior text without a trusted Backspace does not complete erase", () => {
     const run = createRun("text"); run.observe(shot("привет")); pair(run, "ghbdtn"); key(run, "KeyZ", "keydown", "ghbdtn"); run.observe(shot("ghbdtnz")); run.observe(shot("ghbdtn"));
-    assert.equal(run.state.step, 3); run.observe(shot("ghbdtn", { inputType: "deleteContentBackward" })); assert.equal(run.state.step, 4);
+    assert.equal(run.state.step, 3); run.observe(shot("ghbdtn", { event: "input", inputType: "deleteContentBackward" }));
+    assert.equal(run.state.step, 3); assert.equal(run.state.status, "BLOCKED");
+    assert.equal(run.state.reason, "REQUIRED_TRIGGER_UNOBSERVED");
 });
 test("paste is blocked and missing observations never become PASS", () => {
     const run = createRun("text"); run.observe(shot("привет", { inputType: "insertFromPaste" }));
@@ -170,6 +175,19 @@ test("five target surfaces without ten observed releases cannot pass", () => {
     for (const text of ["ghbdtn", "привет", "ghbdtn", "привет", "ghbdtn"]) run.observe(shot(text, { at: 10 }));
     assert.equal(run.state.burstTargets.length, 0); assert.equal(run.state.step, 1);
     assert.equal(run.state.status, "FAIL_VISIBLE"); assert.equal(run.state.reason, "TARGET_WITHOUT_CORRESPONDING_PAIR");
+});
+test("burst cannot attribute an early change to the following Shift tap", () => {
+    const run = createRun("text", "active", "burst5", "hyphen");
+    run.observe(shot("кто-то", { at: 0 }));
+    timedPair(run, "кто-то", 10); run.observe(shot("rnj-nj", { at: 45 }));
+    timedKey(run, "ShiftLeft", "keydown", "rnj-nj", 90);
+    timedKey(run, "ShiftLeft", "keyup", "rnj-nj", 100);
+    run.observe(shot("кто-то", { at: 105 }));
+    timedKey(run, "ShiftLeft", "keydown", "кто-то", 110);
+    timedKey(run, "ShiftLeft", "keyup", "кто-то", 120);
+    assert.equal(run.state.reason, "TARGET_WITHOUT_CORRESPONDING_PAIR");
+    assert.equal(run.state.burstTargets.length, 1);
+    assert.equal(summarizeTimings([run.state]).missing, 4);
 });
 test("all targets arriving after the last pair are a timing failure, not a burst pass", () => {
     const { run, ru, en } = burst("active", false);
@@ -235,6 +253,7 @@ test("a pre-release target that disappears cannot donate its old timestamp to a 
 
 const corpus = [
     ["greeting", "привет", "ghbdtn", "ru"], ["short", "а", "f", "ru"],
+    ["hyphen", "кто-то", "rnj-nj", "ru"],
     ["long", "параллелепипед", "gfhfkktktgbgtl", "ru"], ["mixed-case", "ПрИвЕт", "GhBdTn", "ru"],
     ["previous-word", "тест, привет", "тест, ghbdtn", "ru"], ["english-first", "проверка", "ghjdthrf", "en"],
 ];
@@ -265,14 +284,19 @@ test("curated corpus matches physical key projections and has distinct functiona
         upperRu = lowerRu.toUpperCase(), upperEn = 'QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>';
     for (const [id, ru, en] of corpus) {
         const prefix = id === "previous-word" ? "тест, " : "";
-        const projected = [...ru.slice(prefix.length)].map(char => lowerRu.includes(char) ? lowerEn[lowerRu.indexOf(char)] : upperEn[upperRu.indexOf(char)]).join("");
+        const projected = [...ru.slice(prefix.length)].map(char => {
+            if (char === "-") return "-";
+            if (lowerRu.includes(char)) return lowerEn[lowerRu.indexOf(char)];
+            assert.ok(upperRu.includes(char), "unknown key: " + char);
+            return upperEn[upperRu.indexOf(char)];
+        }).join("");
         assert.equal(prefix + projected, en);
     }
-    assert.equal(CASES.length, 15); assert.equal(new Set(CASES.map(x => x.id)).size, 15);
-    assert.equal(CASES.filter(x => x.family === "manual").length, 6);
+    assert.equal(CASES.length, 26); assert.equal(new Set(CASES.map(x => x.id)).size, 26);
+    assert.equal(CASES.filter(x => x.family === "manual").length, 7);
     assert.throws(() => createRun("text", "active", "roundtrip", "unknown-profile"));
 });
-test("six corpus plans exercise roundtrips and five targets in all ten field identities", () => {
+test("seven corpus plans exercise roundtrips and five targets in all ten field identities", () => {
     let executions = 0;
     for (const fieldId of FIELD_IDS) for (const [id, rawRu, rawEn, mode] of corpus) for (const scenario of ["active", "space"]) for (const sequence of ["roundtrip", "burst5"]) {
         const suffix = scenario === "space" ? " " : "", ru = rawRu + suffix, en = rawEn + suffix;
@@ -291,9 +315,23 @@ test("six corpus plans exercise roundtrips and five targets in all ten field ide
         assert.equal(summarizeTimings([run.state]).missing, 0);
         executions++;
     }
-    assert.equal(executions, 240);
+    assert.equal(executions, 280);
 });
 const functionalScripts = {
+    "hint-shift": [["type", "пров"], ["pair", "ghjd"], ["KeyZ", "ghjdz"], ["Backspace", "ghjd"],
+        ["pair", "пров"], ["KeyZ", "провя"], ["Backspace", "пров"]],
+    "hint-shift-second": [["type", "привет пров"], ["pair", "привет ghjd"], ["KeyZ", "привет ghjdz"],
+        ["Backspace", "привет ghjd"], ["pair", "привет пров"], ["KeyZ", "привет провя"], ["Backspace", "привет пров"]],
+    "typo-cycle": [["type", "превет"], ["Space", "привет "], ["pair", "превет "], ["pair", "привет "], ["KeyZ", "привет я"], ["Backspace", "привет "]],
+    "layout-cycle": [["type", "ghbdtn"], ["Space", "привет "], ["pair", "ghbdtn "], ["pair", "привет "], ["KeyZ", "привет я"], ["Backspace", "привет "]],
+    "completion-tab-second": [["type", "привет пров"], ["Tab", "привет проверка "], ["pair", "привет ghjdthrf "],
+        ["KeyZ", "привет ghjdthrf z"], ["Backspace", "привет ghjdthrf "], ["pair", "привет проверка "],
+        ["KeyZ", "привет проверка я"], ["Backspace", "привет проверка "]],
+    "completion-tab-next": [["type", "пров"], ["Tab", "проверка "], ["KeyZ", "проверка я"], ["Backspace", "проверка "]],
+    "short-first": [["type", "yt"], ["Space", "не "], ["KeyZ", "не я"], ["Backspace", "не "]],
+    "short-context": [["type", "wechat yt"], ["Space", "wechat не "], ["KeyZ", "wechat не я"], ["Backspace", "wechat не "]],
+    "hyphen-clean": [["type", "из-за"], ["Space", "из-за "], ["KeyZ", "из-за я"], ["Backspace", "из-за "]],
+    "hyphen-flip": [["type", "цш-аш"], ["Space", "wi-fi "], ["pair", "цш-аш "], ["pair", "wi-fi "], ["KeyZ", "wi-fi z"], ["Backspace", "wi-fi "]],
     "space-en-ru": [["type", "ghbdtn"], ["Space", "привет "], ["KeyZ", "привет я"], ["Backspace", "привет "]],
     "space-ru-en": [["type", "дфн"], ["Space", "lay "], ["KeyZ", "lay z"], ["Backspace", "lay "]],
     "clean-en": [["type", "max"], ["Space", "max "], ["KeyZ", "max z"], ["Backspace", "max "]],
@@ -327,7 +365,8 @@ for (const [id, script] of Object.entries(functionalScripts)) test("functional p
     }
 });
 test("Space and Tab effects without observed trigger keys remain blocked and missing", () => {
-    for (const [id, initial, expected] of [["space-en-ru", "ghbdtn", "привет "], ["completion-tab", "пров", "проверка "]]) {
+    for (const [id, initial, expected] of [["space-en-ru", "ghbdtn", "привет "], ["completion-tab", "пров", "проверка "],
+        ["completion-tab-next", "пров", "проверка "], ["completion-tab-second", "привет пров", "привет проверка "]]) {
         const run = createRun("text", "active", "roundtrip", id);
         run.observe(shot(initial)); run.observe(shot(expected, { event: "input" }));
         assert.equal(run.state.status, "BLOCKED"); assert.equal(run.state.reason, "REQUIRED_TRIGGER_UNOBSERVED");
@@ -339,6 +378,88 @@ test("undo must restore the recorded typo rather than project the corrected word
     d.input("превет"); d.action("Space", "привет "); d.toggle("ghbdtn ");
     assert.equal(run.state.status, "RUNNING"); assert.equal(run.phase().id, "toggle_undo");
     assert.equal(run.state.timings.length, 0);
+});
+test("a spontaneous correction after undo cannot count as a second gesture", () => {
+    for (const [id, original, corrected] of [["typo-cycle", "превет", "привет "], ["layout-cycle", "ghbdtn", "привет "], ["hyphen-flip", "цш-аш", "wi-fi "]]) {
+        const run = createRun("text", "active", "roundtrip", id), d = modelDriver(run);
+        d.input(original); d.action("Space", corrected); d.toggle(original + " ");
+        assert.equal(run.state.timings.length, 1);
+        d.input(corrected); d.toggle(corrected);
+        d.action("KeyZ", corrected + (id === "hyphen-flip" ? "z" : "я")); d.action("Backspace", corrected);
+        assert.equal(run.state.status, "FAIL_VISIBLE"); assert.equal(run.state.reason, "TARGET_WITHOUT_CORRESPONDING_PAIR");
+        assert.equal(summarizeTimings([run.state]).missing, 1);
+    }
+});
+test("second word Tab preserves the prefix and requires a completion with one space", () => {
+    const make = () => createRun("text", "active", "roundtrip", "completion-tab-second");
+    const missing = make(); missing.observe(shot("привет пров")); missing.reportFailure();
+    assert.equal(missing.state.reason, "EXPECTED_COMPLETION_UNAVAILABLE");
+    assert.equal(missing.state.status, "BLOCKED");
+    const lost = make(), d = modelDriver(lost);
+    d.input("привет пров"); d.action("Tab", "проверка "); d.input("привет проверка ");
+    assert.equal(lost.state.reason, "PREVIOUS_TEXT_CHANGED"); assert.equal(lost.state.status, "FAIL_VISIBLE");
+    const extra = make(), e = modelDriver(extra);
+    e.input("привет пров"); e.action("Tab", "привет проверка  "); extra.reportFailure();
+    assert.equal(extra.state.status, "FAIL_REPORTED");
+    assert.equal(summarizeOperations([extra.state]).tab.missing, 1);
+});
+test("a missed or repeated next letter or Backspace cannot be repaired after Tab", () => {
+    for (const extra of ["KeyZ", "Backspace", "KeyA"]) {
+        const run = createRun("text", "active", "roundtrip", "completion-tab-next"), d = modelDriver(run);
+        d.input("пров"); d.action("Tab", "проверка ");
+        if (extra === "Backspace") {
+            d.action("KeyZ", "проверка я"); d.action(extra, "проверка я");
+        } else {
+            d.action(extra, "проверка "); d.action("KeyZ", "проверка я");
+        }
+        d.action("Backspace", "проверка ");
+        assert.equal(run.state.status, "BLOCKED"); assert.equal(run.state.reason, "UNEXPECTED_KEY_DURING_ACTION");
+    }
+});
+test("active hint is a separate witness and must never be accepted by Shift", () => {
+    for (const [id, prefix] of [["hint-shift", ""], ["hint-shift-second", "привет "]]) {
+        const make = () => createRun("rich", "active", "roundtrip", id);
+        const absent = make(); modelDriver(absent).input(prefix + "пров");
+        assert.deepEqual(absent.state.hintWitness, { typed: "пров", candidate: "проверка", evidence: "NATIVE_REQUIRED" });
+        assert.equal(absent.preconditionPending(), true); absent.reportFailure();
+        assert.equal(absent.state.status, "BLOCKED"); assert.equal(absent.state.reason, "EXPECTED_COMPLETION_UNAVAILABLE");
+        const stale = make(), changed = modelDriver(stale);
+        changed.input(prefix + "пров"); changed.input(prefix + "про");
+        changed.toggle(prefix + "ghjd");
+        assert.equal(stale.state.status, "BLOCKED"); assert.equal(stale.state.reason, "ACTION_SOURCE_CHANGED");
+        for (const wrong of ["проверка", "ghjdthrf", "ghjdthrf "]) {
+            const full = make(), d = modelDriver(full);
+            d.input(prefix + "пров"); d.toggle(prefix + wrong); d.input(prefix + "ghjd");
+            assert.equal(full.state.status, "FAIL_VISIBLE"); assert.equal(full.state.reason, "UNACCEPTED_HINT_INSERTED");
+        }
+        const failed = make(), d = modelDriver(failed);
+        d.input(prefix + "пров"); d.toggle(prefix + "пров"); failed.reportFailure();
+        assert.equal(failed.state.status, "FAIL_REPORTED");
+    }
+});
+test("a hint-shift observation cannot move to another field, accept Tab or close with Space", () => {
+    for (const fieldId of FIELD_IDS) for (const event of ["blur", "Tab", "Space"]) {
+        const run = createRun(fieldId, "active", "roundtrip", "hint-shift-second"), d = modelDriver(run);
+        d.input("привет пров");
+        if (event === "blur") d.input("привет пров", { focused: false });
+        else d.action(event, "привет проверка ");
+        d.toggle("привет ghjd");
+        assert.equal(run.state.status, "BLOCKED");
+        assert.equal(run.state.reason, event === "blur" ? "FOCUS_CHANGED" : "EXTRANEOUS_KEY_DURING_TOGGLE");
+        assert.equal(run.state.timings.length, 0);
+    }
+});
+test("Space and Tab need the recorded source at keydown", () => {
+    for (const [id, source, earlier, keyCode, target] of [
+        ["layout-cycle", "ghbdtn", "привет", "Space", "привет "],
+        ["short-context", "wechat yt", "wechat не", "Space", "wechat не "],
+        ["completion-tab-next", "пров", "проверка", "Tab", "проверка "],
+    ]) {
+        const run = createRun("text", "active", "roundtrip", id), d = modelDriver(run);
+        d.input(source); d.input(earlier); d.action(keyCode, target);
+        assert.equal(run.state.status, "BLOCKED"); assert.equal(run.state.reason, "ACTION_SOURCE_CHANGED");
+        assert.equal(run.state.operationTimings.length, 0);
+    }
 });
 test("previous text damage cannot be hidden by a later restored prefix", () => {
     const run = createRun("text", "active", "roundtrip", "previous-word"), d = modelDriver(run);

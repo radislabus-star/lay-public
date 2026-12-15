@@ -1,12 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "967458ec9e197bca36d2621266bdf367c00d4aef",
+  "base": "cb8c7c87b13abc8034cccec9fe60cef98ae1bea9",
   "components": [
     "tooling"
   ],
-  "shared_paths": [
-    "update.sh",
-    "scripts/compat/lay_xrdp_refresh.py"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-15-xrdp-local-update.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-15-window-checklist.json"
 }
