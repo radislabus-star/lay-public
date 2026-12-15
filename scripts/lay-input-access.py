@@ -21,6 +21,13 @@ import tempfile
 IGNORED_NAMES = {"lay-virtual-keyboard", "lay-ime-virtual-keyboard", "ydotoold virtual device"}
 
 
+def status_object(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate status field")
+    return fields
+
+
 def native_session_ready():
     """Read-only capability, never create replay devices or start a listener."""
     # Match the daemon's X11 session eligibility, including XWayland exclusion.
@@ -36,10 +43,12 @@ def native_session_ready():
     try:
         result = subprocess.run([daemon, "--input-status"], text=True,
                                 capture_output=True, timeout=2)
-        state = json.loads(result.stdout) if result.returncode == 0 else {}
+        if result.returncode:
+            return False
+        state = json.loads(result.stdout, object_pairs_hook=status_object)
         return (isinstance(state, dict) and state.get("ready") is True
                 and state.get("transport") == "x11-xinput2")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
         return False
 
 
@@ -107,9 +116,10 @@ def probe(dev_root=Path("/dev"), sys_root=Path("/sys/class/input")):
     # without prompting for uinput access when the remote transport is ready.
     if dev_root == Path("/dev") and sys_root == Path("/sys/class/input") and native_session_ready():
         status = "NATIVE_READY"
-    desktops = (os.environ.get("XDG_CURRENT_DESKTOP", "") + ":"
-                + os.environ.get("XDG_SESSION_DESKTOP", "")).casefold().split(":")
-    gnome_wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland" and "gnome" in desktops
+    desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("XDG_SESSION_DESKTOP")
+               or os.environ.get("DESKTOP_SESSION", ""))
+    gnome_wayland = (os.environ.get("XDG_SESSION_TYPE", "").casefold() == "wayland"
+                     and "gnome" in desktop.casefold().split(":"))
     return {"status": status, "keyboards": keyboards, "readable_keyboards": readable,
             "keyboard_errors": keyboard_errors, "unknown_devices": unknown, "uinput_error": uinput,
             "gnome_wayland": gnome_wayland}
@@ -166,8 +176,16 @@ def setup_helper():
     script = Path(__file__).resolve()
     for root in (script.parent / "input-access", script.parent.parent):
         helper = root / "scripts/setup-input-access.sh"
-        if helper.is_file():
-            return helper
+        try:
+            if not helper.is_file():
+                continue
+            resources = (helper, root / "udev/70-lay-input.rules", root / "systemd/lay-uinput.conf")
+            if all(path.is_file() and not path.is_symlink() and path.stat().st_size
+                   and os.access(path, os.R_OK) for path in resources):
+                return helper
+            return None
+        except OSError:
+            return None
     return None
 
 
@@ -189,7 +207,9 @@ def repair_message(exit_code, result):
         return "Истекло время настройки. Правила могли примениться частично; доступ проверен заново."
     if exit_code:
         return "Настройка не завершена. Проверьте сообщение об ошибке ниже."
-    if result["status"] in ("READY", "NATIVE_READY"):
+    if result["status"] == "NATIVE_READY":
+        return "Ввод X11 доступен. Доступ к локальной клавиатуре проверяется отдельно."
+    if result["status"] == "READY":
         return "Настройка завершена, устройства доступны. Перезапуск Lay не требуется."
     return ("Правила применены, но устройства пока недоступны. "
             "Проверьте активную локальную сессию и подключение клавиатуры.")

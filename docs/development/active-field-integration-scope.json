@@ -1,11 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "8a5a95d6f2b04f50715e09f57f807873b76d1a54",
+  "base": "ce646a5b7d109dfdbd897089613bf1942fec0175",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-kde-tray.py"
+    "scripts/setup-input-access.sh",
+    "scripts/lay-input-access.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-release-170.json"
+  "decision": "docs/architecture/decisions/2026-12-15-release-171.json"
 }

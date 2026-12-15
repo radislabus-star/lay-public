@@ -1,3 +1,14 @@
+## 2026-12-15 — 1.0.171 input access installation and diagnostics
+
+On the private Mini worker all six input-access installer cases and four device diagnostic cases failed with the earlier helpers and passed with the patch. The sandbox uses its own device nodes and substitutes administrative commands. Source and target preflight, failure of the second install, desktop selection, malformed replies and recovery messages remain independently observable. No change to logind policy, device permissions or run-time event acquisition.
+
+The X11 probe is checked separately in a private Plasma instance. It cannot certify Wayland event handling. Issue 83 remains open. On the separate GNOME 50.1 Wayland fixture with 1.0.166, both GTK backends received two left Shift pairs while focus stayed in the test field. The daemon had no keyboard device. Automatic Space corrected the word with Lay active. An isolated double Space test with automatic replacements disabled left both spaces. No change to gesture authority. The synthetic input receipt is in ~/.cache/lay/development/releases-166-171-20261215/rdp83/confirmed.txt.
+
+GitHub PR check 2026-12-15T03:33:04+03:00. Open requests 0.
+
+[Decision](../architecture/decisions/2026-12-15-release-171.json)
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/171/`.
+
 ## 2026-12-15 — 1.0.170 Plasma tray health
 
 Ten regressions on the old tray became ten passing cases on the Mini. Handle corrupt settings and history, bound the visible label, and detect profile changes both before writing and before replacement. The last identity check does not serialize a writer that replaces a file at the same instant. Check the controller response and surface immediately failed settings launches.

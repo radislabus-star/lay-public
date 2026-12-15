@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -75,6 +76,85 @@ if command not in ('modprobe','udevadm'):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(LEGACY.read_bytes() if contents is None else contents)
         return path
+
+    def test_release_regression_alternate_root_must_isolate_the_installer(self):
+        # A regression must never allow the old code to attempt even a sandbox install at /.
+        (self.fake / "sudo").write_text("#!/bin/sh\nexit 93\n")
+        for root in ("//", "/tmp/..", str(self.system)):
+            with self.subTest(root=root):
+                if root == str(self.system):
+                    other = self.work / "other"
+                    other.mkdir()
+                    (self.system / "etc").symlink_to(other)
+                self.env["LAY_INPUT_ACCESS_SYSTEM_ROOT"] = root
+                self.assertEqual(self.run_helper().returncode, 2)
+
+    def test_release_regression_incomplete_package_must_not_install_the_first_rule(self):
+        package = self.work / "incomplete"
+        script = package / "scripts" / HELPER.name
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(HELPER, script)
+        shutil.copytree(ROOT / "udev", package / "udev")
+        result = subprocess.run(["bash", str(script)], env=self.env, text=True,
+                                capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.record.exists())
+        self.assertFalse((self.system / "etc").exists())
+
+    def test_release_regression_rule_override_is_preserved_even_if_contents_match(self):
+        override = self.system / "etc/udev/rules.d/70-lay-input.rules"
+        override.parent.mkdir(parents=True)
+        custom = self.system / "admin.rules"
+        custom.write_bytes((ROOT / "udev" / override.name).read_bytes())
+        override.symlink_to(custom)
+        self.assertNotEqual(self.run_helper().returncode, 0)
+        self.assertTrue(override.is_symlink())
+        self.assertFalse(self.record.exists())
+
+    def test_release_regression_legacy_redirect_is_not_an_owned_rule(self):
+        old = self.legacy()
+        custom = old.rename(self.system / "site.rules")
+        old.symlink_to(custom)
+        self.assertEqual(self.run_helper().returncode, 0)
+        self.assertTrue(old.is_symlink())
+        self.assertEqual(custom.read_bytes(), LEGACY.read_bytes())
+        old.unlink()
+        old.write_text("custom configuration\n")
+        package = self.work / "damaged"
+        script = package / "scripts" / HELPER.name
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(HELPER, script)
+        shutil.copytree(ROOT / "udev", package / "udev")
+        shutil.copytree(ROOT / "systemd", package / "systemd")
+        sample = package / "udev" / LEGACY.name
+        sample.unlink()
+        sample.symlink_to(old)
+        result = subprocess.run(["bash", str(script)], env=self.env, text=True,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(old.read_text(), "custom configuration\n")
+
+    def test_release_regression_second_install_failure_compensates_only_new_rule(self):
+        module = self.system / "etc/modules-load.d/lay-uinput.conf"
+        rule = self.system / "etc/udev/rules.d/70-lay-input.rules"
+        self.env["LAY_TEST_ACCESS_FAIL"] = (
+            f"install -D -m 0644 {ROOT}/systemd/lay-uinput.conf {module}"
+        )
+        self.assertEqual(self.run_helper().returncode, 17)
+        self.assertFalse(rule.exists())
+        rule.parent.mkdir(parents=True, exist_ok=True)
+        rule.write_bytes((ROOT / "udev" / rule.name).read_bytes())
+        self.assertEqual(self.run_helper().returncode, 17)
+        self.assertEqual(rule.read_bytes(), (ROOT / "udev" / rule.name).read_bytes())
+        self.assertFalse(any(row[0] == "udevadm" for row in self.commands()))
+
+    def test_release_regression_non_device_paths_cannot_confirm_access(self):
+        (self.system / "dev/input/event0").mkdir(parents=True)
+        (self.system / "dev/uinput").touch()
+        result = self.run_helper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("доступны текущему процессу", result.stdout)
+        self.assertIn("logind", result.stderr)
 
     def test_fresh_setup_installs_early_session_rules_and_loads_module(self):
         result = self.run_helper()

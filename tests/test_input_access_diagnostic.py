@@ -57,6 +57,49 @@ class InputAccessDiagnosticTests(unittest.TestCase):
     def denied(self, node):
         return self.failed_open(node, errno.EACCES)
 
+    def test_release_regression_do_not_inherit_the_wrong_remote_desktop(self):
+        for env, expected in (
+            ({"XDG_CURRENT_DESKTOP": "KDE", "XDG_SESSION_DESKTOP": "gnome"}, False),
+            ({"DESKTOP_SESSION": "gnome", "XDG_SESSION_TYPE": "Wayland"}, True),
+            ({"XDG_CURRENT_DESKTOP": "GNOME-Classic:GNOME"}, True),
+            ({"XDG_CURRENT_DESKTOP": "KDE", "DESKTOP_SESSION": "GNOME"}, False),
+        ):
+            with self.subTest(env=env), patch.dict(
+                os.environ, {"XDG_SESSION_TYPE": "wayland", **env}, clear=True
+            ):
+                self.assertEqual(self.probe()["gnome_wayland"], expected)
+
+    def test_release_regression_native_recovery_cannot_confirm_local_devices(self):
+        message = ACCESS.repair_message(0, {"status": "NATIVE_READY"})
+        self.assertIn("X11", message)
+        self.assertNotIn("устройства доступны", message)
+        self.assertIn("устройства доступны", ACCESS.repair_message(0, {"status": "READY"}))
+
+    def test_release_regression_damaged_helper_must_not_prompt_for_admin(self):
+        launcher = self.root / "install/bin/lay-input-access"
+        script = launcher.parent / "input-access/scripts/setup-input-access.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text("#!/bin/bash\n")
+        with patch.object(ACCESS, "__file__", str(launcher)), \
+                patch.object(ACCESS.shutil, "which", side_effect=lambda name: "/usr/bin/" + name):
+            self.assertIsNone(ACCESS.repair_command({"status": "KEYBOARD_ACCESS"}))
+            package = script.parent.parent
+            for name in ("udev/70-lay-input.rules", "systemd/lay-uinput.conf"):
+                (package / name).parent.mkdir()
+                (package / name).write_bytes((ROOT / name).read_bytes())
+            self.assertEqual(ACCESS.repair_command({"status": "KEYBOARD_ACCESS"})[-1], str(script))
+            with patch.object(Path, "is_file", side_effect=PermissionError()):
+                self.assertIsNone(ACCESS.setup_helper())
+
+    def test_release_regression_broken_daemon_output_does_not_confirm_or_abort_diagnostics(self):
+        with patch.dict(os.environ, {"DISPLAY": ":10"}, clear=True), \
+                patch.object(ACCESS.shutil, "which", return_value="/fixture/lay-daemon"), \
+                patch.object(ACCESS.subprocess, "run") as run:
+            for reply in ('{"ready":false,"ready":true,"transport":"x11-xinput2"}',
+                          "[" * 2000 + "]" * 2000):
+                run.return_value = SimpleNamespace(returncode=0, stdout=reply)
+                self.assertFalse(ACCESS.native_session_ready())
+
     def test_ready_opens_and_closes_but_never_reads_events(self):
         self.device()
         with patch.object(ACCESS.os, "read", side_effect=AssertionError("must not consume events")), \

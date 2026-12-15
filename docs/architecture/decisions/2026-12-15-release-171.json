@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ce646a5b7d109dfdbd897089613bf1942fec0175",
+  "title": "Verify device setup inputs and report the active session accurately",
+  "protected_paths": [
+    "scripts/setup-input-access.sh",
+    "scripts/lay-input-access.py",
+    "tests/test_input_access.py",
+    "tests/test_input_access_diagnostic.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The setup helper assumes a complete source package and regular destination files, including obsolete rules. It can apply only the first file or remove an administrator link before confirming the prerequisites. Device diagnostics also confuse local device readiness with a working X11 transport and inherited desktop values.",
+  "decision": "Verify the system root, managed files and legacy ownership before changing anything. Compensate a new rule on second-file installation failure, preserve administrator files. Keep permission setup explicit. Verify the input status report, session and helper resources without touching user input.",
+  "alternatives": "Do not grant device permissions automatically or alter input services. Keep the existing setup resources, login mechanism, session selector and logind activation.",
+  "consequences": "When a profile or package is incomplete, report that another installation is needed. Leave independent configuration and any valid existing resources in place. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Exercise isolated setup roots, redirected and missing resources, command failure and device readiness reports. Use the existing private display and unprivileged command fixtures, plus a native X11 diagnostic on the isolated Plasma desktop. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/171/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

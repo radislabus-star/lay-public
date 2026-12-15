@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.170`
+- `1.0.171`
+
+1.0.171 preserves administrator rules during device setup, checks helper resources and distinguishes local devices from X11 transport.
 
 1.0.170 keeps Plasma menu actions responsive on broken history and profile files, preserves concurrent edits and verifies controller results.
 
