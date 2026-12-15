@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "8a5a95d6f2b04f50715e09f57f807873b76d1a54",
+  "title": "Keep Plasma tray actions responsive and protect the selected profile",
+  "protected_paths": [
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_tray_resilience.py",
+    "tests/test_kde_menu_persistence.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The tray can accept stale or ambiguous profile data, block the event loop on an unexpected file, or show settings and service controls as available when the helper did not start or did not confirm the requested state.",
+  "decision": "Keep the KDE menu and controller. Guard file kinds before reading, handle the actual config selection, compare the edited snapshot before writing, bound recent history reads and surface launcher errors and inconsistent acknowledgements. Preserve all menu actions and existing runtime dispatch.",
+  "alternatives": "Avoid changing the application protocol or system service. Keep the existing UI and the current controller. A new menu backend would change more dependencies.",
+  "consequences": "An unreliable session classification can make an action temporarily unavailable. Controls must become usable again after the next confirmed session read. Retain private profile data. No new runtime permission or input path. No change to the candidate lattice, rank, correction permission, feedback, training, model format or delivery. No new per-keystroke allocation, timers or cache. Keep one owner. Roll back the batch together using the preceding stable source and rebuild its generated receipt. No automatic downgrade.",
+  "verification": "Use private profiles and deterministic child processes for failures. Run the existing Qt pointer and keyboard menu suite on a disposable display and exercise the real status and configuration dialog paths under Plasma. Preserve red evidence and require all ten distinct behavior regressions plus the release gates. Save private evidence in ~/.cache/lay/development/releases-166-171-20261215/170/.",
+  "not_tested": "No new physical field acceptance. This scope leaves typing, gesture, layout policy, text observation, rendering and delivery untouched."
+}

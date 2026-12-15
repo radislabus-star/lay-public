@@ -1,6 +1,6 @@
 [package]
 name = "lay"
-version = "1.0.169"
+version = "1.0.170"
 edition = "2021"
 description = "Typing correction and RU/EN layout switching for Linux desktops"
 license-file = "LICENSE"

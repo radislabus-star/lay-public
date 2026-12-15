@@ -1,3 +1,14 @@
+## 2026-12-15 — 1.0.170 Plasma tray health
+
+Ten regressions on the old tray became ten passing cases on the Mini. Handle corrupt settings and history, bound the visible label, and detect profile changes both before writing and before replacement. The last identity check does not serialize a writer that replaces a file at the same instant. Check the controller response and surface immediately failed settings launches.
+
+These controlled tests use an isolated Qt display and child process fixtures. Require the actual settings window and an installed-version status read in private Plasma. No processing of letters, modifiers, suggestions or text mutations changed.
+
+GitHub PR check 2026-12-15T03:11:35+03:00. Open requests 0.
+
+[Decision](../architecture/decisions/2026-12-15-release-170.json)
+Evidence in `~/.cache/lay/development/releases-166-171-20261215/170/`.
+
 ## 2026-12-15 — 1.0.169 dedicated XRDP installation
 
 The private Mini fixtures reproduced ten failures in the original XRDP installer. All ten pass after the change. Verify manual activation against the same foreground terminal, login and private bus. Preserve model and data paths. Require consecutive readiness on the same pair and verify both services again after reading the engine. A rollback must stop only a replacement whose identity is known and avoid language commands in a different session.

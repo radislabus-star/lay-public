@@ -11,6 +11,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 
-CONFIG_PATH = Path(os.environ.get("LAY_CONFIG_PATH") or Path.home() / ".config" / "lay" / "config.json")
+CONFIG_PATH = Path(os.environ.get("LAY_CONFIG_PATH", Path.home() / ".config" / "lay" / "config.json"))
 RECENT_ACTIONS_PATH = Path.home() / ".local" / "share" / "lay" / "recent_actions.jsonl"
 STATE_DIR = Path.home() / ".local" / "state" / "lay"
 TRAY_LOCK_PATH = STATE_DIR / "kde-tray.lock"
@@ -144,15 +145,24 @@ def acquire_single_instance_lock() -> Any | None:
     if endpoint:
         token = hashlib.sha256(os.fsencode(endpoint)).hexdigest()[:20]
         path = STATE_DIR / f"kde-tray-{token}.lock"
-    lock_file = path.open("a+", encoding="utf-8")
+    def open_lock(name, flags):
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+
+    lock_file = open(path, "a+", encoding="utf-8", opener=open_lock)
     try:
+        info = os.fstat(lock_file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
+            raise OSError("Недопустимый файл блокировки трея")
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file.truncate(0)
+        lock_file.write(str(os.getpid()))
+        lock_file.flush()
     except BlockingIOError:
         lock_file.close()
         return None
-    lock_file.truncate(0)
-    lock_file.write(str(os.getpid()))
-    lock_file.flush()
+    except OSError:
+        lock_file.close()
+        raise
     return lock_file
 
 
@@ -164,6 +174,9 @@ def auto_update_control(action: str) -> tuple[bool | None, str]:
         )
         state = result.stdout.strip()
         if result.returncode == 0 and state in ("enabled", "disabled"):
+            expected = {"--auto-enable": "enabled", "--auto-disable": "disabled"}.get(action)
+            if expected and state != expected:
+                return None, "Изменение автоматического обновления не подтверждено."
             return state == "enabled", ""
         return None, result.stderr.strip() or "Не удалось прочитать состояние автообновления."
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
@@ -178,10 +191,30 @@ def profile_target() -> Path:
         raise ValueError("Циклическая ссылка на профиль Lay.") from exc
 
 
+def open_regular(path: Path):
+    def opener(name, flags):
+        fd = os.open(name, flags | os.O_NONBLOCK | os.O_NOFOLLOW)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise OSError("Ожидался обычный файл Lay")
+        return fd
+    return open(path, "rb", opener=opener)
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Повторяющийся ключ в настройках Lay.")
+    return result
+
+
 def read_settings(source: Path | None = None) -> dict[str, Any]:
     target = source or profile_target()
     try:
-        settings = json.loads(target.read_text(encoding="utf-8"))
+        with open_regular(target) as stream:
+            settings = json.loads(stream.read().decode("utf-8"), object_pairs_hook=unique_fields)
+        # A value that cannot be saved as UTF-8 JSON cannot back a switch.
+        json.dumps(settings, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except FileNotFoundError:
         if CONFIG_PATH.is_symlink():
             raise
@@ -211,10 +244,26 @@ def load_config() -> dict[str, Any]:
         return dict(DEFAULTS)
 
 
-def save_config(cfg: dict[str, Any], source: Path | None = None) -> None:
-    target = source or profile_target()
-    target.parent.mkdir(parents=True, exist_ok=True)
+def profile_identity(path: Path):
     try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("Ожидался файл настроек Lay")
+    return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns
+
+
+def save_config(cfg: dict[str, Any], source: Path | None = None, *, previous=None) -> None:
+    target = source or profile_target()
+    identity = profile_identity(target)
+    try:
+        # Python considers True and 1 equal. Preserve JSON types in unknown options.
+        if previous is not None and json.dumps(read_settings(target), sort_keys=True) != json.dumps(
+            previous, sort_keys=True
+        ):
+            raise OSError("Настройки изменились. Повторите изменение.")
+        target.parent.mkdir(parents=True, exist_ok=True)
         content = json.dumps(cfg, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     except RecursionError as exc:
         raise ValueError("Слишком большая вложенность настроек Lay.") from exc
@@ -224,7 +273,7 @@ def save_config(cfg: dict[str, Any], source: Path | None = None) -> None:
                                          prefix=f".{target.name}.", delete=False) as pending:
             tmp_path = Path(pending.name)
             pending.write(content)
-        if profile_target() != target:
+        if profile_target() != target or profile_identity(target) != identity:
             raise OSError("Выбран другой профиль Lay. Повторите изменение.")
         tmp_path.replace(target)
     finally:
@@ -329,7 +378,17 @@ def load_recent_actions(limit: int = 5) -> list[dict[str, Any]]:
     if limit <= 0:
         return []
     try:
-        lines = RECENT_ACTIONS_PATH.read_bytes().splitlines()
+        with open_regular(RECENT_ACTIONS_PATH) as stream:
+            # Only recent actions are displayed. Skip a truncated first row.
+            size = os.fstat(stream.fileno()).st_size
+            start = max(0, size - 256 * 1024)
+            # Include the preceding LF when the window starts at a record boundary.
+            offset = max(0, start - 1)
+            stream.seek(offset)
+            data = stream.read(size - offset)
+            if start:
+                data = data.partition(b"\n")[2]
+            lines = data.splitlines()
     except OSError:
         return []
     actions: list[dict[str, Any]] = []
@@ -353,16 +412,19 @@ def recent_action_label(action: dict[str, Any]) -> str:
     if len(after) > 22:
         after = after[:19] + "..."
     # QAction consumes single ampersands as menu mnemonics.
-    label = f"{action_kind_label(action.get('kind'))}: {before} → {after}".replace("&", "&&")
+    kind = " ".join(action_kind_label(action.get("kind")).split())
+    if len(kind) > 24:
+        kind = kind[:21] + "..."
+    label = f"{kind}: {before} → {after}".replace("&", "&&")
     try:
         elapsed_ms = int(action.get("elapsed_ms", 0))
     except (TypeError, ValueError, OverflowError):
         return label
-    return f"{label} · {elapsed_ms}мс"
+    return f"{label} · {elapsed_ms}мс" if 0 <= elapsed_ms < 10**12 else label
 
 
 def settings_script() -> Path:
-    return INSTALLED_SETTINGS_JS if INSTALLED_SETTINGS_JS.exists() else (
+    return INSTALLED_SETTINGS_JS if INSTALLED_SETTINGS_JS.is_file() else (
         PROJECT_DIR / "extension" / "lay@radislabus-star.github.io" / "settings.js"
     )
 
@@ -382,7 +444,9 @@ def open_settings() -> bool:
         script = settings_script()
         if not script.is_file():
             return False
-        start_gtk_dialog(["gjs", "-m", str(script)])
+        process = start_gtk_dialog(["gjs", "-m", str(script)])
+        return process.wait(timeout=0.15) == 0
+    except subprocess.TimeoutExpired:
         return True
     except OSError:
         return False
@@ -394,7 +458,10 @@ def temporary_session() -> bool:
     try:
         result = subprocess.run([str(Path.home() / ".local/bin/lay-runtime-control"), "session-kind"],
                                 text=True, capture_output=True, timeout=1, check=False)
-        return result.stdout.strip() == "xrdp" or result.returncode == 75
+        if result.returncode == 0 and result.stdout.strip() == "standard":
+            return False
+        return (result.stdout.strip() == "xrdp" or result.returncode == 75
+                or bool(os.environ.get("XRDP_SESSION")))
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
         return bool(os.environ.get("XRDP_SESSION"))
 
@@ -807,9 +874,8 @@ def main() -> int:
         def _set_bool(self, action: QAction, key: str, value: bool) -> None:
             try:
                 source = profile_target()
-                cfg = read_settings(source)
-                cfg[key] = value
-                save_config(cfg, source)
+                previous = read_settings(source)
+                save_config({**previous, key: value}, source, previous=previous)
             except (OSError, ValueError) as error:
                 action.setChecked(bool(load_config().get(key)))
                 QMessageBox.warning(None, "Lay", f"Не удалось сохранить настройку.\n{error}")
@@ -873,7 +939,7 @@ def main() -> int:
                 cfg = previous.copy()
                 cfg["text_backend"] = value
                 cfg["nanda_precognition"] = value == "ime"
-                save_config(cfg, source)
+                save_config(cfg, source, previous=previous)
                 try:
                     applied = runtime_control("channel", value)
                 except (OSError, subprocess.TimeoutExpired):
@@ -881,12 +947,13 @@ def main() -> int:
                 if not applied:
                     current = read_settings(source)
                     if all(current.get(key) == cfg[key] for key in mode_keys):
+                        before_rollback = current.copy()
                         for key in mode_keys:
                             if key in previous:
                                 current[key] = previous[key]
                             else:
                                 current.pop(key, None)
-                        save_config(current, source)
+                        save_config(current, source, previous=before_rollback)
                     QMessageBox.warning(None, "Lay", "Не удалось применить выбранный режим ввода. Проверьте настройки IME.")
             except (OSError, ValueError) as error:
                 QMessageBox.warning(None, "Lay", f"Ошибка настроек режима ввода.\n{error}")

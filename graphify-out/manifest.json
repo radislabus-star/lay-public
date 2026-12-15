@@ -20,8 +20,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/metadata.json": {
-    "mtime": 1797292168.0,
-    "ast_hash": "7f6c99ce853f431609d02102ccde619c",
+    "mtime": 1797293495.0,
+    "ast_hash": "1a1be568b1a9ef4708f3955358ba6623",
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/prefs.js": {
@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/tray_support.js": {
-    "mtime": 1797292168.0,
-    "ast_hash": "f4a5fc6b828f78f3b5f4af20b388f17c",
+    "mtime": 1797293495.0,
+    "ast_hash": "6388db17f70808980cd1b9cba63d2c76",
     "semantic_hash": ""
   },
   "install-extension.sh": {
@@ -115,8 +115,8 @@
     "semantic_hash": "6e672f9f487025b8cbbb8fa18a2ee88e"
   },
   "scripts/lay-kde-tray.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "e460090d10bce0273e463c21f8422c33",
+    "mtime": 1797291591.0,
+    "ast_hash": "cb69cb70a21d8064f19769853b7bf147",
     "semantic_hash": ""
   },
   "scripts/lay-runtime-control.sh": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1797292168.0,
-    "ast_hash": "cd9afd216b9f005a1e2c8f90db168cc0",
+    "mtime": 1797293495.0,
+    "ast_hash": "18ad25f01d40ba02b8bee2354e708d67",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797292014.2086194,
-    "ast_hash": "aee5135476babe4d467824809bcd3fc1",
+    "mtime": 1797293335.1208162,
+    "ast_hash": "2ae35e9269a3d5a8ff0e3c1e108b6e6e",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -7590,8 +7590,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/stable-auto-update-2026-10-19.md": {
-    "mtime": 1797292168.0,
-    "ast_hash": "d15e8444dee85c2918f97cbd46d13508",
+    "mtime": 1797293496.0,
+    "ast_hash": "037b3452e30727d3deb390607b0e43d7",
     "semantic_hash": ""
   },
   "docs/release-1.0.93.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797292168.0,
-    "ast_hash": "f99d2c4df6d4c666090036a97eeb6f8e",
+    "mtime": 1797293495.0,
+    "ast_hash": "1d1fd16b79cbb3291bbc4b69e7422a1c",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797292144.0,
-    "ast_hash": "b3a5655c9aa8b4ac6f0124594f639e1e",
+    "mtime": 1797293486.0,
+    "ast_hash": "374efe4985ad3feeb38ce17bf046633a",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9810,8 +9810,8 @@
     "semantic_hash": ""
   },
   "tests/test_kde_menu_persistence.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "43b8a8f308b06d16132013fe0f2fbcdc",
+    "mtime": 1797291338.0,
+    "ast_hash": "8101d1400b5646fb0a43ee0ac59efc5f",
     "semantic_hash": ""
   },
   "docs/development/release-1.0.119-kde-checkbox-menu.md": {
@@ -10595,8 +10595,8 @@
     "semantic_hash": ""
   },
   "tests/test_kde_tray_resilience.py": {
-    "mtime": 1797285581.0,
-    "ast_hash": "632041afc5d88357170aac10b1888345",
+    "mtime": 1797291591.0,
+    "ast_hash": "d11e1665ded195e694c08dd5f617f4f9",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-13-stable-update-integrity.json": {
@@ -10792,6 +10792,11 @@
   "docs/architecture/decisions/2026-12-15-release-169.json": {
     "mtime": 1797292144.0,
     "ast_hash": "80d5efc832c676ebebd56c4ed6e2cf2a",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-15-release-170.json": {
+    "mtime": 1797293486.0,
+    "ast_hash": "9bc40a452382f71001972e5f371eb41c",
     "semantic_hash": ""
   }
 }

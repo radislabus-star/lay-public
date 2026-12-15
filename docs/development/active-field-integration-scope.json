@@ -1,12 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "8cc00df582736753a960cd2d2642a0d85902d9f8",
+  "base": "8a5a95d6f2b04f50715e09f57f807873b76d1a54",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "scripts/compat/lay_xrdp_install.py",
-    "scripts/compat/lay_xrdp_refresh.py"
+    "scripts/lay-kde-tray.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-15-release-169.json"
+  "decision": "docs/architecture/decisions/2026-12-15-release-170.json"
 }

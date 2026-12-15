@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.169`
+- `1.0.170`
+
+1.0.170 keeps Plasma menu actions responsive on broken history and profile files, preserves concurrent edits and verifies controller results.
 
 1.0.169 checks the current Plasma XRDP session during installation, readiness verification and rollback.
 

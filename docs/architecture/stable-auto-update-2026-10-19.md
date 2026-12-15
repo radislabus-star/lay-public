@@ -375,3 +375,11 @@ The private Mini fixtures reproduced ten failures in the original XRDP installer
 This evidence covers packaging, process ownership and deterministic service transitions. It does not certify a live desktop. Require a private Plasma X11 installation and rollback with the candidate binaries. No changes to typing, autocorrection, IME integration, gesture processing or text delivery.
 
 [Decision](decisions/2026-12-15-release-169.json). The original failures and passing cases are in before.log and after.log under ~/.cache/lay/development/releases-166-171-20261215/169/. Full build, desktop and publication results are recorded separately there.
+
+## 2026-12-15 · 1.0.170 Plasma tray health
+
+Ten regressions on the old tray became ten passing cases on the Mini. Handle corrupt settings and history, bound the visible label, and detect profile changes both before writing and before replacement. The last identity check does not serialize a writer that replaces a file at the same instant. Check the controller response and surface immediately failed settings launches.
+
+These controlled tests use an isolated Qt display and child process fixtures. Require the actual settings window and an installed-version status read in private Plasma. No processing of letters, modifiers, suggestions or text mutations changed.
+
+[Decision](decisions/2026-12-15-release-170.json). The original failures and passing cases are in before.log and after.log under ~/.cache/lay/development/releases-166-171-20261215/170/. Full build, desktop and publication results are recorded separately there.

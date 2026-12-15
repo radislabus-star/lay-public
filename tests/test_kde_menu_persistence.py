@@ -28,6 +28,7 @@ class KdeCheckboxMenuTests(unittest.TestCase):
             with patch.dict(os.environ, XDG_SESSION_TYPE=session, DISPLAY=display,
                             WAYLAND_DISPLAY=wayland, GDK_BACKEND="wayland,x11"), \
                     patch.object(subprocess, "Popen") as start:
+                start.return_value.wait.side_effect = subprocess.TimeoutExpired("gjs", 0.15)
                 self.assertTrue(tray.open_settings())
                 start.assert_called_once_with(
                     ["gjs", "-m", str(tray.settings_script())],
