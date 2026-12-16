@@ -318,7 +318,7 @@ refresh_xrdp() {
     fi
 }
 verify_release() {
-    /usr/bin/python3 -B "$verifier" "$1" "$version"
+    /usr/bin/python3 -B "$verifier" "$1" "${2:-$version}"
 }
 # Neither a missing .git nor core.worktree may redirect the updater into
 # another checkout. Check both the reported directory and the command status.
@@ -354,14 +354,14 @@ verify_managed_checkout() {
 # release, its active checkout and its unchanged desktop retry may be used.
 # Recheck after the prompt before allowing any operation on the session.
 verify_session_pin() {
-    local recorded="" launcher="$HOME/.local/bin/lay-runtime-control"
+    local recorded="" launcher="$HOME/.local/bin/lay-runtime-control" pin="$pending_tag $pending_commit"
     regular_or_absent "$pending"
     regular_or_absent "$receipt"
     if [[ -e "$receipt" ]]; then recorded="$(cat "$receipt")"; fi
     verify_managed_checkout
     if [[ ! -s "$pending" || "$(cat "$pending")" != "$record" ||
           ( -e "$receipt" && ! "$recorded" =~ ^$identity$ ) ||
-          ( "$recorded" == "$tag "* && "$recorded" != "$session_pin" ) ||
+          ( "$recorded" == "$pending_tag "* && "$recorded" != "$pin" ) ||
           ! -L "$launcher" || "$(readlink -f "$launcher")" != "$source_dir/scripts/lay-runtime-control.sh" ||
           "$(git -C "$source_dir" remote get-url origin)" != "$repository" ||
           "$(git -C "$source_dir" rev-parse --verify HEAD)" != "$pending_commit" ]]; then
@@ -403,9 +403,12 @@ runtime_only=0
 pending_tag=""
 pending_commit=""
 previous_endpoint=""
+deferred="$state_dir/xrdp-deferred-desktop"
+deferred_endpoint=""
 if [[ "$relation" != newer ]]; then
     regular_or_absent "$pending"
     regular_or_absent "$receipt"
+    regular_or_absent "$deferred"
 fi
 if [[ "$relation" != newer && -e "$pending" ]]; then
     # A failed installer may have replaced the CLI, or left the old one.
@@ -419,6 +422,36 @@ if [[ "$relation" != newer && -e "$pending" ]]; then
        [[ "$(printf '%s\n' "$pending_tag" "$tag" | LC_ALL=C sort -V | tail -1)" == "$pending_tag" ]]; then
         echo "Ожидает завершения более новая установка $pending_tag. Используйте lay-update --resume." >&2
         exit 75
+    fi
+fi
+# During a cross-login upgrade pending-release tracks the installing desktop.
+# Keep the other desktop's activation through interrupted installs and retries.
+# A crash on either side of the swap can leave the original owner in both files.
+if [[ "$relation" != newer && -e "$deferred" ]]; then
+    saved="$(cat "$deferred")"
+    held="${saved% | *}"
+    transfer="${saved##* | }"
+    claimant="${transfer##* }"
+    owner="${held##* }"
+    if [[ "$held" != desktop\ * || ! "$held" =~ $session_pattern ||
+          "$transfer" != refresh\ * || ! "$transfer" =~ $session_pattern ||
+          "$owner" == "$claimant" || -z "$pending_tag" ]]; then
+        echo "Не подтверждена отложенная активация Lay в другом сеансе." >&2
+        exit 75
+    fi
+    if [[ "${record:-}" != "desktop $pending_tag $pending_commit $owner" ]]; then
+        if (( ! dedicated )) || ! valid_xrdp_endpoint ||
+           [[ "$claimant" != "${endpoint%% *}" ||
+              "$transfer" != "refresh $pending_tag $pending_commit $claimant" ||
+              ( -n "$previous_endpoint" && "$previous_endpoint" != "$claimant" ) ]]; then
+            echo "Продолжите установку Lay в начавшем её сеансе XRDP." >&2
+            exit 75
+        fi
+        if [[ "$pending_tag" != "$tag" ]]; then
+            echo "Сначала завершите установку $pending_tag в XRDP через lay-update --resume." >&2
+            exit 75
+        fi
+        deferred_endpoint="$owner"
     fi
 fi
 if [[ "$relation" == current ]]; then
@@ -820,11 +853,22 @@ if (( dedicated )); then
         resume="refresh $target"
     fi
 fi
-# A newer tag does not grant another login permission to take over a retry.
+# Only a confirmed newer install may share files with a pending desktop.
+# Never take over another profile's refresh, or infer readiness from the CLI.
 if [[ -n "$previous_endpoint" && "$previous_endpoint" != "${endpoint%% *}" &&
       "$previous_endpoint" != "$legacy_endpoint" ]]; then
-    echo "Завершите обновление в исходном графическом сеансе Lay." >&2
-    exit 75
+    if (( dedicated && ! use_archive )) && valid_xrdp_endpoint &&
+       [[ "$MODE" == --interactive && "$relation" == new &&
+          "$record" == "desktop v$installed $pending_commit $previous_endpoint" ]]; then
+        verify_session_pin
+        verify_release xrdp-check "$installed"
+        verify_session_pin
+        deferred_endpoint="$previous_endpoint"
+        echo "В другом сеансе ожидает активация Lay. Обновляю файлы и только этот сеанс XRDP."
+    else
+        echo "Завершите обновление в исходном графическом сеансе Lay." >&2
+        exit 75
+    fi
 fi
 if [[ "$resume" == "desktop $target" || "$resume" == "refresh $target" ]]; then
     if ! verify_release files; then
@@ -838,6 +882,9 @@ if (( ! use_archive )); then
     git -C "$source_dir" checkout --quiet --no-overwrite-ignore --detach "$commit"
 fi
 if [[ "$resume" != "desktop $target" && "$resume" != "refresh $target" ]]; then
+    if [[ -n "$deferred_endpoint" && "$previous_endpoint" == "$deferred_endpoint" ]]; then
+        record_progress "$deferred" "$record | refresh $target"
+    fi
     record_progress "$pending" "install $tag $commit"
     (
         cd "$source_dir"
@@ -870,7 +917,17 @@ if (( dedicated )); then
 else
     verify_release check
 fi
+if [[ -n "$deferred_endpoint" ]]; then
+    # The original login will repair and check its own processes and activate
+    # its desktop on the installed bytes. Do not issue its completion receipt.
+    record_progress "$pending" "desktop $tag $commit $deferred_endpoint"
+    rm -f -- "$deferred"
+    echo "✓ В сеансе XRDP проверены демон, IME и трей Lay $version."
+    echo "В другом сеансе осталось активировать обновление Lay."
+    exit 0
+fi
 record_progress "$receipt" "$tag $commit"
+rm -f -- "$deferred"
 rm -f -- "$pending"
 echo "✓ установлен стабильный Lay $version"
 if (( dedicated )); then

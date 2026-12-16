@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f3f78a493924c63782def1b4a7d0052b791b443c",
+  "title": "Report silent release builds and enter the dedicated build scope before Cargo",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py",
+    "scripts/build-release-binaries.sh",
+    "tests/test_public_release_build.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The t480 menu had no output between Compiling and Finished for 582 seconds. Five prior release logs had a 756 second median. A separate Mini install requesting the dedicated profile without an outer scope was rejected by cargo-guard before compilation.",
+  "decision": "Keep the existing logger and raw compiler stream. Give elapsed time during a silent compiler phase. When the explicit dedicated profile is requested outside a guarded scope, let the existing resource guard own the build step only. Preserve every guard rejection and do not auto-select the developer profile. The pending desktop decision remains separate.",
+  "alternatives": "Polling /proc or adding another background job complicates termination. Raising the workstation quota or changing release optimizations could affect foreground work or published bits. Wrapping the entire interactive updater would include the tray and its terminal in a disposable compiler scope.",
+  "consequences": "No changes to user settings, Cargo flags, release binaries, current profile limits, systemd policy, verification or desktop routes. Keep the executable set, failures, log durability, cancellation and ownership in existing scripts. Roll back the builder independently of the session repair.",
+  "verification": "Use a short private Cargo fixture to exercise a quiet pause, failure with multiline diagnostics, cancellation and guard rejection. Verify a real dedicated scope independently of the shell stand-in. Compare the menu and checked-out release after the user's upgrade.",
+  "not_tested": "No performance gain attributed to reporting or to a comparison between different machines. No change to field behavior."
+}

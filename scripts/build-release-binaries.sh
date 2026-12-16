@@ -48,16 +48,48 @@ trap 'cancel_build 130' INT
 trap 'cancel_build 143' TERM
 trap 'cancel_build 129' HUP
 
-# Keep every diagnostic on disk. The install window only needs Cargo progress;
-# failed builds replay the complete log below, including multiline errors.
-exec {build_fd}> >(tee "$build_log" | while IFS= read -r line; do
-  if [[ "$line" =~ ^[[:space:]]*(Compiling|Checking|Finished|Blocking|Ожидаю|Сборка\ продолжена)([[:space:].]|$) ]]; then
-    printf '%s\n' "$line"
-  fi
-done)
+# Cargo can print a single Compiling line for all ten executables. Use the
+# existing reader so a quiet build needs no timer process or polling of rustc.
+show_progress() {
+  local interval="${LAY_BUILD_PROGRESS_SECONDS:-30}" started=$SECONDS
+  local line partial="" status compiling=0
+  [[ "$interval" =~ ^[1-9][0-9]{0,3}$ ]] || interval=30
+  while true; do
+    if IFS= read -r -t "$interval" line; then
+      line="$partial$line"
+      partial=""
+      if [[ "$line" =~ ^[[:space:]]*(Compiling|Checking|Finished|Blocking|Ожидаю|Сборка\ продолжена)([[:space:].]|$) ]]; then
+        case "${BASH_REMATCH[1]}" in
+          Compiling|Checking) compiling=1 ;;
+          *) compiling=0 ;;
+        esac
+        printf '%s\n' "$line"
+      fi
+    else
+      status=$?
+      (( status > 128 )) || return 0
+      # On a timeout read may have consumed part of the next diagnostic.
+      partial+="$line"
+      if (( compiling )); then
+        printf 'Сборка Lay продолжается. С начала прошло %d мин %02d с.\n' \
+          "$(((SECONDS - started) / 60))" "$(((SECONDS - started) % 60))"
+      fi
+    fi
+  done
+}
+
+# Keep the transcript verbatim, including multiline errors. A dedicated build
+# launched from a menu needs the same scope as a development build. Keep the
+# installer and its long-lived desktop processes outside the compiler scope.
+build_command=("$ROOT/scripts/cargo-guard.sh")
+if [[ "${LAY_RESOURCE_PROFILE:-}" == dedicated-20cpu &&
+      ( "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != 1 || "${LAY_RESOURCE_LEASE_HELD:-0}" != 1 ) ]]; then
+  build_command=("$ROOT/scripts/lay-resource-guard.sh" -- "${build_command[@]}")
+fi
+exec {build_fd}> >(tee "$build_log" | show_progress)
 logger_pid=$!
 LAY_CARGO_LOCK_WAIT_SECONDS="${LAY_RELEASE_LOCK_WAIT_SECONDS:-900}" \
-CARGO_TERM_COLOR=never "$ROOT/scripts/cargo-guard.sh" "${build_args[@]}" >&"$build_fd" 2>&1 &
+CARGO_TERM_COLOR=never "${build_command[@]}" "${build_args[@]}" >&"$build_fd" 2>&1 &
 build_pid=$!
 set +e
 wait "$build_pid"

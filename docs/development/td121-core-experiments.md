@@ -1,3 +1,31 @@
+### 2026-12-16 · K1 P33 native WezTerm decoder and post-commit separation
+
+No field or delivery change. Mini private Plasma X11, XRDP keyboard,
+WezTerm and Bash, sealed v1.0.172 executable set from release-172/artifacts.
+The extra observer records only property changes on the private IBus bus.
+First failures and old scores are retained. For DS02, DS15 and DS16, Bash
+and the physical Z probe returned the expected text. All nine gestures
+reported the target through both engine and panel InputMode and the Plasma
+group. In six English transitions the selected IBus factory stayed Russian
+while the composition remained owned. Release to first matching Panel
+update had a 4.6 ms median, range 2.7–5.0 ms across these nine gestures.
+This measures property timing only. It cannot certify rendering latency.
+
+DS03 and DS05 after Space and TAB01 and TAB02 after acceptance still
+failed before a mode update. All four first gestures left the original
+text and the Russian group. DS04 still lacks its autocorrection
+precondition. VIS01 shows a green typed prefix, no visible continuation
+and highlight after focus transfer. The prior 2/8/1 strict verdict is
+unchanged. Keep the live property and text results alongside it. Do not
+substitute physical replay for a missing committed terminal edit contract.
+
+Raw input confirmations, 38 frames and log under
+~/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/
+in logs/refresh-we173.inputs.sha256, logs/refresh-we173-tray.log and
+frames/we173. Analysis in wez173proof.py and
+~/.cache/lay/development/xrdp-upgrade-173-20261216/wezterm-modes.json.
+No new browser result. The fixed 300 and additional 40 are separate.
+
 ### 2026-12-16 · K1 P32 terminal comparison with the same P30 bytes
 
 P29 and P30 were bounded by browser predicates, but included a shared

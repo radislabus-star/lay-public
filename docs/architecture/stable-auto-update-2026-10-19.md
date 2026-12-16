@@ -473,3 +473,81 @@ Keep the final outcome visible until Enter. Report only the services in the
 current scope. An XRDP session can confirm its own daemon and IME while another
 desktop's activation is outstanding. Do not hide pending work or report a
 successful file comparison for an absent or unverified process.
+
+## 2026-12-16 · A newer tag during another login's desktop step
+
+[Decision](decisions/2026-12-16-xrdp-newer-release.json). On Mini the
+1.0.172 menu script (a1edf700) and 1.0.171 files passed manifest checks.
+The stable tag resolved to f3f78a49. The updater checkout was still
+967458ec. The pending desktop hash 7556bf54 matched the locked local GNOME
+login. The active XRDP login had a different hash, 202557d4. The newer
+version skipped same-version recovery and hit the endpoint refusal before
+checkout. The simultaneous t480 build has a separate home and update lock.
+
+Integration scope starts from clean f3f78a493924c63782def1b4a7d0052b791b443c.
+Only update.sh and tests/test_update_menu.py may change behaviour or tests.
+Keep the installer, GNOME runtime, all field, focus, layout, input and
+delivery routes untouched. Preserve flags, manifests, last completed
+release, tag and commit checks, no unattended takeover and no global IBus
+restart. A later interactive XRDP install must leave the original login's
+activation pending even when interrupted. Start with a two-tag regression
+and test the retry, rejection and original owner paths before applying.
+
+### Release build visibility and dedicated worker entry
+
+[Build decision](decisions/2026-12-16-release-build-progress.json).
+The reported t480 menu showed no change for 582 seconds during compilation.
+The actual build finished successfully and the four owners matched 1.0.172.
+Five previous warm release builds had a median of 756 seconds. The console
+received two Cargo lines and no intervening progress. On the separate Mini
+a dedicated profile requested without the resource scope failed before
+compilation with profile_requires_scope. Extend the maintenance scope above
+only to scripts/build-release-binaries.sh and tests/test_public_release_build.py.
+Keep Cargo options, executable list, guard limits, activation, rollback and
+cancellation. No polling of terminals or user input. The two independent
+tests use a quiet compiler fixture and a dedicated guard refusal.
+
+### Verification on two desktops
+
+The unmodified updater reproduced the exact refusal on both new-tag
+positive fixtures. The existing same-version test had missed the transition
+from 1.0.171 to 1.0.172. The new `test_xrdp_new_tag_*` cases now cover a
+later tag, installation failure followed by tray failure, pinned resume in
+the same login, denial from a different login, and original owner recovery.
+The previous receipt stays intact. The existing desktop lock, unverified
+pair, damaged files, canceled prompt, profile and timer controls remain.
+In the updater, runtime, installer and auto-update modules 201 tests passed.
+
+The first live attempt used the reviewed candidate update.sh on Mini and
+the official stable tag. The compiler guard refused the explicit developer
+profile outside a scope. The install phase and original pending endpoint
+survived. The guarded 20-job release build finished in 219 seconds. A retry
+from its own Konsole terminal reused that build in 0.08 seconds. The
+1.0.172 installer supplied the stock 1.0.172 menu. Its own check in c1
+verified both executables after activation. The Russian IBus mode and both
+IBus service PIDs were preserved. The locked GNOME desktop still has to
+activate the new files and verify its own processes. The previous successful
+shared receipt remains 1.0.164 until that happens. A later upgrade through
+the stock 1.0.172 script can still encounter the former refusal while that
+activation is outstanding. This patch is a candidate for the next batch.
+
+The quiet compiler and explicit dedicated profile tests failed before the
+builder fix. All 16 public build cases passed with the candidate, including
+a timeout in the middle of a line, compiler failure, log failure, a busy
+guard and cancellation. The dedicated scope owns only the compiler command.
+The public compiler options and ordinary workstation jobs limit are unchanged.
+
+Evidence on t480 under
+`~/.cache/lay/development/xrdp-upgrade-173-20261216/` includes
+`t480-check.log`, `t480-phases.json`, `t480-timings.json`, `red.log`,
+`guarded.log`, `build-red.log`, `build-red2.log`, `build-complete.log`,
+`apply.log`, `guarded-build172.log`, `finish.log` and `mini-after.log`.
+These are maintenance results only. There was no change to the input paths.
+
+The separate private candidate build on Mini entered the dedicated scope
+with 20 jobs, printed seven elapsed-time updates, and finished in 223
+seconds with zero compiler warnings. See `verified-build/real-build.log`
+and `verified-build/state/lay/build-release-UZXEkNrN.log` in the same
+evidence directory. The diagnostic transcript contains no added progress
+lines. ShellCheck 0.11.0 found two pre-existing notes on update.sh lines
+65 and 177, identical to the tagged source, and none on the builder.

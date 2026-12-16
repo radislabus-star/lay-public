@@ -48,7 +48,7 @@ class PublicReleaseBuildTests(unittest.TestCase):
         cargo = self.fake / "cargo"
         cargo.write_text(
             "#!/usr/bin/env python3\n"
-            "import json, os, pathlib, signal, subprocess, sys\n"
+            "import json, os, pathlib, signal, subprocess, sys, time\n"
             "pathlib.Path(os.environ['LAY_TEST_BUILD_RECORD']).write_text(\n"
             "    json.dumps({'args': sys.argv[1:], 'cwd': os.getcwd(),\n"
             "                'color': os.environ.get('CARGO_TERM_COLOR')}))\n"
@@ -56,6 +56,10 @@ class PublicReleaseBuildTests(unittest.TestCase):
             "print('warning: preserved diagnostic', file=sys.stderr, flush=True)\n"
             "print('  --> fixture.rs:1:1', file=sys.stderr, flush=True)\n"
             "print('  | warning source context', file=sys.stderr, flush=True)\n"
+            "if os.environ.get('LAY_TEST_BUILD_QUIET'):\n"
+            "    print('Chec', file=sys.stderr, flush=True, end='')\n"
+            "    time.sleep(1.3)\n"
+            "    print('king next crate', file=sys.stderr, flush=True)\n"
             "if os.environ.get('LAY_TEST_BUILD_WAIT'):\n"
             "    child = subprocess.Popen(['sleep', '30'])\n"
             "    record = pathlib.Path(os.environ['LAY_TEST_BUILD_WAIT'])\n"
@@ -180,6 +184,36 @@ class PublicReleaseBuildTests(unittest.TestCase):
         self.assertIn("warning: preserved diagnostic", content)
         self.assertIn(str(log), result.stdout)
         self.assertTrue((self.work / "next-install-stage").exists())
+
+    def test_quiet_compiler_reports_elapsed_time_and_preserves_partial_lines(self):
+        self.env.update(LAY_TEST_BUILD_QUIET="1", LAY_BUILD_PROGRESS_SECONDS="1")
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        _, content = self.transcript()
+        self.assertIn("Checking next crate\n", content)
+        self.assertIn("Checking next crate\n", result.stdout)
+        self.assertRegex(result.stdout, r"Сборка Lay продолжается.*\d+ с")
+        self.assertNotIn("Сборка Lay продолжается", content)
+        self.assertLess(result.stdout.index("Сборка Lay продолжается"), result.stdout.index("Finished fixture"))
+
+    def test_explicit_dedicated_build_uses_guard_and_propagates_refusal(self):
+        self.env.update(LAY_RESOURCE_PROFILE="dedicated-20cpu", CARGO_BUILD_JOBS="20")
+        scripts = self.work / "scripts"
+        scripts.mkdir()
+        for path in (BUILDER, INSTALLER, ROOT / "scripts/cargo-guard.sh", ROOT / "scripts/l2-package-contract.sh"):
+            (scripts / path.name).write_bytes(path.read_bytes())
+            (scripts / path.name).chmod(0o755)
+        guard = scripts / "lay-resource-guard.sh"
+        guard.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$LAY_TEST_BUILD_RECORD.guard"\nexit 75\n')
+        guard.chmod(0o755)
+        result = subprocess.run([str(scripts / BUILDER.name)], env=self.env, cwd=self.work,
+                                capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertFalse((self.work / "cargo.json").exists())
+        request = self.work / "cargo.json.guard"
+        self.assertTrue(request.exists(), result.stderr)
+        self.assertEqual(request.read_text().splitlines()[:2],
+                         ["--", str(scripts / "cargo-guard.sh")])
 
     def test_compiler_failure_keeps_diagnostic_exit_status_and_stops_install(self):
         self.env["LAY_TEST_BUILD_RC"] = "101"

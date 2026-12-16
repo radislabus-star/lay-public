@@ -1,3 +1,26 @@
+## 2026-12-16 · After 1.0.172, interactive upgrade and silent builds
+
+Start from /home/ubu/projects/lay-session-recovery-172-20261215.
+Published tag v1.0.172 is f3f78a49. The user ran the release on t480.
+The 582 second build finished with all four running executables verified.
+The separate Mini XRDP login could fetch that tag but a locked GNOME
+desktop had left a 1.0.171 activation pending. See the [updater evidence](../architecture/stable-auto-update-2026-10-19.md#2026-12-16--a-newer-tag-during-another-logins-desktop-step).
+Candidate update.sh completed the confirmed 1.0.172 upgrade on Mini.
+Its normal installer provided the stock script. The next tag may encounter
+the old caller until the original login finishes activation. Keep the
+original pending endpoint. No global IBus restart or runtime changes
+outside the standard stable upgrade. The global receipt is still older.
+Do not claim that both logins on Mini activated the release.
+
+Next batch, no tag yet. Verified the new-tag XRDP handoff, the silent
+compiler report and explicit dedicated build entry. Tests and private
+evidence in ~/.cache/lay/development/xrdp-upgrade-173-20261216/.
+Open PR count was zero at 2026-12-16 12:57 TRT. Still prioritize the
+existing browser search TAB02, terminal completion and GNOME empty input
+reports. Use the K1 WezTerm observation below to distinguish those failures
+from the IBus factory label while composition is owned. Do not count
+diagnostic reclassification as a fix or change the prior matrix.
+
 ## 2026-12-16 · K1 P32 same-binary verification and evidence
 
 Read the P30/P31 handoff below and the latest TD-121 record together.

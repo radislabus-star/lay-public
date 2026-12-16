@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f3f78a493924c63782def1b4a7d0052b791b443c",
+  "title": "Keep the original desktop activation pending across a verified interactive Plasma XRDP upgrade",
+  "protected_paths": [
+    "update.sh",
+    "tests/test_update_menu.py"
+  ],
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The 1.0.172 updater handles an unfinished desktop step for the current release. On Mini a newer tag fetched successfully but pending-release still named the GNOME desktop for 1.0.171. The different endpoint check stopped the interactive Plasma upgrade before checkout.",
+  "decision": "Only a confirmed interactive upgrade on a dedicated, verified Plasma XRDP session may start a later stable release while another endpoint awaits its final desktop step. Retain the original endpoint durably through the install, verify the local pair and tray, and leave the outstanding activation to that endpoint on the new shared files. The original owner must repair and verify its own processes and desktop before completing the shared receipt. Reuse the single updater lock and the existing desktop phase.",
+  "alternatives": "Deleting the retry loses the pending activation. Reusing the GNOME environment would act on a different login. A second installation and independent release histories require a new runtime and migration. A bounded handoff within the current transaction preserves recovery through failures.",
+  "consequences": "No change to automatic cross-profile admission, tag pinning, held input, global IBus, GNOME controls, input sources, field routes, ownership, model thresholds, verification or the installer. Preserve pending install and refresh refusals for other endpoints. Roll back the updater only after restoring the original pending desktop to the standard record.",
+  "verification": "Use isolated tagged menu fixtures on Mini, including refused changes, failed apply, tray retry, original owner completion and an unchanged timer. Check the installed files and XRDP processes separately. The user requested the stable 1.0.172 update on Mini.",
+  "not_tested": "This concerns maintenance only. It adds no physical gesture or text delivery result."
+}

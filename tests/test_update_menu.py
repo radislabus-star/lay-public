@@ -1758,12 +1758,7 @@ exec /usr/bin/git "$@"''')
         self.update("--automatic", expected=1)
         self.assertEqual(script.read_bytes(), current + b"# changed")
 
-    def test_timer_cannot_discard_pending_profile_on_newer_version(self):
-        self.env.update(XDG_CURRENT_DESKTOP="GNOME", LAY_CONFIG_PATH=str(self.home / "a.json"))
-        self.update("--automatic", expected=75)
-        pending = self.home / ".state/lay/pending-release"
-        previous = pending.read_bytes()
-        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+    def publish_next_release(self):
         seed = self.base / "release-seed"
         for name in ("install.sh", "Cargo.toml"):
             path = seed / name
@@ -1773,6 +1768,15 @@ exec /usr/bin/git "$@"''')
         self.git("tag", "v0.0.3", cwd=seed)
         self.git("push", "-q", "origin", "refs/tags/v0.0.3", cwd=seed)
         self.api.write_text(json.dumps(dict(tag_name="v0.0.3", draft=False, prerelease=False)))
+        return self.git("rev-parse", "HEAD", cwd=seed)
+
+    def test_timer_cannot_discard_pending_profile_on_newer_version(self):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", LAY_CONFIG_PATH=str(self.home / "a.json"))
+        self.update("--automatic", expected=75)
+        pending = self.home / ".state/lay/pending-release"
+        previous = pending.read_bytes()
+        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+        self.publish_next_release()
         (self.home / "unlocked").touch()
         self.env["LAY_CONFIG_PATH"] = str(self.home / "b.json")
         self.update("--automatic", expected=75)
@@ -1782,6 +1786,93 @@ exec /usr/bin/git "$@"''')
         self.update("--automatic")
         self.assertFalse(pending.exists())
         self.assertTrue((self.home / ".state/lay/installed-release").read_text().startswith("v0.0.3 "))
+
+    def xrdp_upgrade_while_locked(self):
+        owner, pending, receipt = self.pending_desktop_in_another_login()
+        (self.bin / "git").unlink()
+        seed = self.base / "release-seed"
+        (seed / "scripts/compat/lay_xrdp_refresh.py").write_text(
+            'from pathlib import Path\n'
+            '(Path.home() / "calls").open("a").write("refresh\\n")\n')
+        (seed / "install.sh").write_text(
+            'test ! -e "$HOME/fail-install" || exit 33\n' + (seed / "install.sh").read_text())
+        with (seed / "scripts/lay_update_runtime.py").open("a") as helper:
+            helper.write('if action == "xrdp-check":\n'
+                         '    (home / "calls").open("a").write("verified " + sys.argv[2] + "\\n")\n')
+        self.script("pgrep", "exit 1")
+        self.script("lay-kde-tray", 'test ! -f "$HOME/fail-tray" || exit 41\n'
+                    'touch "$LAY_UPDATE_TRAY_READY_DIR/ready"')
+        return owner, pending, receipt, self.publish_next_release()
+
+    def test_xrdp_new_tag_keeps_original_desktop_until_its_own_activation(self):
+        owner, pending, receipt, new = self.xrdp_upgrade_while_locked()
+        before, previous = pending.read_bytes(), receipt.read_bytes()
+        endpoint = pending.read_text().split()[-1]
+        self.update("--check")
+        self.update("--interactive", input="n\n")
+        self.update("--automatic", expected=75)
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), (before, previous))
+        self.assertFalse((self.home / "installed").exists())
+        result = self.update("--interactive", input="y\n")
+        self.assertIn("XRDP", result.stdout)
+        self.assertIn("другом сеансе", result.stdout)
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["refresh", "verified 0.0.3"])
+        self.assertEqual(pending.read_text().split(), ["desktop", "v0.0.3", new, endpoint])
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertFalse((self.home / "runtime-calls").exists())
+        self.assertFalse((self.home / "extension-log").exists())
+        (self.home / "installed").unlink()
+        self.update("--check")
+        self.env = owner
+        (self.home / "unlocked").touch()
+        self.update("--resume", input="y\n")
+        self.assertFalse(pending.exists())
+        self.assertFalse((self.home / "installed").exists())
+        self.assertEqual(receipt.read_text().split(), ["v0.0.3", new])
+        self.assertEqual((self.home / "extension-log").read_text(), "refreshed\n")
+        self.assertIn("try-restart lay-daemon", (self.home / "runtime-calls").read_text())
+
+    def test_xrdp_new_tag_retry_keeps_activation_through_install_and_tray_failure(self):
+        owner, pending, receipt, new = self.xrdp_upgrade_while_locked()
+        endpoint, previous = pending.read_text().split()[-1], receipt.read_bytes()
+        (self.home / "fail-install").touch()
+        self.update("--interactive", input="y\n", expected=33)
+        self.assertEqual(pending.read_text().split(), ["install", "v0.0.3", new])
+        (self.home / "fail-install").unlink()
+        xrdp = self.env
+        for self.env in (owner, dict(xrdp, XDG_SESSION_ID="c345")):
+            self.update("--resume", input="y\n", expected=75)
+            self.assertFalse((self.home / "installed").exists())
+        self.env = xrdp
+        (self.home / "fail-tray").touch()
+        self.update("--resume", input="y\n", expected=41)
+        self.assertNotEqual(pending.read_text().split()[-1], endpoint)
+        self.assertEqual(receipt.read_bytes(), previous)
+        (self.home / "fail-tray").unlink()
+        (self.home / "installed").unlink()
+        self.update("--resume", input="y\n")
+        self.assertFalse((self.home / "installed").exists())
+        self.assertEqual(pending.read_text().split(), ["desktop", "v0.0.3", new, endpoint])
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertFalse(pending.with_name("xrdp-deferred-desktop").exists())
+
+    def test_xrdp_new_tag_refuses_unverified_pair_files_and_incomplete_other_login(self):
+        _, pending, receipt, _ = self.xrdp_upgrade_while_locked()
+        before, previous = pending.read_bytes(), receipt.read_bytes()
+        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+        for phase in ("refresh", "desktop"):
+            pending.write_bytes(before.replace(b"desktop", phase.encode()))
+            if phase == "desktop":
+                (self.home / "bad-files").touch()
+            self.update("--interactive", input="y\n", expected=75)
+            self.assertEqual(pending.read_bytes(), before.replace(b"desktop", phase.encode()))
+        (self.home / "bad-files").unlink()
+        with (self.home / ".local/lib/lay/verify/lay_update_runtime.py").open("a") as helper:
+            helper.write('if action == "xrdp-check": sys.exit(75)\n')
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), (before, previous))
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        self.assertFalse((self.home / "installed").exists())
 
     def test_release_regression_timer_cannot_certify_unverified_direct_xrdp_install(self):
         self.update("--automatic")

@@ -1,39 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "2914e71dbe54bc614e6e610c050788fb15c3f154",
+  "base": "f3f78a493924c63782def1b4a7d0052b791b443c",
   "components": [
-    "kde-terminal",
-    "kde-focus",
-    "kde-common",
-    "kde-chrome",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
-    "src/bin/lay_daemon/native_input/x11.rs",
-    "src/bin/lay_daemon/native_input/replay_master.rs",
-    "src/bin/lay_daemon/physical_input_grab.rs",
-    "src/bin/lay_daemon/trigger_dispatch.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/owned_preedit_reset_source.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
-    "src/bin/lay_daemon/manual_trigger_runtime/fire.rs",
-    "scripts/compat/lay-ptyxis-kde-xrdp",
-    "scripts/compat/README.md",
-    "scripts/lay-kde-tray.py",
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/space_autocorrect_prefetch.rs",
-    "src/bin/lay_ibus_engine/space_autocorrect_prefetch/proof.rs",
-    "src/bin/lay_daemon/exact_ime_tail_replay.rs",
-    "src/bin/lay_daemon/layout_controller.rs",
-    "src/bin/lay_daemon/layout_controller/ime_bridge/settlement.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "update.sh",
+    "scripts/build-release-binaries.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-16-release-172.json"
+  "decision": "docs/architecture/decisions/2026-12-16-release-build-progress.json"
 }
