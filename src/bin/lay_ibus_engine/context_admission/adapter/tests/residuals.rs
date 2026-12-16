@@ -175,6 +175,237 @@ fn td121_acknowledged_owned_space_preserves_receipt_across_one_reset() {
 }
 
 #[test]
+fn td121_fragment_after_managed_reset_publishes_only_the_current_epoch() {
+    // Firefox re-confirms the just-typed letter before the release can
+    // request a fragment. The output must settle without another key.
+    for observer_first in [true, false] {
+        for (prefix, letter, code, replacement) in
+            [("ghb", 'd', 32, "прив"), ("ghbdt", 'n', 49, "привет")]
+        {
+            zbus::block_on(bounded(async {
+                td121_settled_fragment(prefix, letter, code, replacement, observer_first).await;
+            }));
+        }
+    }
+}
+
+async fn td121_settled_fragment(
+    prefix: &str,
+    letter: char,
+    code: u32,
+    replacement: &str,
+    observer_first: bool,
+) -> (Harness, LayIbusEngine) {
+    let mut harness = cycle09_harness().await;
+    let keys = [('g', 34), ('h', 35), ('b', 48), ('d', 32), ('t', 20)];
+    let mut engine = initial_observed_tail_reset_with_content_type(
+        &mut harness,
+        94_000,
+        &keys[..prefix.len()],
+        None,
+        Some((0, 0)),
+    )
+    .await;
+    exact_surrounding_receipt(&mut harness, &mut engine, prefix).await;
+    let mode = engine.layout_gesture.layout_is_ru;
+    assert!(legacy_key(&mut harness, &mut engine, 94_020, letter as u32, code, 0).await);
+    expect_legacy_commit(&mut harness.peer, &engine, mode).await;
+    actual_reset(&mut harness, &mut engine, 94_021, false).await;
+    let typed = format!("{prefix}{letter}");
+    exact_surrounding_receipt(&mut harness, &mut engine, &typed).await;
+    assert!(engine.context_reset_rereceipt_exact_manual_handoff_allowed());
+    let token = engine.live_context_token().unwrap();
+    let epoch = engine.committed_tail.epoch;
+    assert!(harness
+        .adapter
+        .exact_replay_source_token(&token, epoch)
+        .is_some());
+    engine.config.fragment_layout_autoflip = true;
+    engine.config.auto_switch_layout = true;
+    crate::layout_sync::LAYOUT_STACK_PROBE.with(|slot| {
+        *slot.borrow_mut() = Some(crate::layout_sync::LayoutStackProbe {
+            active_engine: Some("lay-ime-us".into()),
+            ..Default::default()
+        });
+    });
+    let handled = td121_release_with_order(
+        &mut harness,
+        &mut engine,
+        94_022,
+        letter as u32,
+        code,
+        observer_first,
+    )
+    .await;
+    let layout =
+        crate::layout_sync::LAYOUT_STACK_PROBE.with(|slot| slot.borrow_mut().take().unwrap());
+    assert!(handled);
+    assert_eq!(engine.committed_tail.buffer, replacement);
+    assert_eq!(layout.kde_activations, [true]);
+    assert!(layout.ibus_switches.is_empty());
+    assert!(engine.context_bridge_token.is_none());
+    assert_eq!(engine.live_context_token().as_ref(), Some(&token));
+    assert_eq!(engine.committed_tail.epoch, epoch + 1);
+    assert!(
+        harness
+            .adapter
+            .exact_replay_source_token(&token, epoch + 1)
+            .is_some(),
+        "writer advanced but source epoch did not settle: observer_first={observer_first}"
+    );
+    assert!(harness
+        .adapter
+        .exact_replay_source_token(&token, epoch)
+        .is_none());
+    (harness, engine)
+}
+
+#[test]
+fn td121_fragment_after_managed_reset_requires_exact_closed_field() {
+    // Both observed Firefox orders. The intermediate deletion is not an
+    // acknowledgement, nor may any later match repair a failed first SSI.
+    for case in [
+        "direct",
+        "delete_echo",
+        "selected",
+        "caret",
+        "other_word",
+        "other_prefix",
+        "right_text",
+        "no_source",
+        "stale_epoch",
+        "stale_revision",
+        "focus",
+        "reset_twice",
+        "reset_after_exact_with_prefix",
+        "reset_after_exact_same",
+        "gnome",
+    ] {
+        zbus::block_on(bounded(async {
+            let empty = case == "delete_echo";
+            let (mut harness, mut source) =
+                td121_settled_fragment("ghb", 'd', 32, "прив", empty).await;
+            let h = &mut harness;
+            let _ = super::terminal_delivery::legacy_effects(h).await;
+            // Finish the old path's detached replies before the factory's
+            // strict serial-by-serial callback reader takes over.
+            bounded(complete_absent_manual_dispatch(&mut h.peer)).await;
+            let mut serial = 94_030;
+            if empty {
+                firefox_replay_reset(h, &mut source, &mut serial).await;
+                cycle09_surrounding_receipt(h, &mut source, "", 0, 0).await;
+            }
+            let path = format!("{TARGET_PATH}_td121_fragment");
+            let mut target =
+                cycle09_factory_handoff(h, source, 94_050, &path, None, "lay-ime-ru").await;
+            assert_eq!(target.committed_tail.buffer, "прив");
+            target.config.text_backend = "ime".into();
+            target.config.layout_backend = "kde".into();
+            target.config.typing_assist = false;
+            target.config.nanda_precognition = false;
+            if empty {
+                cycle09_surrounding_receipt(h, &mut target, "прив", 4, 4).await;
+            }
+            let mut serial = 94_080;
+            for (key, code, ch, tail) in [
+                (1733, 20, "е", "приве"),
+                (1748, 49, "т", "привет"),
+                (KEY_SPACE, 57, " ", "привет "),
+            ] {
+                let mode = target.layout_gesture.layout_is_ru;
+                assert!(
+                    firefox_observed_key_callback(h, &mut target, &mut serial, (key, code, 0))
+                        .await
+                );
+                firefox_empty_reset_expect_commit(h, &target, mode, ch).await;
+                assert_eq!(target.committed_tail.buffer, tail);
+                if key == KEY_SPACE {
+                    assert!(target.context_stock_owned_manual_source_is_current());
+                    match case {
+                        "no_source" => target.committed_tail.observed_boundary_source = None,
+                        "stale_epoch" => {
+                            target
+                                .committed_tail
+                                .observed_boundary_source
+                                .as_mut()
+                                .unwrap()
+                                .tail_epoch -= 1
+                        }
+                        "stale_revision" => {
+                            target.client_context.surrounding_observation_revision += 1
+                        }
+                        "focus" => target.client_context.focus_serial += 1,
+                        "gnome" => target.config.layout_backend = "gnome".into(),
+                        _ => {}
+                    }
+                }
+                firefox_replay_reset(h, &mut target, &mut serial).await;
+                assert!(!target.context_reset_rereceipt_exact_manual_handoff_allowed());
+                if key == KEY_SPACE {
+                    match case {
+                        "selected" => cycle09_surrounding_receipt(h, &mut target, tail, 7, 0).await,
+                        "caret" => cycle09_surrounding_receipt(h, &mut target, tail, 5, 5).await,
+                        "other_word" => {
+                            cycle09_surrounding_receipt(h, &mut target, "привод ", 7, 7).await
+                        }
+                        "other_prefix" => {
+                            cycle09_surrounding_receipt(h, &mut target, "x привет ", 9, 9).await
+                        }
+                        "right_text" => {
+                            cycle09_surrounding_receipt(h, &mut target, "привет  x", 7, 7).await
+                        }
+                        "reset_twice" => firefox_replay_reset(h, &mut target, &mut serial).await,
+                        _ => {}
+                    }
+                    assert!(
+                        !target.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                        "{case}"
+                    );
+                }
+                let end = tail.chars().count() as u32;
+                cycle09_surrounding_receipt(h, &mut target, tail, end, end).await;
+                if key == KEY_SPACE
+                    && matches!(
+                        case,
+                        "reset_after_exact_with_prefix" | "reset_after_exact_same"
+                    )
+                {
+                    assert!(target.context_reset_rereceipt_exact_manual_handoff_allowed());
+                    firefox_replay_reset(h, &mut target, &mut serial).await;
+                    let actual = if case == "reset_after_exact_same" {
+                        tail
+                    } else {
+                        "x привет "
+                    };
+                    let end = actual.chars().count() as u32;
+                    cycle09_surrounding_receipt(h, &mut target, actual, end, end).await;
+                }
+                assert!(
+                    firefox_replay_callback(h, &mut target, &mut serial, (key, code, RELEASE_MASK))
+                        .await
+                );
+            }
+            let accepted = matches!(case, "direct" | "delete_echo");
+            assert_eq!(
+                target.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                accepted,
+                "{case}"
+            );
+            assert!(!target.context_word_is_known());
+            let token = target.live_context_token().unwrap();
+            let mut output = target.begin_context_bridge_output(Some(&token));
+            assert_eq!(
+                output.consume_context_reset_rereceipt_for_exact_manual_handoff(),
+                accepted,
+                "{case}"
+            );
+            assert!(!output.consume_context_reset_rereceipt_for_exact_manual_handoff());
+            output.complete();
+        }));
+    }
+}
+
+#[test]
 fn td121_confirmed_reset_before_managed_release_retains_existing_authority() {
     for observer_first in [true, false] {
         for prefix in ["", "prefix "] {

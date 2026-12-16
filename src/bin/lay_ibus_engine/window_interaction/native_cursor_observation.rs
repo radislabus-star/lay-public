@@ -175,6 +175,7 @@ impl LayIbusEngine {
             published_preedit: None,
             owned_append_actual_before: None,
             owned_preedit_return_echo: None,
+            stock_whole_field: false,
         });
         true
     }
@@ -320,6 +321,7 @@ impl LayIbusEngine {
                 Box::new(receipt),
             )),
             owned_preedit_return_echo: None,
+            stock_whole_field: false,
         });
     }
 

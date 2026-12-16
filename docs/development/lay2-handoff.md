@@ -1,3 +1,40 @@
+## 2026-12-16 · K1 P42–P43 · KDE Firefox DS05 after a fragment
+
+Work in /home/ubu/projects/lay-session-recovery-172-20261215 on base
+9afab203ca7f6f6e864621aa03a25c4e7d3e2467. Keep P40 and P41.
+Read [the evidence and scope](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p42p43--firefox-после-переворота-фрагмента-и-space)
+and TD-121 before another change. Two linked transitions explain one
+user-visible defect. Count it once. Preserve all earlier release backlog.
+No installation, push, tag or release. The private 1.0.172 candidate
+uses IME SHA-256 4c6c0e532887f7da7b77f89247481bf41e1b30b80aee058d1f28083d06b808e3.
+The nine other files match P41. See the report and SHA256SUMS at
+/home/ubu/Документы/Lay/Firefox-Double-Shift-2026-12-16/index.html.
+
+- Development run-2npa79vm passed 3711 checks. P42 alone retained the
+  right epoch but left the gestures broken. P43 binds the existing
+  whole-field Space proof to one matched Reset. One exact successor
+  observation is necessary. A repeat Reset cannot refresh it.
+- Isolated Mini Plasma X11 with xrdpKeyboard. Firefox DS05 with fragments
+  3/8 to 8/8 and 5/10 to 10/10 across fields, Chrome 10/10 on both.
+  Current 300 standard checks all passed, Firefox 150 and Chrome 150.
+  This denominator excludes DS05, Tab and the extra controls below.
+- P1 Firefox DS05 without fragments remains 0/4. See retained-space.json.
+  Compare literal U+0020 with U+00A0 on otherwise identical observed
+  first-word correction in the existing IBus client. Separate the three
+  first-gesture snapshot waits from the textarea second-gesture
+  delegation. Do not normalize the document or weaken exact matching.
+- P1 Firefox DS01 after repeated DS05 in rich still produces z for я.
+  P1 Chrome DS15/DS16 textarea and rich, plus rapid-eight during input,
+  still show Plasma US with lay-ime-ru. Preserve these controls and
+  the GNOME, DS04 and Tab backlog below. VIS01 suffix background in the
+  Firefox textarea is blue instead of the required white on P41–P43.
+- P1 WezTerm. s43d and s41wg lack an XIM context. The same build as
+  s43d, observed in s43wg with verified context and 584 engine key
+  events, passed 8/8 including all six DS05. Keep startup and input
+  results separate. No P42–P43 decision authorizes further routes.
+- Open PR checks returned zero at 18:09:54, 18:21:38, 18:28:22, 18:52:19,
+  19:07:46, 19:18:37, 19:36:17, 20:04:06 and 20:07:21 TRT.
+
 ## 2026-12-16 · K1 P41 · Native transfer on Space release
 
 Current work in /home/ubu/projects/lay-session-recovery-172-20261215 on base

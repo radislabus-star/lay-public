@@ -1,0 +1,31 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9afab203ca7f6f6e864621aa03a25c4e7d3e2467",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs"
+  ],
+  "title": "Plasma DS05. Verify a locally committed first word and Space across one matched Reset",
+  "reason": "s42f, s42t1 and red42key2 show the same focused managed field. The closing Space is locally proved, but the observer has already retired the prior token when the Reset callback tries to bind the next actual observation.",
+  "decision": "Separate field-integration step for the requested KDE Double Shift after Space. Cumulative baseline includes the unchanged P42 bridge. In the shared observer, require the stock boundary source for one whole word, the successful Space and a matching owner Reset on KDE. Reuse the ordinary Reset receipt. Require a fresh whole-field observation with no selection and caret at end. A second Reset or contradiction spends the pending evidence. Native cursor constructors only initialize the new marker to false. No synthetic snapshot, action, replay, owner, extra IPC or special verifier.",
+  "impact_analysis": "Only a KDE stock managed field with a real whole-word pre-Space observation can enter this extra confirmation. Do not change global Reset admission or adopt a substring. Existing pending candidates take precedence. Keep GNOME, physical gestures, ordinary key handling, C09 mode dispatch, writer, terminal and native cursor decisions unchanged. See TD-121 K1 P43.",
+  "verification": "Production P2P callback sequence including engine replacement, managed last letters, Space, Reset and first observation. Verify both callback orders, neighboring refusal cases, selected and moved range, disabled evidence and other desktop. Compare actual private Plasma and GNOME cases after the complete affected source suite and independent review.",
+  "not_tested": "This decision is not client, installer, release or production-session acceptance."
+}

@@ -1,14 +1,16 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "2237ae11b6acced6d69706fb12b7ea0f058c3268",
+  "base": "9afab203ca7f6f6e864621aa03a25c4e7d3e2467",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/activation_preedit.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
     "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-16-pending-space-release.json"
+  "decision": "docs/architecture/decisions/2026-12-16-plasma-managed-boundary-reset.json"
 }

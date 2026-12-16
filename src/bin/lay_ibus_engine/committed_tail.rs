@@ -1118,17 +1118,17 @@ impl LayIbusEngine {
         // Native terminal keys follow the desktop layout. Settle the writer's
         // tail before the desktop changes IBus factories so the next letter
         // continues the same word, including its already converted prefix.
+        let backend = self.config.active_layout_backend();
         let native_desktop_terminal = matches!(
-            self.config.active_layout_backend(),
+            backend,
             lay::desktop::LayoutBackend::Gnome | lay::desktop::LayoutBackend::Kde
         ) && self.uses_native_terminal_input();
         let fragment_word_mode = (!origin.is_manual() || self.fragment_word_mode_return_needed())
             && !native_desktop_terminal;
-        if emitter.is_legacy()
+        let exact_legacy_document = emitter.is_legacy()
             && self.text_target_edit_route(plan.backspaces)
-                == TextTargetEditRoute::ExactSurroundingText
-            && self.client_context.surrounding_text_snapshot.is_none()
-        {
+                == TextTargetEditRoute::ExactSurroundingText;
+        if exact_legacy_document && self.client_context.surrounding_text_snapshot.is_none() {
             if !origin.is_manual() {
                 return Ok((None, ExecutionReceipt::Rejected));
             }
@@ -1189,8 +1189,12 @@ impl LayIbusEngine {
                 }
             }
         };
+        let kde_document = backend == lay::desktop::LayoutBackend::Kde
+            && exact_legacy_document
+            && self.context_admission_required
+            && !self.atomic.active;
         let handled = if !origin.is_manual()
-            && native_desktop_terminal
+            && (native_desktop_terminal || kde_document)
             && self.context_bridge_token.is_none()
         {
             // This letter's key callback has already settled. Reuse the

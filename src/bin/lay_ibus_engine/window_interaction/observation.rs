@@ -64,6 +64,8 @@ pub(crate) struct PendingContextResetRereceipt {
     // Successful local cancellation may be followed by one stale Firefox
     // preedit echo. This is inert provenance inside the existing receipt.
     owned_preedit_return_echo: Option<OwnedClosedWordErasureEcho>,
+    // A one-Reset stock Space requires the whole field through consumption.
+    stock_whole_field: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -610,7 +612,16 @@ impl LayIbusEngine {
             self.fail_context_activation_local();
             return ContextRevocationReceipt::Cleanup;
         }
-        let reset_rereceipt_candidate = self.capture_context_reset_rereceipt_candidate();
+        let mut reset_rereceipt_candidate = self.capture_context_reset_rereceipt_candidate();
+        let mut stock_whole_field = false;
+        if reset_rereceipt_candidate.is_none()
+            && header
+                .member()
+                .is_some_and(|member| member.as_str() == "Reset")
+        {
+            reset_rereceipt_candidate = self.capture_stock_space_reset_candidate();
+            stock_whole_field = reset_rereceipt_candidate.is_some();
+        }
         let reset_rereceipt_candidate = reset_rereceipt_candidate.filter(|candidate| {
             (candidate.completed_replay.is_none()
                 && candidate.confirmed_native_replay_reset_ack.is_none()
@@ -636,7 +647,11 @@ impl LayIbusEngine {
                         self.context_word_scope = Some(token.word_scope());
                         installed_post_reset_scope = true;
                     }
-                    self.arm_context_reset_rereceipt(reset_rereceipt_candidate, &owner);
+                    self.arm_context_reset_rereceipt(
+                        reset_rereceipt_candidate,
+                        &owner,
+                        stock_whole_field,
+                    );
                 }
                 Ok(_) => return ContextRevocationReceipt::Refused,
                 Err(_) if admission.current_owner().as_ref() != Some(&owner) => {
@@ -728,6 +743,10 @@ impl LayIbusEngine {
     /// to an explicit manual replay when no widget receipt is available.
     /// This is source ownership, not a client delivery acknowledgement.
     pub(crate) fn context_stock_owned_manual_source_is_current(&self) -> bool {
+        self.stock_source_matches_local_field() && self.context_word_is_known()
+    }
+
+    fn stock_source_matches_local_field(&self) -> bool {
         // A callback-capable widget needs exact current-word evidence before
         // our successful Space. A historical callback flag is insufficient.
         let locally_committed_boundary = self.committed_tail.last_commit_at.is_some()
@@ -761,7 +780,6 @@ impl LayIbusEngine {
             && self.client_context.managed_commit_snapshot_floor.is_none()
             && self.composition.buffer.is_empty()
             && !self.committed_tail.buffer.is_empty()
-            && self.context_word_is_known()
     }
 
     /// A client can accept an append-only completion while the whole
@@ -3057,6 +3075,7 @@ impl LayIbusEngine {
                         published_preedit: None,
                         owned_append_actual_before: None,
                         owned_preedit_return_echo,
+                        stock_whole_field: false,
                     })
                 })();
                 return;
@@ -3178,6 +3197,7 @@ impl LayIbusEngine {
                     published_preedit: None,
                     owned_append_actual_before: None,
                     owned_preedit_return_echo: None,
+                    stock_whole_field: false,
                 })
             })();
             if crate::kde::native_erasure::supports(self.config.active_layout_backend()) {
@@ -3271,6 +3291,7 @@ impl LayIbusEngine {
                                     published_preedit: candidate.published_preedit,
                                     owned_append_actual_before: None,
                                     owned_preedit_return_echo: None,
+                                    stock_whole_field: false,
                                 });
                                 return;
                             }
@@ -3386,6 +3407,7 @@ impl LayIbusEngine {
                 })
                 .filter(|_| pending.tail_epoch.checked_add(1) == Some(self.committed_tail.epoch)),
             owned_preedit_return_echo: None,
+            stock_whole_field: false,
         });
     }
 
@@ -3837,6 +3859,46 @@ impl LayIbusEngine {
         })
     }
 
+    // A managed fragment may have crossed factories before the last letters.
+    // The local suffix count alone cannot cover the whole word. The stock
+    // Space witness binds the actual pre-Space field to one successful commit.
+    // Reset ingress already retired the token, so check the local predecessor
+    // here and let the existing matched Reset validate its successor.
+    fn capture_stock_space_reset_candidate(&self) -> Option<ContextResetRereceiptCandidate> {
+        let source = self.committed_tail.observed_boundary_source.as_ref()?;
+        let token = self.context_token.as_ref()?;
+        let scope = self.context_word_scope.as_ref()?;
+        let word = source.tail.strip_suffix(' ')?;
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
+            || self.context_reset_rereceipt.is_some()
+            || !self.client_context.managed_input
+            || !self.client_context.surrounding_text_supported
+            || !self.client_context.surrounding_text_callback_observed
+            || !self.stock_source_matches_local_field()
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || source.observed_external_prefix.as_deref() != Some("")
+            || word.is_empty()
+            || word.chars().any(crate::preedit::is_observed_word_boundary)
+            || scope.lineage().completeness != WordCompleteness::KnownStart
+            || !token.matches_word_scope(scope)
+            || !token.matches_owner(self.context_owner.as_ref()?)
+        {
+            return None;
+        }
+        Some(ContextResetRereceiptCandidate {
+            owned_preedit_return_snapshot: None,
+            completed_replay: None,
+            confirmed_native_replay_reset_ack: None,
+            native_mutation_reset_evidence: None,
+            token: token.clone(),
+            tail_epoch: source.tail_epoch,
+            token_text: source.tail.clone(),
+            observed_suffix_chars: source.tail.chars().count() as u32,
+            armed_revision: source.observation_revision,
+            published_preedit: None,
+        })
+    }
+
     fn capture_context_reset_rereceipt_candidate(&self) -> Option<ContextResetRereceiptCandidate> {
         if self
             .context_reset_rereceipt
@@ -3894,6 +3956,13 @@ impl LayIbusEngine {
                 Some(AutocorrectSuppression::ExactReplay(_))
             ) && !self.exact_replay_quarantine_active())
             || !self.client_context.surrounding_text_supported
+        {
+            return None;
+        }
+        if self
+            .context_reset_rereceipt
+            .as_ref()
+            .is_some_and(|p| p.stock_whole_field)
         {
             return None;
         }
@@ -4003,6 +4072,7 @@ impl LayIbusEngine {
         &mut self,
         candidate: Option<ContextResetRereceiptCandidate>,
         owner: &crate::context_admission::EngineOwner,
+        stock_whole_field: bool,
     ) {
         let previous = self.context_reset_rereceipt.take();
         let (Some(mut candidate), Some(token)) = (candidate, self.context_token.clone()) else {
@@ -4090,6 +4160,7 @@ impl LayIbusEngine {
             },
             owned_append_actual_before: None,
             owned_preedit_return_echo: None,
+            stock_whole_field,
         });
         trace::record(format!(
             r#"{{"kind":"ibus_context_reset_rereceipt","stage":"armed","tail_epoch":{tail_epoch},"suffix_chars":{observed_suffix_chars}}}"#,
@@ -4348,6 +4419,28 @@ impl LayIbusEngine {
             return;
         }
         self.acknowledge_owned_space_boundary();
+        // A stock boundary cannot be refreshed by a suffix or a second
+        // Reset, even once the first observation has confirmed the word.
+        if self
+            .context_reset_rereceipt
+            .as_ref()
+            .is_some_and(|pending| {
+                pending.stock_whole_field
+                    && (pending.armed_revision != previous_revision
+                        || self
+                            .client_context
+                            .surrounding_text_snapshot
+                            .as_ref()
+                            .is_none_or(|snapshot| {
+                                snapshot.has_selection()
+                                    || snapshot.cursor_pos != pending.observed_suffix_chars
+                                    || snapshot.text != pending.token_text
+                            }))
+            })
+        {
+            self.context_reset_rereceipt = None;
+            return;
+        }
         if self.observe_closed_word_erasure_echo(
             previous_snapshot,
             previous_revision,

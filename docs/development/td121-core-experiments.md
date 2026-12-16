@@ -1,3 +1,206 @@
+### 2026-12-16 · K1 P42–P43 · Verdict on the corrected private build
+
+Retain the two linked changes for KDE DS05 with automatic fragments.
+The new [window evidence](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p42p43--firefox-после-переворота-фрагмента-и-space)
+includes all 300 standard checks on the P43 IME. No regressions in that
+matrix. Retain the separate incomplete and failing controls. No-fragment
+DS05 remains 0/4. Compare rich-field U+00A0 with the recorded suffix
+before making any claim about the cause. The textarea second action
+instead delegated without a visible inverse. Neither justifies loosening
+the equality checks. WezTerm s43d had no XIM context, while s43wg with
+confirmed input passed all eight controls including the six DS05 cases.
+This is a scoped private result. No installation or release acceptance.
+See /home/ubu/Документы/Lay/Firefox-Double-Shift-2026-12-16/index.html.
+
+### 2026-12-16 · K1 P42–P43 · Corrected receipt and first client evidence
+
+On 9afab203, green43reauth.log verifies refusal to renew the stock evidence
+through another Reset, including the identical word. Mini development
+run-2npa79vm passed 3711 checks using the corrected sources, including
+1218 IME checks. The release-mode private IME SHA-256 is
+4c6c0e532887f7da7b77f89247481bf41e1b30b80aee058d1f28083d06b808e3.
+The nine other artifacts match P41. See the P42–P43 section of
+[the runtime log](../architecture/runtime-stabilization-2026-09-26.md)
+and /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/firefox-fragment-42/
+under development-43, source-43 and matched-lifecycle.json.
+
+In s43f the three committed prefixes now have a matching epoch and a
+confirmed, consumed receipt. s43t1 followed the owned preedit route in
+this sample. The four fields plus four Space holds passed 8/8 vs 3/8 on
+each earlier IME. Separate paired ten-field DS05 with fragments on passed
+5/10 to 10/10 in Firefox and 10/10 to 10/10 in Chrome. Keep s43a0
+(0/4 with fragments off) and the missing XIM context in s43d separate.
+The only new runtime authority is the scoped KDE settlement and one
+whole-field confirmation. No delivery changes or installation.
+
+### 2026-12-16 · K1 P43 · Review correction before any private candidate build
+
+The initial source run-n87nlzmo passed 3711 checks but did not cover
+a second Reset after successful confirmation. The independent review
+identified renewal as an ordinary suffix. Verified on Mini in
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/epoch42-20261216/red43reauth.log.
+The matching receipt for привет␠ followed by Reset and x␠привет␠
+incorrectly returned true. Do not build that snapshot. Keep the existing
+stock-only marker through consumption, refuse renewal for both changed
+and unchanged text, preserve all original guards and reject late repair.
+Rerun the same affected source gate on the actual corrected bytes.
+
+### 2026-12-16 · K1 P43 · Paired reset schedules reproduced
+
+Before changing the shared observer, red42key2.log (delete echo first)
+and red43direct.log (no intervening snapshot) failed the same final
+manual confirmation assertion. After the change both orders pass and
+the eleven refusal controls keep manual handoff unavailable. Two
+registered P2P tests in focused43b.log. Complete the old peer's detached
+callbacks with the existing ordered dispatcher Ping before the next
+factory. A strict reply-serial mismatch in focused43ab.log exposed the
+missing barrier. No delay or relaxed order check. Receipts under
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/epoch42-20261216 on the private Mini runner.
+
+### 2026-12-16 · K1 P43 · DS05 observed first word at post-Space Reset
+
+Separate decision for the requested KDE Firefox field integration. Same
+base 9afab203ca7f6f6e864621aa03a25c4e7d3e2467. P42 protected runtime
+remains unchanged. The new cumulative scope in
+2026-12-16-plasma-managed-boundary-reset.json adds the shared
+window_interaction/observation.rs and only false initializers for
+window_interaction/native_cursor_observation.rs. Same residuals test,
+manifests, architecture evidence, TD-121, handoff and generated graph.
+No GNOME change, delivery, mode, native cursor, auth reducer, daemon,
+Space processing, automatic decision, learning, configuration or install.
+
+- Evidence from s42f, s42t1 and Mini epoch42-20261216/red42key2.log.
+  Use the private native X11 keysyms 1733 and 1748, a target configured
+  for IME and KDE, production callback, matched observer and real SSI.
+  Without the fixture backend override the receiver test never entered
+  the managed input path. With it the fourth-letter transfer and all
+  three commits succeed. For each of the last two letters UnknownStart
+  counts only 1. Before Space the stock whole-field source is available.
+  Immediately after Space the locally committed source is current at
+  KnownStart with a six-scalar floor. After Reset and actual matching
+  SSI manual admission fails. Fragment-off delivery failure is separate.
+- Hypothesis. Preserve that existing, locally published, one-word boundary
+  only as an inert predecessor on one owner-matched Reset. Reuse the
+  existing matched Reset token and existing confirmation instead of
+  authorizing a stale prefix or calling a manual-only operation for an
+  automatic edit. Existing candidates take precedence. No guessed
+  suffix, delayed retry, foreground IPC, layout inference or second owner.
+  Full real word, exact old revision/epoch/lease/focus, one ordinary
+  successful Space, end caret and one fresh matching observation required.
+  Contradictions or owner loss must not produce manual authority.
+- Risk is a wrong-field edit or a duplicate conversion. Test a stale
+  observation, changed prefix with identical suffix, caret, selection,
+  absent witness, repeated reset and GNOME, plus both native orderings.
+  Require normal revalidation, verification and execution. Only inspect
+  extra data on Reset without a candidate. One boolean per pending
+  receipt and a bounded tail comparison. No hot per-letter work or I/O.
+  If outcomes regress remove this step and keep P42 separately reviewable.
+  Run active-word, focused and affected development tests before a new
+  private binary. Compare exact client text, caret, focus, selection and
+  decoder, keep other client failures visible.
+
+### 2026-12-16 · K1 P42 · Continue the production test through Space
+
+s42f and s42t1 publish the correct epoch at all five formerly mismatched
+committed fragments. The following key reaches length 5, then 6 and 7.
+Visible DS05 remains 2/4 and 1/4. The next lost link is the exact word
+after switching factories. Check both observed orders through a real
+factory and matched Reset in the same allowed residuals.rs fixture.
+Distinguish a missing prefix count from a lost word on the final Reset.
+No new production file or grant in this diagnostic. Compare an intermediate
+empty report with no such report and require fresh client evidence.
+
+### 2026-12-16 · K1 P42 · First failure reproduced before production edits
+
+Mini, first active-word 14/14. For the actual legacy managed press of d,
+Reset, exact observation of ghbd and the paired release, the engine
+performed one verified change to прив, with unchanged live token. The
+read-only reducer lookup for the new epoch failed. red42.log reproduced
+callback first, red42observer.log observer first in
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/epoch42-20261216.
+Both failed the same post-write assertion. No Space or second engine
+was required. Keep seal_source and context_admission unchanged.
+
+### 2026-12-16 · K1 P42 · KDE DS05 after a managed fragment
+
+User-directed continuation of the P41 Firefox failure analysis and repair.
+Class DS05 covers the layout inverse and reapplication after Space. It
+partially covers the earlier automatic replacement during the word.
+Keep the fourth-letter example, a different prefix/word and the ordinary
+held Shift, preedit, stale owner, fragment-off and terminal controls.
+Do not count publication of an edit as its appearance in the field.
+
+- Isolated integration in /home/ubu/projects/lay-session-recovery-172-20261215,
+  clean base 9afab203ca7f6f6e864621aa03a25c4e7d3e2467. Exact protected
+  diff in 2026-12-16-plasma-committed-fragment.json. Shared committed_tail.rs
+  used on both desktops, candidate behavior change only for admitted KDE
+  legacy fragment replacement through ExactSurroundingText. Use the existing
+  P2P fixture in context_admission/adapter/tests/residuals.rs and the two
+  test ledgers. Docs and generated architecture receipts accompany this.
+  Keep P40 and P41, all GNOME behavior, native-document/terminal handling,
+  atomic protocol, focus, Space, key recognition, writer, seal, verifier,
+  mode completion, models, launcher, installer and user sessions unchanged.
+- Installed SHA-256 prefixes IME/daemon on t480 6e55cc68/36363762 and
+  Mini 041eeeb4/c8034d8d verified against the running processes. Baseline
+  private Plasma X11, xrdpKeyboard, fragments on. P41 IME 0118e5e8ec62cf0aa3cd9edf7b2e5be89307f0b3e2debcf52fbb038003d5fa98.
+  Pilot /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot,
+  sp41firefox.sh b4a4f2f3075b43ae143f0fa37b6ca3da6bbf6ff43e268468f5bbe88df69536e9,
+  early27f.py 9cc463ef12cd0ff046db410e939834da3d773ac4617452a96b5044c89252f3f3.
+  See logs/refresh-s41f.inputs.sha256 and logs/refresh-s41f-tray.log,
+  the latter ba8782a8618de1bb3e0ccd8c12546e59599c47c3e9b72b10799bc7d2340a4300.
+  lay-diagnose report rejected this non-RFB receipt (invalid receipt sections).
+  Use the existing scanDS27, proof-field-41 and causes-41 actor readers.
+- Evidence. In textarea the fourth press 356 settled, Reset 357 and the
+  actual four-character snapshot re-confirmed epoch 80. Release 360
+  dispatched delete and commit for the four typed characters. Epoch 81
+  is local. The intermediate zero-character read is not final confirmation.
+  Seal 366 refused only equality of epochs, also 749 in iframe-rich.
+  The preceding completeness was already UnknownStart. Do not invent
+  KnownStart. The positive rich field used owned preedit. Baseline 2/4
+  DS05, plus DS01 and TAB01. s41t1 rich repeat 1/4. Without fragments,
+  s41a0 shows different failures after a completed RPC. Do not merge them.
+- Hypothesis. The paired letter callback has already retired when the
+  committed fragment writes. state.rs publishes through tail_memory.rs
+  without an output scope and the reducer misses the new epoch. Expect
+  exact_replay_source_token to reject the post-write epoch on the base.
+  Reusing begin_context_bridge_output, as for the terminal, should make
+  the seal possible with unchanged lineage. Whether the client accepts
+  undo after Reset remains a separate question.
+
+Consequence analysis before source changes
+
+1. Baseline publishes only the local epoch for this case. Prefer reusing
+   the existing writer scope for that same exact document route during
+   a KDE fragment. Another viable design is to add an explicit operation
+   settlement at the end of the letter request. It would duplicate the
+   writer's error, cancellation and pending-output logic, and risks
+   attributing a changed document to a completed operation. Updating
+   the epoch at seal time would bypass the evidence check and is excluded.
+2. Keep the existing winner, lattice, ranking, verifier, client snapshot
+   and exact edit. No new authority to infer a word, click, selection,
+   learned success or visible confirmation. A falsely retained edit could
+   target a different field. Require the current bridge token and matching
+   lineage, no active outer scope, no interfering key, no speculation,
+   no conversion of UnknownStart. Keep rejection, cancellation, stale
+   owner and output-error paths fail-closed. No fresh wait, retry, clock,
+   owner, IPC, cache or fallback. Prediction, expiry, content restrictions,
+   package/delta reload and feedback retain their present inputs.
+3. Expected cost is the existing short reducer lock and temporary token
+   copies on positive committed fragments. No per-letter I/O or retained
+   allocation. Contention may cause a late or lost flip if another input
+   wins. Do not relax the lock or deadline. Compare real fields and times.
+   The daemon and IME wire format do not change. Delete this bounded
+   condition if all post-key writes gain one verified publication scope.
+   Roll back the condition alone on a regression and keep the evidence.
+4. Isolated Mini baseline active-word 14/14. Prove the old failure in
+   both callback orders with real Reset and actual surrounding text, plus
+   controls. Repeat active-word, focused and full affected dev scope before
+   review and a private build. Start with the same four DS05 fields plus
+   DS01 and TAB01. Repeat rich cadence, engine transition and adjacent
+   controls. Expand only if source and native evidence justify it.
+   Record both desktops, skipped classes and real visibility independently.
+   No desktop installation, promotion or publication.
+
 ### 2026-12-16 · K1 P41 · DS05 Space release closed within its transfer boundary
 
 Read the [native evidence and limits](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p41--отпускание-пробела-при-передаче-слова).

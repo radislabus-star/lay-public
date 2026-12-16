@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9afab203ca7f6f6e864621aa03a25c4e7d3e2467",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "title": "Plasma DS05. Settle the verified KDE committed fragment before a native handoff",
+  "reason": "After Firefox confirms the last letter through Reset, a post-key fragment edit publishes a new tail epoch outside key settlement. s41f seals 366 and 749 reject the unequal source epochs.",
+  "decision": "User-directed KDE field integration in the shared committed-tail helper. Reuse the guarded bridge output for the existing legacy exact surrounding-text fragment operation after key settlement. Preserve the word lineage and require a current token. Keep seal equality, field observations, GNOME, physical gestures, ordinary typing, terminal and native-document paths, writer, verifier and layout protocols intact.",
+  "impact_analysis": "The new epoch can preserve existing ownership across a switch. Reuse bridge validation and scoped revocation to prevent an old owner from publishing. No new state, detector or delivery route. See TD-121 K1 P42 for alternatives, cost, rollback and denominator.",
+  "verification": "Prove loss and retention using the production adapter, matched Reset, actual surrounding callback and paired release schedules. Run active-word, focused and full affected source checks. Compare real isolated Firefox fields and adjacent controls after review.",
+  "not_tested": "Native appearance, other clients, timing and installation each require separate results. No publication or changes to the user sessions."
+}
