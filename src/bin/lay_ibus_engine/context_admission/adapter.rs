@@ -3730,7 +3730,16 @@ impl ContextAdmissionObserver {
                         })
                     });
                     if let Some(receipt) = receipt {
-                        if word_effect == KeyWordEffect::PossibleMutation
+                        // The source handled the delimiter. A plain Space up
+                        // on the pending native target only retires the press.
+                        // Keep its ordered callback without losing the seal.
+                        let native_space_release = receipt.origin == ReceiptOrigin::Native
+                            && legacy_key.is_some_and(|(keyval, _, state)| {
+                                keyval == crate::protocol::KEY_SPACE
+                                    && crate::protocol::is_text_inert_legacy_release(keyval, state)
+                                    && !crate::protocol::has_input_modifier(state)
+                            });
+                        if !native_space_release
                             && reducer.request.as_ref().is_some_and(|request| {
                                 matches!(request.target, RequestTarget::Transfer(_))
                             })

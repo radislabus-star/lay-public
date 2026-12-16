@@ -13,13 +13,13 @@
     "project": []
   },
   "counts": {
-    "correctness": 3671,
+    "correctness": 3673,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 511,
+    "process": 513,
     "target": 3253
   },
   "package_fixtures": [
@@ -824,6 +824,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::activation_preedit::pending_literal_space_rejects_focus_request_reset_gap_epoch_and_sensitive_changes",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::activation_preedit::pending_transfer_space_release_cannot_mask_mutating_or_modified_input",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::activation_preedit::pending_transfer_space_release_preserves_only_existing_evidence",
       "target": "bin:lay-ibus-engine"
     },
     {

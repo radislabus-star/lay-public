@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2237ae11b6acced6d69706fb12b7ea0f058c3268",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/activation_preedit.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "title": "MIXED-01. Preserve existing word evidence on a plain Space release during a pending native transfer",
+  "reason": "K1 P40 we195 shows four of six refusals after a native handoff with an observer-first ProcessKeyEvent for Space up. The old PendingLiteral path discards sealed evidence even though the legacy callback only retires press bookkeeping. Compare the earlier Firefox ep27f trace.",
+  "decision": "Authorized shared GNOME and KDE integration. In the existing adapter preserve only the prior lineage when a validated PendingLiteral transfer observes an unmodified, text-inert legacy Space release. Use the existing protocol rules. Retain the callback stamp, literal handling, marker and consume ordering. Do not synthesize a source, grant or gesture, promote an unknown word, change focus, layout, delivery, presses, other keys, fallback ingress, source-free acquisition or the verifier.",
+  "impact_analysis": "Preservation can expose stale words if a mutating key is misclassified. Restrict it to a pending native receipt and the same key class that cannot edit in the callback. Require real mutation to keep poisoning the seal. No new state, cache, model, route, lock, input owner or daemon boundary. Detailed alternatives, risks and rollback in TD-121 P41.",
+  "verification": "Prove the old failure in the observer, then test retained and lost evidence, callback order and the full affected source lane. Compare private Plasma X11 WezTerm DS05 and Firefox with control scenarios including Tab, plain typing and other terminals. Keep unmatched sessions and physical acceptance separate.",
+  "not_tested": "No installation, live desktop mutation, publication, or claim that all Double Shift failures share this cause."
+}

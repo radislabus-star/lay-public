@@ -1,3 +1,109 @@
+### 2026-12-16 · K1 P41 · DS05 Space release closed within its transfer boundary
+
+Read the [native evidence and limits](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p41--отпускание-пробела-при-передаче-слова).
+The original Firefox ep27f and candidate s4127 have matching Space down
+on the US engine, up on the RU engine, same release tuple and pending
+stamp before Ready. The latter preserves KnownStart and completes the
+gesture. Both callback entry orders still reach the stamp. No forced
+test of a full queued client callback after Ready. Count as one shared
+fix across WezTerm and Firefox. Preserve DS05 as an open class.
+The 300 browser suite covers different scenarios and was not rerun.
+
+For Firefox mixed typing, separate the four-letter committed-tail epoch
+loss (s41f, s41t0, s41t1) from completed RPC with wrong client text
+without fragments (s41b0, s41a0). Protect seal_source and all verifiers.
+The fixed multi-field comparison moves DS05 0/4 to 2/4 with fragments.
+Turning them off leaves 0/4 on both builds. The GNOME verdicts match
+across builds including active engine, post-Tab, empty-field failures
+and the blocked Wayland-only WezTerm launch. See matched-fields.json.
+
+### 2026-12-16 · K1 P41 · MIXED-01 · Source and first native verdicts
+
+The old observer changed generation 1 KnownStart to generation 2 UnknownStart
+for the recorded Space release. Mutating controls passed on that baseline.
+The limited adapter change retains the transfer receipt and stamp and skips
+only the lineage reset for a plain native Space up. The test now compares
+the entire original lineage, including an already unknown start. The
+controls keep the reset for actual input before or after release.
+
+Mini source evidence is in /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/space-release-41/source-41.
+See red41.log, entry41.log (14/14), focused41.log (39/39), graph41.log
+and cand-41/built.sha256. Development run-_kf0b49q selected 3709 checks
+including 1216 for the IME with no failures. The reviewed diff has one
+production file. Independent review 8/10 found no blocking defect.
+The late schedule proves that a PendingLiteral callback stamp can finish
+after the marker. It does not assert a transfer grant waits for that
+completion. That wait remains specific to SourceFree. Keep the existing
+matches_ready rule. The late full client callback with a forced interleaving
+has no separate physical proof.
+
+The private WezTerm actor was identical in we195 and s41d. Complete DS05
+repetitions went from 2/6 to 6/6. The four previous pending Space releases
+lost lineage. In s41d the same timing occurred once, serial 1122.
+Pending literal and callback stamp were both seen. KnownStart survived the
+transfer and the manual operation completed. All 18 gestures agree on
+the executor, text, Plasma layout and IBus. In s41w and s41s the four
+focused paths each retained all 12 gestures. The five-terminal verdict
+remains 46/4/5. In interactive s41i XIM delivered zero keys. Discard its
+two apparent negative passes. The instrumented s41r required CREATE_IC
+and nonzero engine traffic per row, 4/4 with 148 keys.
+Further field comparisons and remaining limitations are in runtime
+stabilization. The candidate remains local to the private fixtures.
+
+### 2026-12-16 · K1 P41 · MIXED-01 · Pending native Space release preflight
+
+The user authorized the shared transfer change for GNOME and KDE. The
+clean base is 2237ae11b6acced6d69706fb12b7ea0f058c3268 in
+/home/ubu/projects/lay-session-recovery-172-20261215. The live IME and
+daemon hashes start with 6e55cc68 and 36363762 on t480, 041eeeb4 and
+c8034d8d on Mini. Running files match disk. These are separate from
+the private P40 WezTerm candidate 57d110c4 and its 4f12d2b7 daemon.
+
+In we195 four of six DS05 repetitions lost KnownStart after the word
+was sealed. The first loss occurs in apply_ingress when a target
+PendingLiteral Space release calls target_input_before_admission.
+The typed text had already been corrected. The legacy callback only
+retires the press. The earlier Firefox ep27f trace motivates a second
+client check. Other failures including source-free activation stay open.
+
+Baseline active-word on the private Mini passed 14/14 in
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/space41-20261216/entrybase.log.
+The ADR 2026-12-16-pending-space-release.json bounds the change to
+`src/bin/lay_ibus_engine/context_admission/adapter.rs`,
+`src/bin/lay_ibus_engine/context_admission/adapter/tests/activation_preedit.rs`,
+`scripts/test-lanes/manifest.json`,
+`scripts/test-lanes/known_failures.json`.
+Ancillary changes are limited to that decision, active scope, this log,
+runtime stabilization evidence, the handoff and generated graph.
+
+Hypothesis. Retain the existing lineage on an inert Space release with
+a validated pending native transfer. Keep the actual PendingLiteral
+receipt and normal dispatch. No new grant, replay or post-hoc restoration.
+Baseline poisons a valid seal. Dropping every observer-first release
+would bypass ordered callback accounting. Waiting for callback completion
+would add synchronization and a timeout to the input path. Neither is
+needed for a release already classified as non-editing. Keep the existing
+completed-release rule for the opposite ordering.
+
+Risks. A mutating key classified as inert could authorize editing stale text.
+Keep all press, command, modifier, other key, malformed, missing receipt,
+Ready, source-free, atomic, reset and focus-change behavior. Unknown evidence
+must stay unknown. Keep the epoch, target path, lifecycle, marker, verifier,
+IME and daemon wire contracts, desktop adapters and delivery. A future
+change making Space release mutate must remove this exception or narrow
+the shared protocol predicate. No learning, feedback, lattice retention,
+ranking, cache identity, invalidation, package or delta reload dependency.
+Expect only bounded scalar checks under the existing lock with no added
+wait, allocation, I/O, task or persistent RSS. No latency claim from that
+estimate. Roll back the isolated adapter condition if a control regresses.
+
+Compare the failing observer case, an alternate state, real input and
+unknown controls, 14 active-word checks and the affected development lane.
+Then run six WezTerm DS05 repetitions and the earlier Firefox scenario,
+both Tab paths, adjacent terminals and available isolated desktop controls.
+Record counts per scope. The historical 300 browser suite is separate.
+No installation, release, legacy fixture edits or change to a working session.
+
 ### 2026-12-16 · K1 P40 · Confirmed post-Tab and post-Space replacement, separate DS05 refusal
 
 Follow [the experiment evidence](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p40--wezterm-после-пробела-и-tab).

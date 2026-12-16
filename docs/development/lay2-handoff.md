@@ -1,3 +1,33 @@
+## 2026-12-16 · K1 P41 · Native transfer on Space release
+
+Current work in /home/ubu/projects/lay-session-recovery-172-20261215 on base
+2237ae11b6acced6d69706fb12b7ea0f058c3268. The P40 WezTerm fix remains.
+Read the [results and proof limits](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p41--отпускание-пробела-при-передаче-слова)
+and TD-121 P41. One shared adapter condition preserves existing word
+evidence on an inert Space release with a pending native transfer.
+No daemon, delivery, verifier, client-specific routing, installation,
+push or release. The candidate version string remains 1.0.172. It is
+identified by IME SHA-256 0118e5e8ec62cf0aa3cd9edf7b2e5be89307f0b3e2debcf52fbb038003d5fa98.
+Count once across both clients. Development run-_kf0b49q passed 3709 checks.
+WezTerm 2/6 to 6/6 in the repeated DS05 probe, matching Firefox release
+in s4127. Five-terminal Plasma matrix unchanged at 46/4/5. Keep older
+300 browser matrix separate. See /home/ubu/Документы/Lay/Space-Double-Shift-2026-12-16/index.html.
+
+- P1 Firefox DS05. In s41f, textarea and iframe-rich lose the tail epoch
+  after the fourth letter switches layout. Check committed_tail.rs
+  letter_fragment_committed_tail through context_admission.rs seal_source.
+  Compare s41t0 and s41t1. No pending Space release on these failures.
+  In s41b0 and s41a0 even a completed RPC fails client readback without
+  fragments. Keep this as separate delivery evidence. No new integration
+  change is authorized by the P41 decision.
+- P1 WezTerm. Require confirmed XIM context and actual engine traffic
+  before crediting negative controls. See s41i (zero engine keys) versus
+  s41r (148). WEZ-XIM highlighting, GNOME DS01, GNOME Terminal and
+  XWayland WezTerm post-Tab, FACTORY-ACTIVE and DS04 remain open.
+  Preserve the update and remaining P40 backlog below.
+- GitHub PR checks at 17:15:33, 17:31:37, 17:54:39 and 18:02:43 TRT
+  returned zero open pull requests. No upstream change.
+
 ## 2026-12-16 · K1 P40 · WezTerm in private Plasma X11
 
 The checkout is /home/ubu/projects/lay-session-recovery-172-20261215.

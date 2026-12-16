@@ -1400,3 +1400,148 @@ fn c08_activation_ready_without_preedit_keeps_already_committed_input() {
         );
     }));
 }
+
+// The delimiter was already handled by the source. Its release can be
+// observed on the new engine between FocusInId and the admission marker.
+async fn pending_transfer_lineage(
+    initial: WordCompleteness,
+    keys: &[(u32, u32, u32)],
+    complete_after_marker: bool,
+) -> (WordLineage, WordLineage) {
+    let mut harness = bootstrap_harness_with_profiles_and_budget(
+        "lay-us",
+        vec![profile("lay-us"), profile("lay-ru")],
+        CALLBACK_BUDGET,
+    )
+    .await;
+    let target = engine_path(TARGET_PATH);
+    let (owner, before) = {
+        let mut reducer = harness.adapter.shared.reducer.lock().unwrap();
+        let owner = reducer
+            .establish_source(engine_path(SOURCE_PATH), context(CONTEXT_PATH), initial, 7)
+            .unwrap();
+        let ticket = reducer
+            .open_factory_request(profile("lay-ru"), Sequence::default())
+            .unwrap();
+        assert!(reducer.bind_factory_target(ticket, target.clone()));
+        (owner, reducer.lineage())
+    };
+    for (serial, path, member) in [
+        (166_100, SOURCE_PATH, "FocusOut"),
+        (166_101, SOURCE_PATH, "Disable"),
+        (166_102, TARGET_PATH, "FocusInId"),
+    ] {
+        let event = method_message(DISPATCH_SENDER, serial, path, ENGINE_INTERFACE, member);
+        send_manually_dispatched_callback(&mut harness.peer, &event, path, ENGINE_INTERFACE).await;
+        assert!(harness.observer.process_next().await.unwrap());
+        let observed = harness
+            .adapter
+            .observe_callback(&event.header(), Instant::now())
+            .await
+            .unwrap();
+        match member {
+            "FocusOut" => assert!(harness.adapter.seal_source(&owner, 7, &observed)),
+            "Disable" => assert!(harness.adapter.disable(&owner, &observed)),
+            _ => harness
+                .adapter
+                .start_native_activation(target.clone(), context(CONTEXT_PATH), observed.position)
+                .unwrap(),
+        }
+    }
+
+    let mut queued = Vec::new();
+    for (index, &(keyval, keycode, state)) in keys.iter().enumerate() {
+        let key =
+            legacy_key_message_at(166_110 + index as u32, TARGET_PATH, keyval, keycode, state);
+        send_manually_dispatched_callback(&mut harness.peer, &key, TARGET_PATH, ENGINE_INTERFACE)
+            .await;
+        assert!(harness.observer.process_next().await.unwrap());
+        let observed = harness
+            .adapter
+            .observe_callback(&key.header(), Instant::now())
+            .await
+            .unwrap();
+        let receipt = harness
+            .adapter
+            .pending_literal_input_receipt(TARGET_PATH, &observed)
+            .unwrap();
+        assert_eq!(receipt.origin, ReceiptOrigin::Native);
+        assert!(harness
+            .adapter
+            .try_finish_activation_for(&target)
+            .unwrap()
+            .is_none());
+        if complete_after_marker {
+            queued.push((key, receipt));
+        } else {
+            assert!(harness
+                .adapter
+                .complete_pending_literal_callback(&key.header(), &receipt));
+        }
+    }
+    let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
+        .unwrap()
+        .sender(IBUS_SENDER)
+        .unwrap()
+        .build(&"lay-ru")
+        .unwrap();
+    harness.peer.connection.send(&signal).await.unwrap();
+    assert!(harness.observer.process_next().await.unwrap());
+    publish_ready(&mut harness).await;
+    for (key, receipt) in queued {
+        assert!(harness
+            .adapter
+            .complete_pending_literal_callback(&key.header(), &receipt));
+    }
+    let ActivationOutcome::Transfer(grant) = harness
+        .adapter
+        .try_finish_activation_for(&target)
+        .unwrap()
+        .expect("native transfer")
+    else {
+        panic!("same field must transfer its sealed word")
+    };
+    assert_eq!(grant.target_owner.path, target);
+    assert_eq!(grant.source_tail_epoch, 7);
+    (before, grant.lineage)
+}
+
+#[test]
+fn pending_transfer_space_release_preserves_only_existing_evidence() {
+    for initial in [WordCompleteness::KnownStart, WordCompleteness::UnknownStart] {
+        for (code, state, late) in [(57, RELEASE_MASK | 8192, false), (65, RELEASE_MASK, true)] {
+            let (before, after) = zbus::block_on(bounded(pending_transfer_lineage(
+                initial,
+                &[(KEY_SPACE, code, state)],
+                late,
+            )));
+            assert_eq!(before.completeness, initial);
+            assert_eq!(after, before);
+        }
+    }
+}
+
+#[test]
+fn pending_transfer_space_release_cannot_mask_mutating_or_modified_input() {
+    let release = (KEY_SPACE, 57, RELEASE_MASK);
+    for keys in [
+        &[(KEY_SPACE, 57, 0)][..],
+        &[(KEY_SPACE, 57, RELEASE_MASK | 1)],
+        &[(KEY_SPACE, 57, RELEASE_MASK | 4)],
+        &[(b'a' as u32, 30, RELEASE_MASK)],
+        &[(b'a' as u32, 30, 0), release],
+        &[release, (KEY_SPACE, 57, 0)],
+    ] {
+        let (before, after) = zbus::block_on(bounded(pending_transfer_lineage(
+            WordCompleteness::KnownStart,
+            keys,
+            false,
+        )));
+        assert_eq!(before.completeness, WordCompleteness::KnownStart);
+        assert_eq!(
+            after.completeness,
+            WordCompleteness::UnknownStart,
+            "{keys:?}"
+        );
+    }
+}
