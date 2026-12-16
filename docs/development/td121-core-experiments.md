@@ -1,3 +1,134 @@
+### 2026-12-16 · K1 P40 · Confirmed post-Tab and post-Space replacement, separate DS05 refusal
+
+Follow [the experiment evidence](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p40--wezterm-после-пробела-и-tab).
+P39 removed the missing-token bypass and revalidated an asynchronous
+non-target result. It did not broaden the ADR. 14 active-word, 8 local
+module checks and 3707 development checks passed on Mini.
+Verified worker run-hq4gse after the local transport exit 143.
+Candidate 04 57d110c4 with stable daemon 4f12d2b7. WezTerm 6/4/1,
+other four terminals 10/0/1 each. DS03, TAB01 and TAB02 27/27 transitions
+across we190, we191 and we193. we194 interactive Bash 4/4 including
+the caret and focus controls. we192 3/3 including both silent modes.
+Historical we187 had no XIM context. Do not count it as a pass.
+
+The we191 DS05 pass did not reproduce consistently. we190 refused the
+first toggle. In we193 the final text looked right but neither requested
+transition occurred on the two-toggle trial. In we195 four of six DS05
+repeats refused with bridge_token_live true, manual_toggle_allowed false.
+Serials 270, 518, 605, 692 were Space releases at the pending target.
+Every failed transfer installed UnknownStart. The two successful first
+gestures had KnownStart and no pending literal. See diagnostics-we195.json
+in /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/.
+The first failure precedes the adapter. Do not skip the initial authority
+check or restore a stale source. Restrict a separate decision to how
+the existing observer handles a proven nonmutating release in a pending
+transfer. Retain the completed-release contract and both callback orders.
+
+wb4f 9/9, wb4c 8/9 identical to stable zf172 and zc172, including the
+eight intermediate Chrome readings. No new complete browser matrix.
+The private candidate was not deployed to either workstation.
+
+### 2026-12-16 · K1 P39 manual XIM revalidation across window lookup
+
+Baseline 7c0b8f62 with ADR WEZ-TAIL, source03 and IME 9a51b568.
+The second and final review found a missed branch at entry and when a
+different window is returned. The old optional token conflated an
+inapplicable client with a bridge revoked after the first bridge check.
+A newly queued mutating key suppresses revalidate_bridge even while
+the ordinary token remains valid. An absent observation must not open
+a daemon fallback for that gesture. Separate profile gating from live
+validation in kde/native_document/wezterm.rs, cover revocation in
+wezterm/tests.rs and update the two test registry files. Keep the ADR,
+the other shared seams, normal composition and the existing deadlines.
+
+Private development run-p5twbhdj passed 3706. we184 and we188 (without
+custom WezTerm logging) both passed 4/4, 12 confirmed transitions each.
+we189 interactive Bash confirmed both directions after Space and Tab
+and no change at an interior caret, including a focus return. we185 had
+the same four successful cases. we186 canonical read passed. we187 did
+not acquire an XIM context (18 OPEN and ENCODING_NEGOTIATION, zero
+CREATE_IC, zero ProcessKeyEvent, raw ghbdtn). Record as blocked and
+separate startup diagnosis. Do not equate server presence with client
+readiness. Re-run in the next build under the same verification rules.
+
+### 2026-12-16 · K1 P38 first matched control and review
+
+we182 (sealed 172) and we183 (cand-02) had identical wp02x.py and
+the same initial XRDP layout setup. Client diagnostics confirmed XIM
+OPEN, CREATE_IC, SET_EVENT_MASK and PREEDIT. The active engine bytes
+matched their two inputs. Stock 0/4. Candidate 4/4 with Bash reporting
+the original neighbor, delimiter and decoder probes in both directions.
+No attribution of the launch difference to a Lay change. Compare future
+runs at the XIM connection first. Keep earlier setup failures.
+
+Follow up the independent review within the same ADR. A queued mutating
+key must revoke the operation even if the basic token survives. A known
+terminal must fail closed on lost X11 focus or expired proof. Bracket
+the final row read with pane identity and caret evidence. Compare the
+whole visible row transiently, without storing or logging it. Move the
+second proof before commit bookkeeping. Bound all X11 work and use
+the same absolute deadline. The isolated Linux PTY sample in tty2.log
+shows ordinary Bash Readline clears ICRNL and retains ECHOK. Silent
+read -s -n and -s -e do not match both flags. Require positive editing
+evidence and include negative live cases. This is a separate application
+capability check from the terminal geometry or the word verifier.
+
+### 2026-12-16 · K1 P37 distinguish a missing XIM connection upstream
+
+we181 with original P33 startup and order: no ProcessKeyEvent on the
+private IBus connection in the diagnostic interval, no engine commits,
+manual RPC responded as an empty layout switch. Nothing reached a new
+terminal edit. Compare stock and candidate under identical launcher and
+capture xcb-imdkit client startup and private XIM service registration.
+Use the shorter original cases and preserve setup failures separately.
+
+### 2026-12-16 · K1 P36 follow the first XIM input
+
+Same we179 bytes. we180 added logging and real focus out and back.
+Capabilities 41 and the IBus factory are present, focus is in the X11
+top level. Same two setup blocks and two missed Tabs. No private engine
+CommitText appeared. Switch observation to ProcessKeyEvent on the input
+context and engine, with the original P33 first empty layout gesture and
+the default launch. Distinguish an inactive XIM connection from an IME
+refusal before changing field code. Keep we179 and we180.
+
+### 2026-12-16 · K1 P35 WezTerm baseline of the scoped candidate
+
+7c0b8f62 + WEZ-TAIL snapshot wesource02.sha256. Initial active-word 14/14
+and four adapter tests passed. Architecture first rejected a sleep and
+unowned OpenOptions. Switched to event readiness and inspected only the
+controlling kernel device's attributes. Architecture passed. Full dev
+run-grde8gww/RESULT.json passed, 3703 selected. Engine 40ac5b19f9621c43,
+stock 172 daemon in the same private Plasma. we179 used the P33 driver
+with a four-case selector, bin identity, registration and wire evidence.
+Before any gesture K1 had no XIM typing. DS03 and DS05 prerequisites
+failed, and neither Tab completed. The named XIM server existed but
+the log lacked engine commit events. The saved browser-only analyzer
+does not accept this terminal packet. Use terminal18, sample and wire.
+Distinguish XIM registration from client focus with client diagnostics,
+a focused X11 return and an actual preedit capability trace, before any
+attempt to interpret a manual edit. Keep the 2/8/1 baseline unchanged.
+
+### 2026-12-16 · K1 P34 WezTerm terminal erase transport preflight
+
+Base 7c0b8f62, private KDE/X11, XRDP keyboard. Scope and exact shared
+files in [WEZ-TAIL](../architecture/decisions/2026-12-16-plasma-wezterm-xim-field.json).
+P33 hands a completed word to an empty daemon buffer. First prove an
+editable current Bash line, then qualify the existing terminal output
+only for the matching V3 request. Keep the physical and regular IME routes.
+X11 compound text at locale C.UTF-8 removed each leading DEL or BS, even
+with a successful return. A fixture sent a single commit with cursor
+movement and forward deletion. we174 failed when the trigger letter was
+part of the control prefix. we175 passed with an independent prefix.
+we176 timed out discovering an unaddressed socket. we177 saw the row but
+no XIM input. we178 waited for XIM before launching and obtained exactly
+one row through the authenticated process's own socket, with the original
+separator preserved, then read the result in Bash in both directions.
+These are transport experiments only. No Lay acceptance yet. Abort on
+loss of field, ambiguous caret, expired proof, changed terminal or plan.
+Logs in the same private pilot tree as P33, logs/refresh-we17[4-8]-tray.log.
+Mini isolated Xvfb evidence in 1724/wez173-20261216/xct.log.
+
 ### 2026-12-16 · K1 P33 native WezTerm decoder and post-commit separation
 
 No field or delivery change. Mini private Plasma X11, XRDP keyboard,

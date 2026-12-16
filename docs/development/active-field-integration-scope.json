@@ -1,12 +1,17 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f3f78a493924c63782def1b4a7d0052b791b443c",
+  "base": "7c0b8f62a6daf8c92b3957c9667c17a843cabd41",
   "components": [
+    "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "update.sh",
-    "scripts/build-release-binaries.sh"
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/execution.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-16-release-build-progress.json"
+  "decision": "docs/architecture/decisions/2026-12-16-plasma-wezterm-xim-field.json"
 }

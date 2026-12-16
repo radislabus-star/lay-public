@@ -834,6 +834,27 @@ impl LayIbusEngine {
         {
             return Ok(false);
         }
+        // A refused field observation has no commit, suppression or
+        // handoff effect. The XIM witness also excludes visible preedit,
+        // so the normal clear below dispatches no intermediate operation.
+        let manual_prefix = if self.has_manual_terminal_line() {
+            if !output_profile.uses_terminal_erase()
+                || intent != TextTransitionIntent::ImeManualToggle
+                || !emitter.is_legacy()
+                || authorized_plan.move_left != 0
+            {
+                return Ok(false);
+            }
+            let Some(prefix) = self
+                .verified_manual_erase_prefix(physical_backspaces, &text)
+                .await
+            else {
+                return Ok(false);
+            };
+            Some(prefix)
+        } else {
+            None
+        };
         let now = Instant::now();
         self.committed_tail.last_commit_at = Some(now);
         self.publish_active_path_preserve_handoff(now + Duration::from_millis(700));
@@ -866,7 +887,9 @@ impl LayIbusEngine {
         let mut delete_us = 0;
         let commit_text = if output_profile.uses_terminal_erase() {
             // The request covers the logical old token; execute only the verified physical edit.
-            terminal_erase_prefix(physical_backspaces) + &text
+            let prefix =
+                manual_prefix.unwrap_or_else(|| terminal_erase_prefix(physical_backspaces));
+            prefix + &text
         } else if output_profile == TextTargetEditRoute::NativeRangeCommit {
             let selected_at = Instant::now();
             // This is one phase of the verifier-issued AuthorizedEdit above.

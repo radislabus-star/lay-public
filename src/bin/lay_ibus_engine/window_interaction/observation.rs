@@ -6118,6 +6118,8 @@ pub(crate) struct ClientContextState {
     pub(crate) runtime_owner_lease_identity: u64,
     pub(crate) cursor_cell_width: i32,
     pub(super) kde_terminal_display: Option<super::desktop::kde::TerminalDisplay>,
+    // Scoped to the current manual bridge output. Never changes ordinary input mode.
+    pub(super) manual_terminal_line: Option<Box<super::native_document::ManualLine>>,
     pub(crate) hint_cursor_geometry: Option<std::sync::Arc<crate::hint_view::HintCursorGeometry>>,
     pub(crate) terminal_focus_probe_serial: Option<u64>,
     pub(crate) terminal_focus_receipt: Option<String>,
@@ -6155,6 +6157,7 @@ impl ClientContextState {
             runtime_owner_lease_identity: crate::engine::next_input_identity(),
             cursor_cell_width: 0,
             kde_terminal_display: None,
+            manual_terminal_line: None,
             hint_cursor_geometry: None,
             terminal_focus_probe_serial: None,
             terminal_focus_receipt: None,

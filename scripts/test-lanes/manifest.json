@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3663,
+    "correctness": 3671,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 511,
-    "target": 3245
+    "target": 3253
   },
   "package_fixtures": [
     {
@@ -25513,6 +25513,62 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::tests::short_function_space_known_word_validator_uses_the_same_activity",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_active_bash_must_be_the_direct_foreground_session_leader",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_changed_left_context_cursor_or_shell_revokes_the_prior_line",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_expired_manual_observation_cannot_delegate_or_survive_the_gesture",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_frame_is_bounded_by_the_verified_edit_and_preserves_the_delimiter",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_manual_bridge_requires_the_same_live_admission_during_desktop_lookup",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_observation_requires_one_local_visible_pane_and_valid_caret",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_rejects_silent_bash_and_canonical_input",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_row_proves_the_exact_word_separator_and_end_not_a_substring",
       "target": "bin:lay-ibus-engine"
     },
     {

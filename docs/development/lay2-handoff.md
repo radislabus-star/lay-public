@@ -1,3 +1,31 @@
+## 2026-12-16 · K1 P40 · WezTerm in private Plasma X11
+
+The checkout is /home/ubu/projects/lay-session-recovery-172-20261215.
+Start with [the matched results and boundaries](../architecture/runtime-stabilization-2026-09-26.md#2026-12-16--k1-p40--wezterm-после-пробела-и-tab)
+and the latest TD-121 entry. This changes one field capability in the
+candidate only. Current installations and stable tag stay at 1.0.172.
+Keep the three previous maintenance fixes. Count this as one defect
+with several reproductions. Do not count DS05 as closed or publish.
+
+- WezTerm on a verified Bash line now passes the ordinary Space and both
+  post-Tab round trips. 27/27 gestures across three trials. Five-terminal
+  matrix 46/4/5. Short browser checks 9/9 and 8/9 unchanged from stock.
+  See /home/ubu/Документы/Lay/Plasma-WezTerm-2026-12-16/index.html.
+- P1 MIXED-01. In we195, type ghbdtn and Space, then Double Shift.
+  4/6 failures share a pending Space release before native transfer.
+  Compare ep27f with we195. ProcessKeyEvent tuples on the private bus
+  line up with callback serials. The next decision concerns shared
+  context_admission/adapter.rs and its activation_preedit tests. Keep
+  pending mutation, press bookkeeping and all other contexts protected.
+  No change to that shared admission policy is authorized by WEZ-TAIL.
+- P1 WEZ-XIM. The typed prefix alone stays highlighted. Also keep a
+  separate startup incident. In we187 XIM negotiated 18 times but never
+  created a context. Verify CREATE_IC and ProcessKeyEvent before testing.
+- P2 FACTORY-ACTIVE. DS02, DS15, DS16 and Chrome active rapid-eight
+  show a retained engine with correct text and Plasma group. Preserve
+  the strict results. P2 DS04 lacks a confirmed correction on all five
+  clients. SEARCH-TAB02 and the other P30 items below remain open.
+
 ## 2026-12-16 · After 1.0.172, interactive upgrade and silent builds
 
 Start from /home/ubu/projects/lay-session-recovery-172-20261215.

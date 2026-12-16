@@ -1,0 +1,197 @@
+use super::*;
+
+fn pane() -> serde_json::Value {
+    serde_json::json!([{
+        "pane_id": 4, "window_id": 1, "tab_id": 1, "tty_name": "/dev/pts/6",
+        "is_active": true, "cursor_visibility": "Visible", "cursor_x": 19, "cursor_y": 0,
+        "size": {"cols": 80, "rows": 24}
+    }])
+}
+
+#[test]
+fn xim_observation_requires_one_local_visible_pane_and_valid_caret() {
+    let v = pane();
+    assert_eq!(Pane::read(&v).unwrap().tty, "/dev/pts/6");
+    assert!(Pane::read(&serde_json::json!([v[0], v[0]])).is_none());
+    for (field, wrong) in [
+        ("is_active", serde_json::json!(false)),
+        ("cursor_visibility", serde_json::json!("Hidden")),
+        ("cursor_x", serde_json::json!(80)),
+        ("cursor_y", serde_json::json!(24)),
+        ("tty_name", serde_json::json!("/dev/pts/../tty")),
+        ("tty_name", serde_json::json!("/dev/pts/")),
+    ] {
+        let mut v = pane();
+        v[0][field] = wrong;
+        assert!(Pane::read(&v).is_none(), "{field}");
+    }
+}
+
+#[test]
+fn xim_row_proves_the_exact_word_separator_and_end_not_a_substring() {
+    for (tail, row) in [
+        ("проверка ", "Lay> проверка "),
+        ("keep проверка ", "Lay> keep проверка "),
+        ("keep ghjdthrf", "Lay> keep ghjdthrf"),
+        ("пример ", "Lay> пример "),
+    ] {
+        let old = suffix(tail).unwrap();
+        assert!(row_matches(row, row.chars().count(), old));
+        assert!(!row_matches(row, row.len() + 1, old));
+        assert!(!row_matches(row, row.chars().count() - 1, old));
+    }
+    for row in [
+        "xпроверка ",
+        "проверка",
+        "проверка  ",
+        "проверка \n",
+        "проверка x",
+        "🙂 проверка ",
+        "  другая ",
+    ] {
+        assert!(
+            !row_matches(row, row.chars().count(), "проверка "),
+            "{row:?}"
+        );
+    }
+    for tail in [
+        "",
+        " ",
+        "word\n",
+        "a\t",
+        "word  ",
+        "x\0",
+        "\x1b[A",
+        "то\u{301}",
+    ] {
+        assert!(suffix(tail).is_none(), "{tail:?}");
+    }
+}
+
+#[test]
+fn xim_frame_is_bounded_by_the_verified_edit_and_preserves_the_delimiter() {
+    for (old, new) in [
+        ("проверка ", "ghjdthrf "),
+        ("ghbdtn", "привет"),
+        ("привет", "ghbdtn"),
+    ] {
+        let n = old.chars().count() as u32;
+        let prefix = erase(old, n, new).unwrap();
+        assert_eq!(
+            prefix,
+            "\x1b[D".repeat(n as usize) + &"\x1b[3~".repeat(n as usize)
+        );
+        assert!(!prefix.contains(['\u{7f}', '\u{8}', '\n', '\r']));
+        assert!(erase(old, n - 1, new).is_none());
+        assert!(erase(old, n + 1, new).is_none());
+        assert!(erase(old, n, "hello\n").is_none());
+        assert!(erase(old, n, "foo bar").is_none());
+    }
+    assert!(erase("word ", 5, "abcdx").is_none());
+    assert!(erase("word", 4, "\u{1b}xyz").is_none());
+    assert!(erase("word", 4, "abc").is_none());
+}
+
+#[test]
+fn xim_active_bash_must_be_the_direct_foreground_session_leader() {
+    let ok = "32 (bash) S 31 32 32 34816 32 0 0 0 0 0 0 0 0 0 0 0 0 0 7212";
+    assert_eq!(shell_start(ok, 31, 32), Some(7212));
+    for wrong in [
+        ok.replace("S 31", "S 12"),
+        ok.replace("32 32", "83 32"),
+        ok.replace("34816 32", "34816 99"),
+        ok.replace("S 31", "Z 31"),
+        ok.replace("34816", "0"),
+        "truncated".to_string(),
+    ] {
+        assert!(shell_start(&wrong, 31, 32).is_none());
+    }
+}
+
+#[test]
+fn xim_rejects_silent_bash_and_canonical_input() {
+    // Measured Linux PTY flags for read -er, read -s -n, read -s -e,
+    // and ordinary canonical input in the same shell.
+    assert!(readline_mode(1024, 35377, 1, 0));
+    for (input, local) in [(1280, 35345), (1024, 35345), (1280, 35387), (1280, 35377)] {
+        assert!(!readline_mode(input, local, 1, 0));
+    }
+    assert!(!readline_mode(1024, 35377, 0, 1));
+}
+
+#[test]
+fn xim_changed_left_context_cursor_or_shell_revokes_the_prior_line() {
+    let line = Line {
+        pane: Pane::read(&pane()).unwrap(),
+        shell: (32, 7212),
+        row_digest: Sha256::digest("keep word").into(),
+    };
+    let mut other = line.clone();
+    other.row_digest = Sha256::digest("lost word").into();
+    assert!(other != line);
+    let mut other = line.clone();
+    other.pane.x -= 1;
+    assert!(other != line);
+    let mut other = line.clone();
+    other.shell.1 += 1;
+    assert!(other != line);
+}
+
+#[test]
+fn xim_manual_bridge_requires_the_same_live_admission_during_desktop_lookup() {
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    let token = engine.live_context_token().unwrap();
+    assert!(engine.manual_xim_token().is_none());
+    let mut output = engine.begin_context_bridge_output(Some(&token));
+    let initial = output.manual_xim_token().expect("settled bridge");
+    assert!(initial == token);
+    assert!(output
+        .context_admission
+        .as_ref()
+        .unwrap()
+        .revoke_current_owner(output.context_owner.as_ref().unwrap()));
+    assert!(output.manual_xim_token().is_none());
+    assert!(!output.has_manual_terminal_line());
+    output.complete();
+}
+
+#[test]
+fn xim_expired_manual_observation_cannot_delegate_or_survive_the_gesture() {
+    use crate::window_interaction::{TextTargetAuthority, WindowInteraction, WindowRejectReason};
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    engine.client_context.native_document_binding = None;
+    engine.client_context.surrounding_text_snapshot = None;
+    engine.committed_tail.buffer = "abc ".to_owned();
+    let token = engine.live_context_token().unwrap();
+    let previous_commit = engine.committed_tail.last_commit_at;
+    let previous_path = engine.shared.lock().unwrap().preserve_active_path_until;
+    {
+        let mut output = engine.begin_context_bridge_output(Some(&token));
+        output.client_context.manual_terminal_line = Some(Box::new(ManualLine {
+            token: token.clone(),
+            epoch: output.committed_tail.epoch,
+            until: Instant::now(),
+            desktop: FocusedWindow {
+                identity: "test".into(),
+                pid: 1,
+            },
+            line: Line {
+                pane: Pane::read(&pane()).unwrap(),
+                shell: (32, 7212),
+                row_digest: Sha256::digest("abc ").into(),
+            },
+        }));
+        assert_eq!(
+            WindowInteraction::admit_manual_toggle(&output),
+            TextTargetAuthority::Reject(WindowRejectReason::MissingProvenDeleteCapability)
+        );
+        assert!(zbus::block_on(output.verified_manual_erase_prefix(4, "фис ")).is_none());
+        output.complete();
+    }
+    assert!(!engine.has_manual_terminal_line());
+    assert_eq!(engine.committed_tail.last_commit_at, previous_commit);
+    assert_eq!(
+        engine.shared.lock().unwrap().preserve_active_path_until,
+        previous_path
+    );
+}

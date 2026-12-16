@@ -184,6 +184,7 @@ impl ContextBridgeOutput<'_> {
 
 impl Drop for ContextBridgeOutput<'_> {
     fn drop(&mut self) {
+        self.engine.client_context.manual_terminal_line = None;
         self.engine.context_bridge_token = None;
         if !self.completed {
             self.engine.revoke_context_word();

@@ -981,6 +981,9 @@ impl LayImeBridge {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
         engine.refresh_empty_tail_from_handoff();
+        if accept_editable_selection && !engine.observe_kde_manual_line().await {
+            return Ok(ImeManualToggleOutcome::NotHandled);
+        }
         let target_authority = WindowInteraction::admit_manual_toggle(&engine);
         if matches!(
             target_authority,
@@ -1114,8 +1117,11 @@ impl LayIbusEngine {
                 && !self.uses_native_terminal_input()
                 && self.client_context.native_document_binding.is_none(),
             native_range_supported: self.native_document_is_current(),
-            terminal_erase_supported: self.has_proven_terminal_input()
-                && self.client_context.cursor_cell_width > 0,
+            terminal_erase_supported: (self.has_proven_terminal_input()
+                && self.client_context.cursor_cell_width > 0)
+                // Pin the chosen executor even on expiry. A stale receipt
+                // rejects the edit below, never delegating to the daemon.
+                || self.has_manual_terminal_line(),
         })
     }
     pub(crate) fn terminal_committed_tail_executor_available(&self) -> bool {
@@ -1133,6 +1139,9 @@ impl WindowInteraction {
         }
         if engine.content_is_sensitive() {
             return TextTargetAuthority::Reject(WindowRejectReason::SensitiveContent);
+        }
+        if engine.has_manual_terminal_line() && !engine.manual_terminal_line_is_current() {
+            return TextTargetAuthority::Reject(WindowRejectReason::MissingProvenDeleteCapability);
         }
         match engine.manual_toggle_authority() {
             ManualToggleAuthority::ImeActiveComposition => {

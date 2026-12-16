@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7c0b8f62a6daf8c92b3957c9667c17a843cabd41",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/execution.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "title": "WEZ-TAIL. Prove a single Plasma X11 WezTerm Bash edit at manual request time",
+  "reason": "K1 P33 after Tab or Space has an IME-owned token and no surrounding text, terminal purpose or cell width. An X11 compound text conversion dropped DEL and BS with return code zero. Enabling daemon replay was rejected at P15. A private WezTerm 20240203 Bash fixture (we175, we178) round-tripped the two directions with one XIM commit, a preserved left neighbor and independently observed terminal row.",
+  "decision": "Isolated KDE/X11 field integration for the requested manual Double Shift after Tab and Space. Bind the existing ManualToggleV3 and terminal_erase_commit to one verified WezTerm row in a single active local Bash pane. Read only on a manual request. Check the original focus, shell, current line end, exact suffix, token, epoch and authorized plan immediately before encoding the same single CommitText. Use Readline movement and forward removal in that frame because XIM removes DEL. Dispose of the evidence with the existing bridge output scope. No daemon input replay, new executor, retry, layout owner or support inferred from an application name.",
+  "impact_analysis": "Shared seams are the gesture-scoped observation, capability and executor encoding. Never mark WezTerm native for typing, alter Enter, Tab, Space, automatic actions, calibration, privacy, GNOME, browser or other terminal profiles. Mismatched panes, hidden cursor, private fields, remote foreground applications, non-Bash, stale text or deadline must not authorize output. Readline mappings differ across systems. Verify the default Bash profile only. No shell command execution, no saved pane content or read from unrelated sessions.",
+  "verification": "Use a bounded negative suite then active-word, IME checks and actual Bash readback in private Plasma XRDP. Verify both directions after Tab and Space including prefix and trailing delimiter, early input, control text, group and layout, plus affected adjacent profiles. Preserve historical failures.",
+  "not_tested": "No installation, no publication and no acceptance of arbitrary Bash bindings, multiple panes, Wayland WezTerm or a live workstation."
+}

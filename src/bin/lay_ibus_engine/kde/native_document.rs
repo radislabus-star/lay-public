@@ -18,6 +18,9 @@ mod firefox_presentation;
 mod observer;
 #[path = "native_document/preparation.rs"]
 mod preparation;
+#[path = "native_document/wezterm.rs"]
+mod wezterm;
+pub(super) use wezterm::ManualLine;
 #[cfg(test)]
 #[path = "native_document/tests.rs"]
 mod tests;
