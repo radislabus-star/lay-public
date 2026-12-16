@@ -1,8 +1,10 @@
-//! A layout-only observation. The panel and search also belong to
+//! A layout or line boundary observation. The panel and search also belong to
 //! plasmashell, so a process or window class alone cannot identify Desktop.
 use x11rb::connection::Connection as _;
 use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, WindowClass};
+
+const WEZTERM: &[u8] = b"org.wezfurlong.wezterm\0org.wezfurlong.wezterm\0";
 
 pub(super) fn is_shell(pid: u32) -> bool {
     std::fs::read_link(format!("/proc/{pid}/exe"))
@@ -10,10 +12,41 @@ pub(super) fn is_shell(pid: u32) -> bool {
 }
 
 pub(super) fn focused(pid: u32) -> bool {
-    std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11") && focused_desktop_pid() == Some(pid)
+    std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11") && focused_pid(None) == Some(pid)
 }
 
-fn focused_desktop_pid() -> Option<u32> {
+// X11 class bytes alone are client-controlled. Bind them to the executable
+// of the KWin PID, then require the server's own PID and the active XID.
+fn verified_class(exe: &str, purpose: u32) -> Option<&'static [u8]> {
+    use crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
+    match (exe, purpose) {
+        ("/usr/libexec/gnome-terminal-server", IBUS_INPUT_PURPOSE_TERMINAL) => {
+            Some(b"org.gnome.Terminal\0Gnome-terminal\0")
+        }
+        ("/usr/bin/ptyxis", IBUS_INPUT_PURPOSE_TERMINAL) => Some(b"ptyxis\0ptyxis\0"),
+        ("/usr/bin/wezterm-gui", 0) => Some(WEZTERM),
+        _ => None,
+    }
+}
+
+pub(super) fn terminal_class(pid: u32, purpose: Option<u32>) -> Option<&'static [u8]> {
+    let purpose = purpose?;
+    if std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11") {
+        return None;
+    }
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    verified_class(exe.to_str()?, purpose)
+}
+
+pub(super) fn terminal_focused(pid: u32, class: &[u8]) -> bool {
+    focused_pid(Some(class)) == Some(pid)
+}
+
+fn vte_proxy(parent: u32, active: u32, class: WindowClass, size: (u16, u16)) -> bool {
+    parent == active && class == WindowClass::INPUT_ONLY && size == (1, 1)
+}
+
+fn focused_pid(terminal_class: Option<&[u8]>) -> Option<u32> {
     let (conn, screen) = x11rb::connect(None).ok()?;
     let root = conn.setup().roots.get(screen)?.root;
     let window = conn.get_input_focus().ok()?.reply().ok()?.focus;
@@ -39,13 +72,45 @@ fn focused_desktop_pid() -> Option<u32> {
         }
         reply.value32().and_then(|mut values| values.next())
     };
-    if property(root, b"_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)? != window
-        || property(window, b"_NET_WM_WINDOW_TYPE", AtomEnum::ATOM)?
-            != atom(b"_NET_WM_WINDOW_TYPE_DESKTOP")?
+    let active = property(root, b"_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)?;
+    let pid = client_pid(&conn, window)?;
+    if active != window {
+        // GTK routes key events to an InputOnly child. Accept this shape
+        // only for VTE, with both XIDs independently bound to the same PID.
+        let expected = terminal_class?;
+        if active <= 1 || active == root || expected == WEZTERM {
+            return None;
+        }
+        let tree = conn.query_tree(window).ok()?.reply().ok()?;
+        let attrs = conn.get_window_attributes(window).ok()?.reply().ok()?;
+        let geo = conn.get_geometry(window).ok()?.reply().ok()?;
+        if !vte_proxy(tree.parent, active, attrs.class, (geo.width, geo.height))
+            || client_pid(&conn, active)? != pid
+        {
+            return None;
+        }
+    }
+    if let Some(expected) = terminal_class {
+        let class = conn
+            .get_property(false, active, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64)
+            .ok()?
+            .reply()
+            .ok()?;
+        if class.format != 8 || class.bytes_after != 0 || class.value != expected {
+            return None;
+        }
+    } else if property(window, b"_NET_WM_WINDOW_TYPE", AtomEnum::ATOM)?
+        != atom(b"_NET_WM_WINDOW_TYPE_DESKTOP")?
     {
         return None;
     }
-    // The X server supplies the local client PID. Do not trust _NET_WM_PID.
+    (conn.get_input_focus().ok()?.reply().ok()?.focus == window
+        && property(root, b"_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)? == active)
+        .then_some(pid)
+}
+
+// The X server supplies the local client PID. Do not trust _NET_WM_PID.
+fn client_pid(conn: &x11rb::rust_connection::RustConnection, window: u32) -> Option<u32> {
     let ids = conn
         .res_query_client_ids(&[ClientIdSpec {
             client: window,
@@ -60,8 +125,41 @@ fn focused_desktop_pid() -> Option<u32> {
     let [pid] = id.value.as_slice() else {
         return None;
     };
-    (id.spec.mask == ClientIdMask::LOCAL_CLIENT_PID
-        && *pid != 0
-        && conn.get_input_focus().ok()?.reply().ok()?.focus == window)
-        .then_some(*pid)
+    (id.spec.mask == ClientIdMask::LOCAL_CLIENT_PID && *pid != 0).then_some(*pid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::IBUS_INPUT_PURPOSE_TERMINAL as VTE;
+
+    #[test]
+    fn terminal_purpose_and_executable_must_agree_before_verifying_xid() {
+        for (path, purpose, class) in [
+            (
+                "/usr/libexec/gnome-terminal-server",
+                VTE,
+                "org.gnome.Terminal\0Gnome-terminal\0",
+            ),
+            ("/usr/bin/ptyxis", VTE, "ptyxis\0ptyxis\0"),
+            (
+                "/usr/bin/wezterm-gui",
+                0,
+                "org.wezfurlong.wezterm\0org.wezfurlong.wezterm\0",
+            ),
+        ] {
+            assert_eq!(verified_class(path, purpose), Some(class.as_bytes()));
+            assert!(verified_class(path, if purpose == VTE { 0 } else { VTE }).is_none());
+            assert!(
+                verified_class(path, crate::window_interaction::IBUS_INPUT_PURPOSE_PASSWORD)
+                    .is_none()
+            );
+        }
+        assert!(verified_class("/tmp/ptyxis", VTE).is_none());
+        assert!(verified_class("/usr/bin/konsole", VTE).is_none());
+        assert!(vte_proxy(17, 17, WindowClass::INPUT_ONLY, (1, 1)));
+        assert!(!vte_proxy(18, 17, WindowClass::INPUT_ONLY, (1, 1)));
+        assert!(!vte_proxy(17, 17, WindowClass::INPUT_OUTPUT, (1, 1)));
+        assert!(!vte_proxy(17, 17, WindowClass::INPUT_ONLY, (1, 2)));
+    }
 }

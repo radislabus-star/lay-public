@@ -4004,7 +4004,7 @@ impl LayIbusEngine {
         candidate: Option<ContextResetRereceiptCandidate>,
         owner: &crate::context_admission::EngineOwner,
     ) {
-        self.context_reset_rereceipt = None;
+        let previous = self.context_reset_rereceipt.take();
         let (Some(mut candidate), Some(token)) = (candidate, self.context_token.clone()) else {
             trace::record(
                 r#"{"kind":"ibus_context_reset_rereceipt","stage":"rejected","reason":"missing_predecessor_or_post_reset_token"}"#,
@@ -4045,6 +4045,23 @@ impl LayIbusEngine {
             });
         let tail_epoch = candidate.tail_epoch;
         let observed_suffix_chars = candidate.observed_suffix_chars;
+        // A matched Reset spends the confirmed receipt. Carry only the
+        // provenance of an as-yet unobserved, authenticated local append.
+        // A second Reset sees confirmed=false and cannot renew this fact.
+        let stock_append = previous.as_ref().is_some_and(|old| {
+            old.confirmed
+                && old.awaiting_owned_append_receipt
+                && old.tail_epoch == tail_epoch
+                && old.armed_revision == candidate.armed_revision
+                && old.token_text == candidate.token_text
+                && old.predecessor_token == candidate.token
+                && old.token.matches_owner(owner)
+                && old.completed_replay.is_none()
+                && old.confirmed_native_replay_reset_ack.is_none()
+                && old.native_mutation_reset_evidence.is_none()
+                && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                && !self.client_context.exact_surrounding_refresh_available
+        });
         let same_gesture_refresh = self.layout_gesture.pending_manual_toggle
             && self
                 .layout_gesture
@@ -4061,7 +4078,7 @@ impl LayIbusEngine {
             observed_suffix_chars,
             armed_revision: candidate.armed_revision,
             confirmed: false,
-            awaiting_owned_append_receipt: false,
+            awaiting_owned_append_receipt: stock_append,
             strict_prefix_echo_revision: None,
             // HidePreeditText can make Firefox Reset before its last echo of
             // this exact publication. Carry only the inert display witness
@@ -4325,6 +4342,7 @@ impl LayIbusEngine {
         previous_revision: u64,
         retained_native_progress: Option<&SurroundingTextSnapshot>,
         firefox_presentation_client: bool,
+        firefox_erasure_progress: bool,
     ) {
         if self.observe_native_cursor_edit_receipt() {
             return;
@@ -4486,6 +4504,10 @@ impl LayIbusEngine {
             );
             return;
         }
+        // The stock Firefox prefix covered the entire field. A longer field
+        // with that prefix and a duplicate at its end is a contradiction.
+        let stock_anchor = !self.client_context.exact_surrounding_refresh_available
+            && pending.owned_append_actual_before.is_some();
         let exact_after_managed_prefix_echo = !pending.confirmed
             && pending.strict_prefix_echo_revision.is_some_and(|revision| {
                 revision.checked_add(1)
@@ -4500,7 +4522,12 @@ impl LayIbusEngine {
                                 (snapshot_exactly_bounds_strict_token_prefix(
                                     previous,
                                     &pending.token_text,
-                                ) && previous.cursor_pos as usize == previous.text.chars().count()
+                                ) && (!stock_anchor
+                                    || (pending.owned_append_actual_before.as_ref()
+                                        == Some(previous)
+                                        && current.text == pending.token_text))
+                                    && previous.cursor_pos as usize
+                                        == previous.text.chars().count()
                                     && current.cursor_pos as usize == current.text.chars().count()
                                     && current.text.starts_with(&previous.text))
                                     || (firefox_caret_client
@@ -4615,11 +4642,21 @@ impl LayIbusEngine {
             );
             return;
         }
+        let delayed_source = firefox_presentation_client
+            && previous_revision == pending.armed_revision
+            && previous_snapshot.is_none()
+            && retained_native_progress.is_none()
+            && self.context_reset_rereceipt_boundary_is_current(&pending)
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| self.kde_firefox_first_delayed_deletion(s));
         if self.client_context.surrounding_observation_revision
             == pending.armed_revision.saturating_add(1)
             && (!pending.confirmed || pending.awaiting_owned_append_receipt)
             && !self.context_reset_rereceipt_matches_current_snapshot()
-            && self.context_reset_rereceipt_identity_is_current()
+            && (self.context_reset_rereceipt_identity_is_current() || delayed_source)
             && self
                 .client_context
                 .surrounding_text_snapshot
@@ -4628,6 +4665,7 @@ impl LayIbusEngine {
                     self.exact_replay_contains_prior_snapshot(snapshot)
                         || (firefox_caret_client
                             && self.kde_firefox_native_erased_boundary_echo(snapshot))
+                        || (firefox_erasure_progress && previous_revision == pending.armed_revision)
                         || advancing_native_target
                 })
         {
@@ -4688,7 +4726,14 @@ impl LayIbusEngine {
                             })
                 }))
         {
-            let echo_revision = (pending.confirmed
+            let stock_prefix = firefox_presentation_client
+                && previous_revision == pending.armed_revision
+                && self
+                    .client_context
+                    .surrounding_text_snapshot
+                    .as_ref()
+                    .is_some_and(|s| self.kde_firefox_stock_append_prefix(s));
+            let echo_revision = ((pending.confirmed || stock_prefix)
                 && self.managed_strict_prefix_echo_identity_is_current(&pending)
                 && self
                     .client_context
@@ -4710,6 +4755,10 @@ impl LayIbusEngine {
                 pending.confirmed_native_replay_reset_ack = None;
                 pending.native_mutation_reset_evidence = None;
                 pending.strict_prefix_echo_revision = echo_revision;
+                if stock_prefix && echo_revision.is_some() {
+                    pending.owned_append_actual_before =
+                        self.client_context.surrounding_text_snapshot.clone();
+                }
             }
             trace::record(format!(
                 r#"{{"kind":"ibus_context_reset_rereceipt","stage":"retained_unconfirmed","reason":"{}"}}"#,
@@ -4884,6 +4933,15 @@ impl LayIbusEngine {
                 self.discard_context_reset_rereceipt();
                 return;
             }
+        }
+        if firefox_presentation_client
+            && completed_replay.is_none()
+            && erasure_reset_ack.is_none()
+            && pending.armed_revision == previous_revision
+            && self.context_token.as_ref() == Some(&pending.token)
+            && self.context_reset_rereceipt_identity_is_current()
+        {
+            self.acknowledge_kde_firefox_first_append();
         }
         if let Some(pending) = self.context_reset_rereceipt.as_mut() {
             pending.confirmed_native_replay_reset_ack =
@@ -5671,9 +5729,14 @@ impl LayIbusEngine {
                 .context_reset_rereceipt
                 .as_ref()
                 .is_some_and(|pending| pending.owned_preedit_return_echo.is_some())
-            || snapshot
-                .as_ref()
-                .is_some_and(|snapshot| self.kde_firefox_native_erased_boundary_echo(snapshot)))
+            || snapshot.as_ref().is_some_and(|snapshot| {
+                self.kde_firefox_native_erased_boundary_echo(snapshot)
+                    || self.kde_firefox_delayed_replacement_candidate(snapshot)
+                    || (self.kde_firefox_stock_append_prefix(snapshot)
+                        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+                        && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty()))
+                    || self.kde_firefox_first_append_reflows_space(snapshot)
+            }))
             && self.kde_firefox_preedit_echo_client_is_current();
         self.observe_external_surrounding_text_for_owned_erasure(snapshot, erasure_client);
     }
@@ -5934,6 +5997,16 @@ impl LayIbusEngine {
             }
         }
         self.settle_owned_preedit_erasure_observation(owned_erasure_observation);
+        // Stock Reset can retain the verified local key sequence without
+        // acquiring a source token for a second handoff. Inspect its actual
+        // previous surface before the normal one-shot consumption below.
+        let firefox_erasure_progress = erasure_client
+            && previous_snapshot.is_none()
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| self.kde_firefox_first_replacement_progress(previous_revision, s));
         // A native replay invalidates current client text on every key. Keep
         // its last actual observation only as an inert adjacent-progress proof;
         // never restore it as the current snapshot or an authorized edit range.
@@ -5960,6 +6033,7 @@ impl LayIbusEngine {
             previous_revision,
             retained_progress.as_ref().map(|receipt| &receipt.snapshot),
             erasure_client,
+            firefox_erasure_progress,
         );
         self.confirm_manual_autocorrection_restoration();
     }
@@ -6838,6 +6912,26 @@ impl WindowInteraction {
                         same_reset_owner(engine)
                             && engine.live_context_token().as_ref() == Some(token)
                     });
+                // A matched Reset can finish while its own blur is queued.
+                // Discard the mirror just as FocusOut does. A generic revoke
+                // here would also erase that blur and the next field's stamps.
+                if retires_owned_source
+                    && !engine.atomic.active
+                    && !engine.content_is_sensitive()
+                    && engine.composition.legacy_word_preedit_active
+                    && engine.context_admission.as_ref().is_some_and(|admission| {
+                        owned_preedit_source
+                            .as_ref()
+                            .zip(post_reset_token.as_ref())
+                            .is_some_and(|(source, reset)| {
+                                admission.retire_reset_before_blur(source, reset)
+                            })
+                    })
+                {
+                    engine.strip_legacy_word_preedit_mirror();
+                    engine.committed_tail.buffer.clear();
+                    engine.retire_context_word_locally();
+                }
                 let retired_owned_source = engine.reset_for_ibus_soft_reset_retiring_owned_source(
                     retires_owned_source
                         .then_some(owned_preedit_source.as_ref())

@@ -225,6 +225,14 @@ fn account_queued_space<E>(
 
 impl<'a> PhysicalInputGrab<'a> {
     pub(super) fn new(device: Option<&'a mut Device>) -> Self {
+        Self::acquire(device, None)
+    }
+
+    pub(super) fn for_manual_toggle(device: &'a mut Device, trigger: KeyCode) -> Self {
+        Self::acquire(Some(device), Some(trigger))
+    }
+
+    fn acquire(device: Option<&'a mut Device>, manual_trigger: Option<KeyCode>) -> Self {
         let Some(device) = device else {
             return Self {
                 device: None,
@@ -246,7 +254,11 @@ impl<'a> PhysicalInputGrab<'a> {
             )),
         }
 
-        match device.grab() {
+        let grab = match (&mut *device, manual_trigger) {
+            (Device::X11(x11), Some(KeyCode::KEY_LEFTSHIFT)) => x11.grab_for_left_shift(),
+            _ => device.grab(),
+        };
+        match grab {
             Ok(()) => Self {
                 device: Some(device),
                 active: true,

@@ -321,7 +321,7 @@ pub(super) fn execute_exact_ime_tail_replay(
             &prepared.visible_after,
             plan.target_layout_is_ru,
             &lease,
-            Some(&target_path),
+            Some(firefox_receipt::issued_target(&target_path, fast_pacing)),
             || processing.input_processed(),
             || verify_exact_focused_window_identity(&focused_window),
             |actual, expected| processing.tail_matches(actual, expected),

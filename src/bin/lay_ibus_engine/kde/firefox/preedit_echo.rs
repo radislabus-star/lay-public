@@ -6,6 +6,195 @@ use lay::desktop::LayoutBackend;
 use std::time::Instant;
 
 impl LayIbusEngine {
+    /// Two managed appends can precede one Reset. Only the penultimate
+    /// whole-field receipt needs the extra foreground check on stock X11.
+    pub(crate) fn kde_firefox_stock_append_prefix(
+        &self,
+        snapshot: &SurroundingTextSnapshot,
+    ) -> bool {
+        let Some(pending) = self.context_reset_rereceipt.as_ref() else {
+            return false;
+        };
+        !pending.confirmed
+            && pending.awaiting_owned_append_receipt
+            && !snapshot.has_selection()
+            && !snapshot.text.is_empty()
+            && pending
+                .token_text
+                .strip_prefix(&snapshot.text)
+                .is_some_and(|s| s.chars().count() == 1)
+            && snapshot.cursor_pos as usize == snapshot.text.chars().count()
+            && self.config.active_layout_backend() == LayoutBackend::Kde
+            && self.client_context.surrounding_text_supported
+            && !self.client_context.exact_surrounding_refresh_available
+            && self.client_context.native_document_binding.is_none()
+            && !self.atomic.active
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+            && !self.context_handoff_sealed
+    }
+
+    // Only the two relevant delayed shapes need an extra observation of
+    // the foreground application. In particular, ordinary callbacks with
+    // neither native progress nor a pending Reset stop before the probe.
+    pub(crate) fn kde_firefox_delayed_replacement_candidate(
+        &self,
+        snapshot: &SurroundingTextSnapshot,
+    ) -> bool {
+        let candidate = if self.client_context.native_replay_progress.is_some() {
+            snapshot.text.ends_with('\u{a0}')
+                || (snapshot.cursor_pos as usize).saturating_add(1) < snapshot.text.chars().count()
+        } else {
+            self.context_reset_rereceipt.is_some()
+                && self.client_context.surrounding_text_snapshot.is_none()
+                && self.kde_firefox_first_delayed_deletion(snapshot)
+        };
+        candidate
+            && self.config.active_layout_backend() == LayoutBackend::Kde
+            && !self.client_context.exact_surrounding_refresh_available
+            && self.client_context.surrounding_text_supported
+            && self.client_context.native_document_binding.is_none()
+            && !self.atomic.active
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+            && !self.context_handoff_sealed
+            && !snapshot.has_selection()
+            && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty())
+    }
+
+    // The first actual view can be a deletion from the old word after
+    // the final Space press. Never treat it as an edit or a target prefix.
+    pub(crate) fn kde_firefox_first_delayed_deletion(
+        &self,
+        snapshot: &SurroundingTextSnapshot,
+    ) -> bool {
+        if self.config.active_layout_backend() != LayoutBackend::Kde
+            || self.client_context.exact_surrounding_refresh_available
+            || snapshot.has_selection()
+            || snapshot.cursor_pos as usize != snapshot.text.chars().count()
+        {
+            return false;
+        }
+        let Some(crate::protocol::AutocorrectSuppression::ExactReplay(scope)) =
+            self.committed_tail.autocorrect_suppression.as_ref()
+        else {
+            return false;
+        };
+        let Some(old) = scope
+            .observed_external_prefix
+            .as_deref()
+            .and_then(|external| snapshot.text.strip_prefix(external))
+            .and_then(|rest| rest.strip_prefix(&scope.unchanged_prefix))
+        else {
+            return false;
+        };
+        !old.is_empty()
+            && old.len() < scope.original_suffix.len()
+            && scope.original_suffix.starts_with(old)
+            && !scope.replacement.starts_with(old)
+            && scope.replacement.ends_with(char::is_whitespace)
+            && (scope.source_token.is_none()
+                || self.completed_exact_replay_boundary_provenance().as_ref() == Some(scope))
+            && self.exact_replay_contains_prior_snapshot(snapshot)
+            && self.native_replay_processed(scope.epoch, &scope.path, scope.target_layout_is_ru)
+    }
+
+    /// Two observations of the same authenticated native replacement. The
+    /// previous source must actually have shrunk. No earlier target suffix
+    /// can excuse a backwards cursor. This preserves an inert wait only.
+    pub(crate) fn kde_firefox_first_replacement_progress(
+        &self,
+        previous_revision: u64,
+        current: &SurroundingTextSnapshot,
+    ) -> bool {
+        let Some(receipt) = &self.client_context.native_replay_progress else {
+            return false;
+        };
+        let previous = &receipt.snapshot;
+        let scope = &receipt.scope;
+        if self.config.active_layout_backend() != LayoutBackend::Kde
+            || self.client_context.exact_surrounding_refresh_available
+            || receipt.observation_revision != previous_revision
+            || receipt.focus_serial != self.client_context.focus_serial
+            || receipt.layout_generation != self.layout_gesture.layout_generation
+            || previous.has_selection()
+            || previous.cursor_pos as usize != previous.text.chars().count()
+            || current.has_selection()
+        {
+            return false;
+        }
+        let Some(external) = &scope.observed_external_prefix else {
+            return false;
+        };
+        let prefix = format!("{external}{}", scope.unchanged_prefix);
+        let Some(old) = previous.text.strip_prefix(&prefix) else {
+            return false;
+        };
+        // Erasing the second word can make the separator nonbreaking.
+        // A later final observation is still matched literally.
+        let erased = current.cursor_pos as usize == current.text.chars().count()
+            && prefix.strip_suffix(' ').is_some_and(|body| {
+                !body.is_empty()
+                    && !body.ends_with(char::is_whitespace)
+                    && current.text.strip_suffix('\u{a0}') == Some(body)
+            });
+        let advancing = current.text.strip_prefix(&prefix).is_some_and(|new| {
+            // With an active word Firefox may replace the visible letters
+            // in place before moving the caret from the edit origin. Keep
+            // this first, equal-width exchange inert. A closing separator,
+            // foreign surface or earlier target is not such an exchange.
+            let exchanged_at_origin = current.cursor_pos as usize == prefix.chars().count()
+                && new.chars().count() == old.chars().count()
+                && scope.original_suffix.chars().all(char::is_alphabetic)
+                && scope.replacement.chars().all(char::is_alphabetic);
+            new.len() < scope.replacement.len()
+                && scope.replacement.starts_with(new)
+                && (current.cursor_pos as usize > prefix.chars().count() || exchanged_at_origin)
+                && (current.cursor_pos as usize).saturating_add(1) < current.text.chars().count()
+        });
+        !old.is_empty()
+            && old.len() < scope.original_suffix.len()
+            && scope.original_suffix.starts_with(old)
+            && !scope.replacement.starts_with(old)
+            && (erased || advancing)
+            && scope.held_boundary.is_none()
+            && (scope.source_token.is_none()
+                || self.exact_replay_reset_provenance(true).as_ref() == Some(scope))
+            && self.exact_replay_scope_pair().0.as_ref() == Some(scope)
+            && (self.native_replay_processed(scope.epoch, &scope.path, scope.target_layout_is_ru)
+                // A reflowed separator can arrive after just the first
+                // replacement press. Keep the same paired scope inert.
+                || (erased
+                    && scope.native_press_count == scope.original_suffix.chars().count() + 1
+                    && self.committed_tail.epoch.wrapping_sub(scope.epoch) as usize
+                        == scope.native_press_count
+                    && Instant::now() <= scope.expires_at
+                    && self.exact_replay_scope_is_current_except_expiry(scope)))
+    }
+
+    /// Firefox can finish the preedit in field A before sending its first
+    /// surrounding snapshot, with field B already accepting CommitText.
+    /// The projection belongs to the existing preedit until Reset.
+    pub(crate) fn stock_firefox_projection_candidate(&self) -> bool {
+        self.config.active_layout_backend() == LayoutBackend::Kde
+            && self.client_context.surrounding_text_supported
+            && !self.client_context.exact_surrounding_refresh_available
+            && self.client_context.native_document_binding.is_none()
+            && self.composition.legacy_word_preedit_active
+            && !self.composition.buffer.is_empty()
+            && !self.atomic.active
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+    }
+
+    pub(crate) fn kde_firefox_owns_stock_projection(&self) -> bool {
+        self.stock_firefox_projection_candidate()
+            && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty())
+            && self.kde_firefox_preedit_echo_client_is_current()
+    }
+
     /// Only an inert candidate for the existing current-Firefox observation.
     /// It never confirms a client result or creates an edit/word receipt.
     pub(crate) fn kde_firefox_native_erased_boundary_echo(

@@ -235,8 +235,15 @@ fn stock_delayed_surrounding_projection_finishes_only_literal_preedit() {
         };
         // Real LibreOffice order: no engine-side empty SSI, then the first
         // key, then a client snapshot containing the preedit projection.
+        assert!(!engine.stock_firefox_projection_candidate());
         assert!(press(&mut engine, &mut output, 'п' as u32));
         assert!(engine.composition.legacy_word_preedit_active);
+        assert!(engine.stock_firefox_projection_candidate());
+        engine.config.layout_backend = "gnome".into();
+        assert!(!engine.stock_firefox_projection_candidate());
+        engine.config.layout_backend = "kde".into();
+        // The projection alone does not establish a Firefox window.
+        assert!(!engine.kde_firefox_owns_stock_projection());
         assert!(output.committed_texts.is_empty());
         // Even a currently visible, unaccepted hint must not be included in
         // the literal transfer (a controlled display-payload variation).

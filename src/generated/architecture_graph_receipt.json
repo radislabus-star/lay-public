@@ -37,8 +37,8 @@
     },
     {
       "evidence": [
-        "src/bin/lay_daemon/layout_controller.rs:L352:call_replace_text()",
-        "src/bin/lay_daemon/layout_controller.rs:L382:try_ime_replace_tail()",
+        "src/bin/lay_daemon/layout_controller.rs:L360:call_replace_text()",
+        "src/bin/lay_daemon/layout_controller.rs:L390:try_ime_replace_tail()",
         "src/bin/lay_daemon/text_output/replacement.rs:L78:apply_text_replacement_pipeline()",
         "src/text_edit/executor.rs:L108:AuthorizedEdit",
         "src/text_edit/executor.rs:L139:authorize_backend_edit()"
@@ -61,8 +61,8 @@
     {
       "evidence": [
         "src/bin/lay_ibus_engine/engine/types.rs:L467:PendingSystemOutcomeFeedback",
-        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7236:.arm_visible_postcondition_from_surrounding_dispatch()",
-        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7312:.observe_visible_postcondition()"
+        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7330:.arm_visible_postcondition_from_surrounding_dispatch()",
+        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7406:.observe_visible_postcondition()"
       ],
       "id": "observed-outcome-feedback",
       "status": "PASS",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:75258",
-        "graph_nodes:29750"
+        "graph_links:75648",
+        "graph_nodes:29943"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "fb5ec083d6e1616b8a04bffd293bbe673ff437b1b9fe605bfe18c80546145042",
-  "graph_fingerprint": "f96998ba099bffa49726dc08903c572a87d947e83d4595e4e3c8fad65c941cea",
-  "graph_links": 75258,
-  "graph_nodes": 29750,
+  "graph_binding_fingerprint": "747622b92757bcb7d8e6ee96a20aac2a6b94c0b4055baf2458f538e8beaca336",
+  "graph_fingerprint": "051030f40868c2c227f988b54d4cfa7db137c6f0dd3ff6841a172600e410bd17",
+  "graph_links": 75648,
+  "graph_nodes": 29943,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "014e915a8702cc53b76b55d1d268d2dee96f9a48ce11672b5b6ef7615fe170f9",
+  "source_fingerprint": "f9b898f0bf6f5b3bdbee1ecb6a1bda64344f404f803e9b460bdc2fea7666185f",
   "verdict": "PASS"
 }

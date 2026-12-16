@@ -574,7 +574,15 @@ impl LayImeBridge {
         expected_path: String,
         expected_layout_is_ru: bool,
     ) -> fdo::Result<bool> {
-        let token = self.bridge_admission_token().await?;
+        // As with VisibleTailV4, an unsettled key can deny the read fence.
+        // No proof means not processed, just as when the token goes stale
+        // below. Propagating denial as a transport failure would cancel the
+        // remaining callbacks of an already issued native batch.
+        let token = match self.bridge_admission_token_result().await {
+            Ok(token) => token,
+            Err(BridgeAdmissionError::Adapter(AdapterError::Denied)) => return Ok(false),
+            Err(error) => return Err(error.into_fdo()),
+        };
         if expected_path.is_empty() || !self.shared_active_path_matches(&expected_path) {
             return Ok(false);
         }
@@ -755,7 +763,11 @@ impl LayImeBridge {
                 blank_probe_started = Some(Instant::now());
                 let idle = engine.kde_no_field_state();
                 drop(engine);
-                let confirmed = super::native_document::kde_confirm_layout_only(idle).await;
+                let confirmed = super::native_document::kde_confirm_layout_only(
+                    idle && initial.allow_desktop,
+                    initial.terminal_purpose,
+                )
+                .await;
                 engine = iface_ref.get_mut().await;
                 if self.active_path().as_deref() != Some(path.as_str())
                     || !self.bridge_token_is_live(&engine, token.as_ref())
@@ -867,6 +879,12 @@ impl LayImeBridge {
         {
             let mut output = EngineOutput::legacy(emitter);
             if !WindowInteraction::refresh_native_document(&mut engine, &mut output).await? {
+                return Ok(ImeManualToggleOutcome::NotHandled);
+            }
+            if accept_editable_selection
+                && self.bridge_token_is_live(&engine, token.as_ref())
+                && !engine.kde_observe_closed_manual_word(&output).await
+            {
                 return Ok(ImeManualToggleOutcome::NotHandled);
             }
         }

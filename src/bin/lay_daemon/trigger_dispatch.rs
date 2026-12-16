@@ -42,10 +42,11 @@ pub(super) fn run_configured_manual_correction(
     executing: &mut bool,
     text_observation: DaemonTextObservation<'_>,
     dispatch_plan: ManualCorrectionDispatchPlan,
+    trigger_key: KeyCode,
 ) -> Option<bool> {
     let isolation_required = dispatch_plan.requires_input_isolation(device);
     let mut physical_grab = if isolation_required {
-        PhysicalInputGrab::new(Some(device))
+        PhysicalInputGrab::for_manual_toggle(device, trigger_key)
     } else {
         // Shared evdev output keeps subsequent physical input in the ordinary
         // event stream. Session X11 output always needs its existing isolation.
@@ -79,7 +80,7 @@ pub(super) fn run_exact_ime_tail_replay(
 ) -> Option<bool> {
     let (shift_window, queued_dshift_state, configured_trigger_key) = gesture;
     let mut keyboard = lock_virtual_keyboard(virtual_kbd);
-    let mut physical_grab = PhysicalInputGrab::new(Some(device));
+    let mut physical_grab = PhysicalInputGrab::for_manual_toggle(device, configured_trigger_key);
     let input_isolated = physical_grab.is_active();
     let (_, settlement_lease) = replay.clone().into_parts();
     let settlement_focus = super::capture_exact_focused_window_identity().ok()?;
@@ -188,7 +189,7 @@ pub(super) fn run_scoped_manual_correction(
 ) -> Option<bool> {
     let isolation_required = dispatch_plan.requires_input_isolation(ctx.device);
     let mut physical_grab = if isolation_required {
-        PhysicalInputGrab::new(Some(ctx.device))
+        PhysicalInputGrab::for_manual_toggle(ctx.device, ctx.trigger_key)
     } else {
         PhysicalInputGrab::new(None)
     };

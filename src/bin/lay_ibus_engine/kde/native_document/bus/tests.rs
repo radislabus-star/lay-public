@@ -2,8 +2,15 @@ use super::*;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[derive(Clone)]
 struct Document {
     text: String,
+    state_words: Vec<u32>,
+    html_tag: Option<String>,
+    search_line: Option<String>,
+    cold_attributes: bool,
+    codepoint_reads: usize,
+    change_on_probe: bool,
     caret: i32,
     selected: i32,
     field: OwnedObjectPath,
@@ -22,6 +29,33 @@ struct Text(Arc<Mutex<Document>>);
 
 #[zbus::interface(name = "org.a11y.atspi.Text")]
 impl Text {
+    fn get_string_at_offset(&self, offset: i32, granularity: u32) -> (String, i32, i32) {
+        let d = self.0.lock().unwrap();
+        let line = d.search_line.as_ref().unwrap();
+        match (offset, granularity) {
+            (0, 3) => (line.clone(), 0, line.chars().count() as i32),
+            (_, 0) => {
+                let ch = line.chars().nth(offset as usize);
+                (
+                    ch.into_iter().collect(),
+                    offset,
+                    offset + i32::from(ch.is_some()),
+                )
+            }
+            _ => panic!("unexpected range"),
+        }
+    }
+
+    fn get_character_at_offset(&self, offset: i32) -> i32 {
+        let mut d = self.0.lock().unwrap();
+        d.codepoint_reads += 1;
+        let value = d.text.chars().nth(offset as usize).map_or(-1, |c| c as i32);
+        if d.change_on_probe {
+            d.text.push('x');
+        }
+        value
+    }
+
     #[zbus(property)]
     fn character_count(&self) -> i32 {
         self.0.lock().unwrap().text.chars().count() as i32
@@ -78,13 +112,36 @@ struct Accessible(Arc<Mutex<Document>>);
 
 #[zbus::interface(name = "org.a11y.atspi.Accessible")]
 impl Accessible {
+    fn get_attributes(&self) -> std::collections::HashMap<String, String> {
+        let mut d = self.0.lock().unwrap();
+        if std::mem::take(&mut d.cold_attributes) {
+            return Default::default();
+        }
+        let tag = d.html_tag.clone().unwrap_or_default();
+        if d.search_line.is_some() {
+            return [
+                ("tag".into(), tag),
+                ("text-input-type".into(), "search".into()),
+            ]
+            .into();
+        }
+        [("tag".into(), tag), ("xml-roles".into(), "textbox".into())].into()
+    }
+
+    fn get_children(&self) -> Vec<AccessibleRef> {
+        Vec::new()
+    }
+
     fn get_state(&self) -> Vec<u32> {
-        vec![(1 << 7) | (1 << 12), 0]
+        self.0.lock().unwrap().state_words.clone()
     }
 
     fn get_role(&self) -> u32 {
-        if self.0.lock().unwrap().private {
+        let d = self.0.lock().unwrap();
+        if d.private {
             40
+        } else if d.html_tag.is_some() {
+            79
         } else {
             61
         }
@@ -92,6 +149,29 @@ impl Accessible {
 }
 
 struct Collection(Arc<Mutex<Document>>);
+
+#[derive(Default)]
+struct LayoutRoot {
+    collection: bool,
+    children: Vec<AccessibleRef>,
+}
+
+struct LayoutApplication(Arc<Mutex<LayoutRoot>>);
+
+#[zbus::interface(name = "org.a11y.atspi.Accessible")]
+impl LayoutApplication {
+    fn get_interfaces(&self) -> Vec<String> {
+        let mut names = vec![ACCESSIBLE.into(), "org.a11y.atspi.Application".into()];
+        if self.0.lock().unwrap().collection {
+            names.push("org.a11y.atspi.Collection".into());
+        }
+        names
+    }
+
+    fn get_children(&self) -> Vec<AccessibleRef> {
+        self.0.lock().unwrap().children.clone()
+    }
+}
 
 type MatchRule = (
     Vec<i32>,
@@ -126,6 +206,12 @@ fn peer() -> (
 ) {
     let document = Arc::new(Mutex::new(Document {
         text: "пров".into(),
+        state_words: vec![(1 << 7) | (1 << 12), 0],
+        html_tag: None,
+        search_line: None,
+        cold_attributes: false,
+        codepoint_reads: 0,
+        change_on_probe: false,
         caret: 4,
         selected: 0,
         field: "/field".try_into().unwrap(),
@@ -176,6 +262,175 @@ fn peer() -> (
         field: "/field".try_into().unwrap(),
     };
     (server, client, identity, document)
+}
+
+#[test]
+fn layout_metadata_selects_one_owned_field_without_document_reads() {
+    let (server, client, identity, document) = peer();
+    let root = Arc::new(Mutex::new(LayoutRoot::default()));
+    let child = (identity.owner.clone(), identity.field.clone());
+    let other: OwnedObjectPath = "/other".try_into().unwrap();
+    document.lock().unwrap().field = other.clone();
+    zbus::block_on(async {
+        server
+            .object_server()
+            .at("/application", LayoutApplication(root.clone()))
+            .await
+            .unwrap();
+        server
+            .object_server()
+            .at("/other", Accessible(document.clone()))
+            .await
+            .unwrap();
+        let discover =
+            || empty_layout::focused(&client, &identity.owner, &identity.application, false);
+        let editor =
+            || empty_layout::focused(&client, &identity.owner, &identity.application, true);
+        root.lock().unwrap().children = vec![child.clone()];
+        assert_eq!(discover().await.unwrap(), identity.field);
+        for children in [
+            vec![],
+            vec![child.clone(), (identity.owner.clone(), other.clone())],
+            vec![child.clone(), child.clone()],
+            vec![(":1.2".into(), identity.field.clone())],
+            vec![(identity.owner.clone(), identity.application.clone())],
+            vec![child.clone(); 17],
+        ] {
+            root.lock().unwrap().children = children;
+            assert!(discover().await.is_err());
+        }
+        let inactive = Arc::new(Mutex::new(document.lock().unwrap().clone()));
+        inactive.lock().unwrap().state_words = vec![0, 0];
+        let mut siblings = Vec::new();
+        for i in 0..16 {
+            let path: OwnedObjectPath = format!("/hidden{i}").try_into().unwrap();
+            server
+                .object_server()
+                .at(path.clone(), Accessible(inactive.clone()))
+                .await
+                .unwrap();
+            siblings.push((identity.owner.clone(), path));
+        }
+        let visible = (1 << 25) | (1 << 30);
+        document.lock().unwrap().state_words[0] |= visible;
+        siblings.push(child.clone());
+        root.lock().unwrap().children = siblings.clone();
+        assert_eq!(discover().await, Err("native_tree_limit"));
+        assert_eq!(editor().await.unwrap(), identity.field);
+        document.lock().unwrap().state_words[0] &= !visible;
+        assert_eq!(editor().await, Err("native_field_state"));
+        document.lock().unwrap().state_words[0] |= visible;
+        for (extra, expected) in [
+            (siblings[0].clone(), "native_field_peer"),
+            ((":1.2".into(), other.clone()), "native_field_peer"),
+            (
+                (identity.owner.clone(), other.clone()),
+                "native_ambiguous_field",
+            ),
+        ] {
+            let mut children = siblings.clone();
+            children.push(extra);
+            root.lock().unwrap().children = children;
+            assert_eq!(editor().await, Err(expected));
+        }
+        root.lock().unwrap().children = vec![child.clone(); 256];
+        assert_eq!(editor().await, Err("native_tree_limit"));
+        // A Collection peer returns its own field, even when the hierarchy
+        // disagrees. A malformed reply must never trigger a second search.
+        root.lock().unwrap().children = vec![child];
+        root.lock().unwrap().collection = true;
+        assert_eq!(discover().await.unwrap(), other);
+        assert_eq!(editor().await.unwrap(), other);
+        document.lock().unwrap().field = "/org/a11y/atspi/null".try_into().unwrap();
+        assert!(discover().await.is_err());
+        assert!(editor().await.is_err());
+        assert_eq!(
+            check_empty_metadata(&client, &identity).await,
+            Err("native_field_not_empty")
+        );
+        document.lock().unwrap().caret = 0;
+        assert_eq!(
+            check_empty_metadata(&client, &identity).await,
+            Err("native_field_not_empty")
+        );
+        document.lock().unwrap().text.clear();
+        assert_eq!(check_empty_metadata(&client, &identity).await, Ok(()));
+        root.lock().unwrap().collection = false;
+        let focused = (1 << 7) | (1 << 12);
+        for size in [1, 4096] {
+            let mut bits = vec![0; size];
+            bits[0] = focused;
+            document.lock().unwrap().state_words = bits;
+            assert_eq!(discover().await, Err("native_states"));
+            assert_eq!(
+                check_empty_metadata(&client, &identity).await,
+                Err("native_states")
+            );
+        }
+        document.lock().unwrap().state_words = vec![focused, 1 << (43 - 32)];
+        assert_eq!(
+            check_empty_metadata(&client, &identity).await,
+            Err("native_field_state")
+        );
+        document.lock().unwrap().state_words = vec![focused, 0];
+        document.lock().unwrap().selected = 1;
+        assert_eq!(
+            check_empty_metadata(&client, &identity).await,
+            Err("native_field_not_empty")
+        );
+        document.lock().unwrap().private = true;
+        assert_eq!(
+            check_empty_metadata(&client, &identity).await,
+            Err("native_private_or_terminal")
+        );
+        assert_eq!(document.lock().unwrap().text_reads, 0);
+    });
+}
+
+#[test]
+fn layout_only_accepts_a_lone_rich_line_break_but_never_a_glyph() {
+    let (_server, client, identity, document) = peer();
+    zbus::block_on(async {
+        let observe = || check_empty_metadata(&client, &identity);
+        for (tag, private, caret, selected) in [
+            ("textarea", false, 0, 0),
+            ("div", true, 0, 0),
+            ("div", false, 1, 0),
+            ("div", false, 0, 1),
+        ] {
+            {
+                let mut d = document.lock().unwrap();
+                d.html_tag = Some(tag.into());
+                d.text = "\n".into();
+                d.private = private;
+                d.caret = caret;
+                d.selected = selected;
+            }
+            assert!(observe().await.is_err());
+            assert_eq!(document.lock().unwrap().codepoint_reads, 0);
+        }
+        {
+            let mut d = document.lock().unwrap();
+            d.selected = 0;
+            d.cold_attributes = true;
+            d.text.clear();
+        }
+        assert_eq!(observe().await, Ok(()));
+        assert_eq!(document.lock().unwrap().codepoint_reads, 0);
+        document.lock().unwrap().text = "\n".into();
+        assert_eq!(observe().await, Ok(()));
+        for text in ["я", " ", "\r", "\u{200b}", "\n\n"] {
+            document.lock().unwrap().text = text.into();
+            assert_eq!(observe().await, Err("native_field_not_empty"));
+        }
+        {
+            let mut d = document.lock().unwrap();
+            d.text = "\n".into();
+            d.change_on_probe = true;
+        }
+        assert!(observe().await.is_err());
+        assert_eq!(document.lock().unwrap().text_reads, 0);
+    });
 }
 
 #[test]
@@ -335,6 +590,59 @@ fn native_document_bus_cancel_failure_and_old_disconnect_cannot_poison_new_trans
     assert!(
         zbus::block_on(cache.connect("bus-b", || async { Err("fresh_open_requested") })).is_err()
     );
+}
+
+#[test]
+fn native_document_search_line_requires_exact_text_and_end_witness() {
+    use super::super::client_observation::{possible_search_echo, verified_search_line};
+    let (_server, client, identity, document) = peer();
+    let cached = SurroundingTextSnapshot::new("тест я".into(), 5, 5);
+    let exact = SurroundingTextSnapshot::new("тест ".into(), 5, 5);
+    assert!(possible_search_echo(&cached));
+    for (s, n, anchor) in [
+        ("тест ", 5, 5),
+        ("тест я", 5, 4),
+        ("тест як", 5, 5),
+        ("тестя", 4, 4),
+    ] {
+        assert!(!possible_search_echo(&SurroundingTextSnapshot::new(
+            s.into(),
+            n,
+            anchor
+        )));
+    }
+    {
+        let mut d = document.lock().unwrap();
+        d.html_tag = Some("input".into());
+        d.text = cached.text.clone();
+        d.caret = 5;
+    }
+    let read = || zbus::block_on(search_snapshot(&client, &identity, cached.clone()));
+    assert_eq!(read().unwrap(), cached);
+    document.lock().unwrap().search_line = Some(cached.text.clone());
+    assert_eq!(read().unwrap(), cached);
+    document.lock().unwrap().search_line = Some(exact.text.clone());
+    assert_eq!(read().unwrap(), exact);
+    document.lock().unwrap().selected = 1;
+    assert_eq!(read().unwrap_err(), "native_search_changed");
+    document.lock().unwrap().selected = 0;
+    document.lock().unwrap().private = true;
+    assert_eq!(read().unwrap_err(), "native_private_or_terminal");
+    for (line, start, end, ch, left, right) in [
+        ("тест ", 1, 5, "", 5, 5),
+        ("тест ", 0, 5, "я", 5, 6),
+        ("тест ", 0, 5, "", 0, 0),
+        ("тест", 0, 5, "", 5, 5),
+        ("пост ", 0, 5, "", 5, 5),
+        ("тест я", 0, 6, "x", 5, 6),
+    ] {
+        assert!(verified_search_line(
+            cached.clone(),
+            (line.into(), start, end),
+            (ch.into(), left, right)
+        )
+        .is_err());
+    }
 }
 
 #[test]

@@ -6,6 +6,9 @@ use std::sync::{Mutex, OnceLock};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, Message};
 
+#[path = "bus/empty_layout.rs"]
+mod empty_layout;
+
 #[cfg(test)]
 #[path = "bus/tests.rs"]
 mod tests;
@@ -143,6 +146,17 @@ async fn selections(connection: &Connection, identity: &NativeFieldIdentity) -> 
 }
 
 async fn state(connection: &Connection, owner: &str, path: &str) -> NativeResult<()> {
+    state_for(connection, owner, path, FieldQuery::Document)
+        .await
+        .map(|_| ())
+}
+
+async fn state_for(
+    connection: &Connection,
+    owner: &str,
+    path: &str,
+    query: FieldQuery,
+) -> NativeResult<u32> {
     // These metadata queries are independent. Keep the privacy/focus checks
     // before reading any text, without spending two serial round trips.
     let (bits, role) = futures_lite::future::zip(
@@ -150,7 +164,10 @@ async fn state(connection: &Connection, owner: &str, path: &str) -> NativeResult
         call(connection, owner, path, ACCESSIBLE, "GetRole", &()),
     )
     .await;
-    let bits: Vec<u32> = bits?.body().deserialize().map_err(|_| "native_states")?;
+    let bits = match query {
+        FieldQuery::Document => bits?.body().deserialize().map_err(|_| "native_states")?,
+        FieldQuery::EmptyLayout => empty_layout::state_bits(&bits?)?,
+    };
     let has = |n: usize| bits.get(n / 32).is_some_and(|v| v & (1 << (n % 32)) != 0);
     // AT-SPI EDITABLE=7, FOCUSED=12, DEFUNCT=6, STALE=27, READ_ONLY=43.
     if !has(7) || !has(12) || has(6) || has(27) || has(43) {
@@ -160,7 +177,7 @@ async fn state(connection: &Connection, owner: &str, path: &str) -> NativeResult
     if matches!(role, 40 | 60) {
         return Err("native_private_or_terminal");
     }
-    Ok(())
+    Ok(role)
 }
 
 async fn text_snapshot(
@@ -201,7 +218,80 @@ async fn text_snapshot(
     if selected != 0 {
         return Err("native_selection_present");
     }
-    checked_snapshot(text, count, caret?, selected)
+    let cached = checked_snapshot(text, count, caret?, selected)?;
+    if super::client_observation::possible_search_echo(&cached)
+        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+        && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
+    {
+        return Box::pin(search_snapshot(connection, identity, cached)).await;
+    }
+    Ok(cached)
+}
+
+/// This transport is only used for the current authenticated Chrome
+/// document. The enclosing snapshot rechecks focus and privacy afterwards.
+async fn search_snapshot(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    cached: SurroundingTextSnapshot,
+) -> NativeResult<SurroundingTextSnapshot> {
+    let owner = &identity.owner;
+    let path = identity.field.as_str();
+    let attrs: std::collections::HashMap<String, String> =
+        call(connection, owner, path, ACCESSIBLE, "GetAttributes", &())
+            .await?
+            .body()
+            .deserialize()
+            .map_err(|_| "native_attributes")?;
+    if attrs.get("tag").map(String::as_str) != Some("input")
+        || attrs.get("text-input-type").map(String::as_str) != Some("search")
+    {
+        return Ok(cached);
+    }
+    state(connection, owner, path).await?;
+    let caret = cached.cursor_pos as i32;
+    // AT-SPI TextGranularity LINE and CHAR. A search input has one line.
+    let (line, character) = futures_lite::future::zip(
+        call(
+            connection,
+            owner,
+            path,
+            TEXT,
+            "GetStringAtOffset",
+            &(0i32, 3u32),
+        ),
+        call(
+            connection,
+            owner,
+            path,
+            TEXT,
+            "GetStringAtOffset",
+            &(caret, 0u32),
+        ),
+    )
+    .await;
+    let (offset, (selection, count)) = futures_lite::future::zip(
+        property(connection, owner, path, "CaretOffset"),
+        futures_lite::future::zip(
+            selections(connection, identity),
+            property(connection, owner, path, "CharacterCount"),
+        ),
+    )
+    .await;
+    if offset? != caret || selection? != 0 || count? != caret + 1 {
+        return Err("native_search_changed");
+    }
+    super::client_observation::verified_search_line(
+        cached,
+        line?
+            .body()
+            .deserialize()
+            .map_err(|_| "native_search_text")?,
+        character?
+            .body()
+            .deserialize()
+            .map_err(|_| "native_search_char")?,
+    )
 }
 
 async fn snapshot(
@@ -317,13 +407,19 @@ pub(super) async fn read_focused(
     desktop: FocusedWindow,
     with_hint_geometry: bool,
 ) -> NativeResult<(Connection, NativeFieldIdentity, NativeSnapshot)> {
-    let (connection, identity) = read_focused_identity(desktop).await?;
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
     let actual = snapshot(&connection, &identity, with_hint_geometry).await?;
     Ok((connection, identity, actual))
 }
 
+enum FieldQuery {
+    Document,
+    EmptyLayout,
+}
+
 async fn read_focused_identity(
     desktop: FocusedWindow,
+    query: FieldQuery,
 ) -> NativeResult<(Connection, NativeFieldIdentity)> {
     let session = Connection::session().await.map_err(|error| {
         crate::trace::record(
@@ -368,7 +464,18 @@ async fn read_focused_identity(
         &(),
     )
     .await?;
-    let field = focused_field(&connection, &owner, &application).await?;
+    let field = match query {
+        FieldQuery::Document => focused_field(&connection, &owner, &application).await?,
+        FieldQuery::EmptyLayout => {
+            empty_layout::focused(
+                &connection,
+                &owner,
+                &application,
+                empty_layout::visible_editor(desktop.pid),
+            )
+            .await?
+        }
+    };
     if process_id(&connection, &owner).await? != desktop.pid {
         return Err("native_field_peer");
     }
@@ -382,20 +489,43 @@ async fn read_focused_identity(
     Ok((connection, identity))
 }
 
-/// Confirm a blank, focused editable control without reading any document text.
+/// Confirm a blank control without acquiring a document or an edit capability.
 /// Missing metadata, a private role or an ambiguous focus are not evidence.
 pub(super) async fn confirm_empty_field(desktop: FocusedWindow) -> NativeResult<()> {
-    let (connection, identity) = read_focused_identity(desktop).await?;
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::EmptyLayout).await?;
+    check_empty_metadata(&connection, &identity).await
+}
+
+async fn check_empty_metadata(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<()> {
     let owner = &identity.owner;
     let field = identity.field.as_str();
-    state(&connection, owner, field).await?;
-    if selections(&connection, &identity).await? != 0
-        || property(&connection, owner, field, "CaretOffset").await? != 0
-        || property(&connection, owner, field, "CharacterCount").await? != 0
+    let role = state_for(connection, owner, field, FieldQuery::EmptyLayout).await?;
+    if selections(connection, identity).await? != 0
+        || property(connection, owner, field, "CaretOffset").await? != 0
     {
         return Err("native_field_not_empty");
     }
-    state(&connection, owner, field).await
+    let count = property(connection, owner, field, "CharacterCount").await?;
+    match count {
+        0 if role != empty_layout::ENTRY => (),
+        0 | 1 if role == empty_layout::ENTRY => {
+            if !empty_layout::blank_entry(connection, owner, field, count).await?
+                || property(connection, owner, field, "CharacterCount").await? != count
+                || property(connection, owner, field, "CaretOffset").await? != 0
+                || selections(connection, identity).await? != 0
+            {
+                return Err("native_field_not_empty");
+            }
+        }
+        _ => return Err("native_field_not_empty"),
+    }
+    if state_for(connection, owner, field, FieldQuery::EmptyLayout).await? != role {
+        return Err("native_field_changed");
+    }
+    Ok(())
 }
 
 /// Verify the application's current range without creating or moving it.
@@ -403,7 +533,7 @@ pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,
     expected: &SurroundingTextSnapshot,
 ) -> NativeResult<Option<(u32, u32)>> {
-    let (connection, identity) = read_focused_identity(desktop).await?;
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
     let owner = &identity.owner;
     let field = identity.field.as_str();
     let Some((start, end)) = selected_range(&connection, &identity).await? else {

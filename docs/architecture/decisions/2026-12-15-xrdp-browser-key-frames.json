@@ -1,0 +1,43 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2914e71dbe54bc614e6e610c050788fb15c3f154",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tests/manual/window_checklist.md",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs",
+    "src/bin/lay_daemon/kde/xrdp_browser.rs",
+    "src/bin/lay_daemon/native_input/x11.rs",
+    "src/bin/lay_daemon/native_input/replay_master.rs",
+    "src/bin/lay_daemon/physical_input_grab.rs",
+    "src/bin/lay_daemon/trigger_dispatch.rs"
+  ],
+  "title": "XRDP-01. Isolated manual browser frames on Plasma X11",
+  "reason": "2914e71d, retained OWNER-01. The first failed transition is the unconditional physical isolation refusal on an exact XRDP device, before any erase. 115 browser cases and 11 post-Tab cases. See the actor experiments in docs/development/td121-core-experiments.md, especially xm6f/c and xm7f/c. They establish the independent X server queue and observable erase, typed pair and separator in the browser, with both concurrent keys kept in order. Never attach a second keyboard, detach a slave, skip isolation or redirect the IME's typed delegation.",
+  "decision": "Use the original synchronous master freeze with its empty boundary and teardown. Only for explicit left-Shift manual execution on the canonical KDE XRDP source and an independently recognized browser window, emit the existing validated plan's key frames to the X11 creator of the original focused window with NoEventMask. Require active top-level, XRes owner PID, known installed executable and the observed class and focus shape. Recheck focus on each send. This is a mutually exclusive device transport in the existing X11 adapter, not an edit authority. Refuse on mismatch before output. Do not retry rejected or partially issued frames. Never use an owned secondary master or XTEST output on XRDP. Other clients and automated grabs retain their refusal. Roll back the additional files as one unit.",
+  "impact_analysis": "KDE X11 only, same V3 owner and disposition, admission, scoped and exact verifier, suppression, lease, readback and settlement. Common trigger and grab seam only convey the manual gesture scope. Existing non-XRDP device and XTEST flow remains unchanged. Input caps, sensitivity, privacy, revision and foreground gates unchanged. Use current XKB group, physical map and original held-key guard. No hierarchy writes or desktop settings. XSendEvent completion is not acceptance. Correctness requires a final independent field read in both directions. No keyboard content logs or semantic exceptions. Terminal work separately scoped. No model changes, persistent services, packaging or install.",
+  "verification": "Proof and controls in docs/development/lay2-handoff.md. Reject missing identities, swapped clients, incompatible focus, other triggers, commands and modifiers. Require retention of two original queued keys, no second master, unchanged processes and cursor. Check scoped and exact plans, Tab at two positions and browser reversal after Space before widening private Mini checks. Confirm active-word, X11, daemon and affected development tests.",
+  "not_tested": "Until actual runtime verification this is an isolated source experiment. Does not authorize native Wayland, non-browser clients, arbitrary binary paths, user sessions, release or installation."
+}

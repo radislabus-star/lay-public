@@ -593,6 +593,7 @@ impl LayIbusEngine {
             || self.composition.cursor != self.composition.buffer.chars().count()
             || !scope_is_current
             || !self.current_external_snapshot_agrees_with_owned_tail()
+            || self.kde_firefox_owns_stock_projection()
         {
             return Ok(false);
         }

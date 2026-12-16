@@ -1,3 +1,764 @@
+## 2026-12-16 · K1 P32 same-binary verification and evidence
+
+Read the P30/P31 handoff below and the latest TD-121 record together.
+All 21 source logs and input manifests match cand30. Browser 300/0/0,
+extra Tab 39/1/0, terminals 42/8/5. These are separate fixed scopes.
+All 55 terminal verdicts unchanged from cand27. Open the 60 original
+frames under evidence/cand30-Bash/index.html in the same journal.
+Do not conflate first-word search with second-word search or working
+Tab acceptance with replacement after Tab. Preserve original failures.
+No changes to user installs or automatic publication. Only verified
+duplicate source archives, a private throwaway diagnostic copy and
+the temporary model transfer were cleaned on Mini. Nine duplicate
+archives alone accounted for 1,758,730,240 bytes. Their extracted trees
+and the tested artifacts remain. Exact archive hashes on Mini in
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/archive-cleanup-20.json.
+
+## 2026-12-16 · K1 P30 fixed 300 complete, P31 search controls
+
+Owner /home/ubu/projects/lay-session-recovery-172-20261215, base
+2914e71dbe54bc614e6e610c050788fb15c3f154 (1.0.171). Keep all changes
+local. Last source verdict run-jidyjrkr, 3699/3699. Read the two
+P30 entries and P31 evidence at the top of td121-core-experiments.md.
+The current full report, raw results, timings, group backlog, HTML
+and Excel are in /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2.
+Chrome and Firefox 150/150 each on one cand30 pair in private K1,
+all 115 original XRDP-01 passed. All previously successful rows
+retained. Extra TAB01/02 39/40. Do not mix the 300, 40, terminal
+series or previous independent 440 matrix. No installation, user input,
+production change, push or release. gh pr list empty at 10:23:46 TRT.
+
+- Closed on this fixture: XRDP-01 browser, original first-field
+  setup, Firefox iframe-rich TAB02 and paired deletion replay. Keep the
+  contrast and activation checks below separate. Other editor receipts
+  on cand27 are KWrite and Kate 8/8 each. Ptyxis needs the specific
+  Lay launcher. Default async activation has no such proof.
+- P1 SEARCH-TAB02, HTML search #2 in K1 Chrome. After Tab the page is
+  correct, but GetText and CharacterCount can remain stale. Do not add a
+  longer timeout, accept a partial native snapshot or synthesize the
+  suffix. See evidence/chrome-search-fixture.json, including separate
+  rejection and first-word controls. No solution yet via the observation
+  route. Moving the first letters from IME composition to document text
+  before Tab needs a separate field-integration decision and source
+  proof for the exact focused search role before touching protected
+  seams. This is different from the earlier SEARCH-01 Space case.
+- P1 WEZ-TAIL and WEZ-XIM. The current XIM client drops erasure in the
+  checked output frame. The successful fixture with forwarded keys
+  did not pass through ManualToggleV3 and must not be used as evidence
+  of safe editing. Preserve single-frame authority. A transport change
+  needs a separate decision and a verified editable terminal binding.
+- Keep the K1 backlog by failed transition below, with the original
+  regression and companion controls. MIXED-01 (DS05, not DS03) covers
+  factory changes, key release during source transfer, and a separate
+  known-start group. GTK4/Qt6 keyboard authorization, GTK4 TAB03,
+  GNOME Text Editor reset and decoder, typo preconditions, contrast
+  and six G1 empty-field results remain distinct. Do not authorize a
+  generic interpreter, alter GNOME or replace the source seal.
+- Isolated diagnostic fixtures do not grant install or release authority.
+  Keep customer sessions, ordinary Shift and model state unchanged.
+
+## 2026-12-16 · K1 P29 isolated Chrome and Firefox, same 300 cases
+
+cand27 on the complete fixed series m gave 296/4/0, Firefox
+150/150, Chrome 146/150. New diagnostic cm28c identified the exact
+failed predicate on Chrome. Immediate layout sync publishes the
+resulting text a second time before arming the pending snapshot.
+P29 corrects only the stale notification wait under strict matching
+of the pending edit, receipt, current shared epoch and text. No extra
+query, authority, layout or delivery change. Development run-m4q1o7em
+3699/3699 and 24/24 in cm29c. Full set h in progress. Tab and Double
+Shift series after that. See td121-core-experiments.md, local journal
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/README.md.
+Private XRDP keyboard, no production or user installs or publication.
+GitHub open pull requests 0 (gh pr list at 08:30:52 TRT).
+
+## 2026-12-16 · K1 P27 Plasma XRDP native qualification
+
+Current private build cand27 is based on 1.0.171, base 2914e71d.
+P26 handles an unconfirmed read on the existing Firefox processing
+RPC. P27 finds blank fields in large visible editor trees.
+See td121-core-experiments.md, local development run-gk_7r6pf
+3699/3699 and exact pilot identities. KWrite and Kate 7/7 each,
+Firefox mf27f 8/8. Separate DS05 and editor failures above.
+The last complete comparison before this build was cand25 299/1/0,
+with 115/115 original XRDP-01 successes. Twelve new batches marked m
+are in progress. Do not replace individual cases across runs. Keep
+working sessions and installations intact. No release.
+
+## 2026-12-16 · K1 P23 browser qualification in progress
+
+The complete cand21 comparison is 299/1/0 with 114/115 original
+XRDP-01 cases passing. See /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/README.md.
+P23 now has a separate red/green test, 3698/3698 development
+checks and 8/8 Firefox controls. Use the exact pair e51348bd
+and ae52c4a4 for the complete twelve batches marked w.
+The latest TD-121 entry records the WezTerm visual proof and the
+separate native editor diagnostics. No open PRs at 05:46 TRT.
+Keep all customer desktops and installed software unchanged.
+
+## 2026-12-16 · K1 cand20, 297/300, P21 and P22 separate reproductions
+
+Current owner 2914e71d, branch codex/session-recovery-172-20261215.
+See the first TD-121 entries for red and green receipts and exact C07
+decisions. Use the complete private results in
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2.
+Three rapid-five failures on cand20. Separate P21/P22 source proofs
+are green. Combined verification and client results are still pending.
+No PRs open at 04:53 TRT, checked via gh. Preserve the running desktops.
+No installation, release or change to the external controller.
+
+## 2026-12-16 · K1 cand19, 299/300, P20 in progress
+
+K1 private XRDP. Full browser counts and the open-issue register are
+at the top of TD-121. Last finished Firefox 149/1/0 and Chrome 150/0/0.
+All 300 use 6f32a222 IME and ae52c4a4 daemon. No cherry-picking.
+Use cand19 only as a control for P20. Before editing P20 read its
+ADR and the bfn1r proof in the private evidence directory.
+The preflight is recorded, terminal controls and the P20 red test
+still need separate results. No PR open at the 03:52 TRT check.
+Do not install, publish or change active desktops.
+
+## 2026-12-16 · K1 full results, cand18, terminal return in progress
+
+The primary 300 on cand18 finished at 292 PASS / 8 FAIL / 0 BLOCKED.
+Read TD-121 for the subgroups, possible regressions and the explicit
+difference between the two Firefox after-Tab runs. Reports at
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2.
+Use the traces attached to individual rows to study repeat gestures
+and admission across fields. Retain all failures, including the
+first trials, on any new candidate. Terminal-specific second spelling
+return is the next source change, strictly kde/correction_return.rs.
+No release or changes to the running desktop.
+
+## 2026-12-16 · K1 candidate 18, controlled build on Mini
+
+Keep all identifiers and the issue list below. cand17 was stopped
+before native build on an intermittent US Space registration race.
+The controlled fix and the Chrome search observation are in cand18.
+TD125 90/90, development 3694 and Chrome smoke 10/10 passed. See the
+latest TD-121 evidence. The 300 and the terminal rows must be counted
+from one candidate only. Placement of the current receipts:
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs.
+PR list empty at 02:33 TRT. No deployment, no restart and no release.
+
+## 2026-12-16 · K1 backlog by failed transition
+
+The worktree includes the first-append fix. The cand15 WezTerm
+destination experiment was rejected. See TD-121 for the exact restore.
+All run IDs below refer to the private K1 pilot. Compare by client,
+mode, field, word state, action and exact binary pair. Never replace
+a failed case by an easier one or add separate probes to 300.
+
+| Priority | Scope | Failing transition and original control |
+| --- | --- | --- |
+| P0 | FIELD-LEAK-01 | Firefox blur may send an outstanding prefix to B. Keep fl15f/s and fl15c as controls, including empty B and unchanged A. |
+| P0 | SEARCH-01 | Chrome search after Space, probe, Backspace. ms15c stale extra scalar retained at caret. No inversions after a source mismatch, no leftover selection. Compare text, search and real suffix. |
+| P1 | XRDP-01 | Originally 115 of 134 failures. Keep the 300 baseline. bfn0z URL lost one of five results. Record each gesture and the actual decoder. |
+| P1 | BUFFER-01 / TAIL-01 | Chrome TAB01/02 and Firefox second word. Preserve sx15c and rx15f after every related edit. |
+| P1 | WEZ-TAIL / WEZ-XIM | WezTerm drops erase controls. Track startup, exact terminal word and rendered suffix separately. Recheck standard launch, not only a prompt accepting input. |
+| P1 | MIXED-01 / OWNER-01 | In rx15f DS05, the first four letters switch before Space, a new engine sees just two letters. Compare a true Space-only correction with the early flip in both rich and plain fields. |
+| P1 | XRDP-01 / native | bw9q/g Qt6 and GTK4, five first-gesture refusals each. Require exact app, field and keyboard. Never authorize a generic interpreter. |
+| P1 | EDIT-01 | GTK4 bw9g TAB03, probe after acceptance and one Backspace. Verify text and cursor independently. |
+| P1 | CORRECTION-PRECONDITION | DS04 stays at the literal typo in five terminals. mt15k/t observe ready, no apply at rank. Classify the missing correction separately from an undo failure. |
+| P1 | G1-LAYOUT | GNOME isolated gn9g/q/f/c, six decoder failures in empty fields. Repeat controls separately, no automatic GNOME change. |
+| P2 | HTML-SPACE / SETUP / SETUP-ENGINE / PREFIX-01 | Keep the original setup refusals and the corrected click geometry, email native versus DOM, actual group, engine and wrong initial characters distinct. |
+| P2 | STYLE-QT / SIZE-01 / Chrome underline | Review the eight hint frames, including second word and blur, independently of exact text assertions. |
+
+The full cand13 comparison is 265/4/31. The 11 empty-window checks use
+the explicit standalone launcher for Ptyxis. Do not claim ordinary
+Ptyxis or a user installation based on a private launch. 01:47 TRT
+PR list empty.
+
+## 2026-12-16 · Private cand13 complete, cand15 targeted work
+
+265/4/31 on all 300. Follow XRDP-01 and TAIL-01 in the TD-121
+journal, decisions for the first append and WezTerm. Check the new
+candidate on Mini, including both Tab cycles and the improved native
+URL/email evidence. Keep SEARCH-01, Firefox URL repeat timeout, terminal
+controls and residual fields separate. No live change or publication.
+
+## 2026-12-16 · Private cand13, browser matrix in progress
+
+Development run-7z1__dqr passed, candidate IME 69c6c499 with the
+same daemon ae52c4a4. See the latest CAP9-02 / FIELD-LEAK-01 entry
+in TD-121. Keep changes in the owning worktree. No installation.
+Compare all twelve 25-case shards for tag z, cand13 only, with
+pilot/evidence9.py and journal13.py. Initial groups bcn0z, bcn1z,
+bcp0z started. Include 5 real terminals using isolated Bash read,
+plus separate direct checks for the 24 URL and email setup blocks.
+Keep both9 evidence separate until all 300 new cases are complete.
+PR query on 2026-12-16 at 00:48 TRT returned zero open PRs.
+
+## 2026-12-16 · Fixed browser denominator and follow-up checks
+
+Mini, private both9. The 300 cases completed at 244 PASS / 25 FAIL /
+31 BLOCKED. Firefox 133/1/16, Chrome 111/24/15. Prior passes 131/131.
+The 11 empty-window scenarios passed with Ptyxis via the standalone
+launcher only. Keep normal async Ptyxis open. The primary evidence is
+in the TD-121 log. Additional Tab-first, control, calibration and
+GNOME probes use distinct run IDs. No deployment.
+
+CAP9-01 is a source candidate only. Before mounting the new development
+archive, finish the previous private sessions. The four previous Rust
+files and scope are pinned in pilot/control/r4/pinned9 and verified
+against the both9 source graph. The CAP9 source graph matches on
+both machines. Run the five-case Chrome falsifier only after full
+affected source verification. Record the original failed branches
+separately, including the rich second word and the iframe burst.
+Undo a candidate that loses even one valid initial reversal.
+
+## 2026-12-15 · Verification of both9 across states
+
+One heavy remote lane. Two browsers together exceed the task cap.
+Keep distinct K1 sessions serial. Pilot evidence9.py replays baseline
+131/134/35 including 115 XRDP-01 refusals before reading candidates.
+In the first 175 candidate slots, 141 PASS, 12 FAIL, 22 BLOCKED. Of
+115 previous XRDP refusals, 56 confirmed, 9 FAIL, 2 BLOCKED and 48
+still untested at this checkpoint. No installation or release.
+
+bfn09 and bfp09 show that tel DS01 does not reach a field. In the
+Firefox capture the viewport shrinks 683 to 634, with a stale pointer
+origin of 85 instead of 134. The same 49px change occurs in bfn19 on
+plain. Re-measure using the existing pointer before the only click and
+still require stable geometry, independent focus and unmodified input
+assertions. bcn09 and bcp09 are distinct, with unconfirmed IBus at
+source setup. Record the KDE, XKB and IBus triple without republishing
+the layout. Prerequisite failure must remain visible. Inspect these
+receipts separately from the original 300. See control/r4/report-b*n*
+and report-b*p* for unsupported lay-diagnose schema, use the actual
+raw rows and input pins. CAP9-01 is scoped separately before any
+claimed improvement. Keep both9 and the CAP9 experiment distinct.
+
+## 2026-12-15 · Ptyxis test precondition
+
+pt9r, same document and binaries as sx9p. The original Plasma session
+set IBUS_ENABLE_SYNC_MODE to 0. The private command trace identifies
+Bash exit 82 after the adapter restored 0 exactly. Change the private
+fixture to assert equality with the actual prior value including the
+unset case. Keep child argv separate, primary Return, focus XID, Bash
+and both text and group checks. No change to production code.
+The first ten empty-field cases of both9 passed unchanged.
+
+## 2026-12-15 · both9 first field probes
+
+Development check run-m1aliqru (3691 PASS). 1724/both9 release
+binaries ae52c4a4, 37fb363a plus eight retained artifacts. Private
+Mini only. Pilot logs/refresh-{bx9f,bx9c,sx9w,sx9p}*, same input
+pins in *.inputs.sha256. lay-diagnose rejected this actor schema.
+Firefox 5 of 5 including the two post-Tab actions. Chrome 2 of 5.
+The reverse physical Z then Backspace and Tab both leave WordBuffer
+empty, whereas immediate five reversals worked. Inspect IME source
+and view state before any new edit. The Ptyxis trial stopped before
+the first line. Its screenshot shows /usr/bin/env exited. Distinguish
+Ptyxis command parsing and child environment restoration by following
+only the isolated test launcher's argv and exit status using strace.
+Retain the same guard, assertion and primary Return. Do not retry
+the unmodified trial. Workspace and previous evidence unchanged.
+
+## 2026-12-15 · Candidate for gated playback tests on Mini
+
+On the frozen 2914e71d checkout with the preceding experiments plus
+[handoff ordering](../architecture/decisions/2026-12-15-xrdp-layout-handoff.json)
+and [Ptyxis compatibility](../architecture/decisions/2026-12-15-ptyxis-gtk4-xrdp.json),
+arch8.log passed 22 selected daemon, 28 isolated X11,
+14 active-word and 28 targeted IME cases. The reset extension went
+red in focus7-red then passed 9 selected cases in focus7-check.
+The bare Ptyxis evidence is still FAIL for z and BLOCKED for Return.
+sy7a received abz and a single LF while sy7i and sy7b received фи,
+LF, я, LF. Check the explicit process-only adapter separately with
+primary Return. Its argument and inherited environment tests pass.
+Pilot originals, including wx6f and wx6s, are mandatory evidence.
+Keep automatic layout observation enabled. No edit to the workstation.
+
+## 2026-12-15 · Decoder control in Ptyxis
+
+px6n did not press Shift. KDE and IBus were already on RU, yet Bash
+received z. With the gesture and the follower in observation-only mode,
+px6q gives the same error. All three groups read 1. Compare the same
+two lines in the private GTK4 IBus module's sync modes, using the
+existing p6ibus.py actor. This experiment must not export environment
+changes to a working user or be counted as a normal terminal PASS.
+
+## 2026-12-15 · both6, private browser and terminal fork
+
+2914e71d plus the terminal-focus-proxy decision. Development only
+[run-ni_wfvgo](/home/ubu/.cache/lay/development/run-ni_wfvgo/RESULT.json)
+passed 3691 tests. Daemon 449d034e, IME f4a87f94 in 1724/both6
+only. Not installed. The input pins and kernel of every result are
+under [pilot](/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot)/logs/refresh-<id>{.inputs.sha256,-tray.log}.
+The native XI2 schema remains unsupported by the report reader
+(control/r4/report-*-first.log). Use record6.py and actual Bash or
+browser results. st6g fixed both directions. st6t,o,e,q,f,c preserve
+eight controls. st6p cannot submit via Return. st6k gives z on RU.
+st6w has no proof of the terminal identity. Compare the client's
+capabilities, actual key groups and lifetime of the engine between
+Shift and first ordinary letter. Keep keypad Enter separate.
+
+bs6f rejected every edit. At TABDATA 201 and 230 two distinct US
+activations succeeded after one gesture. At 252 the existing suppression
+rejects the request. bs6c passed active but explicitly refused four
+ordinary WordBuffer routes before isolation. Test two distinct hypotheses.
+First, a private instrumented copy of the layout follower records the
+target, then abstains only during one test gesture in a separate actor.
+Compare engine activations, tail settlement and actual text with bs6f.
+Second, the non-scoped daemon caller still uses generic grab. Keep
+the same physical trigger identity at the already authorized seam.
+Never change an installed helper or working session. No broader
+matrix until the first distinct failure is understood.
+
+## 2026-12-15 · Isolation controls on Mini
+
+Corrected the X11 property lifetime. first5b.log 12 selected source
+tests passed. A first Xvfb fixture inherited the SSH session type
+and refused X11 at session setup in 28 cases. first5c.log on the same
+source in explicit private X11 with LAY_OWNED_X11_TEST=1 passed all
+28 Xvfb tests. This is coverage of the existing XTEST path only.
+See also arch6.log and the client probes below. In acn1b global
+TABDATA index 1355 (zero-based), the bridge marker arrived but
+lifecycle_pending and revoked followed a Reset, FocusOutId, rapid
+FocusInId and a callback timeout. Treat separately from frame output.
+
+## 2026-12-15 · TERMINAL-01, first private verdict and next delta
+
+First IME candidate d4d942b7 is not suitable for installation. tr4e,
+tr4q, tr4f, tr4c, tr4t and tr4o pass all eight previous controls.
+tr4w improves the first direction but not the return. tr4g and tr4k
+refuse a focused input child. The [next delta](../architecture/decisions/2026-12-15-kde-terminal-focus-proxy.json)
+is restricted to KDE terminal qualification and Enter cleanup. See
+dx4g, dx4p and dx4w in pilot/logs. Pilot analysis logs are in control/r4.
+The first daemon build first5.log failed to compile E0597. No native
+result from that build. Copy out the window before dropping its reply.
+
+## 2026-12-15 · XRDP-01, manual browser key frames
+
+The [decision](../architecture/decisions/2026-12-15-xrdp-browser-key-frames.json)
+and current field scope cover the five daemon files and earlier changes.
+The terminal-only source is already frozen in run-w4ku3grw. No extra
+IME scope. Baseline, diagnostics and client identities in the two entries
+below. New evidence from the keyboard actor on final3 in the same private
+session validates the original synchronous master freeze on both browsers.
+xm7f and xm7c show a single backspace, h, i, Space followed by queued
+digits 2 and 3, then live 5. Both browsers show exactly "hi 235".
+xm7g failed to show the injected keys. No GTK4 permission from this result.
+Test only the manual X11 frame writer on the two proved recipients.
+Retain the old rejection on all other recipients or requests.
+No new command, authority, second master, field selection or lease.
+
+## 2026-12-15 · TERMINAL-01, private qualification
+
+Integration baseline and exact files in the [decision](../architecture/decisions/2026-12-15-kde-terminal-layout-only.json).
+Only kde/empty_layout.rs, kde/native_document.rs, kde/plasma_desktop.rs
+and the existing V3 call in window_interaction/authority.rs may change
+in product code at this step. The previous five-file proof is retained.
+Mini active-2200.log, active-word 14/14. Input SHA files and private logs
+in pilot/logs below with run IDs dg4g, dg4p, dg4w, dg4o, dg4k. Current
+KWin metadata and the two old receipt rejections are explicit. Both
+VTE terminals have 8x18 cells and terminal input. WezTerm reports 0x0.
+rx4p independently records z reaching Bash but not Return. Preserve
+this as a separate readback issue until a normal line is observed.
+
+XRDP actor xm4g, xm4q, xm5c, xm5f preserved both queued keys on the
+existing master. Direct core delivery arrived in Qt6 and Chrome only.
+That is not a product solution. See td121-core-experiments.md.
+
+## 2026-12-15 · K1 follow-up, two independent observations
+
+Owning tree codex/session-recovery-172-20261215 on 2914e71d, retained
+candidate a5c514bc (see below). First stage touches only this file,
+td121-core-experiments.md and isolated private actor instrumentation.
+No new product authority. Preserve the existing DS01 work. Reuse the
+exact private launchers from pilot/control/r4, same ten binaries under
+1724/final3/artifacts. Each refresh-<run>.inputs.sha256 binds the
+launcher inputs and test actor. The XRDP observer JSON from avgn is
+unsupported by lay-diagnose (control/r4/report.log). Use raw lines,
+focus identity, frames and verified Bash readback instead.
+
+Work in dependency order. Keep the 300 baseline slots and combination
+steps separate. XRDP-01 (115) and post-Tab (11) share an isolation
+refusal. TERMINAL-01 (3) lacks verified empty control context. Compare
+the KWin active client, IBus cursor evidence, and Bash input target
+against Kitty and Konsole. Then ADMISSION-01 (16), Firefox tel (3),
+TAIL-01, EDIT-01 and the 35 setup blocks listed below. Keep the GNOME
+failures, visual defects and unverified clients open until checked.
+No duplicate counting of Tab or derived summaries. Continue to retain
+the deferred Kitty title overlay reproduction in the checklist.
+
+## 2026-12-15 · OWNER-01/02 · verification on a5c514bc
+
+One KDE input defect improved in six fields. Candidate in this worktree,
+base 2914e71d, not installed, tagged or published. The current Mini file
+still hashes to 8c474ed6f3278a6ec7d65bdcd671a73cfc03fda35796d122b766edc9a2c1895c.
+The source archive in /home/ubu/.cache/lay/development/run-fkfw3wfv
+matches all five product/test Rust files, both lane files and the
+generated receipt. Full development command PASS, 3,689 selected.
+The checklist later gained documentation on the phone precondition.
+Transport and replay changes are excluded. Review round two applied
+to 988cf7a8. The later cold Firefox metadata change has its own failing
+then passing control, full development check and private client checks.
+
+The local packet is /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15/.
+Read README.md, Lay-Double-Shift.html, Lay-Double-Shift.xlsx and checks.json
+(SHA-256 e806bdc81a7abbadc245b0832375036fc7c470e8ace5aeea1985c84afd83b721).
+38 run logs, 402 matching observations, including repeated controls,
+no cross-series total. Raw hashes and RESULT line numbers are in checks.json.
+Local raw logs under /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs.
+Private Mini work under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724.
+acp0c and acp1c passed the strict process title, owner and window
+verification. Both frames show Incognito. acp0b and acp1b collected
+zero results and retain their original preflight evidence separately.
+
+- K1 DS01 improved from 2/11 to 8/11, including GTK4, Qt6 and both
+  browsers on textarea and rich. Extra plaintext and iframe editors
+  4/4. Held Shift, caret at zero with a letter or space 6/6. G1 private
+  GNOME Wayland 12 PASS, 6 FAIL on DS01, identical to baseline.
+- Plasma X11 with XRDP keyboard. Browser actions total 131 PASS,
+  134 FAIL and 35 BLOCKED. Firefox 54/76/20, Chrome 77/58/15.
+  10 fields, three modes, five scenarios. DS01 54/0/6. Active word
+  77/38/5. Space 0/96/24. With both ordinary directions and rapid-five
+  required per word cell, Firefox 0/49/11 and Chrome 20/34/6 of 60
+  each. This is diagnostic evidence, not the historical 440 matrix.
+  URL and email sanitize 24 trailing-space cases. Five Firefox focus
+  preconditions and six phone layout setups blocked. Direct phone
+  checks in fresh normal windows passed, without replacing BLOCKED.
+- Latencies, missing measurements and cadence are in Timing.csv.
+  Ordinary active word response p50/p95/max in ms was 42.1/48.6/49.1
+  in Firefox (44/60), 41.5/48.0/49.3 in Chrome (60/60). Burst DOM
+  timestamps use a different clock mapping. No Space reversal timing
+  or exact blank-field latency claim. Tab p50/p95/max 12.9/13.8/13.8
+  over 12/12. Each accepted word then failed the first Double Shift.
+- K1 combined cases 19/34/5 of 58 include two visual failures. Fresh
+  DS16 probes separately confirmed both Chrome successes and one Firefox
+  failure. Original setup errors retained. See the controlled steps below.
+
+### Remaining input failures by first observation
+
+1. XRDP-01. In the 300-case set, 115 failing rows show the device-grab
+   refusal and replay cancellation together, 73 Firefox and 42 Chrome.
+   90 follow Space and 25 precede it. In the separate Tab comparison,
+   11/12 hit this guard. IME delegation and the physical isolation
+   rule remain mandatory. No more detached-slave, extra-master or
+   local-replacement attempts without a new proof of ordered input.
+2. ADMISSION-01. All 16 explicit context denials came from Chrome.
+   Ten rapid series while typing and six ordinary reversals after
+   Space. Trace the grant and owner identity before the first
+   disallowed call. Do not retry on a new field. Firefox tel has
+   three active-word NotHandled results with a different signature.
+3. TAIL-01. In the combined protocol awf2 line 232, TAB02 in rich
+   Firefox, the text source is unknown. The same signature appears
+   on four other rows. Check provenance before investigating replay.
+4. Terminals. Kitty and Konsole with Bash retained DS01. WezTerm
+   lacks an accessibility peer, KWin did not confirm the terminal
+   identity twice in GNOME Terminal on KDE. In Ptyxis, z instead of
+   я before Enter and us/lay-ime-us are proved, shell readback is not.
+5. EDIT-01. GTK4 TAB03 retained the next я after Backspace.
+   VIS01 shows a larger suffix in GTK4 and no distinct suffix in
+   Qt6. Check frames before changing presentation. Pending setup
+   issue across controls is tracked separately in DS01.
+
+Private viewer verification in headless Chrome 159 passed at 1320
+and 400 px. All 300 browser positions, status/search/mode filters,
+images, worksheet totals, CSV and packet checksums checked. The three
+redundant private run archives with matching local hashes were removed
+on Mini (585,789,440 bytes). Final archive, logs and samples retained.
+Open PR check at 2026-12-15 22:10:31 +03 yielded zero.
+
+## 2026-12-15 · OWNER-01, empty focused control on KDE
+
+Field integration. [Scope](active-field-integration-scope.json) and
+[decision](../architecture/decisions/2026-12-15-kde-empty-field-layout.json)
+on 2914e71d. Explicit file list in protected_paths. The shared V3 caller
+only carries the old desktop eligibility to the KDE observation. No
+other desktop or write path changes. The test catalog and its checksum
+move together. Historical XRDP-01 below remains unresolved.
+
+Preflight. The private ig1f and ig1c witnesses advertise Collection.
+Use GetInterfaces for layout metadata only. In absence of Collection,
+enumerate a small Accessible tree on the authenticated application with
+a strict bound on nodes, paths and response size. Keep the existing
+fresh PID, focused state, privacy, selection, caret, length and final
+focus checks. Refuse missing evidence. A failed Collection call must
+never trigger a retry. The ordinary document and selection readers keep
+the single Collection query. Do not query extra metadata on typing.
+
+The local rejection protects nonempty fields but cannot distinguish
+an empty field from an unsupported word read. Inferring emptiness from
+a zero local suffix could change language in the wrong field. Inspect
+the actual field only when settled. Field-only eligibility must never
+be enough for the Plasma desktop. Recheck the origin and live receipt
+across the await. A changed owner or late callback cancels the gesture.
+The metadata work is temporary, bounded and covered by the same deadline.
+No new cross-gesture state, data packages, background jobs, learning,
+candidate, feedback, verifier, executor or mutation. Remove this scope
+if the six native decoder checks do not improve, or a negative control
+starts switching or modifying a field. No install or release.
+
+### Source verification on Mini
+
+The original matched GNOME and KDE pilot is stored in
+`/home/ubu/Документы/Lay/Пилот-GNOME-KDE-2026-12-15/README.md`.
+It covers 286 checks, with 111 passing, 89 failing and 86 blocked.
+Use the 1,088 targets in the sibling `Окна-GNOME-KDE-2026-12-15`
+catalog to select new cases. Do not extrapolate a pilot result.
+
+On Mini under `1724` (absolute directory below), `active-before`
+passed all 14 active-word checks. The new regressions first failed
+at absent observation in `or2` and wrong lookup on a peer without
+Collection in `or3`. In `og1/verdict.json` all seven exact controls
+passed. The second test uses a deliberately conflicting field to
+distinguish the old query. Graph and architecture checks in `arch1.log`
+passed. The full development command including formatting and the lane
+self-test passed in 540.1 seconds. All 3,688 selected checks passed
+without known failures in `dev/run-ltMCKJ/tests/SUMMARY.json`.
+Local result at `/home/ubu/.cache/lay/development/run-c6evm__s/RESULT.json`.
+The KWin peer tests used the existing test-only D-Bus configuration
+inside a private mount namespace. No host configuration changes.
+
+Native check to run on the frozen engine. Use the same input manifests
+and field observer as d0g, d0q, d0f, d0c. Observe the empty text and the
+next decoded key in each direction. Verify that a nonempty field does
+not gain a layout-only receipt. Distinguish the independent terminal
+focus cases. Source verification alone is insufficient.
+
+Review 1, 8/10. One shortened GetState response cannot establish
+READ_ONLY bit 43. Bound the raw state before decoding and require a
+second state word at discovery and both empty-field checks. Leave
+the other document callers unchanged. Include the same peer with
+caret zero but nonzero length. No extra RPCs or wait. Use the first
+build only to distinguish native decoding and unsupported clients.
+Repeat the affected scope and the native test on the reviewed bytes.
+
+First build 57490239. Both controls and both textareas passed DS01
+in od1g, od1q, od1f and od1c. Both rich editors failed RU to EN with
+native_field_not_empty after the first decoder key was erased. In the
+same owned fields record the DOM and existing observer's native string,
+caret, selection count, length, role and geometry immediately before
+the second gesture. Distinguish an actual glyph, a caret problem and
+a layout line break. Do not equate any single character with empty.
+
+ro1f and ro1c. Both exposed an empty raw value but a rendered line feed
+from a sole BR, role ENTRY 79, div, caret zero, count one, no selection.
+GetCharacterAtOffset(0) returned 10 on the dedicated synthetic input.
+Check the second rich type and iframe to avoid dependence on one HTML
+fixture. Inspect the wire signature, independent DOM and AT-SPI values.
+Only the existing empty-control observation is in scope. No log or
+retention of any code point in the product.
+
+rt1f and rt1c reproduced the same mismatch on both plaintext-only and
+embedded editors. Scope is unchanged. For DS01 only, a single rendered
+line break on a focused public HTML div with textbox semantics and an
+empty first line is eligible for layout only. A single physical space
+or a glyph at position zero is real text. Use GetCharacterAtOffset(0)
+only on this narrow single-character branch. Never read a document,
+write, cache or log the value. Recheck field state and geometry of the
+selection. Preserve ordinary textareas even if they contain just LF.
+If an intentional LF has identical accessibility data, only the input
+language can change. No insertion or deletion follows this observation.
+Keep all requests within the existing 80 ms. Avoid the shortcut of
+allowing any length-one value or treating a narrow glyph as empty.
+
+Second engine 988cf7a8. GTK4 vg2, Qt6 vq2 and Chrome vc2 pass both
+directions. vf2 textarea passes. Its rich control rejects the second
+direction with native_field_not_empty. vrf and vrc pass the other
+two rich fields. The earlier ro1f observer itself requested attributes
+on the first empty state, which may have activated a lazy interface.
+Use passive bus correlation to distinguish a missing first attribute
+from an actual nonempty value. Check the same field later as part of
+the normal window protocol. ctg observed caret 1 after Home, so these
+two negative controls are blocked. Wait for the seed and use Left.
+vkk and vko pass, vgn lacks terminal focus and vwe lacks a registered
+accessibility peer. vpt did not give its line readback. Keep that
+observation gap distinct from the original pilot failure.
+
+### OWNER-02 · First accessible HTML attribute request in Firefox
+
+Second review of OWNER-01 was 9/10. No blocker. The one-character read
+is a non-atomic observation. An invisible same-length change without
+any client notification is a residual risk limited to layout switching.
+The first desktop gate is unchanged. No writes or fallback authorized.
+
+Replan from the passive observation pmon1. Serial 221 on the verified
+public entry returns no tag or textbox role attributes on this first
+request. Both later entries expose those attributes and pass. Test one
+ordinary GetAttributes on the known blank control before erasing the
+probe, with no second observation of the next field by the test. This
+distinguishes lazy metadata from a persistent absence. Keep the final
+positive test on the unmodified actor.
+
+The GTK controls ctg and ctrl2 never reached an initial cursor at zero
+using movement while the word was still composing. Change the fixture
+to an ordinary prefilled field with a verified caret at zero. The same
+native driver sends the gesture only after the actual precondition.
+
+apf1. Field attributes on the verified zero-length entry returned an
+empty map. The original, unchanged second gesture now passed with a
+positive field observation. ctg3 showed GTK's select-on-focus behavior,
+so preposition only after the private entry receives focus.
+
+OWNER-02 decision on the same baseline, files and authority. Instead
+of trying the same call twice or inferring semantics from absent tags,
+inspect attributes during the original zero-length ENTRY observation
+and recheck the length. This activates the Firefox field lazily.
+Metadata is ephemeral. It cannot grant layout switching for nonzero
+content. A cold first request on a pre-existing BR still requires
+complete role and tag evidence. Bounded by the same 80 ms, no typing
+cost, cache, model, document acquisition, GNOME, replay or write change.
+Reject on inconsistent length or eligibility. Cover with the same
+mock peer withholding attributes on its first call and the ordinary
+unmodified two-direction driver. Remove this step if it fails.
+Re-run all development checks and qualify new bytes separately.
+
+The final cold-attribute assertion failed in or6 and all eight selected
+controls passed in og5. The final architecture check passed in arch3.log.
+Development run OLBfkx lost stdout and failed with Broken pipe. It is
+excluded. Preserving stdout on Mini, run NQGiB3 passed all 3,689 selected
+checks in 501.2 s. The actual engine from the compiler artifact is
+`a5c514bc9dc83177deeb73caf943f604666c595c478a6d526dda9c3b7783e2d5`.
+The nine other tools have identical hashes. The six cases in avg2, avq2,
+avf2 and avc2 now pass. actg and actq cover held Shift and the two
+nonempty controls. avrf and avrc cover other rich fields. avkk and avko
+still pass. avwe and avgn fail. avpt has independent pre-Enter frame and
+group evidence, but no Bash readback. The extended control question is
+whether the changed blank probe displaces an owned word, terminal input
+or Tab. Compare the paired K1 cases against the intact baseline and
+the G1 controls separately. Use the same binary for the 10-field
+browser sweep with the original normal, private and fullscreen launchers.
+
+On the candidate, augg, augq, augf and augc preserve the exact 12
+successful and six failing GNOME controls. awq2 and awg2 still show
+SIZE-01 and the merged suffix in Qt6. Both are visible in VIS01 and
+the DS16 pair frames. Long combined runs awf2 and awc2 missed the
+second-word hint precondition on textarea or rich fields. Distinguish
+an ordering problem from a code regression by replaying DS16 in
+fresh isolated sessions on the same bytes, just as in kff9 and kch10.
+Retain the initial preconditions and outcomes alongside standalone
+receipts. If the gesture cannot be attempted it remains blocked.
+
+afn0b and acn0b. In both normal windows the phone field has exact
+native focus, but IBus does not confirm the requested source after
+the URL sequence. The driver stops before sending Double Shift.
+The RFB report importer rejected the extracted XI2 rows for these
+two actors, awf2 and awc2 as unsupported. Keep the original raw logs,
+input hashes and control/evidence3. Distinguish stale state after URL
+from an unsupported phone control by starting with only the phone
+field in a new window. Same layout setup budget, browser, hashes and
+gesture actor. Treat these separate confirmations independently.
+
+adstf rejected the first gesture with the second word still present.
+adsrc and adstc passed both directions. aphf and aphc both decoded
+both letters when started directly in the phone field. Keep the
+transition failures. The DS01 checklist now includes this distinction.
+GitHub PR checks at 20:15:39 and 21:50:49 +03 found no open requests.
+
+acp0b and acp1b stopped before input. Both saw the expected owner,
+but a literal NUL-delimited Chrome flag check failed. The saved XI2
+format was again rejected by the RFB importer. Distinguish a changed
+process title from the wrong browser mode. Capture the owned window
+and check exact launcher arguments and the kernel command line in
+the same isolated namespace. Do not send keys until private mode
+can be verified. Leave normal and fullscreen receipts unchanged.
+
+pc1no. The owned Chrome window shows the Incognito indicator. Its
+/proc command line is one complete process title ending in NUL, with
+the exact private flag present once. For private Chrome only, compare
+the entire live title byte-for-byte to the resolved executable plus
+the exact controlled arguments and loopback URL. Verify the launched
+flag, PID, active window and executable, and retain the frame for both
+sets of five. No keyboard action, target or product change. acp0b
+and acp1b retain their failed setup receipts under control/evidence3/settings.
+
+## 2026-12-15 · XRDP-01, manual replacement after Tab
+
+Field integration preflight for the KDE X11 subset of the K1 pilot. The
+[rejected decision](../architecture/decisions/2026-12-15-xrdp-exact-field.json)
+records the discarded experiment at 2914e71d. Source and
+running versions remain separate. No install or release.
+
+Evidence root on t480 is
+`/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot`.
+Read `out/evidence/K1/GTK4-01/TAB01.json` and the paired `logs/refresh-kg5`
+and `logs/refresh-kf8` tray logs and input manifests. Original SHA-256 values
+for IME, daemon, launcher, configuration, isolated setup and GTK/Qt actor
+are recorded in `logs/refresh-kg5.inputs.sha256`. The native RFB analyzer
+rejects this XI2 pilot schema. Use the raw XI2 results and exact field
+observations. The full 220-case browser receipts are a different corpus.
+
+The daemon recognizes the gesture. In kf8 the IME has a 9/9 or 16/16
+surrounding callback before delegating the committed tail. The first
+failed operation is XRDP physical isolation in the daemon. The exact
+replay guard correctly cancels. In kc7 the IME declares surrounding text
+unsupported and delegates to the daemon word buffer instead.
+Hypothesis for the former group only: reuse the existing authorized
+surrounding edit when the actual field agrees. Require an exact final
+field, a second reversal and decoder evidence. No changes to the grab,
+verifier, word ownership, input method setup, working installation or
+GNOME. Private Mini run directory `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724`.
+
+### XRDP-01 · Discarded IME approach and next experiment
+
+The original two-word controls failed on both fields in `bxg` and `bxq`.
+All four cases had a current 9/9 or 16/16 callback, then delegated the tail.
+The controlled V3 regression saw status 3 as expected on baseline, and 1
+on a local-edit prototype. The prototype was discarded before native use.
+It violates the exact-tail and GTK constraints of the protected Double Shift
+route even though the three source tests passed. No part of it is retained
+in product code. Evidence in `control/rejected` and Mini `1724/q2`. The
+seven KWin IPC tests also need the existing private D-Bus fixture because
+the ordinary sandbox reported AppArmor read-only on the unmodified code.
+
+Next distinction for the daemon adapter only. The existing XRDP keyboard
+and server XTEST peer are distinct. In private Xorg alone, determine whether
+freezing only the former preserves foreign input in order through release,
+keeps focus and keyboard mapping intact, and admits output from the latter
+without opening a replay master. A missing, doubled or reordered key, lost
+focus, unsafe map transition or client restart excludes the approach.
+No user login or device is a test target. Keep the existing guard in place
+and do not implement a transport until this has a positive witness.
+
+### XRDP-01 · Exclude the detached-keyboard workaround
+
+The GTK4 probe `xi2` in the same private session injected a first control
+key, two original digits during the XI2 slave freeze, output digit 4 from
+the server peer and digit 5 after release. Actual text was 1 → 14 → 145.
+It should have been 14235. Both frozen keys disappeared. This corroborates
+the earlier [X11 experiments](remote-x11-input-2026-10-20.md) on the XRDP
+keyboard itself. Preserve the refusal and the master freeze contract.
+The historical `obs35-20261213/layo35verbose16-verbose16-tray.log` records
+SIGSEGV in KWin and kded. No new master was requested in these tests.
+
+### OWNER-01 · Remaining KDE empty-field gestures
+
+Separate earlier failure of the same V3 call. The daemon recognizes the
+gesture but the focused engine rejects even a layout-only change before any
+replay. Distinguish missing client facts from a rejected exact empty field
+or a superseded context. Use the same actors with DS01 alone to keep early
+callbacks in the rotating diagnostics. Confirm each direction by a key,
+including the second request after removing the first probe. Do not equate
+a missing receipt with an empty field or grant any new text authority.
+
+DS01-only baseline on the same binaries. Tray logs and input hashes in
+`logs/refresh-{d0g,d0q,d0f,d0c}*` cover GTK4, Qt6, Firefox and Chrome.
+Six decoder failures. Firefox verified an empty control at the first
+gesture only. After the probe key and Backspace the second gesture had
+no callback and no fresh word access. Chrome starts there. GTK4 and Qt6
+both requested verification and got native_rpc. The RFB report parser
+rejects this raw XI2 log. Use the private native actor and a header-only
+bus trace to distinguish an unsupported Collection call from a missing
+accessibility peer. No real desktop, clipboard or field contents.
+
+The private observers in ob1g and ob1q tied Collection.GetMatches to
+UnknownMethod (serial 101) and UnknownObject (94), respectively. Both
+roots had just answered GetAttributes. Inspect GetInterfaces on the
+authenticated application and verify whether a small same-peer tree
+exposes exactly one focused, editable and empty field using metadata
+alone. Use the same two private fixtures without another gesture.
+
+ig1g and ig1q show Accessible and Application only on the root. GTK4
+has three nodes, Qt6 two. Both have one focused editable with a zero
+selection count, zero caret and zero character count. Inspect browser
+root interfaces too before selecting the single observation strategy
+per peer. A browser with advertised Collection must keep the existing
+query. The observer only records the application's interface names.
+
 ## 2026-12-15 · Active field, typed text and visible completion
 
 Use the [per-field checklist](../../tests/manual/window_checklist.md) for

@@ -118,6 +118,17 @@ struct WorkerState {
     desired: Option<DesiredWork>,
 }
 
+impl WorkerState {
+    fn contains_request(&self, identity: &InputFrameIdentity, latest: u64, material: u64) -> bool {
+        self.slot.as_ref().is_some_and(|slot| {
+            slot.identity == *identity
+                && slot.request_generation == self.generation
+                && slot.request_generation == latest
+                && slot.material_generation == material
+        })
+    }
+}
+
 struct Worker {
     state: Arc<(Mutex<WorkerState>, Condvar)>,
     latest_request_generation: Arc<AtomicU64>,
@@ -215,6 +226,19 @@ impl Worker {
         }
     }
 
+    fn needs_space_preparation(&self, identity: &InputFrameIdentity) -> bool {
+        // A busy slot is not evidence that work is missing. Go straight to
+        // the normal take, which verifies the complete request under lock.
+        let Ok(state) = self.state.0.try_lock() else {
+            return false;
+        };
+        !state.contains_request(
+            identity,
+            self.latest_request_generation.load(Ordering::Acquire),
+            lay::nanda_wave::candidate_material_generation(),
+        )
+    }
+
     fn begin_schedule_request(&self, identity: &InputFrameIdentity) -> ScheduleRegistration {
         self.begin_schedule_request_with_material(identity, || {
             lay::nanda_wave::candidate_material_generation()
@@ -238,12 +262,7 @@ impl Worker {
         };
         let material_generation = current_material_generation();
         let latest = self.latest_request_generation.load(Ordering::Acquire);
-        let equal_current_slot = state.slot.as_ref().is_some_and(|slot| {
-            slot.identity == *identity
-                && slot.request_generation == state.generation
-                && slot.request_generation == latest
-                && slot.material_generation == material_generation
-        });
+        let equal_current_slot = state.contains_request(identity, latest, material_generation);
         let confirmed_material_generation = current_material_generation();
         if equal_current_slot && confirmed_material_generation == material_generation {
             return ScheduleRegistration::Reused;
@@ -908,6 +927,10 @@ pub(crate) fn schedule(work: SpaceAutocorrectWork) {
         return;
     };
     worker.schedule(work);
+}
+
+pub(crate) fn needs_space_preparation(identity: &InputFrameIdentity) -> bool {
+    existing_worker(&identity.path).is_none_or(|worker| worker.needs_space_preparation(identity))
 }
 
 pub(crate) fn take_with_budget(

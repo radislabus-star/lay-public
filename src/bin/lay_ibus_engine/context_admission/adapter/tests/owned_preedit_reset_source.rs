@@ -344,12 +344,29 @@ fn td159_owned_preedit_reset_new_read_cancels_without_text_authority() {
 
 #[test]
 fn owned_preedit_blur_preserves_received_focus_for_fresh_source_free_admission() {
+    for reset_before_blur in [false, true] {
+        check_owned_preedit_blur(reset_before_blur);
+    }
+}
+
+fn check_owned_preedit_blur(reset_before_blur: bool) {
     zbus::block_on(bounded(async {
         let mut harness = cycle09_harness().await;
         let mut serial = 95_000;
         let mut engine = owned_preedit(&mut harness, &mut serial, 0).await;
         let old_token = engine.live_context_token().expect("owned source");
         let path = engine.path.clone();
+        let reset = if reset_before_blur {
+            let reset = observed_callback_without_reply(serial, &path, "Reset");
+            send_manually_dispatched_callback(&mut harness.peer, &reset, &path, ENGINE_INTERFACE)
+                .await;
+            assert!(harness.observer.process_next().await.unwrap());
+            consume_detached_callback_reply(&mut harness.peer, serial).await;
+            serial += 1;
+            Some(reset)
+        } else {
+            None
+        };
         let blur = observed_callback_without_reply(serial, &path, "FocusOut");
         send_manually_dispatched_callback(&mut harness.peer, &blur, &path, ENGINE_INTERFACE).await;
         assert!(harness.observer.process_next().await.unwrap());
@@ -359,6 +376,20 @@ fn owned_preedit_blur_preserves_received_focus_for_fresh_source_free_admission()
         send_manually_dispatched_callback(&mut harness.peer, &focus, &path, ENGINE_INTERFACE).await;
         assert!(harness.observer.process_next().await.unwrap());
         consume_detached_callback_reply(&mut harness.peer, serial).await;
+        if let Some(reset) = reset {
+            engine
+                .reset(
+                    reset.header(),
+                    zbus::object_server::SignalEmitter::new(&harness.connection, path.clone())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            cycle09_assert_no_local_text_effect(&mut harness).await;
+            assert!(!harness.adapter.revalidate(&old_token));
+            assert!(engine.composition.buffer.is_empty());
+            assert!(!engine.context_handoff_sealed);
+        }
         engine.focus_out(blur.header()).await;
         assert!(engine.composition.buffer.is_empty());
         assert!(engine.committed_tail.buffer.is_empty());

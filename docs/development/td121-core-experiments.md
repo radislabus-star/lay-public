@@ -1,3 +1,1025 @@
+### 2026-12-16 · K1 P32 terminal comparison with the same P30 bytes
+
+P29 and P30 were bounded by browser predicates, but included a shared
+observation seam. Repeat the terminal controls on exactly the P30
+bytes used for the 300 cases and the extra TAB01/02. No source or
+runtime change. Five serial runs on Mini private Plasma X11 with the
+XRDP keyboard and Bash. w30k Kitty, w30g GNOME Terminal, w30p Ptyxis
+with the explicit Lay launcher, w30t Konsole and w30w WezTerm. All
+55 individual verdicts match cand27. No strict result was promoted.
+In each terminal DS01 empty line and TAB03 with a probe and Backspace
+pass. Four clients pass both first and second word TAB01/02 including
+the intermediate inversion. DS04 requires the automatic replacement
+before undo. All five retained the literal "превет " and stay blocked.
+No change to the original input, profile, ranking or spelling model.
+
+WezTerm 2/8/1. DS03/DS05/TAB01/TAB02 fail on the first gesture after
+the word. DS02/DS15/DS16 produce the correct edited line and next
+letter but have a strict Plasma/IBus mode mismatch. Keep wm19w separate
+as a prior decoder probe. VIS01 fails because the prefix is highlighted,
+the suggested ending is missing and highlight remains after blur.
+The other four clients are each 10/0/1. Compared all 60 before/after
+text-line pixel regions with the reviewed cand27 frames. All are
+identical. Full frames, hashes and crop coordinates in
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/Терминалы.json
+and evidence/cand30-Bash/index.html alongside that JSON. Earlier individual
+verdicts preserved in evidence/Терминалы-cand27.json. The 21 input
+logs, manifests and two binaries agree for the 300, 40 and 55 on
+cand30. The verified 73-entry journal SHA256SUMS digest is
+cce502e605d2ad829a36c69c9b2e06d7c64b4ef5c90eb0b4fd8e7dc8865c69c8.
+See pilot/verify32.py cand30 and pilot/v32.py. Historical 97 still use
+cand18. No production install, live focus, user settings or release.
+
+### 2026-12-16 · K1 P30 full series and P31 Chrome field evidence
+
+Mini private K1 Plasma X11 with the XRDP keyboard. P30 exact pair
+specified below. All 12 series s batches ended with 25/25 rows and
+no held keys on the same pair. See
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/checks.json
+and Tab.json beside it. 150/150 Firefox and 150/150 Chrome. In the
+original 300, 131 retained and 134 failures plus 35 setup blocks now
+pass. XRDP-01 115/115, empty 60/60, active 120/120, Space 120/120.
+These overlap, do not add them. The 300 cases omit explicit completion.
+The separate normal-window TAB01/02 is 20/20 Firefox and 19/20 Chrome.
+The cand29 iframe-rich TAB02 failure and the original bfp1h rapid-five
+case both pass. 79 actual suggestion frames, one missing second trial
+on the failed row. Chrome still underlines the literal, Firefox suffix
+highlight varies. Visibility does not certify style.
+
+P31 isolates ct300 row 4, second word, HTML search, not the omnibox.
+The actual value after Tab is "привет проверка " at 16. The first
+gesture stops at e505 native_document_shape. It is unsafe to approve
+a replacement from a cursor outside the field snapshot. No Lay code
+change in this experiment. Keep C02, C03, C07 and C09 and all deadlines.
+References in the same journal under evidence/:
+ct300-refusals.json, ct31a-refusals.json and chrome-search-fixture.json.
+Logs and private controls at /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot.
+On cand29 ct31a, six TAB02 search failures, all six TAB01 pass, both
+plain field controls pass. ct31c through ct31j use controlled alternate
+reads, event registration, browser accessibility settings, prefix
+lengths and timing. A first trial can refresh from count 11 to 16.
+The subsequent independent single and pair can remain stale (11 at
+caret 16 after 450ms in ct31c). The old and new range APIs then return
+only the literal prefix. Controls with "да " and "привет мир " give
+7/12 and 15/20. Do not mask failures by waiting or using caret as text.
+
+sx31m/n/o/p are 12+10+11+7 observations on stock Chrome with a
+temporary IBus fixture as the active engine. Only the IME call sequence
+is controlled. No Lay gesture or delivery approval. Composing a second
+word before committing a longer result suffices for the discrepancy.
+The same input into text, first-word search and a commit without
+preedit agree. Clear or hide in the same callback, empty updates later
+and subsequent surrounding requests are insufficient. Pre-displaying
+the entire candidate on an earlier key makes acceptance appear correct
+but leaves an unaccepted completion in AT-SPI on a different choice.
+sx31p asqwertn is 16 vs 12 and asqwertm is 16 vs 11. Reject both that
+workaround and an inferred five-character suffix. Literal commits in the
+fixture did agree. Changing ownership of letters before Tab or adding
+a split commit is outside this observation experiment and the P30 ADR.
+Consider a separate K1-only native search field decision, with real
+role and fresh field verification, before changing managed.rs or
+composition_commit.rs. Do not act on guessed content or touch GNOME,
+other HTML fields, normal Space, URL, selection, terminal or global IBus.
+No runtime authority or installed process changed by P31.
+
+### 2026-12-16 · K1 P30 first and second word controls
+
+red30a reproduces the first late prefix between the final Space press
+and its release after Reset. red30b separately loses the external
+separator after the first appended character. The probe on the second
+case, et30f, shows 12 real unselected "привет" plus NBSP receipts
+at caret 7. These actual private observations support the shape, not
+a claim about text omitted from the original failure diagnostics.
+Actual repeated probes er30f and et30f were each 5/5 on the previous
+version. These are intermittent failures. The source fixtures repeat
+the failing order, instead of relying on repetition for proof.
+
+On stock KDE XRDP Firefox only, a stale, strictly shorter prefix of the
+source on a completed, same-observation native replay may retain the
+existing pending boundary unconfirmed. The completed state, scoped pair,
+current owner, exact prefix, expiration, adjacent revision and target
+exclusion are necessary. The separate separator reflow case needs
+a previous shorter source in the same scope and exactly one observed
+replacement press. No old view supplies an edit receipt. Existing final
+observation, freshness and acknowledgement requirements remain. The
+additional control with a different final surface is still refused.
+The generic observation code is shared. Only the authenticated Firefox
+predicate routes the extra check. Rejections for earlier target, lost
+focus, foreign text or client, selection and out-of-order observations
+remain. No new delivery route, input mutation or timer.
+
+Mini isolated source /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724.
+green30.log, pre30.log (.active, .affected, .daemon and .arch as
+applicable). The three Firefox test groups with both sides of each
+case passed. No removed tests. Development 3699/3699 at
+/home/ubu/.cache/lay/development/run-jidyjrkr/RESULT.json.
+cand30 IME 915677f43d350fc6c0b9def5fbdedea61a1d378b8f5e8a1b966758a7c895d4fa,
+daemon 4d4d453ae647613979ade3cdb1015d5785f01880818d78684a29f4138d431ba0.
+rp30f and rt30f 5/5 each. No changes to working sessions or installation.
+Evidence under /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/deletion-and-search.json.
+The full counts and remaining issues are recorded separately.
+
+### 2026-12-16 · K1 P30 preflight, delayed native erasure in Firefox frames
+
+The complete cand29 set h on Mini gives Firefox 149/1/0, Chrome 150/0/0,
+114 of the original 115 XRDP-01 now pass. All 131 baseline successes
+also pass. At bfp1h row 25, event 1589 Reset after seven deletions, 1683
+last replay Space press and 1684 KnownStart, 1685 a delayed two-letter
+original prefix with matching prior replay. The pending boundary loses
+its predecessor before the release at 1689 and Reset. The fifth gesture
+then refuses context. No new keyboard operation should be inferred.
+New supplementary TAB01/02 in all 10 normal fields, original 40 cases
+38/2/0. ft291 row 10, reset e807 after the first letter. The surrounding
+field of 7 characters at e810 has only the exact length of the external
+prefix. Check the nonbreaking separator hypothesis, not a length match.
+Chrome search ct290 row 4 reports native_document_shape at e505 after
+Tab, a separate investigation. Adjacent style issues on the 78 available
+frames are noted separately. User prefix remains underlined in Chrome.
+On several first word controls Firefox initially shows grey continuation
+and subsequently a highlighted suffix, despite the stable prefix.
+Receipts /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/
+{bfp1h,ft291,ct290}-refusals.json and Tab-cand29.json.
+
+P30 private base 2914e71d, cand29 hashes below.
+[Decision](../architecture/decisions/2026-12-16-plasma-firefox-delayed-deletion.json).
+Only kde/firefox/native_boundary_tests.rs, kde/firefox/preedit_echo.rs
+and existing gated observation routing in window_interaction/observation.rs,
+under src/bin/lay_ibus_engine, plus receipts. Protect shared ownership,
+client verification, resulting text, focus, selection, budget, GNOME
+and all delivery paths. Keep the tests for wrong capability intact.
+Validate independently of Chrome and compare the complete matrix only
+after a substantive correction.
+
+### 2026-12-16 · K1 P29 closed-word observation on the immediate layout path
+
+The temporary P28 tracing was removed. SHA-256 c09d0a2dddcebd26fe935008cd5f73e12d73b23ce093a7089d83f8261656b458
+of kde/native_document.rs matched the earlier cand27 file byte for
+byte before the change. On that source the real immediate sync RED
+case immediate_ru got false instead of true. On P29 both directions
+pass. Shared epoch drift, unrelated content, disabled layout sync,
+a third publication and the original negative cases still deny.
+Neither stale notification nor handoff by itself permits an edit.
+The edit target is unavailable until a fresh result is verified.
+
+Mini, private source on /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724.
+red29.log, green29.log, pre29.log (.active, .affected, .daemon and
+.arch as applicable). Active-word 14/14, 11 focused tests, 13 daemon
+tests and 215 affected IME tests passed. Sets overlap. Local report
+/home/ubu/.cache/lay/development/run-m4q1o7em/RESULT.json, development
+3699/3699. Candidate cand29 daemon SHA-256
+4d4d453ae647613979ade3cdb1015d5785f01880818d78684a29f4138d431ba0,
+IME da49ae5a5088c450965fd1c051a651e3d4277bbaee438123cf3879efb76a6e87.
+The isolated cm29c normal Chrome control passed 24/24 compared with
+23/24 for cm28c. The new trace includes an actual selection with
+layout_matches=false and allowed=true at the observation gate.
+The earlier control had four corresponding refusals. Receipts in
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-cm{28,29}c-tray.log.
+See the separate complete matrix for qualification. No installation.
+
+### 2026-12-16 · K1 P29 preflight, Chrome immediate publication and selection
+
+P28 diagnostic build cand28, 2914e71d with changes below, private Mini
+20-CPU worker, development run-0s2eekqz 3699/3699. Chrome cm28c, 23/24.
+The failing textarea row 21 has epoch_delta=2 at 30434 us. The same
+dispatch, token, native owner and replacement match. Active path,
+lease and focus are current. Two observations in row 5 and one in 23
+also refused with delta 2 even though their final probes passed.
+Source path from state.rs:934 through layout_sync.rs:78 or :87,
+tail_memory.rs:949 twice, state.rs:975 and observation.rs:7382.
+A valid immediate operation publishes the resulting buffer once for
+the change and again for the decoder. The result is armed after both.
+The stale selection cannot prove the final field, even when genuine.
+Receipt /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/cm28c-refusals.json
+and /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-cm28c-tray.log.
+
+P29 [decision](../architecture/decisions/2026-12-16-plasma-chrome-manual-double-publication.json).
+Remove the diagnostic first and check the exact cand27 source hash.
+Change only src/bin/lay_ibus_engine/kde/native_document.rs and
+kde/native_document/tests.rs plus receipts. No common input, GNOME,
+field writer, recovery, timeout or desktop configuration changes.
+Exercise the production immediate layout method in both directions.
+No wait for mismatched shared state or an extra publication.
+Repeat cm28c on fresh bytes and the complete fixed series separately.
+
+### 2026-12-16 · K1 P28 preflight, real Chrome selection report after Space
+
+cand27 completed 296/4/0, Firefox 150/150, Chrome 146/150,
+111/115 original XRDP-01 cases. Suffix typing 120/120, empty 60/60,
+Space 116/120. All four refusals are after a native exact range
+operation, event 646 in bcn1m textarea, 557 bcp1m plain, 389 bcf0m
+search and 339 bcf1m iframe-rich. A selection arrives on a stale
+subscription before the factory handoff. Focus, path and lease agree.
+The P22 exception still refuses the notification. Identify the first
+reason before altering any rule. The subsequent shift belongs to an
+unknown start. All four native traces are complete. Receipts under
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/<run>-refusals.json.
+Do not treat the frame's final text as evidence of all five actions.
+
+Same baseline 2914e71d, cand27 daemon and IME. P28 only instruments the
+failed gate in kde/native_document.rs (under src/bin/lay_ibus_engine).
+Tests confined to its tests.rs. No behavior changes, windows outside
+private Plasma or system edits. See docs/architecture/decisions/2026-12-16-plasma-chrome-notification-owner.json.
+
+### 2026-12-16 · K1 P27 native pilot, pending Space release on Firefox
+
+cand27 on 2914e71d, Plasma X11 with XRDP inside the private Mini
+session. Daemon 4d4d453ae647613979ade3cdb1015d5785f01880818d78684a29f4138d431ba0,
+IME bb5ae8258581e9f689cdddde45817f4756434f6b5718f41b2d7a9a4a250ca92a.
+Mini /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/red27.log
+reproduced native_tree_limit before the change. green27.log passes the
+same real D-Bus fixture. pre27 active-word 14, focused IME 11, daemon
+13, affected IME 215, development 3699 all passed, sets overlap.
+See /home/ubu/.cache/lay/development/run-gk_7r6pf/RESULT.json.
+
+In /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/,
+use refresh-<run>-tray.log and refresh-<run>.inputs.sha256. KWrite
+and Kate ng27k/a each passed 7/7, including Tab on the first and
+second words, round trips, following character, empty switch and
+held Shift. kd27k/a also passed 8/8 each with DS01 first and after
+deletion. The GNOME Text Editor in Plasma is not a pass. kd27x
+is 3/8 with per-process synchronous IBus. It now confirms the
+empty field in event 125, records a US engine at 136 and nevertheless
+returns RU and the wrong next key in the control. Keep the delivery
+refusal for Tab+Double Shift separate from blank-field discovery.
+This client did not receive X11 replay in xm24g or xm24x.
+
+mf27f 8/8. Tab in Firefox rich and multiline editors 6 samples median
+13.59 ms max 13.74. 9 following toggles median 90.72 ms max 95.58.
+In a different test, ep27f 3/6. Compare the synthetic private bus
+events using pilot/scanDS27.py and control/r4/ep27f-actors.json.
+The first rich DS05 failure has a confirmed closing boundary, then
+a native transfer with ProcessKeyEvent 67 (32,57,1073750016), a Space
+release marked pending_literal before marker. The receiver installs
+UnknownStart, refusal context_authority. The plain field failure is
+a different transition, source_free activation during typing. Do not
+attribute every DS05 failure to release. Textarea and iframe-rich
+passed. Returning to the rich field for DS01 gives a zero SSI followed
+by native_field_not_empty. Do not weaken the independent check.
+Neither the 300 matrix nor a Tab pass implies DS05 acceptance. No
+change to sealed lineage, output, customer session or publication.
+
+### 2026-12-16 · K1 P27 preflight, blank editor metadata
+
+P26 red26 reproduces a refused processing read. green26 passes five
+focused checks and active-word 14/14. Await combined qualification.
+K1 cand25, base 2914e71d, isolated Plasma XRDP. kd25k, kd25a, kd25x
+each refuse the initial empty layout observation with native_tree_limit.
+Under /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/ the dp26k/a/x and dp27k/a/x
+observations compare all metadata against the complete visible hierarchy
+and each directly hidden child. The latter counts 105, 145 and 86 nodes,
+with the focused field at 96, 128 and 78, taking 37, 65 and 45 ms
+respectively in the test observer. No inference about runtime latency.
+The application root has to be enumerated even without the visibility bits.
+
+Scope of this step within the declared K1 set is limited to
+src/bin/lay_ibus_engine/kde/native_document/bus.rs, bus/empty_layout.rs
+and bus/tests.rs. Read-only blank layout evidence in three exact
+executables only. Keep the same deadline, independent field checks,
+Collection and document paths, focus, layout executor and output. See
+docs/architecture/decisions/2026-12-16-plasma-blank-editor-tree.json. No changes to customer desktops.
+
+### 2026-12-16 · K1 P26 preflight, processing observation overlaps ingress
+
+Cand25 (daemon 4d4d453a, IME e51348bd) passed all 3699 development
+checks on Mini. /home/ubu/.cache/lay/development/run-9s9jm87w/RESULT.json.
+P24 registered test and old deadlines passed including the previously
+mis-invoked hermetic test. P25 failed in red25 against the old
+client predicate, then 13/13 daemon controls and 14/14 active word
+passed in green25. Original seven tests in ng25k and ng25a now 6/7
+each, from 3/7. Both directions and decoder probes pass in TAB01,
+TAB02 and DS03. No acceptance for DS01. kd25k, kd25a and kd25x
+returned native_tree_limit for the initial empty layout request.
+
+In bfp0y, Firefox private URL, event 880 announces ProcessKeyEvent
+2433. At 883 the bridge reports unsettled_callbacks at nonce 402.
+The first read errors out. The following native result is still false.
+Cleanup at 907 cancels the already issued operation. Four native
+callbacks are handled as ordinary input. This control distinguishes
+the timing issue in bfn0w from this bridge refusal. Evidence at
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/bfp0y-refusals.json
+and refresh-bfp0y-tray.log in the private logs. No new mutation.
+Explicit shared read integration scope and controls in
+[the ADR](../architecture/decisions/2026-12-16-plasma-firefox-native-ack-denial.json).
+
+### 2026-12-16 · K1 P25 preflight, native Qt editing controls in Plasma
+
+Full cand23 298/2/0 on 300. Firefox 149/1/0 bfn0w case 13, Chrome
+149/1/0 bcf1w case 9. In Chrome caps 9, a native selection was
+refused at notification_owner, before CreateEngine and in-flight
+layout conflict. The old selection check alone is not sufficient.
+Keep the event log unchanged, and do not infer which conjunct from
+the coarse reason. Original XRDP-01 cases passed 114/115.
+
+P24 is independently red in red24.log at 80 ms with the old
+limit, green for its new test and old time and focus controls in
+green24.log. That direct command selected a debug config probe
+requiring the canonical isolated runner. Record its setup refusal
+and require the actual hermetic development result. No timed retry.
+
+P25 uses the independent K1 ng23k and ng23a native editor results
+on cand23. KWrite and Kate each 3/4/0. Active text after Space and
+both Tab cases delegated with the exact IME tail but no isolatable
+destination. Empty control also failed at the earlier context check.
+xm24k and xm24a prove 1 → 1 → 1 → "hi " → "hi 23" → "hi 235".
+AT-SPI text, selection, cursor, process and actual focus passed.
+xm24g and xm24x left 1235. Preserve this negative evidence. Explicit
+integration within [the native decision](../architecture/decisions/2026-12-16-plasma-xrdp-native-qt-editors.json).
+Same private pilot logs and declarations as P23. KDE X11 XRDP only.
+
+### 2026-12-16 · K1 P24 preflight, cancellation between native presses
+
+K1, cand23, 2914e71d, Plasma X11, actual test xrdpKeyboard,
+Firefox URL input, active word, five quick double gestures. No edit to
+the source under test while running. The P23 rich control bfn1w passed.
+The corresponding bfn0w complete trace is stored in
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/bfn0w-refusals.json
+and refresh-bfn0w-tray.log in the private logs. Initial suppression
+at event 386. First marker at 389, another at 697 about 76 ms later.
+After 41 false acknowledgements, six native Backspaces and four
+native letters, cleanup cancelled the operation at event 859. The
+final two presses became ordinary input at 869 and 889. Confirmed
+actual field "прghbd". The same processed-input timeout message
+occurred on bfn0z and bfp1u, both row 13. Retain all three failures.
+
+Hypothesis and exact paths in
+[the ADR](../architecture/decisions/2026-12-16-plasma-firefox-native-batch-completion.json).
+Separate protected integration work for this reported browser
+class. The 80 ms generic wait can retire the suppression of a complete
+issued batch in mid delivery. No new replay or synthetic confirmation.
+Only the existing isolated, pre-qualified Firefox batch can use the
+larger bound while waiting for native callbacks. No other session,
+client, last-word rules, text, typing, output, authority or installations.
+
+### 2026-12-16 · K1 P23 test and independent WezTerm observation
+
+In the same isolated Mini source at 2914e71d, the original code failed
+active-origin in red23.log after all 14 active-word cases passed.
+After the P23 edit in the declared Firefox module the old and new
+variants passed. No selection, stale history, wrong client, differing
+width, unknown replacement or moved final caret is granted a handoff.
+Logs under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/pre23.log
+and .affected, .daemon and .arch. 11 focused tests, 211 related
+IME tests, the daemon control, 14 active-word tests and the refreshed
+architecture graph passed. These sets overlap. Development checks
+passed 3698/3698 in /home/ubu/.cache/lay/development/run-9mfg7rb9/RESULT.json.
+The local SSH wrapper exited 143. The original Mini process finished
+run-y6HxxZ, whose request digest, archive, source, plan and native
+commands were checked. No second run substituted.
+
+The private build cand23 uses IME
+e51348bd6aa7e58dac3003743e073924189228bb87c63c087f64b832a0fd7965
+and daemon ae52c4a469100d2a001543836328b8039f628060b840cce461ed13d3992b8df8.
+mf23f passed 8/8 on Firefox. The rich active five-gesture case was
+included twice, the plain case once after a separator, and TAB01 and
+TAB02 included real mode probes. These are supplementary controls
+and no substitute for the full matrix.
+
+Private diagnostics, independent of the browser count:
+
+- The WezTerm XIM fixture xv21w receives the five expected input events.
+  It highlights the entire supplied preedit even with suffix-only
+  foreground and background, for caret 3, 6 and 0. Only committing the
+  prefix separately in the fixture leaves the prefix plain. Bash reads
+  "p привет". This is an observation of what the client paints. The
+  fixture is not Lay and supplies no terminal edit authority. The real
+  cand20 wx21w still highlights only the typed prefix. Tab returns
+  "привет ", Space preserves "привет при " and Backspace returns "пр".
+  See /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/wez-private.json,
+  wez-xv21w.png and wez-wx21w.png. Do not change commit timing to solve
+  presentation without a trusted editor and erasure contract.
+- In fb20f the private profile without fragments failed 5/6 (four DS05
+  and one decoder check). This refutes the claim that the fragment
+  detector alone explains this whole category. Keep both paths and
+  the two earlier negative follower controls. No controller changed.
+- ng21g and ng21x had an unexpected GTK AT-SPI node. ng21k and ng21a
+  exhausted the 512-node budget. No verdict on those applications.
+  Probe only the PID of a private native process. Never send GetAll.
+  Exclude menus from the editor search and verify independent KWin,
+  PID, active focus, metadata, caret and selection.
+
+The exact logs are in /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/.
+Keep physical input, user installation and stable release separate.
+No changes to production outside P23. No installation or release.
+
+### 2026-12-16 · K1 P23 preflight, first replacement at the beginning of an active word
+
+The combined P21/P22 run-h3wwyv82 passed all 3,698 development
+checks and produced daemon ae52c4a4, engine f26822e5. Chrome 150/150
+including both cand20 failures. In Firefox bfn1q row 8, the final
+word alone would hide four missed gestures. bfn1q-refusals.json
+shows an old 2/2 at event 490 and 2/0 on a current, fully keyed
+6-character replacement at 561, then 6/6 too late. Its first letter
+matches the replacement. Only the private replay evidence, not the
+trace's two counts, can establish exact prefix equality.
+Scope and refusal boundaries in
+docs/architecture/decisions/2026-12-16-plasma-firefox-active-prefix-origin.json.
+No modification to the common observer or ownership contract.
+
+### 2026-12-16 · K1 P21/P22 proof before the combined native qualification
+
+Private Mini Plasma X11, actual xrdpKeyboard test device. Complete
+cand20 rows at /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/cand20/checks.json.
+Firefox 149/1/0, Chrome 148/2/0, total 297/3/0. Of 115 initial XRDP
+refusals 114 passed. All three failures were rapid-five. The original
+cand19 plaintext case passed. Across cand18/19/20 only 288 cases
+passed all three times. Do not mix series. History in Повторяемость.json
+at the parent path. No hardware, user-session or install claim.
+
+In the private Mini workspace ending session-recovery-171-q03VFoUP/1724,
+red21.log reproduces both new regressions on P20. green21.log shows
+both pass after the isolated changes. pre21.log plus its adjacent
+.affected and .daemon files report 11 focused tests, 211 affected IME
+cases, one daemon case, with active-word 14/14 and the architecture
+check. See the two previous decisions. The new managed prefix cannot
+authorize edits. The stale Chrome observer remains stale and can never
+confirm an edit. Neither test establishes native acceptance.
+
+Alternative DS05 probes on cand20. fo20f 3/3/0, fv20f 2/4/0, fd20f
+1/3/2 over six rows each. When the external layout follower observed
+a matching decoder, an attempted skip still left 3 first-shift failures
+and also blocked preparations. Reject that approach. Never deploy the
+private probe. GTK4 and Qt6 editor roots did not expose AT-SPI Collection
+in ng20g/ng20x/ng20k, and Kate forked in ng20a. Verify process ancestry
+and descend only that PID's accessibility tree. No test input reached
+these editors. xv20w delivered literal asdfg without any fixture callback.
+wx20w produced no usable XIM messages. Neither confirms presentation.
+
+### 2026-12-16 · K1 P22 preflight, old Chrome observation during one manual result
+
+Two further results on cand20, separate from P21. Inspect bcn0d
+row 15 and bcn1d row 10 in the same private evidence directory.
+After a native exact range commit both contain a late selection read,
+a refused notification_owner with matching path, focus and lease but
+a different layout generation, followed by in_flight_context_conflict.
+The pending result already passed its is_current check or this specific
+failure would not be classified as transient. Chrome caps 9.
+Compare only the source and result of this already dispatched operation.
+A stale observer must stay stale. C07 files declared in
+docs/architecture/decisions/2026-12-16-plasma-chrome-manual-result-selection.json.
+Do not broaden which selections, client identities or edits qualify.
+
+### 2026-12-16 · K1 P21 preflight, queued managed appends across a Firefox Reset
+
+Source 2914e71d, codex/session-recovery-172-20261215. P20 dev run
+run-2onyrnq_ matched the original remote run-k3V6uR and passed 3,696
+checks. Browser actor bfp0d (private Firefox URL, rapid-five, active)
+reported a different loss on row 13. See bfp0d-refusals.json under
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence.
+Events 185/186 confirm length 4. Two handled letters reached epoch 494.
+One Reset armed the 6-letter word. Event 252 retained the first prefix
+(5/5). The following 6/6 at revision gap two was rejected with current
+identity. The DOM stayed unchanged through five refused gestures.
+Treat this as a new C07 observation experiment. Do not waive generic
+first-unconfirmed or revision gap checks. Narrow files and proof in
+docs/architecture/decisions/2026-12-16-plasma-firefox-queued-reset.json.
+Preserve P20 logs unchanged throughout the new experiment.
+
+### 2026-12-16 · K1 P20 source proof and second-word controls
+
+red20.log at Mini 1724 reproduces loss of pending authority before final
+observation. green20.log rejected an attempt that presumed a transferable
+source token. inspect20.log showed a current previous snapshot and equal
+revision/focus/layout in a local stock replay without that transferable
+token. green20b.log passed the positive controls plus contradictions, 4/4.
+Use a comparison against the same paired local scope and completed
+native key sequence before the once-only consumption of the previous
+snapshot. This comparison can keep an inert wait. It cannot grant an
+edit or grant a source token.
+
+Separate synthetic-only IBus observation mf19f saw a second shape in
+the same scope. Stock Firefox rich TAB02 emitted a 7/7 previous-word
+surface with trailing NBSP between two actual 16/16 full surfaces. This
+explains a possible source of the 7/7 mismatch in fe18f. It does not
+by itself prove that earlier snapshot's characters. Check the same-field,
+one-separator case with a fully matched native sequence; reject any
+interior change, selection, stale owner or unexpected final. Original
+refresh-mf19f-tray.log contains only the isolated test scenario. Record
+both DS05 failures, one setup block and the seven passes separately.
+
+More controls: tb19g 0/5 and tb19q 5/5 for TAB03. In all five GTK4
+failures native Backspace was returned to GTK unhandled after a correct
+10/10 snapshot. ts19g changed only IBUS_ENABLE_SYNC_MODE for that test
+process and passed 5/5. Do not apply a session-wide environment change.
+wm19w 3/5: the actual VisibleTailV3 decoder in DS02/15/16 agreed with
+the group even while the open preedit kept lay-ime-ru. The factory id
+caught up after commitment. Both post-Tab failures were real and the
+decoder did not switch. Keep stricter factory-id results in the release
+ledger and record this separate discriminator.
+
+### 2026-12-16 · Matrix cand19 and remaining classes in order of failed transition
+
+Source and pair as in P20 below. Report and all 12 receipt hashes at
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/cand19/checks.json.
+The full rerun was 149/1/0 Firefox and 150/0/0 Chrome. Empty 60/60,
+during composition 120/120, after Space 119/120. Of the original 115
+XRDP-01 refusals, 114 now pass. All 131 baseline successes survive.
+All eight cand18 failures pass this time. The sole bfn1r failure
+passed on cand18. Do not assign eight fixes to a terminal-only change.
+P20 is a new bounded investigation on the fresh event-order evidence.
+
+| Remaining group | Reproduction / next boundary |
+| --- | --- |
+| OWNER-01 | P20 below. Firefox #8 plaintext editable, normal window, Space and five successive left-Shift pairs. Require each inversion, not parity. |
+| TAIL-01 | fe18f rich TAB02. After second-word acceptance one gesture succeeded. A Reset armed 9 chars, then a 7/7 SSI failed before the complete 16/16 SSI. Inspect the separator and the real delayed surface separately from a lagging caret. Keep good bwuf and ct18c controls. |
+| ADMISSION-01 | bfp1u iframe and bff0u tel failures did not repeat. Keep the cross-field transfer and native gesture trail even if the latest run is green. |
+| WEZ-TAIL, WEZ-XIM | w18w. Separate missing field proof for accepted completion, erase capability, and painted text. No raw terminal control bytes to a destination with unproven purpose. |
+| MODE-01 | w18w DS02/15/16 have correct typed probes, but the public engine id stayed RU. Inspect actual VisibleTailV3 decoder in the existing open preedit before calling it a failed handoff. Preserve the stricter check. |
+| XRDP-01 native | GTK4/Qt6 bwug/bwuq, each DS16, DS03, DS05, TAB01 and TAB02. Actual destination not proven. The AT-SPI selection controls ng18g/ng18q do not prove an authorized replacement. |
+| EDIT-01, STYLE | GTK4 TAB03 leaves a following letter. Inspect submitted Backspace and observation timing. GTK4 and Qt6 visual results differ from the requested continuation contrast. |
+| MIXED-01 | Fragment on and off, rich and textarea. Keep literal suffix after layout handoff separate from a real entire-word Space correction and its first undo. |
+| DS04 | Initial correction refused for original spelling sample. No undo assertion until initial correction is visible. Extra three-input controls caught the Konsole prefetch miss before the gesture. |
+| SETUP, G1 | Two Firefox textarea setup failures in bwuf and six blank controls on a different private GNOME session. No inference about the running desktop. |
+| Field transfer | fl18f/s/c passed. Maintain both focus directions, previous profile and held Shift in future checks. |
+
+No release or changes to the user's sessions.
+
+### 2026-12-16 · K1 P20, stock Firefox delayed first replacement, before editing
+
+Field integration, Plasma X11 on a private XRDP keyboard. Scope
+2914e71dbe54bc614e6e610c050788fb15c3f154 plus cand19, daemon
+ae52c4a469100d2a001543836328b8039f628060b840cce461ed13d3992b8df8,
+engine 6f32a222c4c764a67fc8fa691bdaeb6ff027af2698cd14ed2e4f85e640f572ed.
+The previous terminal experiment passed 190 affected controls and 3695
+development checks in /home/ubu/.cache/lay/development/run-f4gfv26a/RESULT.json.
+In td19k/g/p all three initially corrected words now alternate correctly.
+td19t corrects two of three. Before the third comparison one trial has
+no correction to invert. Retain the failure even though the other
+gestures pass. No change to spelling, rank or asynchronous time budgets.
+
+New observation in bfn1r, row 15 of 25, rapid-five after Space,
+events 557, 571, 642, 654–659, 668, 685 and 721 in
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/bfn1r-refusals.json
+and the matching private refresh-bfn1r-tray.log. A complete replacement
+was processed. SSI exposed a four-character intermediate at caret two
+before the exact seven. The first loss of proof occurs on the intermediate
+Reset, before the next gesture. Hypothesis: the adjacent earlier actual
+source and the complete native key sequence can establish strict target
+progress even when no smaller target snapshot arrived. Prove that with
+the actual callback ordering. Never grant a receipt for that partial view.
+Scope and controls in 2026-12-16-plasma-firefox-native-progress.json.
+No installation, no terminal or document delivery change.
+
+### 2026-12-16 · K1 full cand18 matrix and three separate escalations
+
+Primary checks on the exact pair recorded below, at
+/home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/cand18/checks.json.
+Firefox 143/7/0, Chrome 149/1/0, total 292/8/0. Of 115 original
+XRDP-01 cases, 110 now pass. Original outcomes map to 129 fixed
+failures, 35 formerly blocked and 128 kept. Three former passes fail.
+These are not 115 remaining isolation refusals. bfp1u crosses a
+processed input timeout at row 13. Rows 14 and 15 then pass. The
+five iframe refusals start at row 16 with a separate admission
+refusal. bcn0u search after Space and bff0u active tel each miss
+a rapid sequence. Capture individual traces at the end of the run
+before drawing conclusions. Never average retries into the 300.
+
+ct18c 12/12 incl iframe-rich. bwuc 18/18 and bwuf 14/2/2 include
+8/8 Tab plus Double Shift pairs. fe18f 7/9 misses the second action
+on TAB02 with a valid bridge token but neither manual permission.
+Keep this intermittent failure visible. DS05 also fails at first undo.
+fl18f/s/c focus transfers all passed.
+
+Bash controls w18g/p/k/t pass 10 each and cannot establish DS04.
+w18w passes DS01 and TAB03. Three text results are correct but KDE
+and IBus disagree in English. DS03/DS05/TAB01/TAB02 and visual
+continuation fail. Do not equate any terminal with an ordinary
+Ptyxis launch. Tighter counts in Терминалы.json. red19.log proves
+no second action in terminal_repeat_is_bound_to_the_same_native_erase_field.
+The new isolated KDE implementation passed pre19-active 14/14
+and 190 targeted IME checks. Await the broader gate and real clients.
+
+### 2026-12-16 · DS04, separate native terminal spelling return
+
+td18k on cand18 confirms the initial correct word, first undo and
+the wrong second key action (terminal transcript, private driver,
+and control/r4/td18k.png). Fresh two-gesture input avoids learning
+from a previous manual return. Three distinct typos became English
+after first returning to the typo. The lifetime trace consumes the
+correction once and reports missing on the next gesture. The KDE
+spelling-return owner currently requires an external document
+snapshot that the existing native terminal executor does not have.
+[Decision](../architecture/decisions/2026-12-16-plasma-terminal-correction-return.json)
+limits the proposed extension to the existing KDE record, no new
+proof of output, controller or mutation. Retain the original DS04
+precondition as blocked until the expected correction actually occurs.
+
+Other private experiments on cand18: ng18g and ng18q proved the same
+field and real selection [0,7) on GTK4 and Qt6. This is a capability
+probe, not a Double Shift pass. wl18w read the exact completed word
+including its space but not the in-progress letters, so the active
+screen cannot be treated as an editor in general. xt18w showed that
+an isolated IBus fixture forwarding key events to XIM could erase
+text. This was not a Lay route and is not authorized by the existing
+terminal single-frame contract.
+
+### 2026-12-16 · TD125 and SEARCH-01, first successful controls
+
+pre18-active 14/14, 6 focused IME checks, one daemon control,
+163 affected IME checks. 1724/pre18repeat.log.1–90 all passed
+using binary df636be1ef05. No test disabled or expected failure
+added. Development-only 3694 passed. Report
+/home/ubu/.cache/lay/development/run-ydiv6owi/RESULT.json.
+Isolated release-mode cand18 pair on Mini, daemon ae52c4a4, IME
+ca300bd2579f16201443387ce9e5b1509b8ca6c339790f5ea07f93f207762461.
+In ck18c Chrome search GetText still exposed the deleted letter after
+the caret at 7. Both actual browser changes now passed at 55.5 and
+54.9 ms, including the follow-up key probes, without accepting that
+stale text as an edit. ck18c, cn18c and cs18c total 10/10 focused
+controls. Includes one five-gesture series and both textarea Tab
+sequences. The real suffix negative is in ri16c and unit controls.
+No user install, no qualification of other clients from this subset.
+
+### 2026-12-16 · TD125, distinguish a new request from a Space read
+
+Same baseline as below. 1724/trace17a/51.stdout confirms same=true,
+before_push=true, material 1 both times, register_unavailable then
+stale_lease. The final optional US schedule can invalidate an already
+current generation on try_lock contention. Limit edits to the shared
+lookup, test and manifest paths in [the preflight decision](../architecture/decisions/2026-12-16-space-ready-lookup.json).
+Keep the read and all gates. No input event handling or output change.
+
+### 2026-12-16 · TD125, intermittent exact lease rejection in the release control
+
+cand17 source before a native build, archive a060a89ba2b156a24caea1bafc2312a269ea920c23bbdbe216e22dfaa6136fd9.
+Mini 1724/dev/run-g977IW/verified-run.log failed at td125_level_modifier_wire_order_preserves_owned_word_and_space_lease.
+The second ready lease is installed before release of n. The next
+Space produced literal ghbdtn. Mini 1724/repeat17.log.{21,22,24,31}
+reproduce in 4 of 60 independent test processes with no source changes.
+repeat17dbg reproduces 4 of 70 but exported no trace. Check whether
+the injected decision overlaps asynchronous work or a release actually
+retires the slot. Separate disposable test copy only, no runtime edits
+or install. Do not retry the gate until the first divergence is explained.
+
+### 2026-12-16 · SEARCH-01, exact native line versus stale composed letter
+
+bcn0v 24/1/0, bfn0v and bfn1v 25/0/0 each on cand15. These 75 are
+a subset, not a new 300. For search ms15c proves tag and input type.
+sc16c gives the stale GetText value at offsets 0–8 and the actual
+GetStringAtOffset single line 0–7 with no character at 7. ri16c
+retains a real Cyrillic character at 7 and reports a line 0–8.
+Keep the final strict source comparison intact. See [the decision](../architecture/decisions/2026-12-16-plasma-chrome-search-line.json).
+xt16w rejects BS in XIM just as xt15w rejected DEL. wl16w timed out
+during a CLI diagnostic and is not evidence of an editable line.
+
+### 2026-12-16 · Reject the WezTerm target experiment, keep Firefox first append
+
+Private Mini cand15, run-gzi5zol4, 3692 development checks passed.
+Release-mode fixture daemon bd03f755 and IME 91409aae were used only
+inside a private Plasma X11 desktop. The 14 active-word checks and
+148 affected IME tests passed. rx15f on the Firefox rich editor
+advanced from 5/9 to 8/9. DS16, DS03, TAB02 now succeed. DS05 still
+fails at the first return. fl15f, fl15s, fl15c passed on focus
+transfers. Chrome sx15c passed 12/12, including both Tab sequences.
+
+WEZ-TAIL is upstream of the destination. wa15w shows both Tab
+accepts with the right Bash text but ManualToggleV3 selected the
+empty daemon buffer. wr15w fails DS05, TAB01, TAB02 and VIS01.
+Its frame shows a highlighted literal with no continuation. xt15w,
+a different test engine inside the disposable XIM session, proved
+that the standard DEL run is dropped, resulting in both strings.
+This last probe tests the transport only. Do not infer success from
+TTY dimensions or send control characters to an unqualified client.
+The WezTerm extension was [rejected](../architecture/decisions/2026-12-16-plasma-wezterm-xrdp-rejected.json).
+Restored xrdp_browser.rs from the exact run-7z1__dqr snapshot after
+verifying the preimage matched run-gzi5zol4. SHA-256 now
+4d7df6eb09846c93730821b3dc6296b0cdb63d565999923f95aedfb40af872b8.
+No live install. Original receipts stay in the pilot log directory.
+
+### 2026-12-16 · XRDP-01, WezTerm after Tab and TAIL-01 source results
+
+Private cand13 finished 300 KDE browser cases, Firefox 133/1/16,
+Chrome 132/3/15 (pass/fail/blocked). 111 of the original 115 XRDP
+failures passed. Keep the 24 URL/email setup blocks distinct from the
+7 other setup blocks. sp13c/f and ma14c/f have now established the
+actual native terminal space in both types. Email DOM trims that space.
+Require the independent native check alongside DOM in the next run.
+SEARCH-01, Chrome search leaves a selection when a cancelled letter is
+still present in the native read. sw13c and sd14c show the stale z even
+at 1.5 s. Preserve the final exact text comparison. One Firefox URL
+five-gesture timeout remains. Do not mix the 300 cases with RFB or
+supplementary scenarios. TAIL-01 private IME case failed at space14-red.log,
+then passed with its neighbors in space14-check3.log (9). Client pending.
+
+wt13g, wt13p (explicit Ptyxis launcher), wt13t, wt13k confirmed the first
+and second Tab and subsequent manual round trip in Bash. In we15o,
+we15i, we15j the two direct manual controls pass, both post-Tab cases
+fail. we14b did not launch, we14c disabled XIM, neither is positive evidence.
+wm15w proves the original master and real client give exactly `hi 235`.
+Only add the exact stock target in [the WezTerm decision](../architecture/decisions/2026-12-16-plasma-wezterm-xrdp.json).
+Evidence under pilot/logs, no installation.
+
+### 2026-12-16 · TAIL-01, first letter of a following word
+
+Scope and baseline are in [the Firefox first-append decision](../architecture/decisions/2026-12-16-plasma-firefox-first-append.json).
+Keep the cand13 archive immutable. The rf9w row 3162 field is
+`привет проверка\u00a0` with caret 16 and no selection. In WITNESS 8
+the first trailing NBSP is confirmed at indices 248–250. The first
+append receipt at 268–271 has one confirmed suffix character, and the
+last receipt at 363–365 again observes a closing NBSP. The final
+delegation at 410–412 has no exact usable source. Hypothesis for
+TAB02 and DS16 only. The first settled append needs to acknowledge
+the preceding, formerly trailing separator. DS05 uses different
+provenance and needs independent evidence.
+
+Use the existing presentation owner after an exact matching receipt.
+Do not globally loosen snapshot comparison or translate all Unicode
+separators. The negative control is the same letter under a changed
+prefix and a distinct client. Treat both9 and cand13 as independent
+client controls and preserve any previously valid gestures.
+
+### 2026-12-16 · CAP9-02 and FIELD-LEAK-01, first client observations
+
+Run ID run-7z1__dqr, development only, 3691 selected, PASS. The focused
+red receipt cap13-red.log failed at installation of the exact native
+document ending in a nonbreaking space. pre13.log and pre13.log.affected
+on Mini include the positive and negative controls. Check the
+active-word receipt at 1724/pre13-active. Built a private candidate
+cand13 with 20 jobs, daemon ae52c4a4, IME 69c6c499. No live install.
+Exact log and actor hashes under the original pilot/logs directory
+(`/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs`).
+
+* Chrome ca13c 5/5, cx13c 12/12. Prior cap10x 4/12. This time plain,
+  rich and iframe-rich kept the two reversals, five-target burst
+  after Space and both Tab plans, including the control key, all
+  intermediate targets and the independent first gesture.
+* Firefox fq13f 5/5. fa13f and fa13s kept the incomplete first word
+  in A. B remained empty, then accepted its own six-letter input
+  and two reversals. The returning caret in A was at offset 4.
+  The independent Chrome fa13c control passed.
+* gc13f shows a visible first letter with the actual Firefox
+  character bounds. Keep SIZE-01 open for the smaller and elevated
+  suffix of the second word. gc13c still underlines the prefix.
+  The single-application Alt+Tab frame does not certify blur. Use
+  fa13f, fa13s and fa13c for actual inter-field transfers.
+* Repeat all K1 cases against the same candidate. The existing
+  24 sanitized URL and email setup blocks need direct observation
+  in a distinct experiment. Do not waive the final literal Space
+  or reclassify the template. The selected field and focused
+  process must remain independently verified.
+
+### 2026-12-16 · Failed CAP9-01 combination, independent Firefox transfer
+
+Dev run-s1p5b939 PASS 3691. Artifact cap10 IME f0888e55, daemon ae52c4a4.
+Reject these bytes. cap10c is 5/5 including both textarea completions.
+cap10x 4/12. The two rich controls expose the closing NBSP and lose
+the first reversal and burst. Prior both9 first gestures worked.
+See [CAP9-02](../architecture/decisions/2026-12-16-plasma-chrome-space-presentation.json).
+Preserve exact comparison, first reconcile only a proven final Space
+through the existing Chrome presentation owner. Global equivalence
+would accept an unrelated edit. A second writer would bypass the
+verifier. Guard the precondition and all final comparisons. No new
+timing allowance. Retain both9 if rich gestures still regress.
+
+GTK4 and Qt6 show the corrected suffix when visible at pri0 and pri1,
+via gh11g and gh11q. Qt6 had no suffix on the first p0 frame.
+gh11c shows native underline. gh11f paints over the first prefix.
+
+See [FIELD-LEAK-01](../architecture/decisions/2026-12-16-plasma-firefox-blur-projection.json).
+In fa11a on the 1.0.171 binaries and fa11b on both9, both fields
+finish with the four letters intended for A. Browser events show
+compositionend and focusout in A, then focusin in B with zero
+characters, followed by trusted insertText in B. For both, the
+trace contains SSI at 180 and commit timing at 186 before Reset.
+The Chrome control fa9c passes. Preserve the actual prefix while
+preventing another transfer by an uncorroborated field projection.
+For confirmed Firefox only, keep the already owned preedit on its
+existing lifecycle. A literal transfer on blur risks leaking text.
+Forcing direct commits on every first letter changes all subsequent
+undo and completion paths. Keep the existing renderer for the precise
+Firefox hint anchor when it can be measured. A missing measurement
+is not a permission to paint over the prefix.
+
+These isolated experiments retain one reducer and one output owner.
+Neither changes lattice retention, ranking, model reloads or deltas,
+cache keys, feedback, learning, text rights or the wire protocol.
+Budget the extra verification on actual candidate projections only.
+Use the bounded reader without retries outside its current deadline,
+without unbounded allocations or a new observer. Recheck the live
+token before publication and withdraw stale geometry. Reject a
+lost prefix, extra output, latency overrun or changed field. Preserve
+terminal, Chrome, other desktop and LibreOffice controls separately.
+Pin both candidate source differences before the next experiment.
+
+Six supplemental URL burst to phone setups cl9* have KDE US, XKB US
+on all three devices and IBus RU at 300 and 750 ms. mon11c/f show
+the external follower abstains while the IME owns the word. On the
+next field the XKB group is already correct and no group-change
+notification is emitted. Never switch engine underneath a live word.
+
+### 2026-12-16 · Generic inline suffix projection in Plasma
+
+Scope [SIZE-01 and STYLE-QT](../architecture/decisions/2026-12-16-plasma-entry-suffix.json).
+Inspect the raw VIS01_p0 / pri0 / pri2 / tab / focus captures in
+pilot/frames/bw9g and bw9q. GTK4 has an oversized suffix, Qt6 black
+on white on a white field. The anchor contains widget height in
+GTK4. The old two-line threshold can double the font. Fix only
+scripts/lay-kde-tray.py with tests/test_kde_ime_startup.py.
+
+Fit the label inside the reported area at the theme line height.
+Scaling every reported rectangle retains the oversized case.
+Asking every client for a font would add transport latency, stale
+identity risk and new per-client states. Keeping one Qt projection
+costs one metrics lookup per changed frame and no growing allocation.
+Explicitly preserve the fixed-cell and Firefox paths. On a field
+using a larger custom font the theme may be smaller. Check real text
+beside each hint. Discard if earlier text is painted or on a wrong
+active field. Revert the isolated renderer change on failure.
+
+There is no new owner, writer, thread, IPC, cache or executable.
+No change to the replay tail, evidence deadlines, learning, feedback,
+model packages, reloads, lattices, ranking or mutation permissions.
+Existing revision and owner invalidation still hide stale frames.
+This renderer-only change can be removed without migrating any state.
+
+### 2026-12-16 · K1 full comparison and CAP9-01 source falsifier
+
+Baseline 2914e71d, candidate both9, private Plasma X11. The fixed 300
+went from 131 PASS, 134 FAIL and 35 BLOCKED to 244, 25 and 31.
+All prior passes held. Among the original 115 XRDP-01 cases there are
+94 PASS, 19 FAIL and two missing prerequisites. Across all scenarios
+the word in progress is 120/120. The 24 failures in Chrome are
+round-trip after the intervening z and Backspace. The parallel 24
+five-gesture sequences preserve the space. Do not mix sanitized
+trailing space, missing focus, or setup layout with transport failures.
+Ptyxis passed with the opt-in launch profile only, see pt9e. Its
+unmodified async launch remains a separate defect.
+
+Firefox bfn19 row 617 is an isolated rich iframe burst. The first
+unmatched callback is 4870 (timeout before actual key ingress), then
+4871 is admitted but settlement refused after Reset 4874 arrived.
+4872 onward receive timeouts including two Resets. Later Reset 4904
+has no predecessor. Do not widen the 1ms deadline or reconstruct
+authority. This differs from losing an earlier Reset on blur. In
+bw9f four out of four rich failures instead rejected VisibleTail
+capture without field identity. Capture per-row traces for them.
+The existing end-of-session trace rotates before these rows.
+
+CAP9-01 failed the old implementation at the new positive assertion
+(cap10-red.log). With the change, 1 exact, 14 active and 76 selected
+tests pass (overlapping, cap10-green.log). No native acceptance yet.
+Local records live under /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs,
+with browser comparison in /home/ubu/Документы/Lay/Double-Shift-KDE-2026-12-15-2/evidence/checks-9-B.json.
+Mini logs are under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724. No install, publication or change
+to the decision layers.
+
+### 2026-12-15 · CAP9-01, closed word and empty daemon buffer
+
+2914e71d, Mini candidate both9, private actor inputs and lines in
+pilot/logs/refresh-{bx9c,bcn09,bcn19}*. The actor did not match
+lay-diagnose's receipt format, see control/r4/report-bx9c-first.log.
+The eight ordinary Chrome fields where a space survives accepted the
+first reversal. After z then Backspace the second gesture sees no
+daemon word. With Tab the first gesture already has this problem.
+bx9c shows a 9-character local mirror but capability 9 and no SSI.
+In all eight fields an uninterrupted five-gesture series succeeds.
+
+Try only the observation in [CAP9-01](../architecture/decisions/2026-12-15-xrdp-chrome-manual-observation.json).
+Require an already admitted, idle, complete word and an independent
+exact read before existing native admission. The daemon must not
+reconstruct physical history from IME memory. No change to actions,
+verifier, executor, IBus capabilities, other desktops or applications.
+First falsifier is the same five cases in bx9c against the same caps.
+Inspect actual caret, group, decoder and rapid sequence. Reject the
+candidate on lost first gesture or ordinary input. No release authority.
+
+### 2026-12-15 · XRDP follower and field identity fork
+
+The red Reset test now passes with all 9 focused cases (focus7-check.log).
+The shared change does not establish Chrome acceptance. Both6 receipts
+wx6s (private watcher observes but skips only during gesture) passed
+both Firefox cases, wx6f (same watcher writing) failed both with two
+US activations apiece. This is diagnostic evidence only. Keep the
+watcher enabled in every qualifying run. The native rows remain out
+of schema as reported in control/r4/report-wx6*-diag.log.
+
+In wx6w the XIM app has not yet registered. The initial IBus field has
+capabilities 41 with no observed text. Require positive X11 WezTerm
+identity even in this transient case. In wx6p all three XKB groups read
+1, IBus emitted decoded я with handled false and Bash received z. Check
+the same follower distinction and a no-gesture control before proposing
+a change to terminal input. Compare a confirmed switched group before
+the following physical key. No changes to the working follower.
+
+### 2026-12-15 · ADMISSION-01 red control
+
+focus7-red.log (Mini 1724) proves Denied on the received passive FocusIn
+only with already matched Reset, not on the original blur case. The call
+through reset_for_ibus_soft_reset_retiring_owned_source cannot reuse
+the source with a pending ticket. Narrow the cleanup to observed blur
+of the very same owner and activation after reset. Retire the entire old
+word. Preserve metadata only, via the existing pending-ticket cleanup.
+The missing/invalid callback path retains generic revoke.
+
+### 2026-12-15 · ADMISSION-01, received Reset before a queued blur
+
+The [preflight](../architecture/decisions/2026-12-15-received-reset-blur.json)
+keeps 2914e71d and all independent experiments. In the 12 original
+browser actors, acn0b, acn1b, acp1c and acf0b account for all 26
+revoked lifecycle marker refusals. Each has a FocusOutId callback
+timeout. Gesture and case counts differ. The report reader rejects
+the native rows in control/r4/report-{acn1b,afn0b,acf0b}.log as
+unsupported. Use raw per-gesture events and admevents.py. Test whether
+the Reset already authenticated for the retiring owner redundantly
+revokes metadata on local mirror cleanup. Rejection criterion is any
+transfer of the old source or unverified reactivation.
+
+### 2026-12-15 · TERMINAL-01, direct VTE child and line finalization
+
+dx4g and dx4p prove an InputOnly child of 1×1 at the active client.
+dx4w shows tail_chars=1 after a delivered Enter while the daemon
+records an empty new line. Check the [narrow follow-up](../architecture/decisions/2026-12-15-kde-terminal-focus-proxy.json).
+Keep the desktop check exact. Refuse an ordinary child, unrelated
+PID or an uncommitted composition. Preserve tr4g, tr4p and tr4w.
+
+### 2026-12-15 · XRDP-01, browser frames under physical isolation
+
+See the [integration decision](../architecture/decisions/2026-12-15-xrdp-browser-key-frames.json).
+On xm7f and xm7c the real field and IBus both recorded erase, letters
+and separator. xm7q received them and xm7g did not. The latter was
+tested on the focus child and its owning window. Do not select by
+application name alone. Test the existing executor, using the original
+XI2 master and client-directed frames only for recognized X11 browsers
+and manual Double Shift. Keep the existing foreground and isolation
+requirements. Separate the source verdict from native end-to-end results.
+
+### 2026-12-15 · TERMINAL-01, absent confirmation on a blank prompt
+
+The [decision](../architecture/decisions/2026-12-15-kde-terminal-layout-only.json)
+keeps terminal qualification for native word input unchanged. dg4g, dg4p
+and dg4w show three different focused clients with no receipt. Test
+whether an independent read of the X server's local PID, client class
+and actual executable can qualify just the empty V3 layout command.
+
+The frozen terminal-only revision run-w4ku3grw passed 3,690 development
+checks. d4d942b7 is not accepted. tr4g and tr4k reject the terminal
+window after executable validation, tr4w yields я then я and delegates
+the second gesture to WordBuffer. The analyzer rejected this XI2
+format (control/r4/report-tr4*.log). Compare actual focused XID and
+direct parent with active window and process ownership. For WezTerm
+compare live composition and retained tail after Enter to the first
+gesture. p6i demonstrated that keypad Enter can delimit the observation,
+unlike main Return. Keep that separate.
+
+### 2026-12-15 · XRDP-01, queued keys and client delivery
+
+On 2914e71d plus retained a5c514bc, native_input/x11.rs refuses the
+grab before playback. Test whether freezing the existing master
+preserves two independently sent keys while a window-directed X event
+reaches the same focused private control. Require 1 → 14 → 1423 → 14235,
+same PID and focus, no other master, no slave detachment. A lost
+or ignored event is a rejection. This actor-only experiment has no
+runtime authority and is separate from the terminal identity observation.
+See the [handoff](lay2-handoff.md) for the pilot path and input hashes.
+
+Rejected as a general transport. xm4q and xm5c yielded 14235 but xm4g
+and xm5f yielded 1235. All four preserved both remote keys. Queue
+isolation and event compatibility are separate questions. xm4f/c
+had an actor syntax error before the browser opened. No product change.
+
+Next distinction on the same actor. A key event mask may leave the
+window creator out when GTK selects XI2 only. Test NoEventMask against
+the same focused window and inspect its selected masks. Keep the two
+queued inputs and all four clients as independent controls. Separately
+compare private Ptyxis line input with and without its IBus module to
+distinguish an IBus loss from fixture or emulator behaviour.
+
+The window-creator test changed Firefox from 1235 to 14235 (xm6f).
+Chrome and Qt6 retained 14235. GTK4 still gave 1235. GTK4 and Firefox
+have unnamed focus children without a selected core event mask.
+Next check a real erase and typed pair on the proved recipient, frozen
+with two queued keys, together with the actual IBus event stream. For
+GTK4 alone compare the owning top level to the focus child. Keep
+actual input focus unchanged. No runtime fallback.
+
+### 2026-12-15 · OWNER-01, independent blank control check
+
+The current [handoff](lay2-handoff.md) records the six DS01 failures
+and bus evidence. [Decision](../architecture/decisions/2026-12-15-kde-empty-field-layout.json).
+Observe the actual control separately from a word read. An empty mirror
+is insufficient to toggle. Keep V3 as the only hotkey owner.
+
+Verdict on a5c514bc. All 3,689 development checks passed on Mini.
+The activated cold Firefox attributes and Keyboard Layout observation
+resolved all six DS01 failures. K1 matched set 2/11 to 8/11, G1
+controls unchanged. No general text or release acceptance. See the
+first section in the handoff for artifact paths and method. Record
+the 115 XRDP isolation failures in the 300 browser cases separately
+from the 16 Chrome context denials and three NotHandled in Firefox.
+After Tab the independent 12-case set shows 11 isolation refusals
+and one unknown source. Do not infer a future candidate's outcome.
+
+### 2026-12-15 · XRDP-01, exact committed word
+
+Baseline 2914e71d. See [the decision](../architecture/decisions/2026-12-15-xrdp-exact-field.json)
+and the [pilot input manifests and first failed transition](lay2-handoff.md).
+Test whether the existing exact surrounding executor can finish the two
+manual flips on Plasma XRDP. Do not retry unisolated replay or infer a
+valid word from the keyboard, highlighting or daemon buffer alone.
+
+Rejected. Local replacement bypasses mandatory delegation. XRDP
+slave isolation lost digits 2 and 3. See bxg, bxq and xi2 in the
+handoff. Preserve the active physical isolation requirement.
+
 ### 2026-10-29 — empty-preedit source PASS did not establish live root
 
 Owner: kde-firefox-owned-append-caret-map-2026-10-29.md. Earlier source1134PASS

@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2914e71dbe54bc614e6e610c050788fb15c3f154",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tests/manual/window_checklist.md",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs"
+  ],
+  "title": "TERMINAL-01. Confirm an idle layout gesture on Plasma X11 without enabling terminal editing",
+  "reason": "Private Mini, 2914e71d with OWNER-01. dg4g and dg4p show an idle IBus terminal with a cell but no focus receipt. KWin reports Gnome-terminal or ptyxis. dg4w advertises a zero-size cursor with no surrounding text and has no native accessibility peer. Kitty and Konsole pass unchanged. The older upper-case rejection in terminal_cursor is a required negative control for word input.",
+  "decision": "Use the single V3 layout-only probe, only when no text or selection receipt, binding, preedit, pending edit, suffix lineage or exact-refresh capability is present. Require terminal purpose and a terminal cell for VTE. For a legacy zero-width client require the verified WezTerm pair. Confirm the standard installed executable, exact WM_CLASS, local XRes client PID, active X11 focus and a matching KWin owner before and after the observation. Any conflict declines. Keep the existing desktop proof separate.",
+  "impact_analysis": "KDE X11, layout change only. Preserve C01 through C10. This cannot create a terminal input receipt, permit a field edit, infer that a PTY screen is editable, change any key route or retry failed input. Do not broaden terminal_cursor because that would change the native input mode. Only V3 supplies the new optional purpose and compares the same proof again. Existing 80 ms bound, bridge owner and verifier remain. No window activation, PTY text access, daemon, XRDP transport, GNOME, installation, service or model change. Roll back this addition separately from OWNER-01. Existing field proof and tests from prior scope are retained.",
+  "verification": "Run the active-word component, new positive and negative controls including contradictory executable and client identity, idle gates, existing terminal and layout tests and full affected scope before private candidates. Match first and second direction by group and decoded key in each of five terminals. Keep shell, control and visual evidence separate. Measurements in docs/development/lay2-handoff.md.",
+  "not_tested": "No production installation, desktop-session injection or release acceptance. Does not confer editing authority. Custom launchers and other executable locations stay unqualified."
+}

@@ -1,7 +1,25 @@
 //! KDE Firefox result retention after complete native delivery, before actual
 //! client confirmation. No layout operation, output or word authority here.
+use crate::layout_controller::IssuedTail;
 use lay::desktop::LayoutBackend;
 use std::path::Path;
+
+pub(super) fn issued_target(path: &str, isolated_firefox: bool) -> IssuedTail<'_> {
+    if isolated_firefox
+        && xrdp_x11(
+            std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+            std::env::var_os("XRDP_SESSION").as_deref(),
+        )
+    {
+        IssuedTail::RemoteBatch(path)
+    } else {
+        IssuedTail::Direct(path)
+    }
+}
+
+fn xrdp_x11(session: Option<&str>, remote: Option<&std::ffi::OsStr>) -> bool {
+    session == Some("x11") && remote.is_some_and(|id| !id.is_empty())
+}
 
 fn scoped_client(backend: LayoutBackend, expected: &str, observed: &str, exe: &Path) -> bool {
     backend == LayoutBackend::Kde
@@ -212,6 +230,13 @@ mod tests {
 
     #[test]
     fn firefox_processed_result_policy_keeps_prior_verified_scope_during_output() {
+        let remote = Some(std::ffi::OsStr::new("9000"));
+        assert!(xrdp_x11(Some("x11"), remote));
+        assert!(!xrdp_x11(Some("x11"), None));
+        assert!(!xrdp_x11(Some("x11"), Some(std::ffi::OsStr::new(""))));
+        assert!(!xrdp_x11(Some("wayland"), remote));
+        assert!(!xrdp_x11(None, remote));
+        assert_eq!(issued_target("engine", false), IssuedTail::Direct("engine"));
         let calls = std::cell::Cell::new(0);
         assert!(
             processing_scope(true, || {

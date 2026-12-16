@@ -46,6 +46,7 @@ impl Snapshot {
 
 // The production adapter and ordered tests use the same transaction below.
 pub(crate) trait Io {
+    fn xrdp_layout_follower(&self) -> bool;
     fn window(&self, expected: &str) -> Result<(), String>;
     fn snapshot(&self) -> Result<Snapshot, String>;
     fn engine(&self) -> Result<String, String>;
@@ -129,6 +130,9 @@ fn prepare_on<I: Io>(
         return Ok(handoff);
     }
     let result = (|| {
+        if handoff.io.xrdp_layout_follower() {
+            return handoff.switch_before_notification(initial_index, target_index, target_is_ru);
+        }
         handoff.set_group(target_index)?;
         handoff.verify_group(target_index)?;
         handoff.set_engine_if_compatible(target_index, target_is_ru)?;
@@ -146,6 +150,24 @@ fn prepare_on<I: Io>(
 }
 
 impl<I: Io> Handoff<I> {
+    // The XRDP listener follows KDE's layoutChanged signal. Publishing the
+    // group first races two SetGlobalEngine requests for the same alias.
+    // Select it once, while the initial group is still independently pinned.
+    fn switch_before_notification(&self, from: u32, to: u32, is_ru: bool) -> Result<(), String> {
+        self.set_engine_if_compatible(from, is_ru)?;
+        if self.io.engine()? != ime_target_engine(is_ru) {
+            return Err("XRDP engine changed before group publication".to_string());
+        }
+        let current = self.current()?;
+        if current.index != to {
+            if current.index != from {
+                return Err("XRDP group changed independently".to_string());
+            }
+            self.set_group(to)?;
+        }
+        self.verify_stack(to, is_ru)
+    }
+
     fn current(&self) -> Result<Snapshot, String> {
         let current = self.io.snapshot()?;
         self.initial.same_mapping(&current)?;
@@ -206,6 +228,16 @@ impl<I: Io> Handoff<I> {
             return Err("IBus engine changed independently; restoration skipped".to_string());
         }
         let current = self.current()?;
+        if self.io.xrdp_layout_follower() {
+            if current.index != self.target_index && current.index != self.initial.index {
+                return Err("KDE group changed independently".to_string());
+            }
+            return self.switch_before_notification(
+                current.index,
+                self.initial.index,
+                self.initial_is_ru,
+            );
+        }
         if current.index != self.initial.index {
             self.set_group(self.initial.index)?;
         }
@@ -259,6 +291,11 @@ impl Session {
 }
 
 impl Io for Session {
+    fn xrdp_layout_follower(&self) -> bool {
+        std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
+    }
+
     fn window(&self, expected: &str) -> Result<(), String> {
         super::super::focus_guard::verify_exact_focused_window_identity(expected)
     }

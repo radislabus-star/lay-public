@@ -1,15 +1,28 @@
 //! Settlement of the existing exact-tail replay; no new input or edit route.
 use super::{ImeDelegatedTailLease, VisibleTailV3Reply};
+use crate::layout_controller::IssuedTail;
 use lay::text_edit::VisibleTailSource;
 use std::time::{Duration, Instant};
 
 const QUEUED_MANUAL_TOGGLE_SETTLEMENT_MAX: Duration = Duration::from_millis(80);
 
+// XRDP may deliver the entire keyboard batch at the end of the ordinary
+// wait. Cancelling between its last presses turns them into normal input.
+// Only unfinished native callbacks get this bound. A field mismatch never
+// resets the clock or extends the ordinary readback window.
+fn input_expired(elapsed: Duration, target: Option<IssuedTail<'_>>) -> bool {
+    let limit = match target {
+        Some(IssuedTail::RemoteBatch(_)) => Duration::from_millis(120),
+        _ => QUEUED_MANUAL_TOGGLE_SETTLEMENT_MAX,
+    };
+    elapsed >= limit
+}
+
 pub(in crate::layout_controller) fn wait_for_committed_tail_settlement(
     expected_tail: &str,
     expected_layout_is_ru: bool,
     lease: &ImeDelegatedTailLease,
-    target_path: Option<&str>,
+    target: Option<IssuedTail<'_>>,
     mut input_processed: impl FnMut() -> Result<bool, String>,
     verify_focus: impl FnMut() -> Result<(), String>,
     readback_matches: impl Fn(&str, &str) -> bool,
@@ -18,7 +31,7 @@ pub(in crate::layout_controller) fn wait_for_committed_tail_settlement(
         expected_tail,
         expected_layout_is_ru,
         lease,
-        target_path,
+        target,
         || {
             if input_processed()? {
                 lease.current_v3_reply().map(Some)
@@ -35,7 +48,7 @@ fn wait_for_tail_observation(
     expected_tail: &str,
     expected_layout_is_ru: bool,
     lease: &ImeDelegatedTailLease,
-    target_path: Option<&str>,
+    target: Option<IssuedTail<'_>>,
     mut observe: impl FnMut() -> Result<Option<VisibleTailV3Reply>, String>,
     mut verify_focus: impl FnMut() -> Result<(), String>,
     readback_matches: impl Fn(&str, &str) -> bool,
@@ -43,12 +56,14 @@ fn wait_for_tail_observation(
     if expected_tail.is_empty() {
         return Err("queued manual toggle has no expected visible tail".to_string());
     }
-    let deadline = Instant::now() + QUEUED_MANUAL_TOGGLE_SETTLEMENT_MAX;
-    let mut target_path = target_path.map(str::to_owned);
+    let started = Instant::now();
+    let mut target_path = target.map(|issued| match issued {
+        IssuedTail::Direct(path) | IssuedTail::RemoteBatch(path) => path.to_owned(),
+    });
     loop {
         verify_focus()?;
         let Some(reply) = observe()? else {
-            if Instant::now() >= deadline {
+            if input_expired(started.elapsed(), target) {
                 return Err(
                     "queued manual toggle timed out waiting for processed native input".into(),
                 );
@@ -78,7 +93,7 @@ fn wait_for_tail_observation(
             verify_focus()?;
             return Ok(());
         }
-        if Instant::now() >= deadline {
+        if started.elapsed() >= QUEUED_MANUAL_TOGGLE_SETTLEMENT_MAX {
             return Err(format!(
                 "queued manual toggle timed out waiting for exact committed tail: expected_chars={} expected_layout_is_ru={expected_layout_is_ru} last_source={} last_epoch={}",
                 expected_tail.chars().count(), reply.0, reply.3
@@ -205,7 +220,7 @@ mod tests {
             "after",
             false,
             &lease(),
-            Some("/engine/target"),
+            Some(IssuedTail::Direct("/engine/target")),
             || {
                 polls.set(polls.get() + 1);
                 if polls.get() <= 3 {
@@ -238,7 +253,7 @@ mod tests {
                 "after",
                 false,
                 &lease(),
-                Some("/engine/target"),
+                Some(IssuedTail::Direct("/engine/target")),
                 || {
                     polls.set(polls.get() + 1);
                     if polls.get() == 1 {
@@ -281,13 +296,31 @@ mod tests {
     }
 
     #[test]
+    fn native_processing_issued_batch_is_not_cancelled_between_callbacks() {
+        let path = "/engine/target";
+        for ms in [79, 80, 81, 119, 120] {
+            let elapsed = Duration::from_millis(ms);
+            assert_eq!(input_expired(elapsed, None), ms >= 80);
+            assert_eq!(
+                input_expired(elapsed, Some(IssuedTail::Direct(path))),
+                ms >= 80
+            );
+            assert_eq!(
+                input_expired(elapsed, Some(IssuedTail::RemoteBatch(path))),
+                ms >= 120,
+                "pending batch at {ms} ms"
+            );
+        }
+    }
+
+    #[test]
     fn native_processing_pending_uses_the_existing_settlement_deadline() {
         let started = Instant::now();
         let result = wait_for_tail_observation(
             "after",
             false,
             &lease(),
-            Some("/engine/target"),
+            Some(IssuedTail::Direct("/engine/target")),
             || Ok(None),
             || Ok(()),
             |actual, expected| actual.ends_with(expected),

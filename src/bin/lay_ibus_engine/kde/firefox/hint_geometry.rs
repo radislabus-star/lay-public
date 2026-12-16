@@ -115,7 +115,8 @@ impl LayIbusEngine {
         &self,
     ) -> Option<Result<([i32; 4], SuffixTextStyle), &'static str>> {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
-            || !self.client_context.exact_surrounding_refresh_available
+            || !(self.client_context.exact_surrounding_refresh_available
+                || self.kde_firefox_owns_stock_projection())
             || self.atomic.active
             || self.content_is_sensitive()
         {

@@ -155,10 +155,12 @@ impl LayIbusEngine {
         &self,
         identity: &InputFrameIdentity,
     ) -> SpaceAutocorrectLookupReceipt {
-        // A fresh field receipt can first seal this word during Space. The
-        // existing producer deduplicates current work and prepares warm exact
-        // layout synchronously, before the unchanged bounded lookup.
-        if self.has_unfinished_us_managed_input() {
+        // A fresh field receipt can first seal this word during Space.
+        // Re-registering an existing request under contention would revoke
+        // the very generation we are about to read.
+        if self.has_unfinished_us_managed_input()
+            && space_autocorrect_prefetch::needs_space_preparation(identity)
+        {
             self.schedule_space_autocorrect_prefetch(identity);
         }
         let budget = self

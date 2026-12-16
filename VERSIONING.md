@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.171`
+- `1.0.172`
+
+1.0.172 improves Double Shift on Plasma X11 over XRDP, protects browser input when focus or layout changes, and restores repeat correction in supported terminal fields.
 
 1.0.171 preserves administrator rules during device setup, checks helper resources and distinguishes local devices from X11 transport.
 

@@ -27,8 +27,8 @@ impl crate::engine::LayIbusEngine {
     /// Enter has just committed that composition and is going to the terminal.
     pub(crate) fn finish_kde_terminal_line_after_commit(&mut self) {
         if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
-            && self.uses_native_terminal_input()
             && self.composition.buffer.is_empty()
+            && (self.uses_native_terminal_input() || self.kde_committed_legacy_terminal_line())
         {
             self.close_committed_tail_field();
         }

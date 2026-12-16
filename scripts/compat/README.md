@@ -1,3 +1,14 @@
+# Ptyxis on Plasma X11 with XRDP
+
+Use `scripts/compat/lay-ptyxis-kde-xrdp` to open a separate Ptyxis
+instance with the user's shell. To start a particular command, use
+`scripts/compat/lay-ptyxis-kde-xrdp -- /bin/bash --noprofile --norc`.
+This entry accepts a child command and its arguments only. It requires
+an existing XRDP session with the GTK IBus module selected. The launcher
+chooses synchronous input only for the new terminal process, then restores
+the previous environment for its command. It does not install a desktop
+entry or change the settings of other terminals.
+
 # Firefox IBus surrounding-text notifications
 
 Firefox on native Wayland can omit the final surrounding-text notification

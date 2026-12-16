@@ -1,0 +1,27 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2914e71dbe54bc614e6e610c050788fb15c3f154",
+  "protected_paths": [
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "XRDP-01. Double Shift on the confirmed word after Tab in Plasma X11",
+  "reason": "The K1 pilot shows a ready Tab completion and an unchanged field at the first Double Shift. kg5 and ktq5 report the exact replay refusal. kf8 records an actual surrounding callback with 9/9 or 16/16 characters, followed by ime_committed_tail delegation. The XI2 XRDP adapter cannot isolate replay. Chrome and WezTerm lack this evidence and require separate diagnosis.",
+  "decision": "Rejected. Keeping IME-local delete and commit would violate the typed exact-tail disposition and the GTK delivery contract. No executable change retained. Do not retry the XI2 slave freeze or use a second XRDP master.",
+  "impact_analysis": "The local prototype changed disposition 3 to 1 after Tab despite an existing typed delegation requirement. Freezing the XRDP keyboard alone lost two foreign controls. Preserve the existing isolation guard, delegation and all installed routes.",
+  "verification": "Mini private bxg and bxq both failed at both positions, four failures. The source experiment was archived and discarded. In xi2 the field changed 1 to 14 to 145 instead of 14235. Evidence paths in docs/development/lay2-handoff.md.",
+  "not_tested": "No new text transport, software installation or release."
+}

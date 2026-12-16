@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2914e71dbe54bc614e6e610c050788fb15c3f154",
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tests/manual/window_checklist.md"
+  ],
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "title": "OWNER-01. Double Shift on independently confirmed blank controls in Plasma",
+  "reason": "Mini 1.0.171, Xorg with the XRDP input device in a private desktop. K1 DS01 fails before any text command. d0c and the second gesture in d0f show a settled empty local state without authority to read a word. ob1g and ob1q pair GetMatches with UnknownMethod and UnknownObject. ig1g and ig1q show no Collection and exactly one focused editable in a three or two node tree. ig1f and ig1c advertise Collection.",
+  "decision": "Authorized KDE field integration. Request the existing independent empty-control observation when no callback, snapshot, native binding, suffix or pending work exists. Preserve the earlier desktop eligibility explicitly through the one V3 call site. Only the layout-only observer negotiates Collection or a bounded Accessible traversal before the query. A failed, ambiguous or stale query terminates that observation. No document acquisition, retry, edit authority or new input owner. On the still-focused public HTML textbox with exactly one character, a collapsed caret at zero and no selection, verify whether that character alone is a rendered line feed. Do not retain or log it. No change to layout dispatch, held Shift, ordinary typing, completion, replay, selection, terminals, GNOME, installation, config or daemon.",
+  "impact_analysis": "KDE Double Shift only, within the existing 80 ms observation budget and 700 ms gesture deadline. New metadata costs one interface query for a Collection app or a bounded traversal of up to 16 owned nodes. Large trees, a missing interface, multiple fields, nested peers or cycles must fail closed. No task, new cache or retention. Revalidate bridge, source, empty observation, revision, owner, focus, tail epoch, desktop, PID, field and privacy before the existing layout call. A missing or contradictory receipt cannot authorize a text operation. No model or package dependency, lattice, ranking, learning or feedback change. Compare rejection and guessing from local state with proof via focused metadata. Rejection loses both directions. Guessing can toggle on a populated field. The latter is forbidden. Consumers and output ABI stay fixed. Remove only this scope to roll back. Further details and evidence in docs/development/lay2-handoff.md.",
+  "verification": "Controlled no-callback and retained-delegation checks, private bus, affected source scope. Native DS01 in GTK4 Entry, Qt6 QLineEdit, Firefox and Chrome editable and textarea. Require decoded input in both directions. Rerun dependent input controls separately. No inference to other desktops or all 440 browser cells. Expand DS01 in tests/manual/window_checklist.md, keeping one row per field. Reuse its worksheet tests and retain full and focused checks separately.",
+  "results": "Private Mini X11 XRDP keyboard on a5c514bc. DS01 matched 2/11 to 8/11, 6/6 safety controls, 4/4 extra editors. GNOME Wayland control unchanged 12/6/0. Three-mode ten-field KDE browser set 131/134/35, including empty-field 54/0/6. Browser input and Tab failures remain. 3689 selected development checks passed. Scope, evidence paths, failing attempts and timing in docs/development/lay2-handoff.md.",
+  "not_tested": "No installation, live desktop, physical USB, Plasma Wayland, signed-in WhatsApp or release acceptance. One intentional LF may be indistinguishable from an HTML filler. Same-length silent changes without any callback cannot be excluded. These observations only authorize a layout switch.",
+  "rich_control": "ro1f, ro1c, rt1f and rt1c each prove the browser exposes a sole BR as CharacterCount=1, role ENTRY and an LF. Zero length rejects every cleared editor. Allowing any one-character state would misclassify initials. The existing observer may make the single-character check only after state and privacy checks and HTML textbox identification. No generic GetText or GetAll, shell shortcut, document projection or learner. Revalidate length, caret, selection, role and state. No field change even on an intentional lone line break. Other metadata errors fail closed.",
+  "first_entry": "Firefox returns no specific attributes on the first focused ENTRY query. Prior zero-length field attribute observation apf1 distinguished the missing activation from a nonblank glyph. Include that observation at zero length, verify length again, preserve exact affirmative role and tag for any single LF. Bound within the same 80 ms and retain nothing. Failures never cause another attempt. The disclosure and test scope are in lay2-handoff.md."
+}

@@ -43,6 +43,7 @@ pub(crate) fn fire_configured_manual_trigger(ctx: ManualTriggerFireContext<'_>) 
         ctx.executing,
         ctx.text_observation.clone(),
         dispatch_plan,
+        ctx.trigger_key,
     );
     complete_manual_trigger_with_result(correction_result, ctx, false);
 }

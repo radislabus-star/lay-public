@@ -1,0 +1,23 @@
+#!/bin/sh
+# A separate instance is essential. An existing GTK process has already
+# initialized its input module and cannot inherit our process environment.
+set -eu
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:KDE:*) ;;
+    *) echo "Ptyxis with Lay requires Plasma X11 over XRDP." >&2; exit 1 ;;
+esac
+if [ "${XDG_SESSION_TYPE:-}" != x11 ] || [ -z "${XRDP_SESSION:-}" ] ||
+    [ "${GTK_IM_MODULE:-}" != ibus ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    echo "Ptyxis with Lay requires the GTK IBus module on Plasma X11 over XRDP." >&2
+    exit 1
+fi
+
+if [ "${1:-}" = -- ]; then shift; fi
+if [ "$#" -eq 0 ]; then set -- "${SHELL:-/bin/sh}"; fi
+# Do not pass this workaround to an editor or browser launched from the shell.
+if [ "${IBUS_ENABLE_SYNC_MODE+x}" = x ]; then
+    set -- /usr/bin/env "IBUS_ENABLE_SYNC_MODE=$IBUS_ENABLE_SYNC_MODE" "$@"
+else
+    set -- /usr/bin/env -u IBUS_ENABLE_SYNC_MODE -- "$@"
+fi
+exec /usr/bin/env IBUS_ENABLE_SYNC_MODE=1 /usr/bin/ptyxis --standalone -- "$@"

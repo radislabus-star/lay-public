@@ -10,6 +10,8 @@ fn empty_receipt(callback: bool, snapshot: Option<&SurroundingTextSnapshot>) -> 
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct EmptyFieldObservation {
+    pub(crate) allow_desktop: bool,
+    pub(crate) terminal_purpose: Option<u32>,
     focus_serial: u64,
     owner_lease: u64,
     observation_revision: u64,
@@ -69,24 +71,47 @@ impl LayIbusEngine {
             || context.native_document_binding.is_some()
             || self.layout_gesture.pending_manual_toggle
             || self.layout_gesture.pending_manual_refresh_at.is_some()
-            || self.uses_native_terminal_input()
         {
             return None;
         }
+        // A terminal without a cursor cell cannot acquire the native key
+        // route. Only ask for a separate, layout-only X11 observation.
+        let terminal_purpose = (self.kde_no_field_state()
+            && context.preedit_text_supported
+            && !context.exact_surrounding_refresh_available
+            && context.terminal_focus_receipt.is_none()
+            && match context.content_purpose {
+                crate::engine::IBUS_INPUT_PURPOSE_TERMINAL => {
+                    !context.surrounding_text_supported
+                        && (5..=32).contains(&context.cursor_cell_width)
+                }
+                // XIM can start with capability 41 before any field callback.
+                // The X server and KWin must still both identify WezTerm.
+                0 => context.cursor_cell_width == 0,
+                _ => false,
+            })
+        .then_some(context.content_purpose);
+        if self.uses_native_terminal_input() && terminal_purpose.is_none() {
+            return None;
+        }
+        let fresh = self.fresh_exact_manual_source_read_allowed();
         let eligible = if callback || snapshot.is_some() {
             // After a client has cleared the field, its observed empty state
             // can disagree with either the old mirror or its word lineage.
             // Verify that claim independently instead of projecting the word.
-            empty_receipt(callback, snapshot)
-                && !self.fresh_exact_manual_source_read_allowed()
-                && context.surrounding_text_supported
+            empty_receipt(callback, snapshot) && !fresh && context.surrounding_text_supported
         } else {
-            self.fresh_exact_manual_source_read_allowed()
+            // A client without a fresh word read can still prove an empty
+            // control. No local text is evidence for requesting the probe
+            // only. Never extend the Plasma desktop exception to this case.
+            fresh || self.kde_no_field_state()
         };
         if !eligible {
             return None;
         }
         Some(EmptyFieldObservation {
+            allow_desktop: fresh,
+            terminal_purpose,
             focus_serial: context.focus_serial,
             owner_lease: context.runtime_owner_lease_identity,
             observation_revision: context.surrounding_observation_revision,
@@ -171,12 +196,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn terminal_layout_command_requires_live_idle_field_without_text_or_selection() {
+    fn idle_engine() -> LayIbusEngine {
         use crate::context_admission::{
             ActivationOutcome, ContextAdmissionAdapter, WordCompleteness,
         };
-        use crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
         use std::sync::{Arc, Mutex};
 
         let path = "/test/terminal_layout_only";
@@ -200,11 +223,80 @@ mod tests {
         );
         assert!(engine.install_context_activation(ActivationOutcome::SourceFree(grant)));
         engine.shared.lock().unwrap().active_path = Some(path.into());
+        engine
+    }
+
+    #[test]
+    fn idle_field_without_surrounding_support_can_only_request_observation() {
+        let mut engine = idle_engine();
+        engine.client_context.surrounding_text_supported = false;
+        engine.client_context.exact_surrounding_refresh_available = false;
+        assert!(!engine.fresh_exact_manual_source_read_allowed());
+        assert!(!engine.kde_layout_only_requested());
+        let before = engine.kde_blank_field_probe().expect("check actual field");
+        assert!(!before.allow_desktop);
+        engine.client_context.surrounding_observation_revision += 1;
+        assert_ne!(engine.kde_blank_field_probe(), Some(before));
+        engine.client_context.surrounding_text_callback_observed = true;
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new("x".into(), 1, 0));
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.client_context.surrounding_text_callback_observed = false;
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.client_context.surrounding_text_snapshot = None;
+        engine.committed_tail.buffer = "x".into();
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.committed_tail.buffer.clear();
+        engine.layout_gesture.pending_manual_toggle = true;
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.layout_gesture.pending_manual_toggle = false;
+        engine.composition.buffer = "x".into();
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.composition.buffer.clear();
+        engine.config.layout_backend = "gnome".into();
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.config.layout_backend = "kde".into();
+        engine.client_context.content_purpose =
+            crate::window_interaction::IBUS_INPUT_PURPOSE_PASSWORD;
+        assert!(engine.kde_blank_field_probe().is_none());
+    }
+
+    #[test]
+    fn terminal_layout_command_requires_live_idle_field_without_text_or_selection() {
+        use crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
+        let mut engine = idle_engine();
+        engine.client_context.preedit_text_supported = true;
+        engine.client_context.surrounding_text_supported = true;
+        engine.client_context.exact_surrounding_refresh_available = false;
+        engine.client_context.content_purpose = 0;
+        engine.client_context.cursor_cell_width = 0;
+        assert_eq!(
+            engine.kde_blank_field_probe().unwrap().terminal_purpose,
+            Some(0)
+        );
+        engine.client_context.surrounding_text_callback_observed = true;
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.client_context.surrounding_text_callback_observed = false;
+        engine.client_context.preedit_text_supported = false;
         engine.client_context.content_purpose = IBUS_INPUT_PURPOSE_TERMINAL;
         engine.client_context.surrounding_text_supported = false;
         engine.client_context.exact_surrounding_refresh_available = false;
+        assert!(engine.kde_blank_field_probe().is_none());
         assert!(!engine.kde_layout_only_requested());
+        engine.client_context.preedit_text_supported = true;
+        engine.client_context.cursor_cell_width = 8;
+        let probe = engine
+            .kde_blank_field_probe()
+            .expect("verify terminal through X11");
+        assert_eq!(probe.terminal_purpose, Some(IBUS_INPUT_PURPOSE_TERMINAL));
+        assert!(!engine.kde_layout_only_requested());
+        assert!(engine.client_context.terminal_focus_receipt.is_none());
+        engine.committed_tail.buffer = "typed".into();
+        assert!(engine.kde_blank_field_probe().is_none());
+        engine.committed_tail.buffer.clear();
         engine.client_context.terminal_focus_receipt = Some("old field".into());
+        assert!(engine.kde_blank_field_probe().is_none());
         assert!(!engine.kde_layout_only_requested());
         engine.client_context.terminal_focus_receipt = engine.terminal_input_focus_receipt();
         assert!(!engine.fresh_exact_manual_source_read_allowed());

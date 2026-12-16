@@ -83,11 +83,19 @@ pub(super) fn activate_fragment_word_mode_for_exact_replay(
         .map(ExactReplayLayoutHandoff::FragmentWordMode)
 }
 
+/// An issued edit keeps its engine path throughout settlement. A queued
+/// gesture has no issued path yet and must use the ordinary limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum IssuedTail<'a> {
+    Direct(&'a str),
+    RemoteBatch(&'a str),
+}
+
 pub(super) fn wait_for_ime_committed_tail_settlement(
     expected_tail: &str,
     expected_layout_is_ru: bool,
     lease: &ImeDelegatedTailLease,
-    target_path: Option<&str>,
+    target: Option<IssuedTail<'_>>,
     input_processed: impl FnMut() -> Result<bool, String>,
     verify_focus: impl FnMut() -> Result<(), String>,
     readback_matches: impl Fn(&str, &str) -> bool,
@@ -96,7 +104,7 @@ pub(super) fn wait_for_ime_committed_tail_settlement(
         expected_tail,
         expected_layout_is_ru,
         lease,
-        target_path,
+        target,
         input_processed,
         verify_focus,
         readback_matches,

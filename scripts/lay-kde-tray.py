@@ -108,6 +108,12 @@ def terminal_coordinates(screens: list[Any], rect: list[int]) -> tuple[Any, int,
     return None
 
 
+def field_hint_line(y: int, height: int, theme_height: int) -> tuple[int, int]:
+    """GTK can report the whole entry where Qt reports one line."""
+    line = min(height, theme_height)
+    return y + (height - line) // 2, line
+
+
 def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: int,
                       scale: float = 1.0) -> int | None:
     """Keep the suffix in the measured terminal grid, including its background."""
@@ -637,14 +643,19 @@ def main() -> int:
             span = (fit_terminal_hint(font, QFontMetricsF, frame["text"], width, height, scale)
                     if terminal else None)
             height = max(1, round(height / scale))
-            # A tall Entry may report its full area as the cursor rectangle.
-            # QLabel centers the ordinary theme font within that area.
-            if span is None and height <= QFontMetrics(font).height() * 2:
+            ordinary = not terminal and frame.get("suffix_style") is None
+            theme_height = QFontMetrics(font).height()
+            if ordinary:
+                y, height = field_hint_line(y, height, theme_height)
+                if height < theme_height:
+                    font.setPixelSize(max(1, int(height * 0.78)))
+            elif span is None and height <= theme_height * 2:
                 font.setPixelSize(max(8, int(height * 0.78)))
             self.label.setFont(font)
             border = "1px solid #777777" if frame.get("outlined", False) else "none"
+            background = "#cfe4ff" if ordinary else "#ffffff"
             self.label.setStyleSheet(
-                f"color: #000000; background: #ffffff; border: {border}; margin: 0; padding: 0;"
+                f"color: #000000; background: {background}; border: {border}; margin: 0; padding: 0;"
             )
             self.label.setText(frame["text"])
             metrics = QFontMetrics(font)

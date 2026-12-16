@@ -198,6 +198,16 @@ class KdeImeStartupTests(unittest.TestCase):
         self.assertTrue(all(c[0] == 'systemctl' for c in calls))
 
 
+class FieldHintTests(unittest.TestCase):
+    def test_widget_height_does_not_scale_up_text(self):
+        import runpy
+        line = runpy.run_path(str(ROOT / 'scripts/lay-kde-tray.py'))['field_hint_line']
+        self.assertEqual(line(382, 32, 16), (390, 16))
+        self.assertEqual(line(390, 16, 16), (390, 16))
+        self.assertEqual(line(120, 12, 16), (120, 12))
+        self.assertEqual(line(-50, 37, 17), (-40, 17))
+
+
 class TerminalHintTests(unittest.TestCase):
     def test_x11_terminal_grid_preserves_screen_origin_and_never_rounds_over_typed_text(self):
         import runpy

@@ -326,6 +326,41 @@ fn v27_race_fault_and_space_effect_matrix() {
 }
 
 #[test]
+fn space_consumer_does_not_invalidate_a_busy_current_request() {
+    let config = exact_config();
+    let frame = identity("/engine/space", "first", 17, "ghbdtn", &config);
+    let other = identity("/engine/space", "second", 17, "ghbdtn", &config);
+    let worker = worker_with_terminal(frame.clone(), 42);
+    assert!(!worker.needs_space_preparation(&frame));
+    assert!(worker.needs_space_preparation(&other));
+    {
+        let _held = worker.state.0.lock().expect("controlled contention");
+        assert!(!worker.needs_space_preparation(&frame));
+        assert!(!worker.needs_space_preparation(&other));
+    }
+    assert_eq!(worker.latest_request_generation.load(Ordering::Acquire), 42);
+    assert!(matches!(
+        worker.take(&other).lookup,
+        SpaceAutocorrectLookup::Stale
+    ));
+    assert!(matches!(
+        worker.take(&frame).lookup,
+        SpaceAutocorrectLookup::NoApply(PreparedNoApplyStage::Rank)
+    ));
+    assert!(worker.needs_space_preparation(&frame));
+
+    let obsolete = worker_with_terminal(frame.clone(), 48);
+    obsolete
+        .latest_request_generation
+        .store(49, Ordering::Release);
+    assert!(obsolete.needs_space_preparation(&frame));
+    assert!(matches!(
+        obsolete.take(&frame).lookup,
+        SpaceAutocorrectLookup::Stale
+    ));
+}
+
+#[test]
 fn equal_slot_reuse_rechecks_material_generation_under_the_slot_lock() {
     let config = exact_config();
     let current = identity("/engine/material-recheck", "focus", 17, "ghbdtn", &config);

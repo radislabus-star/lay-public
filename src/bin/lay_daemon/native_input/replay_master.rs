@@ -34,6 +34,7 @@ pub(super) struct ReplayMaster {
     core_pointer: u16,
     name: String,
     pub maps: Option<super::mapping::Maps>,
+    pub browser: Option<super::xrdp_browser::Target>,
     pub held: BTreeSet<u8>,
     pub event_type: u8,
 }
@@ -145,6 +146,7 @@ impl ReplayMaster {
             source: 0,
             pointer: 0,
             maps: None,
+            browser: None,
             held: BTreeSet::new(),
             event_type,
         })
@@ -342,6 +344,11 @@ impl ReplayMaster {
     }
 
     pub fn deactivate(&mut self) -> io::Result<()> {
+        if self.browser.take().is_some() {
+            // Directed events have no X server key-down state to release.
+            self.held.clear();
+            self.maps = None;
+        }
         if self.keyboard == 0 {
             return Ok(());
         }

@@ -14,6 +14,7 @@ enum Change {
 
 #[derive(Default)]
 struct Faults {
+    xrdp: bool,
     false_group: bool,
     unchanged_group: bool,
     engine_error: bool,
@@ -67,6 +68,10 @@ fn change(world: &mut World, event: Change) {
 }
 
 impl Io for Fake {
+    fn xrdp_layout_follower(&self) -> bool {
+        self.borrow().faults.xrdp
+    }
+
     fn window(&self, expected: &str) -> Result<(), String> {
         let mut w = self.borrow_mut();
         w.observations.push("window");
@@ -167,6 +172,23 @@ fn configured_replay_with_divergent_ready_group_refuses_before_mutation() {
 #[test]
 fn both_directions_verify_actual_mode_and_restore_once_through_original_backend() {
     for initial in [false, true] {
+        let remote = backend(initial);
+        remote.borrow_mut().faults.xrdp = true;
+        let handoff = begin(&remote, initial).unwrap();
+        assert_eq!(remote.borrow().mode, !initial);
+        handoff.restore_once().unwrap();
+        assert_eq!(remote.borrow().mode, initial);
+        assert_eq!(
+            remote.borrow().mutations,
+            [
+                format!("engine:{}", ime_target_engine(!initial)),
+                format!("group:{}", u32::from(!initial)),
+                format!("engine:{}", ime_target_engine(initial)),
+                format!("group:{}", u32::from(initial))
+            ]
+        );
+        assert!(handoff.restore_once().is_err());
+
         let io = backend(initial);
         let handoff = begin(&io, initial).unwrap();
         assert_eq!(io.borrow().snapshot.index, u32::from(!initial));
@@ -218,6 +240,18 @@ fn mismatched_initial_group_engine_decoder_or_service_refuses_before_mutation() 
 #[test]
 fn false_or_wrong_group_readback_never_advances_to_engine_mutation() {
     for false_reply in [false, true] {
+        let remote = backend(true);
+        remote.borrow_mut().faults.xrdp = true;
+        remote.borrow_mut().faults.false_group = false_reply;
+        remote.borrow_mut().faults.unchanged_group = !false_reply;
+        assert!(begin(&remote, true).is_err());
+        assert_eq!(remote.borrow().snapshot.index, 1);
+        assert!(remote.borrow().mode);
+        assert_eq!(
+            remote.borrow().mutations,
+            ["engine:lay-ime-us", "group:0", "engine:lay-ime-ru"]
+        );
+
         let io = backend(true);
         io.borrow_mut().faults.false_group = false_reply;
         io.borrow_mut().faults.unchanged_group = !false_reply;

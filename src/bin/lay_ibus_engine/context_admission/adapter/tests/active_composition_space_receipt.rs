@@ -285,6 +285,114 @@ async fn compose_owned_append_before_caret_echo(backend: &str) -> (Harness, LayI
 }
 
 #[test]
+fn kde_firefox_stock_queued_reset_requires_one_exact_adjacent_whole_word() {
+    for case in [
+        "ordered",
+        "cyrillic",
+        "no_confirmation",
+        "another_reset",
+        "other_client",
+        "other_backend",
+        "other_prefix",
+        "selection",
+        "early_caret",
+        "changed_final",
+        "repeated_token",
+        "focus_loss",
+    ] {
+        zbus::block_on(bounded(async {
+            let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+            let keys = if case == "cyrillic" {
+                [('п', 0), ('р', 0), ('и', 0), ('в', 0), ('е', 0), ('т', 0)]
+            } else {
+                [
+                    ('a', 30),
+                    ('b', 48),
+                    ('c', 46),
+                    ('d', 32),
+                    ('e', 18),
+                    ('f', 33),
+                ]
+            };
+            let mut engine = initial_observed_tail_reset_with_capabilities(
+                &mut harness,
+                165_000,
+                &keys[..4],
+                Some(41),
+            )
+            .await;
+            engine.config.layout_backend = if case == "other_backend" {
+                "gnome"
+            } else {
+                "kde"
+            }
+            .into();
+            let text = |length| keys[..length].iter().map(|k| k.0).collect::<String>();
+            if case != "no_confirmation" {
+                exact_surrounding_receipt(&mut harness, &mut engine, &text(4)).await;
+                assert!(engine.context_reset_rereceipt_exact_manual_handoff_allowed());
+            }
+            for (i, &(ch, code)) in keys[4..].iter().enumerate() {
+                strict_prefix_v10_literal_key(
+                    &mut harness,
+                    &mut engine,
+                    165_010 + 2 * i as u32,
+                    ch,
+                    code,
+                )
+                .await;
+            }
+            let epoch = engine.committed_tail.epoch;
+            actual_reset(&mut harness, &mut engine, 165_014, false).await;
+            if case == "another_reset" {
+                actual_reset(&mut harness, &mut engine, 165_015, false).await;
+            }
+            let prefix = if case == "other_prefix" {
+                "x abcde".into()
+            } else {
+                text(5)
+            };
+            let caret = prefix.chars().count() as u32 - u32::from(case == "early_caret");
+            let partial =
+                SurroundingTextSnapshot::new(prefix, caret, caret - u32::from(case == "selection"));
+            // Supply only the identified stock Firefox foreground fact.
+            engine.observe_external_surrounding_text_for_owned_erasure(
+                Some(partial),
+                case != "other_client",
+            );
+            assert!(
+                !engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                "{case}"
+            );
+            assert!(!engine.context_allows_manual_toggle(), "{case}");
+            cycle09_assert_no_local_text_effect(&mut harness).await;
+            if case == "focus_loss" {
+                actual_focus_out(&mut harness, &mut engine, 165_016).await;
+            }
+            let actual = match case {
+                "changed_final" => "abcdeg".into(),
+                "repeated_token" => "abcde abcdef".into(),
+                _ => text(6),
+            };
+            exact_surrounding_receipt(&mut harness, &mut engine, &actual).await;
+            let expected = matches!(case, "ordered" | "cyrillic");
+            assert_eq!(
+                engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                expected,
+                "{case}"
+            );
+            if expected {
+                assert_eq!(engine.committed_tail.epoch, epoch);
+                assert_eq!(engine.committed_tail.buffer, text(6));
+            } else {
+                assert!(!engine.context_allows_manual_toggle(), "{case}");
+            }
+            cycle09_assert_no_local_text_effect(&mut harness).await;
+        }));
+    }
+}
+
+#[test]
 fn kde_firefox_queued_owned_append_requires_final_whole_actual_receipt() {
     for intermediate_caret in [false, true] {
         zbus::block_on(bounded(async {
@@ -1000,6 +1108,70 @@ async fn accept_owned_completion(
     cycle09_assert_no_local_text_effect(&mut harness).await;
     assert_eq!(engine.committed_tail.buffer, "abcdef ");
     (harness, engine)
+}
+
+#[test]
+fn firefox_first_committed_letter_can_only_reflow_its_own_previous_space() {
+    zbus::block_on(bounded(async {
+        for (backend, firefox, field, cursor, anchor, accept) in [
+            ("kde", true, "abc d", 5, 5, true),
+            ("kde", false, "abc d", 5, 5, false),
+            ("gnome", true, "abc d", 5, 5, false),
+            ("kde", true, "xbc d", 5, 5, false),
+            ("kde", true, "abc z", 5, 5, false),
+            ("kde", true, "abc  d", 6, 6, false),
+            ("kde", true, "abc d", 5, 3, false),
+            ("kde", true, "abc d", 4, 4, false),
+            ("kde", true, "abc d!", 5, 5, false),
+        ] {
+            let (harness, engine) = compose_owned_word_with_initial_snapshot(None, 41).await;
+            let (mut h, mut e) = commit_owned_space(harness, engine).await;
+            cycle09_surrounding_receipt(&mut h, &mut e, "abc\u{a0}", 4, 4).await;
+            assert_eq!(e.committed_tail.buffer, "abc\u{a0}");
+            e.config.layout_backend = backend.into();
+            let mut serial = 159_800;
+            assert!(legacy_key(&mut h, &mut e, serial, 'd' as u32, 32, 0).await);
+            serial += 1;
+            let (_, commits) = drain_output_to_text_proof(&mut h).await;
+            if backend == "gnome" {
+                // This client keeps the following letter in preedit. A
+                // committed-letter observation must not take ownership.
+                assert!(commits.is_empty());
+                assert_eq!(e.composition.buffer, "d");
+                assert_eq!(e.committed_tail.buffer, "abc\u{a0}d");
+                assert!(
+                    !e.kde_firefox_first_append_reflows_space(&SurroundingTextSnapshot::new(
+                        field.into(),
+                        cursor,
+                        anchor
+                    ))
+                );
+                continue;
+            }
+            assert_eq!(commits, ["d"], "{field:?} {backend}");
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+            assert_eq!(e.committed_tail.buffer, "abc\u{a0}d");
+            let epoch = e.committed_tail.epoch;
+            e.observe_external_surrounding_text_for_owned_erasure(
+                Some(SurroundingTextSnapshot::new(field.into(), cursor, anchor)),
+                firefox,
+            );
+            if accept {
+                assert!(e
+                    .context_reset_rereceipt
+                    .as_ref()
+                    .is_some_and(|p| p.confirmed));
+                assert_eq!(e.committed_tail.buffer, "abc d");
+                assert_eq!(e.committed_tail.epoch, epoch);
+                let shared = e.shared.lock().unwrap();
+                assert_eq!(shared.handoff_tail_buffer, "abc d");
+                assert_eq!(shared.handoff_tail_epoch, epoch);
+            } else {
+                assert_ne!(e.committed_tail.buffer, "abc d", "{field:?} {backend}");
+            }
+            cycle09_assert_no_local_text_effect(&mut h).await;
+        }
+    }));
 }
 
 #[test]

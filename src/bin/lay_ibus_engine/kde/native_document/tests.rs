@@ -601,6 +601,7 @@ fn observed_native_engine_with_component(
         owner_lease: engine.client_context.runtime_owner_lease_identity,
         layout_generation: engine.layout_gesture.layout_generation,
         tail_epoch: engine.committed_tail.epoch,
+        closed_manual: false,
         observer: None,
         last_display_frame: None,
         hint_geometry: None,
@@ -2134,6 +2135,80 @@ fn native_document_known_active_word_manual_keeps_its_exact_span_and_live_owner(
         assert_eq!(engine.context_word_scope, scope, "{changed}");
         assert_eq!(engine.context_token, token, "{changed}");
         assert_eq!(engine.committed_tail.epoch, epoch, "{changed}");
+    }
+
+    // The local mirror after Tab cannot stand in for the text of the
+    // editable control. No capability 32 or callback is manufactured.
+    for (tail, observed, expected) in [
+        ("готово ", "готово ", true),
+        ("готово ", "готово\u{a0}", true),
+        ("привет проверка ", "привет проверка\u{a0}", true),
+        ("привет проверка ", "привет\u{a0}проверка\u{a0}", false),
+        ("готово ", "готово\t", false),
+        ("готово ", "готово  ", false),
+        ("привет проверка ", "привет проверка ", true),
+        ("готово ", "неготово ", false),
+        ("готово ", "готова ", false),
+        ("привет проверка ", "другое проверка ", false),
+        (" ", " ", false),
+    ] {
+        let (mut engine, binding) =
+            observed_native_engine_with_completeness(WordCompleteness::KnownStart);
+        engine.set_client_capabilities(9);
+        engine.committed_tail.buffer = tail.into();
+        {
+            let mut shared = engine.shared.lock().unwrap();
+            shared.handoff_tail_buffer = tail.into();
+            shared.handoff_tail_epoch = engine.committed_tail.epoch;
+        }
+        let n = observed.chars().count() as u32;
+        let snapshot = SurroundingTextSnapshot::new(observed.into(), n, n);
+        engine.client_context.native_document_binding = None;
+        engine.client_context.surrounding_text_snapshot = Some(snapshot.clone());
+        assert!(!engine.native_manual_word_is_current());
+        let mut binding = binding.for_result(&engine);
+        binding.closed_manual = true;
+        let installed = engine.install_native_document(Observation { binding, snapshot });
+        assert_eq!(installed, expected, "{observed}");
+        assert_eq!(
+            engine.native_manual_word_is_current(),
+            expected,
+            "{observed}"
+        );
+        assert_eq!(
+            engine.committed_tail.buffer,
+            if expected { observed } else { tail }
+        );
+        assert_eq!(
+            engine.shared.lock().unwrap().handoff_tail_buffer,
+            engine.committed_tail.buffer
+        );
+        if !installed {
+            assert!(engine.client_context.native_document_binding.is_none());
+            continue;
+        }
+        let bound = engine
+            .client_context
+            .native_document_binding
+            .as_mut()
+            .unwrap();
+        bound.closed_manual = false;
+        assert!(!engine.native_manual_word_is_current());
+        engine
+            .client_context
+            .native_document_binding
+            .as_mut()
+            .unwrap()
+            .closed_manual = true;
+        assert!(!engine.client_context.surrounding_text_supported);
+        assert!(!engine.client_context.surrounding_text_callback_observed);
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(observed.into(), n, 0));
+        assert!(!engine.native_manual_word_is_current());
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(observed.into(), n, n));
+        engine.client_context.focus_serial += 1;
+        assert!(!engine.native_manual_word_is_current());
     }
 }
 
@@ -3682,6 +3757,151 @@ fn native_document_identity_or_selection_loss_cannot_retain_subscription() {
     engine.client_context.focus_serial += 1;
     assert!(!engine.native_observation_failed("native_deadline"));
     assert!(!observer::current(&engine, &binding));
+}
+
+#[test]
+fn chrome_closed_manual_selection_during_own_mode_change_is_inert() {
+    for case in [
+        "to_ru",
+        "to_us",
+        "immediate_ru",
+        "immediate_us",
+        "mismatched_shared_epoch",
+        "mismatched_shared_text",
+        "extra_publication",
+        "automatic_layout_disabled",
+        "different_activation",
+        "post_dispatch_layout",
+        "wrong_dispatch",
+        "wrong_tail",
+        "not_manual",
+        "stale_focus",
+        "field",
+        "selection_only",
+    ] {
+        let to_ru = !matches!(case, "to_us" | "immediate_us");
+        let immediate = matches!(
+            case,
+            "immediate_ru"
+                | "immediate_us"
+                | "mismatched_shared_epoch"
+                | "mismatched_shared_text"
+                | "extra_publication"
+                | "automatic_layout_disabled"
+        );
+        let (mut engine, mut binding) = observed_native_engine_with_component(
+            crate::context_admission::WordCompleteness::KnownStart,
+            if immediate && to_ru {
+                "lay-ime-ru"
+            } else {
+                "lay-ime-us"
+            },
+        );
+        engine.set_client_capabilities(9);
+        engine.layout_gesture.layout_is_ru = !to_ru;
+        binding.closed_manual = case != "not_manual";
+        engine.client_context.native_document_binding = Some(binding.clone());
+        engine.client_context.surrounding_text_snapshot = None;
+        let target = if to_ru { "привет " } else { "ghbdtn " };
+        engine.committed_tail.buffer = target.into();
+        engine.publish_tail_handoff();
+        assert_eq!(
+            binding.tail_epoch.wrapping_add(1),
+            engine.committed_tail.epoch
+        );
+        let now = Instant::now();
+        if immediate {
+            // Same order as the immediate committed-tail dispatch. Match the
+            // factory to the result to avoid starting a background switch.
+            engine.config.auto_switch_layout = true;
+            engine.sync_layout_after_committed_text(target, "committed_tail_immediate");
+            assert_eq!(
+                binding.tail_epoch.wrapping_add(2),
+                engine.committed_tail.epoch
+            );
+            assert_eq!(engine.layout_gesture.layout_is_ru, to_ru);
+            if case == "extra_publication" {
+                assert!(engine.publish_tail_handoff());
+            }
+        }
+        engine.committed_tail.recent_replace = Some(crate::engine::RecentCommittedTailReplace {
+            backspaces: 7,
+            text: target.into(),
+            at: now,
+        });
+        if !immediate {
+            engine.set_layout_is_ru(to_ru);
+        }
+        let result = SurroundingTextSnapshot::new(target.into(), 7, 7);
+        engine.arm_exact_visible_postcondition_from_surrounding_dispatch(
+            now,
+            None,
+            None,
+            result.clone(),
+        );
+        let token = engine.context_token.clone();
+        let expected = binding.for_result(&engine);
+        assert!(expected.is_current(&engine));
+        assert!(!observer::current(&engine, &binding));
+        match case {
+            "mismatched_shared_epoch" => {
+                engine.shared.lock().unwrap().handoff_tail_epoch = binding.tail_epoch;
+            }
+            "mismatched_shared_text" => engine.shared.lock().unwrap().handoff_tail_buffer.push('x'),
+            "automatic_layout_disabled" => engine.config.auto_switch_layout = false,
+            "different_activation" => engine.shared.lock().unwrap().active_path = None,
+            "post_dispatch_layout" => engine.set_layout_is_ru(!to_ru),
+            "wrong_dispatch" => {
+                engine.committed_tail.recent_replace.as_mut().unwrap().at -= Duration::from_secs(1)
+            }
+            "wrong_tail" => engine.committed_tail.buffer.push('x'),
+            "stale_focus" => engine.client_context.focus_serial += 1,
+            "field" => {
+                engine
+                    .client_context
+                    .native_document_binding
+                    .as_mut()
+                    .unwrap()
+                    .identity
+                    .field = "/other".try_into().unwrap()
+            }
+            "selection_only" => engine.committed_tail.pending_visible_postcondition = None,
+            _ => {}
+        }
+        let wait = engine.native_observation_failed("native_selection_present");
+        assert_eq!(
+            wait,
+            matches!(case, "to_ru" | "to_us" | "immediate_ru" | "immediate_us"),
+            "{case}"
+        );
+        assert!(!observer::current(&engine, &binding));
+        assert!(!engine.native_document_is_current());
+        assert_eq!(
+            engine.text_target_edit_route(7),
+            TextTargetEditRoute::Unsupported
+        );
+        if wait {
+            assert_eq!(engine.context_token, token);
+            let pending = engine
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .unwrap();
+            assert_eq!(pending.dispatched_at, now);
+            assert_eq!(pending.expected_external_snapshot, Some(result.clone()));
+            assert!(engine.install_native_document(Observation {
+                binding: expected,
+                snapshot: result
+            }));
+            engine.observe_native_document_postcondition();
+            assert!(engine
+                .committed_tail
+                .pending_visible_postcondition
+                .is_none());
+        } else {
+            assert!(engine.client_context.native_document_binding.is_none());
+        }
+    }
 }
 
 #[test]

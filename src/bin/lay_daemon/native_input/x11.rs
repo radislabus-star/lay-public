@@ -29,6 +29,8 @@ mod keymap;
 mod mapping;
 #[path = "replay_master.rs"]
 mod replay_master;
+#[path = "../kde/xrdp_browser.rs"]
+mod xrdp_browser;
 #[path = "../kde/xrdp_keyboard.rs"]
 mod xrdp_keyboard;
 const BATCH: usize = 512;
@@ -462,6 +464,15 @@ impl Input {
         self.grab_with_client_focus(kde_client_focus::required(crate::active_layout_backend()))
     }
 
+    pub(crate) fn grab_for_left_shift(&mut self) -> io::Result<()> {
+        if !self.xrdp || !kde_client_focus::required(crate::active_layout_backend()) {
+            return self.grab();
+        }
+        // The XRDP keyboard has its own server peer. Never create a second
+        // master or detach the original keyboard, even on a failed probe.
+        self.freeze_original(false)
+    }
+
     fn transient_grab_refusal(&self, stage: &str) -> io::Error {
         if crate::active_layout_backend() == lay::desktop::LayoutBackend::Kde
             && lay::config::runtime_debug_action_log()
@@ -489,12 +500,14 @@ impl Input {
     }
 
     fn grab_with_client_focus(&mut self, retain_client_focus: bool) -> io::Result<()> {
-        // OBS-30 and OBS-35: the experimental XRDP input source must never
-        // open a replay master on this desktop. Keep the existing XTEST
-        // hosts unchanged. Reject before freezing a key or acquiring a grab.
+        // Automatic edits and other triggers have no XRDP frame proof.
         if self.xrdp {
             return Err(self.transient_grab_refusal("kde_xrdp_replay_unverified"));
         }
+        self.freeze_original(retain_client_focus)
+    }
+
+    fn freeze_original(&mut self, retain_client_focus: bool) -> io::Result<()> {
         let acquisition_epoch = self.epoch.load(Ordering::Acquire);
         if self.grabbed || self.batch_pending || !self.pending.is_empty() {
             return Err(self.transient_grab_refusal("busy_input"));
@@ -526,7 +539,17 @@ impl Input {
         if focus <= 1 {
             return Err(err("X11 input has no concrete focused window"));
         }
-        let mut prepared_maps = if retain_client_focus {
+        let browser = if self.xrdp {
+            Some(
+                xrdp_browser::Target::acquire(&self.conn, focus)
+                    .ok_or_else(|| self.transient_grab_refusal("kde_xrdp_unverified_window"))?,
+            )
+        } else {
+            None
+        };
+        let mut prepared_maps = if browser.is_some() {
+            Some(mapping::Maps::new(&self.conn, [self.core, self.source])?)
+        } else if retain_client_focus {
             let prepared = (|| {
                 let maps = self.prepare_replay()?;
                 let mut replay = self.replay.lock().map_err(err)?;
@@ -607,7 +630,12 @@ impl Input {
                 return Err(self.transient_grab_refusal("acquisition_boundary"));
             }
             if let Some(maps) = prepared_maps.take() {
-                self.replay.lock().map_err(err)?.maps = Some(maps);
+                let mut replay = self.replay.lock().map_err(err)?;
+                if let Some(target) = browser {
+                    target.validate(&replay.conn)?;
+                    replay.browser = Some(target);
+                }
+                replay.maps = Some(maps);
             } else {
                 self.activate_replay()?;
             }
@@ -819,7 +847,8 @@ fn own_hierarchy(event: &Event, ids: &[u16]) -> bool {
 
 impl Output {
     fn prepare(&self, replay: &replay_master::ReplayMaster) -> io::Result<()> {
-        if !self.valid.load(Ordering::Acquire) || replay.keyboard == 0 {
+        if !self.valid.load(Ordering::Acquire) || (replay.keyboard == 0 && replay.browser.is_none())
+        {
             return Err(err("X11 replay requires an active isolated edit"));
         }
         replay.validate_owner()?;
@@ -841,6 +870,12 @@ impl Output {
         if !drained {
             self.valid.store(false, Ordering::Release);
             return Err(err("X11 output event budget exceeded"));
+        }
+        if replay.browser.is_some() {
+            if replay.keyboard != 0 {
+                return Err(err("conflicting X11 output device"));
+            }
+            return maps.prepare_output(&replay.conn, !replay.held.is_empty());
         }
         replay.with_owned_devices(|| {
             if let Err(error) = maps.prepare_output(&replay.conn, !replay.held.is_empty()) {
@@ -916,21 +951,25 @@ impl Output {
             if event.value() == 0 && !replay.held.contains(&code) {
                 continue;
             }
-            replay.with_owned_devices(|| {
-                xtest::fake_input(
-                    &replay.conn,
-                    replay.event_type + u8::from(event.value() == 0),
-                    code,
-                    x11rb::CURRENT_TIME,
-                    replay.root,
-                    0,
-                    0,
-                    replay.source,
-                )
-                .map_err(err)?
-                .check()
-                .map_err(err)
-            })?;
+            if let Some(target) = replay.browser.as_ref() {
+                target.send(&replay, &self.keys, code, event.value())?;
+            } else {
+                replay.with_owned_devices(|| {
+                    xtest::fake_input(
+                        &replay.conn,
+                        replay.event_type + u8::from(event.value() == 0),
+                        code,
+                        x11rb::CURRENT_TIME,
+                        replay.root,
+                        0,
+                        0,
+                        replay.source,
+                    )
+                    .map_err(err)?
+                    .check()
+                    .map_err(err)
+                })?;
+            }
             if event.value() == 0 {
                 replay.held.remove(&code);
             } else {

@@ -5199,6 +5199,17 @@ fn td121_visible_tail_denial_is_passive_until_the_exact_callback_settles() {
             assert!(harness.observer.process_next().await.unwrap());
         }))
         .await;
+        // A processing probe can cross the same received, unsettled callback.
+        // It must neither acknowledge an edit nor abort an issued key batch.
+        let (processed, ()) = bounded(future::zip(
+            read_bridge.native_replay_processed_v1_inner(initial.3, path.clone(), initial.2),
+            async {
+                serve_ping_and_marker(&mut harness.peer).await;
+                assert!(harness.observer.process_next().await.unwrap());
+            },
+        ))
+        .await;
+        assert!(!processed.expect("a refused processing read is unconfirmed"));
         cycle09_assert_no_local_text_effect(&mut harness).await;
         engine = cycle09_take_registered_engine(&harness, &path).await;
         assert_eq!(

@@ -62,11 +62,19 @@ mod plasma_desktop;
 
 /// A blank GTK entry may not repeat an empty callback. Plasma Desktop
 /// has no editable field at all. Neither observation authorizes an edit.
-pub(super) async fn kde_confirm_layout_only(idle: bool) -> bool {
+pub(super) async fn kde_confirm_layout_only(idle: bool, terminal_purpose: Option<u32>) -> bool {
     let deadline = Instant::now() + Duration::from_millis(80);
     let result = bounded(deadline, async {
         let desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
-        if plasma_desktop::is_shell(desktop.pid) {
+        if let Some(class) = plasma_desktop::terminal_class(desktop.pid, terminal_purpose) {
+            let pid = desktop.pid;
+            if !blocking::unblock(move || plasma_desktop::terminal_focused(pid, class)).await {
+                return Err("native_terminal_mismatch");
+            }
+        } else if terminal_purpose == Some(crate::engine::IBUS_INPUT_PURPOSE_TERMINAL) {
+            // A terminal purpose is not proof of an editable document.
+            return Err("native_terminal_unverified");
+        } else if plasma_desktop::is_shell(desktop.pid) {
             let pid = desktop.pid;
             if !idle || !blocking::unblock(move || plasma_desktop::focused(pid)).await {
                 return Err("native_not_idle_desktop");
@@ -98,6 +106,46 @@ pub(super) async fn verify_manual_selection(
 }
 
 impl LayIbusEngine {
+    // WezTerm commits legacy preedit on Enter without providing cell
+    // geometry. A previous line must not become the next prompt's word.
+    // This observation can only retire the submitted line.
+    pub(crate) fn kde_committed_legacy_terminal_line(&self) -> bool {
+        let context = &self.client_context;
+        if !context.preedit_text_supported
+            || context.surrounding_text_supported
+            || context.exact_surrounding_refresh_available
+            || context.content_purpose != 0
+            || context.cursor_cell_width != 0
+            || context.native_document_binding.is_some()
+            || context.surrounding_text_callback_observed
+            || context.surrounding_text_snapshot.is_some()
+            || self.content_is_sensitive()
+            || self.live_context_token().is_none()
+            || self.committed_tail.buffer.is_empty()
+            || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
+        {
+            return false;
+        }
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let Ok(current) = crate::kde_focus::read_with_deadline(deadline, false) else {
+            return false;
+        };
+        let Ok(info) = serde_json::from_str::<serde_json::Value>(&current.info) else {
+            return false;
+        };
+        if current.identity.is_empty()
+            || info["wmClass"].as_str() != Some("org.wezfurlong.wezterm")
+            || !matches!(info["appId"].as_str(), Some("" | "org.wezfurlong.wezterm"))
+        {
+            return false;
+        }
+        info["pid"]
+            .as_u64()
+            .and_then(|pid| u32::try_from(pid).ok())
+            .and_then(|pid| plasma_desktop::terminal_class(pid, Some(0)))
+            .is_some()
+    }
+
     pub(crate) async fn kde_chrome_activation_deadline(
         backend: lay::desktop::LayoutBackend,
     ) -> Option<Instant> {
@@ -156,6 +204,8 @@ pub(crate) struct NativeDocumentBinding {
     owner_lease: u64,
     layout_generation: u64,
     tail_epoch: u64,
+    // Transport scope only. This read must never become an IBus capability.
+    closed_manual: bool,
     observer: Option<std::sync::Arc<observer::Subscription>>,
     // Coalesce display requests only. This never witnesses a document edit.
     last_display_frame: Option<crate::engine::InputFrameIdentity>,
@@ -526,7 +576,103 @@ impl LayIbusEngine {
         self.native_document_is_current()
             && !self.context_handoff_sealed
             && (self.current_external_snapshot_agrees_with_owned_tail()
-                || self.known_native_active_word_agrees())
+                || self.known_native_active_word_agrees()
+                || self.closed_manual_document_agrees())
+    }
+
+    fn closed_manual_document_agrees(&self) -> bool {
+        let context = &self.client_context;
+        !context.surrounding_text_supported
+            && context
+                .native_document_binding
+                .as_ref()
+                .is_some_and(|b| b.closed_manual)
+            && !context.surrounding_text_callback_observed
+            && !context.exact_surrounding_refresh_available
+            && self.context_word_is_known()
+            && context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| {
+                    client_observation::closed_word_matches(snapshot, &self.committed_tail.buffer)
+                })
+    }
+
+    /// Chrome can advertise capability 9 even after accepting a complete
+    /// word. Reuse its native reader for this explicit gesture only. The
+    /// reader authenticates the foreground PID, field, privacy and token.
+    pub(crate) async fn kde_observe_closed_manual_word(
+        &mut self,
+        output: &crate::output::EngineOutput<'_, '_>,
+    ) -> bool {
+        let context = &self.client_context;
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
+            || self.config.trigger != "double-lshift"
+            || context.surrounding_text_supported
+            || context.surrounding_text_callback_observed
+            || context.exact_surrounding_refresh_available
+            || context.native_document_binding.is_some()
+            || context.surrounding_text_snapshot.is_some()
+            || !context.preedit_text_supported
+            || self.uses_native_terminal_input()
+            || self.atomic.active
+            || self.atomic.speculation
+            || self.content_is_sensitive()
+            || self.context_handoff_sealed
+            || !self.context_word_is_known()
+            || self.has_live_composition_state()
+            || self.composition.legacy_word_preedit_active
+            || self.layout_gesture.pending_manual_toggle
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+            || !self.committed_tail.buffer.ends_with(' ')
+            || self
+                .shared
+                .lock()
+                .map_or(true, |s| s.pending_auto_undo.is_some())
+            || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
+            || std::env::var_os("XRDP_SESSION").is_none_or(|id| id.is_empty())
+        {
+            return true;
+        }
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let Ok(start) = super::desktop::kde::observe_focused_window_until(deadline) else {
+            return true;
+        };
+        if !crate::kde::chrome::supports_native_prefix(start.pid) {
+            return true;
+        }
+        let read = Box::pin(self.read_native_document_until(deadline, false)).await;
+        crate::trace::record(format!(
+            r#"{{"kind":"ibus_native_document","stage":"closed_manual","reason":"{}"}}"#,
+            read.as_ref().err().copied().unwrap_or("observed"),
+        ));
+        let Ok(mut observation) = read else {
+            return false;
+        };
+        observation.binding.closed_manual = true;
+        if !super::desktop::kde::native_window_continues(
+            &start,
+            &observation.binding.identity.desktop,
+        ) || !self.install_native_document(observation)
+        {
+            return false;
+        }
+        observer::arm(self, output).await;
+        let acquired = self.native_manual_word_is_current()
+            && self
+                .client_context
+                .native_document_binding
+                .as_ref()
+                .is_some_and(|binding| {
+                    observer::current(self, binding) && !observer::needs_subscription(self, binding)
+                });
+        if !acquired {
+            self.client_context.native_document_binding = None;
+            self.client_context.surrounding_text_snapshot = None;
+        }
+        acquired
     }
 
     fn known_native_active_word_agrees(&self) -> bool {
@@ -669,6 +815,7 @@ impl LayIbusEngine {
                 owner_lease: self.client_context.runtime_owner_lease_identity,
                 layout_generation: self.layout_gesture.layout_generation,
                 tail_epoch: self.committed_tail.epoch,
+                closed_manual: false,
                 observer: None,
                 last_display_frame: None,
                 hint_geometry,
@@ -792,6 +939,26 @@ impl LayIbusEngine {
                     && previous.owner_lease == observation.binding.owner_lease
                     && previous.layout_generation == observation.binding.layout_generation
             });
+        let closed_request = observation.binding.closed_manual
+            && self.client_context.native_document_binding.is_none()
+            && self.committed_tail.pending_visible_postcondition.is_none();
+        let reflow = closed_request
+            && client_observation::closed_space_reflow(
+                &observation.snapshot,
+                &self.committed_tail.buffer,
+            );
+        if closed_request
+            && !reflow
+            && !client_observation::closed_word_matches(
+                &observation.snapshot,
+                &self.committed_tail.buffer,
+            )
+        {
+            crate::trace::record(
+                r#"{"kind":"ibus_native_document","stage":"closed_manual","reason":"surface_mismatch"}"#,
+            );
+            return false;
+        }
         self.client_context.native_document_binding = Some(observation.binding);
         if same_native_input_owner {
             self.acknowledge_native_word_separator_reflow(&observation.snapshot);
@@ -802,6 +969,14 @@ impl LayIbusEngine {
         // and geometry; changed input/owner/text/caret keeps the ordinary path.
         if !unchanged_snapshot {
             self.observe_document_snapshot(Some(observation.snapshot));
+        }
+        if reflow && !self.acknowledge_native_closing_space() {
+            self.client_context.native_document_binding = None;
+            self.client_context.surrounding_text_snapshot = None;
+            crate::trace::record(
+                r#"{"kind":"ibus_native_document","stage":"closed_manual","reason":"unconfirmed_space"}"#,
+            );
+            return false;
         }
         if same_native_input_owner {
             self.acknowledge_native_closing_space();
@@ -853,6 +1028,53 @@ impl LayIbusEngine {
         {
             self.composition.word_input_mode = Some(crate::engine::WordInputMode::ManagedCommit);
         }
+    }
+
+    // A caps-9 manual edit can change the decoder before Chrome publishes
+    // the replacement. The source subscription is then stale. It cannot
+    // confirm anything, but its delayed selection is not a new input owner.
+    fn closed_manual_selection_in_flight(&self, source: &NativeDocumentBinding) -> bool {
+        let Some(pending) = self.committed_tail.pending_visible_postcondition.as_ref() else {
+            return false;
+        };
+        let Some(result) = pending.native_document.as_ref() else {
+            return false;
+        };
+        // The immediate layout path republishes the same committed tail
+        // before arming the result. A second publication is only a reason
+        // to keep waiting if that exact handoff still belongs to this edit.
+        let first = source.tail_epoch.wrapping_add(1);
+        let republished =
+            self.config.auto_switch_layout && first.wrapping_add(1) == result.tail_epoch;
+        source.closed_manual
+            && result.closed_manual
+            && !self.client_context.surrounding_text_supported
+            && !self.client_context.surrounding_text_callback_observed
+            && !self.client_context.exact_surrounding_refresh_available
+            && source.layout_generation != result.layout_generation
+            && (first == result.tail_epoch || republished)
+            && source.token == result.token
+            && source.for_result(self).same_observation_owner(result)
+            && pending.expected_suffix == self.committed_tail.buffer
+            && pending.layout_sync_text.is_none()
+            && pending.space_boundary_commit.is_none()
+            && pending.dispatched_at.elapsed() <= OBSERVATION_BUDGET
+            && self
+                .committed_tail
+                .recent_replace
+                .as_ref()
+                .is_some_and(|edit| {
+                    edit.at == pending.dispatched_at
+                        && edit.backspaces > 0
+                        && !edit.text.is_empty()
+                        && pending.expected_suffix.ends_with(&edit.text)
+                })
+            && self.shared.lock().is_ok_and(|s| {
+                s.active_path.as_deref() == Some(self.path.as_str())
+                    && (!republished
+                        || (s.handoff_tail_epoch == result.tail_epoch
+                            && s.handoff_tail_buffer == pending.expected_suffix))
+            })
     }
 
     fn native_observation_failed(&mut self, reason: &str) -> bool {
@@ -913,6 +1135,8 @@ impl LayIbusEngine {
                     .is_some_and(|binding| {
                         refused_at = "notification_owner";
                         observer::current(self, binding)
+                            || (awaiting_native_selection
+                                && self.closed_manual_selection_in_flight(binding))
                     })
             };
         if crate::trace::enabled() && transient_read {
@@ -1047,11 +1271,15 @@ impl super::WindowInteraction {
         // Bound the entire observation/transfer frame, including the existing
         // literal-commit helper, before it enters enclosing focus/key futures.
         Box::pin(async move {
+        let closing_manual = !engine.client_context.surrounding_text_supported
+            && engine.client_context.native_document_binding.as_ref().is_some_and(|b| b.closed_manual)
+            && engine.committed_tail.pending_visible_postcondition.as_ref()
+                .is_some_and(|pending| pending.native_document.as_ref().is_some_and(|b| b.closed_manual));
         if engine.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || engine.atomic.active
             || engine.content_is_sensitive()
             || engine.uses_native_terminal_input()
-            || !engine.client_context.surrounding_text_supported
+            || (!engine.client_context.surrounding_text_supported && !closing_manual)
             || engine.client_context.exact_surrounding_refresh_available
             || engine.client_context.surrounding_text_callback_observed
         {
@@ -1075,9 +1303,18 @@ impl super::WindowInteraction {
                 .unwrap_or("actual_document"),
         ));
         match observation {
-            Ok(observation) => {
+            Ok(mut observation) => {
+                observation.binding.closed_manual = closing_manual;
                 if !engine.install_native_document(observation) {
                     return Ok(false);
+                }
+                if closing_manual {
+                    engine.observe_native_document_postcondition();
+                    if engine.committed_tail.pending_visible_postcondition.is_none() {
+                        engine.client_context.native_document_binding = None;
+                        engine.client_context.surrounding_text_snapshot = None;
+                    }
+                    return Ok(true);
                 }
                 let boundary_applied = engine.apply_space_boundary_after_client_commit(output).await?;
                 if !boundary_applied {

@@ -1219,7 +1219,7 @@ impl ContextAdmissionAdapter {
             } if observed_owner == owner => *ticket,
             _ => return false,
         };
-        let Ok(mut reducer) = self.shared.reducer.lock() else {
+        let Ok(reducer) = self.shared.reducer.lock() else {
             return false;
         };
         if !reducer.is_current_owner(owner)
@@ -1233,6 +1233,45 @@ impl ContextAdmissionAdapter {
         {
             return false;
         }
+        self.finish_owned_blur_retirement(reducer);
+        true
+    }
+
+    /// Reset reached the observer before blur, but its handler ran after
+    /// blur opened the ticket. Retire that old word without erasing the
+    /// already observed lifecycle. Never turn this into source authority.
+    pub(crate) fn retire_reset_before_blur(
+        &self,
+        source: &AdmissionToken,
+        reset: &AdmissionToken,
+    ) -> bool {
+        let Ok(reducer) = self.shared.reducer.lock() else {
+            return false;
+        };
+        if !reducer.revalidate(reset)
+            || !source.shares_input_activation(reset)
+            || source.revocation < reducer.last_non_reset_revocation
+            || source.revocation >= reset.revocation
+            || !reducer.ticket.as_ref().is_some_and(|ticket| {
+                ticket.kind == TicketKind::Reflexive
+                    && ticket.status == TicketStatus::Pending
+                    && ticket.source_owner == source.owner
+                    && ticket.source_activation == source.activation
+                    && ticket.revocation_at_open == reset.revocation
+                    && ticket.source_seal.is_none()
+                    && ticket.focus_out_position.is_some()
+            })
+        {
+            return false;
+        }
+        self.finish_owned_blur_retirement(reducer);
+        true
+    }
+
+    fn finish_owned_blur_retirement(
+        &self,
+        mut reducer: std::sync::MutexGuard<'_, ContextAdmissionReducer<Sequence>>,
+    ) {
         let retained_acquisition = reducer
             .pending_transfer_target()
             .is_some_and(|target| reducer.discard_pending_target_word(&target));
@@ -1245,7 +1284,6 @@ impl ContextAdmissionAdapter {
         drop(reducer);
         self.refresh_acquisition_fence_ready();
         self.shared.changed.notify(usize::MAX);
-        true
     }
 
     pub(crate) fn focus_out_retired_by_later_ingress(
