@@ -196,7 +196,6 @@ vim
 vpn
 wait
 wc
-wechat
 wget
 which
 while
@@ -208,6 +207,7 @@ zip
 zsh
 
 # Common apps, services, and sites.
+# [applications]
 bitbucket
 browser
 chrome
@@ -227,10 +227,12 @@ skype
 slack
 stackoverflow
 telegram
+wechat
 whatsapp
 yandex
 youtube
 zoom
+# [/applications]
 
 # Common file formats, protocols, and web tokens.
 csv
@@ -255,6 +257,20 @@ xls
 xlsx
 xml
 yaml
+
+# Rates per second in networking, video and service metrics.
+bps
+fps
+gbps
+kbps
+kpps
+mbps
+mpps
+pps
+qps
+rps
+tbps
+tps
 
 # Common AI, crypto, and developer/product tokens.
 bitcoin

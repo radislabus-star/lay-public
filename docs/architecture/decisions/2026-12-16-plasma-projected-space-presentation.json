@@ -1,0 +1,35 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f92f23ba280cf7e9bad51d088c3946dab3677be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/ime_correction.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "title": "K1 P44. Retain the observed closing Space of a Plasma layout projection and check suffix contrast",
+  "reason": "The s43a0 input bus captured U+00A0 after the owned projection. The first observation stays pending and undo waits for ASCII Space. s43f also shows a blue ordinary suffix. SPC02 now includes chrome yt.",
+  "decision": "On a KDE stock IME-owned single-word layout commit compare the entire real field, version, focus and pending inverse. Retain only the exact observed boundary in the existing buffer and inverse under the current owner. Preserve the original and the ordinary confirmation, decision, writer and manual routes. Set the existing ordinary KDE suffix to opaque white with black text. Include SPC02 in source and window probes.",
+  "impact_analysis": "No new edit route, no suffix-only match, no authority on another desktop. Gated entry in the shared observer, existing tail owner only. Initial SPC02 scope is tests only. A candidate certificate and delivery are separate observations.",
+  "verification": "Run paired plain and nonbreaking-space cases, different word, selection and ownership refusals. Verify Firefox DS05 on both sides of the fragment setting, rendered suffix and unaffected adjacent lanes. Check the original and neighboring English prefixes with a closed certificate.",
+  "not_tested": "This record does not attest production installation, acceptance or release."
+}

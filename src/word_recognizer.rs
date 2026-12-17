@@ -23,7 +23,7 @@ pub use technical::{
     is_cli_option_token, is_protected_ascii_token, is_upper_ascii_acronym,
 };
 
-pub(crate) use lexicon::ExactWordGuardReceipt;
+pub(crate) use lexicon::{exact_pair_spelling_if_warm, ExactWordGuardReceipt, PairSpelling};
 
 pub fn warm_up() {
     lexicon::warm_up();

@@ -100,6 +100,13 @@ impl LayIbusEngine {
         transition: lay::typing_cpu::ObservedSystemTransition,
         boundary_forward_action: Option<lay::text_edit::EditAction>,
     ) {
+        let kde_projection = if transition
+            == lay::typing_cpu::ObservedSystemTransition::LayoutProjection
+        {
+            crate::kde::correction_return::ProjectionReceipt::capture(self, &original, &replacement)
+        } else {
+            None
+        };
         let Ok(mut state) = self.shared.lock() else {
             return;
         };
@@ -109,6 +116,7 @@ impl LayIbusEngine {
             && !original.trim().is_empty()
             && !replacement.trim().is_empty())
         .then_some(PendingImeAutoUndo {
+            kde_projection,
             kde_repeat: None,
             original,
             replacement,
@@ -119,6 +127,24 @@ impl LayIbusEngine {
             boundary_forward_action,
             recorded_boundary_precondition: None,
         });
+        if super::trace::enabled()
+            && transition == lay::typing_cpu::ObservedSystemTransition::LayoutProjection
+        {
+            record_pending_ime_auto_undo_lifecycle(
+                self,
+                &state,
+                "projection_source",
+                if state
+                    .pending_auto_undo
+                    .as_ref()
+                    .is_some_and(|p| p.kde_projection.is_some())
+                {
+                    "whole_field"
+                } else {
+                    "no_transfer_receipt"
+                },
+            );
+        }
         record_pending_ime_auto_undo_lifecycle(
             self,
             &state,
@@ -129,6 +155,81 @@ impl LayIbusEngine {
                 "rejected"
             },
         );
+    }
+
+    pub(crate) fn record_kde_projection_reset(
+        &self,
+        current: &crate::context_admission::AdmissionToken,
+    ) {
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde {
+            return;
+        }
+        let Ok(mut shared) = self.shared.lock() else {
+            return;
+        };
+        if !self.owns_shared_context_state(&shared) {
+            return;
+        }
+        if let Some(undo) = shared.pending_auto_undo.as_mut() {
+            undo.kde_projection = undo.kde_projection.take().and_then(|mut proof| {
+                (proof.revoke_if_transferred()
+                    || proof.matched_reset(current, self.committed_tail.epoch))
+                .then_some(proof)
+            });
+        }
+    }
+
+    pub(crate) fn transferred_kde_inverse(
+        &self,
+        require_reset: bool,
+    ) -> Option<PendingImeAutoUndo> {
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
+            || self.atomic.active
+            || self.context_handoff_sealed
+            || self.content_is_sensitive()
+            || self.client_context.exact_surrounding_refresh_available
+            || self.client_context.native_document_binding.is_some()
+            || !self.client_context.surrounding_text_supported
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || !self.composition.buffer.is_empty()
+            || self.uses_native_terminal_input()
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+        {
+            return None;
+        }
+        let undo = {
+            let shared = self.shared.lock().ok()?;
+            let undo = shared.pending_auto_undo.as_ref()?;
+            undo.kde_projection.as_ref()?;
+            if !self.owns_shared_context_state(&shared)
+                || shared.handoff_tail_epoch != self.committed_tail.epoch
+                || shared.handoff_tail_buffer != self.committed_tail.buffer
+                || shared.pending_auto_undo_retry.is_some()
+                || shared.autocorrect_suppression.is_some()
+                || pending_ime_auto_undo_invalid_reason(self, undo).is_some()
+                || undo.replacement != undo.visible_tail
+            {
+                return None;
+            }
+            undo.clone()
+        };
+        undo.kde_projection
+            .as_ref()?
+            .current(self, require_reset)
+            .then_some(undo)
+    }
+
+    pub(crate) fn has_transferred_kde_inverse(&self) -> bool {
+        self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            && self.shared.lock().is_ok_and(|state| {
+                self.owns_shared_context_state(&state)
+                    && state
+                        .pending_auto_undo
+                        .as_ref()
+                        .and_then(|u| u.kde_projection.as_ref())
+                        .is_some_and(|p| p.transferred())
+            })
     }
 
     pub(super) fn take_pending_ime_auto_undo(&self) -> Option<PendingImeAutoUndo> {
@@ -144,6 +245,22 @@ impl LayIbusEngine {
         state.pending_auto_undo_retry = None;
         if let Some(reason) = pending_ime_auto_undo_invalid_reason(self, &pending) {
             record_detached_ime_auto_undo_lifecycle(self, &state, &pending, "take", reason);
+            return None;
+        }
+        // A transfer can present NBSP first. Validate the final aligned
+        // surface at consumption, including Backspace and a KnownStart owner.
+        if pending
+            .kde_projection
+            .as_ref()
+            .is_some_and(|proof| !proof.can_consume(self, &pending))
+        {
+            record_detached_ime_auto_undo_lifecycle(
+                self,
+                &state,
+                &pending,
+                "take",
+                "changed_projection_field",
+            );
             return None;
         }
         record_detached_ime_auto_undo_lifecycle(self, &state, &pending, "take", "released");
@@ -1574,7 +1691,7 @@ impl LayIbusEngine {
         // The complete original field above proves both presentation slots.
         // Keep one common owner/epoch; there is no new edit or replay receipt.
         if self
-            .install_owned_tail_presentation(&actual_tail, None, None)
+            .install_owned_tail_presentation(&actual_tail, None, None, None)
             .is_err()
         {
             return false;
@@ -1642,7 +1759,98 @@ impl LayIbusEngine {
             }
             None
         };
-        self.install_owned_tail_presentation(actual_tail, replay, acknowledged_replay)
+        self.install_owned_tail_presentation(actual_tail, replay, acknowledged_replay, None)
+    }
+
+    // The existing undo slot is the only spelling record. A native reader
+    // must not infer the original spelling from a layout or daemon buffer.
+    pub(crate) fn owned_spelling_inverse(&self) -> Option<PendingImeAutoUndo> {
+        let shared = self.shared.lock().ok()?;
+        let undo = shared.pending_auto_undo.as_ref()?;
+        (self.owns_shared_context_state(&shared)
+            && shared.active_path.as_deref() == Some(self.path.as_str())
+            && shared.handoff_tail_epoch == self.committed_tail.epoch
+            && shared.handoff_tail_buffer == self.committed_tail.buffer
+            && shared.pending_auto_undo_retry.is_none()
+            && pending_ime_auto_undo_invalid_reason(self, undo).is_none()
+            && undo.transition == lay::typing_cpu::ObservedSystemTransition::Correction
+            && !undo.atomic_submission_proven
+            && undo.boundary_forward_action.is_none()
+            && undo.recorded_boundary_precondition.is_none()
+            && undo.replacement == self.committed_tail.buffer)
+            .then(|| undo.clone())
+    }
+
+    pub(crate) fn install_spelling_space_presentation(
+        &mut self,
+        observed: &str,
+        undo: &PendingImeAutoUndo,
+    ) -> Result<(), ()> {
+        let original = undo.original.strip_suffix(' ').ok_or(())?;
+        self.install_observed_correction_space(observed, original, &undo.replacement)
+    }
+
+    /// The stock callback may fulfill a queued gesture. The locked owner
+    /// checks both the exact original record and the existing retry deadline.
+    pub(crate) fn install_observed_correction_space(
+        &mut self,
+        observed: &str,
+        original: &str,
+        replacement: &str,
+    ) -> Result<(), ()> {
+        if original.is_empty()
+            || original.contains(char::is_whitespace)
+            || self.committed_tail.buffer != replacement
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+            || matches!(
+                self.committed_tail.autocorrect_suppression,
+                Some(AutocorrectSuppression::ExactReplay(_))
+            )
+        {
+            return Err(());
+        }
+        self.install_owned_tail_presentation(
+            observed,
+            None,
+            None,
+            Some((
+                original,
+                replacement,
+                lay::typing_cpu::ObservedSystemTransition::Correction,
+            )),
+        )?;
+        Ok(())
+    }
+
+    /// Update the existing inverse and the two copies of the displayed
+    /// tail together. The original keystrokes, expiry and epoch stay fixed.
+    pub(crate) fn install_projected_space_presentation(
+        &mut self,
+        observed: &str,
+        original: &str,
+        replacement: &str,
+    ) -> Result<(), ()> {
+        if self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+            || matches!(
+                self.committed_tail.autocorrect_suppression,
+                Some(AutocorrectSuppression::ExactReplay(_))
+            )
+        {
+            return Err(());
+        }
+        self.install_owned_tail_presentation(
+            observed,
+            None,
+            None,
+            Some((
+                original,
+                replacement,
+                lay::typing_cpu::ObservedSystemTransition::LayoutProjection,
+            )),
+        )?;
+        Ok(())
     }
 
     fn install_owned_tail_presentation(
@@ -1650,6 +1858,7 @@ impl LayIbusEngine {
         actual_tail: &str,
         replay: Option<&ExactManualToggleSuppression>,
         acknowledged_replay: Option<ExactManualToggleSuppression>,
+        presentation: Option<(&str, &str, lay::typing_cpu::ObservedSystemTransition)>,
     ) -> Result<Option<ExactManualToggleSuppression>, ()> {
         let Ok(mut shared) = self.shared.lock() else {
             return Err(());
@@ -1664,6 +1873,26 @@ impl LayIbusEngine {
             })
         {
             return Err(());
+        }
+        if let Some((original, replacement, transition)) = presentation {
+            let undo = shared.pending_auto_undo.as_ref().ok_or(())?;
+            if shared.pending_auto_undo_retry.is_some_and(|retry| {
+                retry.undo_recorded_at != undo.recorded_at
+                    || retry.requested_at.elapsed() > IME_AUTO_UNDO_RETRY_MAX_AGE
+            }) || pending_ime_auto_undo_invalid_reason(self, undo).is_some()
+                || undo.transition != transition
+                || undo.original.strip_suffix(' ') != Some(original)
+                || undo.replacement != replacement
+                || undo.kde_repeat.is_some()
+                || undo.atomic_submission_proven
+                || undo.boundary_forward_action.is_some()
+                || undo.recorded_boundary_precondition.is_some()
+            {
+                return Err(());
+            }
+            let undo = shared.pending_auto_undo.as_mut().ok_or(())?;
+            undo.replacement = actual_tail.to_string();
+            undo.visible_tail.clone_from(&undo.replacement);
         }
         // Each caller has proved its precise presentation slots against the
         // current observation. Retain the same sole owner and input epoch;

@@ -1351,6 +1351,122 @@ mod tests {
     }
 
     #[test]
+    fn short_function_layout_after_single_latin_name() {
+        for tail in ["yt", "chrome yt", "wechat yt", "почему chrome yt"] {
+            assert_exact_us_layout_replacement("yt", tail, "не ");
+        }
+        assert_exact_us_layout_replacement("nj", "почему nj", "то ");
+        let cfg = config();
+        for tail in [
+            "open yt",
+            "open chrome yt",
+            "find yt",
+            "help yt",
+            "fps yt",
+            "cat yt",
+            "in yt",
+            "example.com yt",
+            "chrome YT",
+            "chrome Yt",
+            "chrome yt.com",
+            "chrome pf",
+            "chrome ye",
+            "chrome in",
+            "chrome fps",
+            "60 fps",
+            "FPS",
+        ] {
+            let token = tail.split_whitespace().last().unwrap();
+            let text = format!("{token} ");
+            let result = prepare_exact_layout_active_composition_autocorrect_observed(
+                ActiveCompositionAutocorrectRequest {
+                    text: &text,
+                    committed_tail: tail,
+                    config: &cfg,
+                    lexical_authority_frame: None,
+                    active_layout_is_ru: Some(false),
+                },
+                &exact_us_frame(token),
+            );
+            assert!(result.prepared.is_none(), "must preserve {tail:?}");
+        }
+        for unit in [
+            "bps", "fps", "gbps", "kbps", "kpps", "mbps", "mpps", "pps", "qps", "rps", "tbps",
+            "tps",
+        ] {
+            assert_eq!(
+                crate::word_recognizer::exact_ascii_protected_if_warm(unit),
+                Some(true),
+                "unit {unit}"
+            );
+        }
+        assert_exact_us_layout_replacement("rfr", "chrome rfr", "как ");
+        let reverse = prepare_exact_layout_active_composition_autocorrect_observed(
+            ActiveCompositionAutocorrectRequest {
+                text: "азы ",
+                committed_tail: "изучаем азы",
+                config: &cfg,
+                lexical_authority_frame: None,
+                active_layout_is_ru: Some(true),
+            },
+            &exact_ru_frame("азы"),
+        );
+        assert!(reverse.prepared.is_none());
+        let mut live = LayConfig::default();
+        live.auto_replace = true;
+        live.auto_switch_layout = true;
+        live.typing_assist = true;
+        live.text_backend = "ime".into();
+        for (prefix, token, want) in [
+            ("open ", "yt", None),
+            ("open ", "nj", None),
+            ("почему ", "nj", Some("то ")),
+            ("find ", "yt", None),
+            ("chrome ", "fps", None),
+            ("chrome ", "Yt", None),
+            ("chrome ", "ye", None),
+            ("chrome ", "pf", None),
+            ("chrome ", "yt", Some("не ")),
+            ("wechat ", "yt", Some("не ")),
+            ("", "yt", Some("не ")),
+        ] {
+            let committed = format!("{prefix}{token}");
+            let typed = format!("{token} ");
+            let lexical = bound_lexical_frame(&live, &committed, prefix, token, false);
+            let request = || ActiveCompositionAutocorrectRequest {
+                text: &typed,
+                committed_tail: &committed,
+                config: &live,
+                lexical_authority_frame: Some(&lexical),
+                active_layout_is_ru: Some(false),
+            };
+            let exact = prepare_exact_layout_active_composition_autocorrect_observed(
+                request(),
+                &exact_us_frame(token),
+            );
+            assert_eq!(
+                exact.prepared.is_some(),
+                want.is_some(),
+                "exact decision for {committed:?}"
+            );
+            let full = super::decide_space_autocorrect_observed_if_current(
+                request(),
+                exact.prepared.as_ref().map(|p| &p.certificate),
+                None,
+                &|| true,
+            )
+            .unwrap();
+            assert_eq!(
+                full.decision
+                    .as_ref()
+                    .map(|decision| decision.replacement.as_str()),
+                want,
+                "full Space decision for {committed:?}"
+            );
+        }
+    }
+
+    #[test]
     fn short_function_layout_preposition_v_after_russian_context() {
         assert_exact_us_layout_replacement("d", "идём d", "в ");
     }
@@ -1409,8 +1525,13 @@ mod tests {
                     &source.to_ascii_lowercase(),
                 )
                 .expect("warm English inventory");
+                // The packaged case inventory still protects lowercase English
+                // pairs if the host is missing one of its dictionaries.
+                let portable = crate::lexicon::is_ru_short_function_word(word)
+                    && crate::word_recognizer::exact_pair_spelling_if_warm(&source)
+                        == Some(crate::word_recognizer::PairSpelling::Lowercase);
                 for context in [source.clone(), format!("пишу {source}")] {
-                    if english {
+                    if english || portable {
                         let text = format!("{source} ");
                         assert!(
                             prepare_exact_layout_active_composition_autocorrect_observed(

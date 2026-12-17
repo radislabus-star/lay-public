@@ -8,7 +8,7 @@ struct Document {
     state_words: Vec<u32>,
     html_tag: Option<String>,
     search_line: Option<String>,
-    cold_attributes: bool,
+    cold_attributes: u8,
     codepoint_reads: usize,
     change_on_probe: bool,
     caret: i32,
@@ -114,7 +114,8 @@ struct Accessible(Arc<Mutex<Document>>);
 impl Accessible {
     fn get_attributes(&self) -> std::collections::HashMap<String, String> {
         let mut d = self.0.lock().unwrap();
-        if std::mem::take(&mut d.cold_attributes) {
+        if d.cold_attributes != 0 {
+            d.cold_attributes -= 1;
             return Default::default();
         }
         let tag = d.html_tag.clone().unwrap_or_default();
@@ -209,7 +210,7 @@ fn peer() -> (
         state_words: vec![(1 << 7) | (1 << 12), 0],
         html_tag: None,
         search_line: None,
-        cold_attributes: false,
+        cold_attributes: 0,
         codepoint_reads: 0,
         change_on_probe: false,
         caret: 4,
@@ -412,15 +413,30 @@ fn layout_only_accepts_a_lone_rich_line_break_but_never_a_glyph() {
         {
             let mut d = document.lock().unwrap();
             d.selected = 0;
-            d.cold_attributes = true;
+            d.cold_attributes = 1;
             d.text.clear();
         }
         assert_eq!(observe().await, Ok(()));
         assert_eq!(document.lock().unwrap().codepoint_reads, 0);
         document.lock().unwrap().text = "\n".into();
         assert_eq!(observe().await, Ok(()));
+        // A newly cleared rich editor can be the first object queried.
+        document.lock().unwrap().cold_attributes = 1;
+        assert_eq!(observe().await, Ok(()));
+        let reads = document.lock().unwrap().codepoint_reads;
+        document.lock().unwrap().cold_attributes = 3;
+        assert_eq!(observe().await, Err("native_field_not_empty"));
+        {
+            let d = document.lock().unwrap();
+            assert_eq!(d.cold_attributes, 1);
+            assert_eq!(d.codepoint_reads, reads);
+        }
         for text in ["я", " ", "\r", "\u{200b}", "\n\n"] {
-            document.lock().unwrap().text = text.into();
+            {
+                let mut d = document.lock().unwrap();
+                d.cold_attributes = 1;
+                d.text = text.into();
+            }
             assert_eq!(observe().await, Err("native_field_not_empty"));
         }
         {

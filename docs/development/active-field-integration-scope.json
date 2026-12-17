@@ -1,16 +1,33 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "9afab203ca7f6f6e864621aa03a25c4e7d3e2467",
+  "base": "f92f23ba280cf7e9bad51d088c3946dab3677be7",
   "components": [
-    "tooling"
+    "tooling",
+    "kde-common",
+    "kde-chrome"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "scripts/lay-kde-tray.py",
+    "src/ime_correction.rs",
     "scripts/test-lanes/manifest.json",
     "scripts/test-lanes/known_failures.json",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs"
+    "src/exact_layout_authority.rs",
+    "src/lexicon.rs",
+    "src/word_recognizer/lexicon.rs",
+    "src/word_recognizer.rs",
+    "data/lexicon/common_en_technical.txt",
+    "data/lexicon/en_pair_case.txt",
+    "scripts/proof/short_layout_case.py",
+    "src/typing_context/layout_signal.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-16-plasma-managed-boundary-reset.json"
+  "decision": "docs/architecture/decisions/2026-12-17-spelling-gesture-receipt-order.json"
 }

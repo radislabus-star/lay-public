@@ -2048,6 +2048,200 @@ fn native_document_current_word_readout_does_not_authorize_an_older_prefix() {
 }
 
 #[test]
+fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() {
+    use crate::context_admission::WordCompleteness;
+    use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
+    use lay::{text_edit::VisibleTailSource, typing_cpu::ObservedSystemTransition};
+    for (field, caret, anchor, case) in [
+        ("привет\u{a0}", 7, 7, "nbsp"),
+        ("привет ", 7, 7, "literal"),
+        ("x привет ", 9, 9, "prefix"),
+        ("привет ", 7, 6, "selection"),
+        ("привет ", 5, 5, "caret"),
+        ("привет\u{a0}", 7, 7, "expired"),
+        ("привет ", 7, 7, "epoch"),
+        ("привет ", 7, 7, "layout"),
+        ("привет ", 7, 7, "foreign"),
+        ("привет x", 7, 7, "right_text"),
+        ("привет  ", 8, 8, "two_spaces"),
+        ("привет ", 7, 7, "changed_field"),
+        ("привет ", 7, 7, "second_revision"),
+    ] {
+        let (mut e, mut binding) =
+            observed_native_engine_with_component(WordCompleteness::KnownStart, "lay-ime-ru");
+        e.set_client_capabilities(9);
+        e.committed_tail.buffer = "привет ".into();
+        {
+            let mut s = e.shared.lock().unwrap();
+            s.handoff_tail_buffer = e.committed_tail.buffer.clone();
+            s.handoff_tail_epoch = e.committed_tail.epoch;
+        }
+        e.client_context.native_document_binding = None;
+        e.client_context.surrounding_text_snapshot = None;
+        e.arm_active_composition_visible_postcondition_with_effects(
+            Instant::now(),
+            Some(PendingSystemOutcomeFeedback {
+                original: "привт".into(),
+                replacement: "привет ".into(),
+                source: VisibleTailSource::ImeActiveComposition,
+                kind: SystemOutcomeKind::Correction,
+            }),
+            None,
+        );
+        e.remember_pending_ime_auto_undo(
+            "привт ".into(),
+            "привет ".into(),
+            ObservedSystemTransition::Correction,
+        );
+        if case == "expired" {
+            e.committed_tail
+                .pending_visible_postcondition
+                .as_mut()
+                .unwrap()
+                .dispatched_at -= std::time::Duration::from_secs(3);
+        }
+        if case == "epoch" {
+            e.committed_tail.epoch += 1;
+        }
+        if case == "layout" {
+            e.shared
+                .lock()
+                .unwrap()
+                .pending_auto_undo
+                .as_mut()
+                .unwrap()
+                .transition = ObservedSystemTransition::LayoutProjection;
+        }
+        if case == "foreign" {
+            e.shared.lock().unwrap().active_path = Some("/other".into());
+        }
+        if case == "literal" {
+            crate::kde_focus::with_occupied_provider_for_test(|| {
+                let mut events = crate::output::TestEngineOutput {
+                    legacy_transport: true,
+                    ..Default::default()
+                };
+                let out = crate::output::EngineOutput::test(&mut events);
+                assert!(e.chrome_spelling_dispatch().is_some());
+                assert!(!zbus::block_on(e.observe_xrdp_closed_word(&out)));
+                assert!(events.committed_texts.is_empty() && events.surrounding_deletes.is_empty());
+            });
+        }
+        binding = binding.for_result(&e);
+        binding.closed_manual = true;
+        let snapshot = SurroundingTextSnapshot::new(field.into(), caret, anchor);
+        let installed = e.install_native_document(Observation { binding, snapshot });
+        let accepted = matches!(
+            case,
+            "literal" | "nbsp" | "changed_field" | "second_revision"
+        );
+        assert_eq!(installed, accepted, "{case}");
+        if accepted {
+            assert!(
+                e.committed_tail.pending_visible_postcondition.is_none(),
+                "{case}"
+            );
+            assert!(e.native_manual_word_is_current(), "{case}");
+        }
+        assert!(!e.client_context.surrounding_text_supported);
+        let s = e.shared.lock().unwrap();
+        let undo = s.pending_auto_undo.as_ref().unwrap();
+        assert_eq!(undo.original, "привт ");
+        assert_eq!(
+            undo.replacement,
+            if accepted { field } else { "привет " },
+            "{case}"
+        );
+        drop(s);
+        if accepted {
+            let record = e.take_pending_ime_auto_undo().unwrap();
+            let original = record.original.clone();
+            let corrected = record.replacement.clone();
+            let binding = e.client_context.native_document_binding.clone().unwrap();
+            e.committed_tail.buffer.clone_from(&original);
+            e.committed_tail.epoch += 1;
+            {
+                let mut shared = e.shared.lock().unwrap();
+                shared.handoff_tail_buffer.clone_from(&original);
+                shared.handoff_tail_epoch = e.committed_tail.epoch;
+            }
+            let expected = SurroundingTextSnapshot::new(original.clone(), 6, 6);
+            e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                Instant::now(),
+                None,
+                None,
+                expected.clone(),
+            );
+            e.stage_kde_correction_return(record);
+            if case == "literal" {
+                assert!(e.pending_closed_manual_return());
+                // A transient native read can keep the binding for a later
+                // callback but withhold the current editable snapshot.
+                let saved = e.client_context.surrounding_text_snapshot.take();
+                let mut events = crate::output::TestEngineOutput {
+                    legacy_transport: true,
+                    ..Default::default()
+                };
+                let mut out = crate::output::EngineOutput::test(&mut events);
+                let (_, status) =
+                    zbus::block_on(e.manual_toggle_active_text_target_with_disposition(&mut out))
+                        .unwrap();
+                assert!(
+                    matches!(
+                        status,
+                        crate::window_interaction::ExecutionReceipt::Rejected
+                    ),
+                    "early turn {status:?}"
+                );
+                assert!(events.committed_texts.is_empty() && events.surrounding_deletes.is_empty());
+                e.client_context.surrounding_text_snapshot = saved;
+            }
+            let final_field = if case == "nbsp" {
+                SurroundingTextSnapshot::new("привт\u{a0}".into(), 6, 6)
+            } else {
+                expected
+            };
+            assert!(e.install_native_document(Observation {
+                binding: binding.for_result(&e),
+                snapshot: final_field.clone()
+            }));
+            assert_eq!(
+                e.observe_native_document_postcondition(),
+                crate::window_interaction::OutcomeProof::ExistingPostconditionConfirmed
+            );
+            // The async native observer releases its live subscription.
+            e.client_context.native_document_binding = None;
+            e.client_context.surrounding_text_snapshot = None;
+            assert!(
+                e.shared.lock().unwrap().pending_auto_undo.is_some(),
+                "confirmed {case}"
+            );
+            let mut reread = binding.for_result(&e);
+            if case == "changed_field" {
+                reread.identity.field = "/other".try_into().unwrap();
+            }
+            if case == "second_revision" {
+                e.client_context.surrounding_observation_revision += 1;
+            }
+            assert!(e.install_native_document(Observation {
+                binding: reread,
+                snapshot: final_field.clone()
+            }));
+            if matches!(case, "changed_field" | "second_revision") {
+                assert!(e.owned_spelling_inverse().is_none());
+                assert!(e.take_pending_ime_auto_undo().is_none());
+                continue;
+            }
+            let repeat = e
+                .take_pending_ime_auto_undo()
+                .expect("confirmed same-field second turn");
+            assert_eq!(repeat.original, corrected);
+            assert_eq!(repeat.replacement, final_field.text);
+        }
+    }
+}
+
+#[test]
 fn native_document_known_active_word_manual_keeps_its_exact_span_and_live_owner() {
     use crate::context_admission::WordCompleteness;
     for changed in [

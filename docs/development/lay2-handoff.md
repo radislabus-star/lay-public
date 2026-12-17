@@ -1,3 +1,48 @@
+## 2026-12-17 · K1 P44–P58 · Short pairs and Double Shift after Space
+
+Use /home/ubu/projects/lay-session-recovery-172-20261215 on base
+f92f23ba280cf7e9bad51d088c3946dab3677be7. Keep prior backlog and P43.
+Private 1.0.172, engine d2347f31eb388fd23bf5ab82b70f8571a6c1974b2ce27258430eb599c48a85a6.
+No installation, service change, tag, push or release. No open PRs at
+2026-12-17T03:27:59+03:00. Development-only check run-o0ebhy72 3717/3717.
+Scope and evidence in [TD-121](td121-core-experiments.md),
+[SPC02](../architecture/short-function-layout-2026-10-27.md) and
+[gesture results](../architecture/runtime-stabilization-2026-09-26.md).
+Local report /home/ubu/Документы/Lay/Short-Words-Double-Shift-2026-12-17/index.html
+with SHA256SUMS. Source receipts and recordings under
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/.
+Worker /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216/.
+
+SPC02 character case provenance and context protect real English words
+and rate units. P58 GNOME and Plasma 96/96 with both fragment settings.
+The original chrome yt now gives chrome не in 12/12. On the old source
+the original eight examples passed 2/8 in both GNOME Kitty and Plasma
+Firefox. Do not describe the two intended V27 changes as unchanged parity.
+Plasma P57 ordinary matrix 300/300. P58 affected scenarios ran separately.
+First undo 16/16 across fresh sessions. DS04 Firefox 6/8 from P56 2/8,
+Chrome 8/8. DS05 fragment return 10/10 per browser. TAB01 textarea
+and DS01 rich pass with and without fragments in Firefox.
+
+Outstanding failures in priority order
+
+1. P1 Firefox DS04 repeat after првиет in textarea and rich (r58f002
+   and r58f102). The corresponding P57 runs r57f002 and r57f102 did not
+   send SetSurroundingText after requested_final_snapshot. DS05 without
+   fragments also loses shift2 in textarea (s58a0). In s57a0 on /21 both
+   Shift pairs were present at serials 817–820. The next SSI at 829
+   belonged to the next case over two seconds later. Establish current
+   field proof before retry. Never infer confirmation from a key,
+   fabricate NotHandled or extend the write route to cover missing proof.
+2. P1 Chrome s58auxc and s58y2 DS15/16 have correct next text and group
+   0 but lay-ime-ru instead of lay-ime-us during composition. EN property
+   alone does not establish parity. Keep the existing strict failures.
+3. P1 Preserve DS04 preconditions. «превет» stayed unchanged in s58auxf
+   and s58auxc. Repeated corrections after explicit returns also gave
+   BLOCKED in s58y1 and s58y2. Keep isolated and repeated evidence distinct.
+4. Retain GNOME P56 empty group and rich-field controls, WezTerm XIM
+   startup and smaller Firefox suffix font as separate pending checks.
+   Revisit evidence and scope before any new integration change.
+
 ## 2026-12-16 · K1 P42–P43 · KDE Firefox DS05 after a fragment
 
 Work in /home/ubu/projects/lay-session-recovery-172-20261215 on base

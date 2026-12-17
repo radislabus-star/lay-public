@@ -583,6 +583,37 @@ impl LayIbusEngine {
                 || self.closed_manual_document_agrees())
     }
 
+    pub(crate) fn current_closed_manual_document(&self) -> bool {
+        self.native_document_is_current()
+            && !self.context_handoff_sealed
+            && self.closed_manual_document_agrees()
+    }
+
+    pub(crate) fn closed_chrome_field_matches(&self, identity: &NativeFieldIdentity) -> bool {
+        self.current_closed_manual_document()
+            && self
+                .client_context
+                .native_document_binding
+                .as_ref()
+                .is_some_and(|binding| binding.identity.continues_from(identity))
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|field| {
+                    field.text == self.committed_tail.buffer
+                        && field.cursor_pos as usize == field.text.chars().count()
+                })
+    }
+
+    pub(crate) fn pending_closed_manual_return(&self) -> bool {
+        self.committed_tail
+            .pending_visible_postcondition
+            .as_ref()
+            .and_then(|pending| pending.native_document.as_ref())
+            .is_some_and(|binding| binding.closed_manual && binding.is_current(self))
+    }
+
     fn closed_manual_document_agrees(&self) -> bool {
         let context = &self.client_context;
         !context.surrounding_text_supported
@@ -626,25 +657,58 @@ impl LayIbusEngine {
             || self.has_live_composition_state()
             || self.composition.legacy_word_preedit_active
             || self.layout_gesture.pending_manual_toggle
-            || self.committed_tail.pending_visible_postcondition.is_some()
             || self.exact_replay_quarantine_active()
             || self.exact_replay_tail_change_quarantined
-            || !self.committed_tail.buffer.ends_with(' ')
-            || self
-                .shared
-                .lock()
-                .map_or(true, |s| s.pending_auto_undo.is_some())
             || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
             || std::env::var_os("XRDP_SESSION").is_none_or(|id| id.is_empty())
         {
             return true;
         }
+        self.observe_xrdp_closed_word(output).await
+    }
+
+    async fn observe_xrdp_closed_word(
+        &mut self,
+        output: &crate::output::EngineOutput<'_, '_>,
+    ) -> bool {
+        let pending = self.committed_tail.pending_visible_postcondition.is_some();
+        let (inverse, spelling, repeat) = {
+            let Ok(s) = self.shared.lock() else {
+                return false;
+            };
+            let undo = s.pending_auto_undo.as_ref();
+            let spelling = undo.is_some_and(|u| {
+                u.transition == lay::typing_cpu::ObservedSystemTransition::Correction
+                    && u.visible_tail == self.committed_tail.buffer
+                    && u.replacement == u.visible_tail
+                    && !u.atomic_submission_proven
+                    && u.recorded_boundary_precondition.is_none()
+                    && u.boundary_forward_action.is_none()
+            });
+            let repeat = spelling
+                && !pending
+                && undo
+                    .and_then(|u| u.kde_repeat.as_ref())
+                    .is_some_and(|r| r.can_reobserve_chrome(self));
+            (undo.is_some(), spelling, repeat)
+        };
+        if (pending || inverse) && !spelling {
+            return true;
+        }
+        if !self.committed_tail.buffer.ends_with(' ')
+            && !(repeat && self.committed_tail.buffer.ends_with('\u{a0}'))
+        {
+            return !spelling;
+        }
+        if spelling && !repeat && self.chrome_spelling_dispatch().is_none() {
+            return false;
+        }
         let deadline = Instant::now() + OBSERVATION_BUDGET;
         let Ok(start) = super::desktop::kde::observe_focused_window_until(deadline) else {
-            return true;
+            return !spelling;
         };
         if !crate::kde::chrome::supports_native_prefix(start.pid) {
-            return true;
+            return !spelling;
         }
         let read = Box::pin(self.read_native_document_until(deadline, false)).await;
         crate::trace::record(format!(
@@ -664,6 +728,7 @@ impl LayIbusEngine {
         }
         observer::arm(self, output).await;
         let acquired = self.native_manual_word_is_current()
+            && (!spelling || self.owned_spelling_inverse().is_some())
             && self
                 .client_context
                 .native_document_binding
@@ -942,6 +1007,20 @@ impl LayIbusEngine {
                     && previous.owner_lease == observation.binding.owner_lease
                     && previous.layout_generation == observation.binding.layout_generation
             });
+        let spelling = if observation.binding.closed_manual
+            && self.client_context.native_document_binding.is_none()
+            && self.committed_tail.pending_visible_postcondition.is_some()
+        {
+            let Some(undo) = self
+                .chrome_spelling_dispatch()
+                .filter(|undo| Self::chrome_spelling_matches_field(&observation.snapshot, undo))
+            else {
+                return false;
+            };
+            Some(undo)
+        } else {
+            None
+        };
         let closed_request = observation.binding.closed_manual
             && self.client_context.native_document_binding.is_none()
             && self.committed_tail.pending_visible_postcondition.is_none();
@@ -973,6 +1052,20 @@ impl LayIbusEngine {
         if !unchanged_snapshot {
             self.observe_document_snapshot(Some(observation.snapshot));
         }
+        if let Some(undo) = spelling {
+            if self.acknowledge_chrome_spelling(&undo) {
+                if self.observe_native_document_postcondition()
+                    == super::OutcomeProof::ExistingPostconditionConfirmed
+                    && self.current_closed_manual_document()
+                    && self.owned_spelling_inverse().is_some()
+                {
+                    return true;
+                }
+            }
+            self.client_context.native_document_binding = None;
+            self.client_context.surrounding_text_snapshot = None;
+            return false;
+        }
         if reflow && !self.acknowledge_native_closing_space() {
             self.client_context.native_document_binding = None;
             self.client_context.surrounding_text_snapshot = None;
@@ -989,9 +1082,9 @@ impl LayIbusEngine {
         true
     }
 
-    fn observe_native_document_postcondition(&mut self) {
+    fn observe_native_document_postcondition(&mut self) -> super::OutcomeProof {
         if self.space_boundary_is_pending() {
-            return;
+            return super::OutcomeProof::ExistingPostconditionPending;
         }
         self.acknowledge_native_closing_space();
         self.acknowledge_native_layout_space();
@@ -1010,10 +1103,11 @@ impl LayIbusEngine {
             // observed under the same live owner. Keep the canonical result
             // verifier and settle its deferred layout publication in admission.
             let mut bridge = self.begin_context_bridge_output(Some(&token));
-            let _ = bridge.observe_visible_postcondition();
+            let outcome = bridge.observe_visible_postcondition();
             bridge.complete();
+            outcome
         } else {
-            let _ = self.observe_visible_postcondition();
+            self.observe_visible_postcondition()
         }
     }
 

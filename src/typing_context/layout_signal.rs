@@ -126,6 +126,19 @@ fn contextual_tail_allowed_by_previous_token(
     last: &str,
     signal: &LayoutSignal,
 ) -> bool {
+    // A lone English prefix supplies no evidence against a dictionary
+    // pair. An unambiguous layout certificate or a coherent phrase can
+    // still stand on its own, independently of this contextual heuristic.
+    use crate::word_recognizer::{exact_pair_spelling_if_warm, PairSpelling};
+    if rest.len() == 1
+        && last.len() == 2
+        && matches!(
+            exact_pair_spelling_if_warm(last),
+            Some(PairSpelling::CapitalsOnly | PairSpelling::Lowercase)
+        )
+    {
+        return false;
+    }
     signal.last_contextual_layout
         && !signal.trailing_layout_punctuation
         && ascii_context_can_host_layout_tail(previous)

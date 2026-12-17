@@ -8,6 +8,84 @@ use lay::{desktop::LayoutBackend, text_edit::VisibleTailSource};
 use std::time::Instant;
 
 impl LayIbusEngine {
+    /// A factory receiver has no sender-side pending postcondition. Its
+    /// first whole-field callback can still witness this exact separator.
+    pub(crate) fn observe_transferred_projection_space(&mut self) {
+        if self.config.active_layout_backend() != LayoutBackend::Kde
+            || !self.committed_tail.buffer.ends_with(' ')
+        {
+            return;
+        }
+        let Some(actual) = self.client_context.surrounding_text_snapshot.as_ref() else {
+            return;
+        };
+        if actual.has_selection()
+            || actual.text.strip_suffix('\u{a0}') != self.committed_tail.buffer.strip_suffix(' ')
+            || actual.cursor_pos as usize != actual.text.chars().count()
+        {
+            return;
+        }
+        let Some(undo) = self.transferred_kde_inverse(false) else {
+            return;
+        };
+        let Some(word) = undo.original.strip_suffix(' ') else {
+            return;
+        };
+        let observed = actual.text.clone();
+        let _ = self.install_projected_space_presentation(&observed, word, &undo.replacement);
+    }
+
+    pub(crate) fn reset_projection_inverse_is_current(&self) -> bool {
+        self.transferred_kde_inverse(true)
+            .is_some_and(|undo| self.stock_projection_inverse_visible(&undo))
+    }
+
+    /// This is a timing choice for a previously recorded layout inverse.
+    /// It cannot certify delivery or grant permission to edit the field.
+    pub(crate) fn stock_projection_inverse_visible(
+        &self,
+        undo: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        self.config.active_layout_backend() == LayoutBackend::Kde
+            && undo.transition == lay::typing_cpu::ObservedSystemTransition::LayoutProjection
+            && undo.boundary_forward_action.is_none()
+            && undo.recorded_boundary_precondition.is_none()
+            && !undo.atomic_submission_proven
+            && !self.atomic.active
+            && !self.context_handoff_sealed
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+            && self.client_context.native_document_binding.is_none()
+            && !self.client_context.exact_surrounding_refresh_available
+            && self.committed_tail.pending_visible_postcondition.is_none()
+            && self.composition.buffer.is_empty()
+            && undo.visible_tail == undo.replacement
+            && self.committed_tail.buffer == undo.replacement
+            && undo.replacement.split_whitespace().count() == 1
+            && undo.original.ends_with(' ')
+            && self.current_external_snapshot_agrees_with_owned_tail()
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| s.text == undo.replacement)
+    }
+
+    pub(crate) fn kde_firefox_projection_inverse_mode(
+        &self,
+        undo: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        self.config.auto_switch_layout
+            && self.stock_projection_inverse_visible(undo)
+            && self.kde_firefox_xrdp_projection_client()
+    }
+
+    pub(crate) fn kde_firefox_xrdp_projection_client(&self) -> bool {
+        std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
+            && self.kde_firefox_preedit_echo_client_is_current()
+    }
+
     /// The first committed letter makes a trailing NBSP internal. This only
     /// selects a potential observation. The Reset owner still has to confirm
     /// the very next snapshot and the same live Firefox client.
@@ -72,10 +150,173 @@ impl LayIbusEngine {
         }
     }
 
+    // A repeat may outlive a soft Reset, never a different observed field.
+    // The existing undo slot has already checked its own epoch, owner, TTL,
+    // revision and visible tail. Grant only that inverse, not KnownStart.
+    pub(crate) fn stock_spelling_repeat_is_current(&self) -> bool {
+        self.config.active_layout_backend() == LayoutBackend::Kde
+            && self.client_context.surrounding_text_supported
+            && !self.client_context.exact_surrounding_refresh_available
+            && self.client_context.native_document_binding.is_none()
+            && !self.context_handoff_sealed
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+            && !self.atomic.active
+            && !self.atomic.speculation
+            && self.composition.buffer.is_empty()
+            && self.live_context_token().is_some()
+            && self.committed_tail.pending_visible_postcondition.is_none()
+            && !self.exact_replay_quarantine_active()
+            && !self.exact_replay_tail_change_quarantined
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|field| {
+                    !field.has_selection()
+                        && field.text == self.committed_tail.buffer
+                        && field.cursor_pos as usize == field.text.chars().count()
+                })
+            && self
+                .owned_spelling_inverse()
+                .is_some_and(|undo| undo.kde_repeat.is_some())
+    }
+
+    fn acknowledge_spelling_return_space(
+        &mut self,
+        pending: &mut PendingVisiblePostcondition,
+    ) -> bool {
+        let (Some(record), Some(expected), Some(observed)) = (
+            pending.kde_correction_return.as_ref(),
+            pending.expected_external_snapshot.as_ref(),
+            self.client_context.surrounding_text_snapshot.as_ref(),
+        ) else {
+            return false;
+        };
+        let Some(body) = pending.expected_suffix.strip_suffix(' ') else {
+            return false;
+        };
+        if pending.snapshot.source != VisibleTailSource::ImeCommittedTail
+            || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
+            || pending.dispatched_epoch != self.committed_tail.epoch
+            || pending.feedback.is_some()
+            || pending.space_boundary_commit.is_some()
+            || pending.native_document.is_some()
+            || self.client_context.native_document_binding.is_some()
+            || !self.client_context.surrounding_text_supported
+            || self.client_context.exact_surrounding_refresh_available
+            || self.content_is_sensitive()
+            || self.uses_native_terminal_input()
+            || self.atomic.active
+            || self.context_handoff_sealed
+            || self.live_context_token().is_none()
+            || !record
+                .kde_repeat
+                .as_ref()
+                .is_some_and(|receipt| receipt.awaits_stock_result(self))
+            || record.replacement != pending.expected_suffix
+            || record.visible_tail != pending.expected_suffix
+            || self.committed_tail.buffer != pending.expected_suffix
+            || expected.text != pending.expected_suffix
+            || body.is_empty()
+            || body.contains(char::is_whitespace)
+            || expected.has_selection()
+            || expected.cursor_pos as usize != expected.text.chars().count()
+            || observed.has_selection()
+            || observed.cursor_pos != expected.cursor_pos
+            || observed.text.strip_suffix('\u{a0}') != Some(body)
+        {
+            return false;
+        }
+        let actual = observed.clone();
+        if self
+            .acknowledge_owned_space_tail(&actual.text, None)
+            .is_err()
+        {
+            return false;
+        }
+        if let Some(record) = pending.kde_correction_return.as_mut() {
+            record.replacement.clone_from(&actual.text);
+            record.visible_tail.clone_from(&actual.text);
+        }
+        pending.expected_suffix.clone_from(&actual.text);
+        pending.expected_external_snapshot = Some(actual);
+        true
+    }
+
+    // The whole corrected or projected field must attest this one emitted slot.
+    fn acknowledge_autocorrect_space(&mut self, pending: &mut PendingVisiblePostcondition) -> bool {
+        let Some(feedback) = pending.feedback.as_ref() else {
+            return false;
+        };
+        if feedback.source != VisibleTailSource::ImeActiveComposition
+            || pending.snapshot.source != feedback.source
+            || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
+            || pending.dispatched_epoch != self.committed_tail.epoch
+            || pending.expected_external_snapshot.is_some()
+            || pending.expected_suffix != feedback.replacement
+            || pending.expected_suffix != self.committed_tail.buffer
+            || pending.space_boundary_commit.is_some()
+            || pending.native_document.is_some()
+            || self.client_context.native_document_binding.is_some()
+            || self.client_context.exact_surrounding_refresh_available
+            || !self.client_context.surrounding_text_supported
+            || self.content_is_sensitive()
+            || self.uses_native_terminal_input()
+            || self.atomic.active
+            || self.context_handoff_sealed
+            || self.live_context_token().is_none()
+        {
+            return false;
+        }
+        let Some(body) = pending.expected_suffix.strip_suffix(' ') else {
+            return false;
+        };
+        let Some(actual) = self.client_context.surrounding_text_snapshot.as_ref() else {
+            return false;
+        };
+        if body.is_empty()
+            || body.contains(char::is_whitespace)
+            || actual.has_selection()
+            || actual.text.strip_suffix('\u{a0}') != Some(body)
+            || actual.cursor_pos as usize != actual.text.chars().count()
+        {
+            return false;
+        }
+        let observed = actual.clone();
+        let installed = match feedback.kind {
+            crate::engine::SystemOutcomeKind::LayoutProjection => self
+                .install_projected_space_presentation(
+                    &observed.text,
+                    &feedback.original,
+                    &feedback.replacement,
+                ),
+            crate::engine::SystemOutcomeKind::Correction => self.install_observed_correction_space(
+                &observed.text,
+                &feedback.original,
+                &feedback.replacement,
+            ),
+        };
+        if installed.is_err() {
+            return false;
+        }
+        pending.expected_suffix.clone_from(&observed.text);
+        pending.expected_external_snapshot = Some(observed);
+        true
+    }
+
     pub(crate) fn acknowledge_kde_firefox_preedit_space_postcondition(
         &mut self,
         pending: &mut PendingVisiblePostcondition,
     ) -> bool {
+        if self.config.active_layout_backend() == LayoutBackend::Kde {
+            if pending.kde_correction_return.is_some() {
+                return self.acknowledge_spelling_return_space(pending);
+            }
+            if pending.feedback.is_some() {
+                return self.acknowledge_autocorrect_space(pending);
+            }
+        }
         if self.config.active_layout_backend() != LayoutBackend::Kde
             || !self.client_context.exact_surrounding_refresh_available
             || self.content_is_sensitive()

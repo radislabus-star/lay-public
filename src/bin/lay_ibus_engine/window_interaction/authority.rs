@@ -903,7 +903,9 @@ impl LayImeBridge {
                 || engine.context_observed_suffix_exact_manual_handoff_allowed()
                 || engine.context_reset_rereceipt_exact_manual_handoff_allowed()
                 || engine.native_cursor_manual_source_is_current()
-                || reset_snapshot_pending);
+                || reset_snapshot_pending
+                || engine.reset_projection_inverse_is_current()
+                || engine.stock_spelling_repeat_is_current());
         let bridge_token_live = self.bridge_token_is_live(&engine, token.as_ref());
         let acquire_fresh_manual_source = bridge_token_live
             && !manual_toggle_allowed

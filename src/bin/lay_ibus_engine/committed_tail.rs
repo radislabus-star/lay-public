@@ -1385,6 +1385,11 @@ impl LayIbusEngine {
         .with_recorded_boundary_precondition(recorded_precondition);
         if complete_manual_layout || fragment_word_mode {
             request = request.with_caller_layout_postcondition();
+        } else if !causal_precondition_snapshot
+            && !boundary_elided_snapshot
+            && self.kde_firefox_projection_inverse_mode(&pending)
+        {
+            request = request.with_ime_projection_return();
         }
         if let Some(forward) = pending.boundary_forward_action.as_ref() {
             let Some(inverse) = lay::text_edit::plan_recorded_boundary_inverse(forward) else {

@@ -265,3 +265,16 @@ GTK dialog, not the contents of a physical input field. The IME, delivery,
 text ownership, gestures, suggestions and correction owners are unchanged.
 See the [setup decision](decisions/2026-12-15-release-168.json) and private
 evidence in ~/.cache/lay/development/releases-166-171-20261215/168/.
+
+## 2026-12-17 · P44–P58 · Цвет продолжения в Plasma
+
+В scripts/lay-kde-tray.py обычное продолжение теперь использует тот же
+непрозрачный белый фон и чёрный текст, что и другие варианты подсказки.
+Способ ввода и координаты курсора не менялись этой правкой. На кадре P58
+из Firefox, Plasma X11 XRDP, в поле 6 видны «пров» и следующее сразу
+за ним «ерка». Введённые буквы обычные. Высота букв продолжения на этом
+кадре немного меньше. Универсальное совпадение шрифтов и все терминалы
+не подтверждены. Файл кадра без обработки
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/frames/s58a0-textarea-TAB01-pair-1.png.
+См. [проверки ввода](runtime-stabilization-2026-09-26.md) и
+/home/ubu/Документы/Lay/Short-Words-Double-Shift-2026-12-17/index.html.

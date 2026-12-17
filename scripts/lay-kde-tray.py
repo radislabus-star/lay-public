@@ -653,9 +653,8 @@ def main() -> int:
                 font.setPixelSize(max(8, int(height * 0.78)))
             self.label.setFont(font)
             border = "1px solid #777777" if frame.get("outlined", False) else "none"
-            background = "#cfe4ff" if ordinary else "#ffffff"
             self.label.setStyleSheet(
-                f"color: #000000; background: {background}; border: {border}; margin: 0; padding: 0;"
+                f"color: #000000; background: #ffffff; border: {border}; margin: 0; padding: 0;"
             )
             self.label.setText(frame["text"])
             metrics = QFontMetrics(font)

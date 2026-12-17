@@ -45,6 +45,7 @@ pub(crate) struct CommittedTailReplaceRequest {
 enum LayoutPostconditionOwner {
     Caller,
     Ime,
+    ImeProjectionReturn,
 }
 
 impl CommittedTailReplaceRequest {
@@ -215,8 +216,13 @@ impl CommittedTailReplaceRequest {
         self.backspaces == 0 && self.text.is_empty()
     }
 
+    pub(super) fn with_ime_projection_return(mut self) -> Self {
+        self.layout_postcondition_owner = LayoutPostconditionOwner::ImeProjectionReturn;
+        self
+    }
+
     fn ime_owns_layout_postcondition(&self) -> bool {
-        self.layout_postcondition_owner == LayoutPostconditionOwner::Ime
+        self.layout_postcondition_owner != LayoutPostconditionOwner::Caller
     }
 }
 
@@ -964,12 +970,19 @@ impl LayIbusEngine {
         // the intermediate delete state and never answer the final read-only
         // request. Treat the selected next-key mode as forward input intent;
         // keep outcome feedback pending until the exact final state is seen.
+        // A verified manual return can have the same missing final callback.
+        // Set only the next-key mode. The pending exact result below is mandatory.
+        let forward_inverse = intent == TextTransitionIntent::ImeAutoUndo
+            && request.layout_postcondition_owner == LayoutPostconditionOwner::ImeProjectionReturn
+            && output_profile == TextTargetEditRoute::ExactSurroundingText
+            && exact_final_snapshot.is_some();
         let forward_autocorrect_layout = ime_owns_layout_postcondition
             && intent == TextTransitionIntent::ImeAutocorrect
             && exact_final_snapshot.is_some();
         let deferred_layout_sync_text = (ime_owns_layout_postcondition
             && surrounding_postcondition_available
-            && !forward_autocorrect_layout)
+            && !forward_autocorrect_layout
+            && !forward_inverse)
             .then(|| logical_text.clone());
         trace::record(format!(
             r#"{{"kind":"ibus_layout_postcondition_route","intent":"{intent:?}","surrounding_dispatch":{surrounding_postcondition_available},"deferred":{}}}"#,
@@ -978,7 +991,9 @@ impl LayIbusEngine {
         if ime_owns_layout_postcondition && deferred_layout_sync_text.is_none() {
             self.sync_layout_after_committed_text(
                 &logical_text,
-                if forward_autocorrect_layout {
+                if forward_inverse {
+                    "authorized_surrounding_inverse_forward_mode"
+                } else if forward_autocorrect_layout {
                     "authorized_surrounding_autocorrect_forward_mode"
                 } else {
                     "committed_tail_immediate"
@@ -1337,6 +1352,60 @@ mod tests {
                     assert!(!engine.layout_gesture.layout_is_ru);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn exact_layout_return_changes_mode_but_still_requires_the_final_field() {
+        use crate::window_interaction::OutcomeProof;
+        for forward in [true, false] {
+            let mut engine = engine();
+            engine.config.layout_backend = "kde".into();
+            engine.config.auto_switch_layout = true;
+            engine.set_client_capabilities(41);
+            engine.committed_tail.buffer = "привет ".into();
+            engine.client_context.surrounding_text_snapshot =
+                Some(SurroundingTextSnapshot::new("привет ".into(), 7, 7));
+            let mut effects = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let mut request = CommittedTailReplaceRequest::ime_auto_undo(7, "ghbdtn ".into());
+            if forward {
+                request = request.with_ime_projection_return();
+            }
+            assert!(zbus::block_on(
+                engine.replace_committed_tail(&mut EngineOutput::test(&mut effects), request,)
+            )
+            .unwrap());
+            assert_eq!(effects.surrounding_deletes, [(-7, 7)]);
+            assert_eq!(effects.committed_texts, ["ghbdtn "]);
+            assert_eq!(engine.layout_gesture.layout_is_ru, !forward);
+            let pending = engine
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .unwrap();
+            assert_eq!(pending.layout_sync_text.is_none(), forward);
+            assert!(engine.client_context.surrounding_text_snapshot.is_none());
+            engine.client_context.surrounding_text_snapshot =
+                Some(SurroundingTextSnapshot::new("xghbdtn ".into(), 8, 8));
+            assert_eq!(
+                engine.observe_visible_postcondition(),
+                OutcomeProof::ExistingPostconditionPending
+            );
+            assert_eq!(engine.layout_gesture.layout_is_ru, !forward);
+            engine.client_context.surrounding_text_snapshot =
+                Some(SurroundingTextSnapshot::new("ghbdtn ".into(), 7, 7));
+            assert_eq!(
+                engine.observe_visible_postcondition(),
+                OutcomeProof::ExistingPostconditionConfirmed
+            );
+            assert!(!engine.layout_gesture.layout_is_ru);
+            assert!(engine
+                .committed_tail
+                .pending_visible_postcondition
+                .is_none());
         }
     }
 

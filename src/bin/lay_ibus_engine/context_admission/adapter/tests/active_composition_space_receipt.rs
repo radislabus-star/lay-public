@@ -1485,6 +1485,355 @@ fn td159_completion_expectation_never_downgrades_known_or_partial_start() {
 }
 
 #[test]
+fn kde_projected_space_requires_exact_current_observed_word_and_inverse() {
+    use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
+    use lay::{text_edit::VisibleTailSource, typing_cpu::ObservedSystemTransition};
+    for (field, cursor, anchor, case) in [
+        ("abc ", 4, 4, "ascii"),
+        ("abc\u{a0}", 4, 4, "nbsp"),
+        ("x abc\u{a0}", 6, 6, "prefix"),
+        ("abc\u{a0}x", 4, 4, "right"),
+        ("abd\u{a0}", 4, 4, "other"),
+        ("abc\u{a0}", 3, 3, "caret"),
+        ("abc\u{a0}", 4, 1, "selection"),
+        ("abc\u{a0}", 4, 4, "gnome"),
+        ("abc\u{a0}", 4, 4, "early"),
+        ("abc\u{a0}", 4, 4, "early_correction"),
+        ("abc\u{a0}", 4, 4, "stale_correction"),
+        ("abc\u{a0}", 4, 4, "mismatched_correction"),
+        ("abc\u{a0}", 4, 4, "foreign_inverse"),
+        ("abc\u{a0}", 4, 4, "spelling"),
+        ("abc\u{a0}", 4, 4, "correction"),
+        ("x abc\u{a0}", 6, 6, "shifted_correction"),
+        ("abc\u{a0}", 4, 0, "selection_correction"),
+        ("abc\u{a0}", 4, 4, "foreign_correction"),
+        ("abc\u{a0}", 4, 4, "stale_epoch"),
+    ] {
+        zbus::block_on(bounded(async {
+            let (h, e) = compose_owned_word_with_initial_snapshot(None, 41).await;
+            let (mut h, mut e) = commit_owned_space(h, e).await;
+            e.config.layout_backend = if case == "gnome" { "gnome" } else { "kde" }.into();
+            // The test supplies the already-authorized layout decision. Use
+            // the actual client callback and the same undo record as Space.
+            let correction = case.ends_with("correction");
+            let prefix = if correction {
+                "ac"
+            } else if case == "foreign_inverse" {
+                "xyz"
+            } else {
+                "фис"
+            };
+            let kind = if case == "spelling" || correction {
+                SystemOutcomeKind::Correction
+            } else {
+                SystemOutcomeKind::LayoutProjection
+            };
+            e.arm_active_composition_visible_postcondition_with_effects(
+                std::time::Instant::now(),
+                Some(PendingSystemOutcomeFeedback {
+                    original: if case == "foreign_correction" {
+                        "bc"
+                    } else if correction {
+                        "ac"
+                    } else {
+                        "фис"
+                    }
+                    .into(),
+                    replacement: "abc ".into(),
+                    source: VisibleTailSource::ImeActiveComposition,
+                    kind,
+                }),
+                None,
+            );
+            e.remember_pending_ime_auto_undo(
+                format!("{prefix} "),
+                "abc ".into(),
+                if correction {
+                    ObservedSystemTransition::Correction
+                } else {
+                    ObservedSystemTransition::LayoutProjection
+                },
+            );
+            let epoch = e.committed_tail.epoch;
+            if case == "stale_epoch" {
+                e.committed_tail
+                    .pending_visible_postcondition
+                    .as_mut()
+                    .unwrap()
+                    .dispatched_epoch -= 1;
+            }
+            if matches!(case, "stale_correction" | "mismatched_correction") {
+                assert!(e.defer_pending_ime_auto_undo_until_visible());
+                let mut shared = e.shared.lock().unwrap();
+                let retry = shared.pending_auto_undo_retry.as_mut().unwrap();
+                if case == "stale_correction" {
+                    retry.requested_at -= std::time::Duration::from_secs(5);
+                } else {
+                    retry.undo_recorded_at -= std::time::Duration::from_millis(1);
+                }
+            }
+            if matches!(case, "stale_correction" | "mismatched_correction") {
+                assert!(e
+                    .install_observed_correction_space(field, prefix, "abc ")
+                    .is_err());
+                assert_eq!(e.committed_tail.buffer, "abc ");
+                // The callback retires an expired or superseded retry before
+                // observing the current field. That field may be confirmed,
+                // but no edit may be emitted for the old gesture.
+                e.set_surrounding_text(
+                    zbus::object_server::SignalEmitter::new(&h.connection, e.path.clone()).unwrap(),
+                    crate::text::make_ibus_text(field.into()),
+                    cursor,
+                    anchor,
+                )
+                .await
+                .unwrap();
+                let (events, text) = drain_output_to_text_proof(&mut h).await;
+                assert!(
+                    text.is_empty() && !events.iter().any(|e| e == "DeleteSurroundingText"),
+                    "{case} {events:?}"
+                );
+                assert_eq!(e.pending_ime_auto_undo_retry_status(), "none");
+                assert_eq!(e.committed_tail.buffer, field);
+                assert_eq!(e.committed_tail.epoch, epoch);
+                assert!(e.committed_tail.pending_visible_postcondition.is_none());
+                assert_eq!(
+                    e.owned_spelling_inverse().unwrap().original,
+                    format!("{prefix} ")
+                );
+                return;
+            }
+            if matches!(case, "early" | "early_correction") {
+                assert!(e.defer_pending_ime_auto_undo_until_visible());
+                assert_eq!(
+                    e.pending_ime_auto_undo_retry_status(),
+                    "waiting_exact_snapshot"
+                );
+                e.set_surrounding_text(
+                    zbus::object_server::SignalEmitter::new(&h.connection, e.path.clone()).unwrap(),
+                    crate::text::make_ibus_text(field.into()),
+                    cursor,
+                    anchor,
+                )
+                .await
+                .unwrap();
+                let (events, text) = drain_output_to_text_proof(&mut h).await;
+                assert_eq!(text, [format!("{prefix} ")], "{events:?}");
+                assert_eq!(
+                    events
+                        .iter()
+                        .filter(|n| *n == "DeleteSurroundingText")
+                        .count(),
+                    1
+                );
+                assert_eq!(e.pending_ime_auto_undo_retry_status(), "none");
+                cycle09_surrounding_receipt(&mut h, &mut e, field, cursor, anchor).await;
+                return;
+            }
+            cycle09_surrounding_receipt(&mut h, &mut e, field, cursor, anchor).await;
+            let expected = if matches!(case, "nbsp" | "correction") {
+                field
+            } else {
+                "abc "
+            };
+            assert_eq!(e.committed_tail.buffer, expected, "{case}");
+            assert_eq!(e.committed_tail.epoch, epoch);
+            {
+                let state = e.shared.lock().unwrap();
+                assert_eq!(state.handoff_tail_buffer, expected, "{case}");
+                let undo = state.pending_auto_undo.as_ref().unwrap();
+                assert_eq!(undo.visible_tail, expected, "{case}");
+                assert_eq!(undo.replacement, expected, "{case}");
+                assert_eq!(undo.original, format!("{prefix} "));
+            }
+            if case == "correction" {
+                assert!(e.committed_tail.pending_visible_postcondition.is_none());
+                let undo = e.take_pending_ime_auto_undo().unwrap();
+                e.committed_tail.epoch += 1;
+                e.committed_tail.buffer = undo.original.clone();
+                {
+                    let mut shared = e.shared.lock().unwrap();
+                    shared.handoff_tail_epoch = e.committed_tail.epoch;
+                    shared
+                        .handoff_tail_buffer
+                        .clone_from(&e.committed_tail.buffer);
+                }
+                let requested = crate::engine::SurroundingTextSnapshot::new("ac ".into(), 3, 3);
+                e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                    std::time::Instant::now(),
+                    None,
+                    None,
+                    requested,
+                );
+                e.stage_kde_correction_return(undo);
+                let mut events = crate::output::TestEngineOutput {
+                    legacy_transport: true,
+                    ..Default::default()
+                };
+                let mut out = crate::output::EngineOutput::test(&mut events);
+                let (_, status) = e
+                    .manual_toggle_active_text_target_with_disposition(&mut out)
+                    .await
+                    .unwrap();
+                assert!(
+                    matches!(
+                        status,
+                        crate::window_interaction::ExecutionReceipt::Rejected
+                    ),
+                    "pending stock result {status:?}"
+                );
+                assert!(events.committed_texts.is_empty() && events.surrounding_deletes.is_empty());
+                cycle09_surrounding_receipt(&mut h, &mut e, "ac\u{a0}", 3, 3).await;
+                assert_eq!(e.committed_tail.buffer, "ac\u{a0}");
+                assert!(e.stock_spelling_repeat_is_current());
+                let repeat = e.owned_spelling_inverse().unwrap();
+                assert!(repeat.kde_repeat.is_some());
+                assert_eq!(repeat.original, "abc\u{a0}");
+                assert_eq!(repeat.replacement, "ac\u{a0}");
+                cycle09_surrounding_receipt(&mut h, &mut e, "x ac\u{a0}", 5, 5).await;
+                assert!(e.owned_spelling_inverse().is_none());
+                assert!(!e.stock_spelling_repeat_is_current());
+            }
+            if matches!(case, "ascii" | "nbsp") {
+                assert!(e.committed_tail.pending_visible_postcondition.is_none());
+                assert!(!e.defer_pending_ime_auto_undo_until_visible());
+                let mut inverse = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+                assert!(e.stock_projection_inverse_visible(&inverse), "{case}");
+                inverse.transition = ObservedSystemTransition::Correction;
+                assert!(!e.stock_projection_inverse_visible(&inverse));
+                inverse.transition = ObservedSystemTransition::LayoutProjection;
+                e.config.layout_backend = "gnome".into();
+                assert!(!e.stock_projection_inverse_visible(&inverse));
+                e.config.layout_backend = "kde".into();
+                e.client_context.surrounding_text_snapshot = None;
+                assert!(!e.stock_projection_inverse_visible(&inverse));
+            }
+        }));
+    }
+}
+
+#[test]
+fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
+    use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
+    use lay::{text_edit::VisibleTailSource, typing_cpu::ObservedSystemTransition};
+    for variant in [
+        "rebound",
+        "reset_after_bind",
+        "nbsp",
+        "reset",
+        "ascii",
+        "expired",
+        "again",
+        "late",
+        "selection",
+        "prefix",
+        "epoch",
+        "other",
+    ] {
+        zbus::block_on(bounded(async {
+            let (h, e) = compose_owned_word_with_initial_snapshot(None, 41).await;
+            let (mut h, mut e) = commit_owned_space(h, e).await;
+            e.config.layout_backend = "kde".into();
+            // The input loop has committed the approved full-field projection.
+            // Simulate the client Reset, the real factory transfer and first SSI.
+            e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                std::time::Instant::now(),
+                Some(PendingSystemOutcomeFeedback {
+                    original: "фис".into(),
+                    replacement: "abc ".into(),
+                    source: VisibleTailSource::ImeCommittedTail,
+                    kind: SystemOutcomeKind::LayoutProjection,
+                }),
+                None,
+                SurroundingTextSnapshot::new("abc ".into(), 4, 4),
+            );
+            e.remember_pending_ime_auto_undo(
+                "фис ".into(),
+                "abc ".into(),
+                ObservedSystemTransition::LayoutProjection,
+            );
+            bounded(complete_absent_manual_dispatch(&mut h.peer)).await;
+            let known = matches!(variant, "nbsp" | "rebound" | "reset_after_bind");
+            if !known {
+                actual_reset(&mut h, &mut e, 170_000, true).await;
+                if variant == "again" {
+                    actual_reset(&mut h, &mut e, 170_001, true).await;
+                }
+            }
+            if variant == "expired" {
+                e.shared
+                    .lock()
+                    .unwrap()
+                    .pending_auto_undo
+                    .as_mut()
+                    .unwrap()
+                    .recorded_at -= std::time::Duration::from_secs(2);
+            }
+            let mut receiver =
+                cycle09_factory_handoff(&mut h, e, 170_010, TARGET_PATH, None, "lay-ime-ru").await;
+            receiver.config.layout_backend =
+                if variant == "other" { "gnome" } else { "kde" }.into();
+            if variant == "epoch" {
+                receiver.committed_tail.epoch += 1;
+            }
+            if variant == "late" {
+                cycle09_surrounding_receipt(&mut h, &mut receiver, "xyz ", 4, 4).await;
+            }
+            let (field, cursor, anchor) = match variant {
+                "ascii" => ("abc ", 4, 4),
+                "selection" => ("abc\u{a0}", 4, 0),
+                "prefix" => ("x abc\u{a0}", 6, 6),
+                _ => ("abc\u{a0}", 4, 4),
+            };
+            cycle09_surrounding_receipt(&mut h, &mut receiver, field, cursor, anchor).await;
+            assert_eq!(
+                receiver.reset_projection_inverse_is_current(),
+                matches!(variant, "reset" | "ascii"),
+                "{variant}"
+            );
+            let accepted = known || variant == "reset";
+            let expected = if accepted { field } else { "abc " };
+            assert_eq!(receiver.committed_tail.buffer, expected, "{variant}");
+            assert_eq!(receiver.context_word_is_known(), known, "{variant}");
+            let state = receiver.shared.lock().unwrap();
+            let undo = state.pending_auto_undo.as_ref().unwrap();
+            assert_eq!(undo.original, "фис ");
+            assert_eq!(undo.replacement, expected, "{variant}");
+            drop(state);
+            if variant == "reset_after_bind" || variant == "rebound" {
+                assert!(receiver.transferred_kde_inverse(false).is_some());
+                if variant == "reset_after_bind" {
+                    actual_reset(&mut h, &mut receiver, 170_080, true).await;
+                } else {
+                    receiver = cycle09_factory_handoff(
+                        &mut h,
+                        receiver,
+                        170_080,
+                        "/test/rebound_receipt",
+                        None,
+                        "lay-ime-us",
+                    )
+                    .await;
+                    receiver.config.layout_backend = "kde".into();
+                }
+                cycle09_surrounding_receipt(&mut h, &mut receiver, field, cursor, anchor).await;
+                assert!(receiver.transferred_kde_inverse(false).is_none());
+                assert!(
+                    receiver.take_pending_ime_auto_undo().is_none(),
+                    "reused {variant}"
+                );
+            }
+            if variant == "nbsp" || variant == "reset" {
+                assert!(receiver.transferred_kde_inverse(false).is_some());
+                cycle09_surrounding_receipt(&mut h, &mut receiver, "x abc\u{a0}", 6, 6).await;
+                assert!(receiver.transferred_kde_inverse(false).is_none());
+                assert!(receiver.take_pending_ime_auto_undo().is_none(), "{variant}");
+            }
+        }));
+    }
+}
+
+#[test]
 fn td159_accepted_completion_space_receipt_retains_exact_tail_after_nbsp() {
     zbus::block_on(bounded(async {
         for (prefix, space) in [

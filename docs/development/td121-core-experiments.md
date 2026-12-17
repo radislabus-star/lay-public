@@ -1,3 +1,445 @@
+### 2026-12-17 · P58 verdict · Short pairs and Plasma gesture receipts
+
+Source f92f23ba plus the P44–58 scope. On Mini the new callbacks in
+P58 pass both ordering regressions. Independent follow-up review 10/10
+for the two P57 findings only. Active-word 14/14, focused IME 92/92.
+Development check 3717/3717 in 544.9 seconds,
+/home/ubu/.cache/lay/development/run-o0ebhy72/RESULT.json.
+Private engine d2347f31eb388fd23bf5ab82b70f8571a6c1974b2ce27258430eb599c48a85a6.
+P58 stock repeat refuses an unobserved result, with no second executor.
+Source receipts active58.log and target58.log in
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216/ and the local source-58 copy in
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/.
+
+SPC02 96/96 including all 12 chrome yt inputs. DS04 fresh Firefox 6/8,
+Chrome 8/8. First return 16/16, two Firefox repeat failures after првиет.
+The duplicate prevention change does not force the client to report
+the new value. DS05 with fragments 10/10 per browser. DS05 without
+fragments in Firefox 3/4, one repeat failure in textarea. DS01 and TAB01
+pass in both s58a0 and s58f. s58auxf 6/0/2, s58auxc 2/4/2, s58y1 2/1/3,
+s58y2 0/2/4 in PASS/FAIL/BLOCKED order. Chrome decoder mismatch retained.
+See mixed-s58ngk0-all.json, isolated-ds04-58.json and s58*-strict.json.
+Main matrix 300/300 belongs to P57 (matrix300-57.json). No repeat for
+P58 since its delta requires a pending spelling change absent from these
+300 cases. See runtime-stabilization-2026-09-26.md and
+/home/ubu/Документы/Lay/Short-Words-Double-Shift-2026-12-17/index.html.
+No production deployment, release gate, publish, or new write authority.
+
+### 2026-12-17 · P58 · ordering controls
+P57 300/300 in the original matrix with 150 per browser, including all
+115 original XRDP failures. Matrix receipt matrix300-57.json. P58 red58.log
+expected one exact spelling commit on early Shift, got none. red58order.log
+observed DelegatedExactImeTail while the stock result was pending.
+red58stage.log identified a mistaken test assumption about a stale retry.
+The callback retires it *before* presentation. Test both steps independently.
+Reject the stale/mismatched stamp while queued, assert no deletion or commit
+for it at the callback, confirm the new observation and keep the original
+for a future deliberate gesture. Native acquisition remains strict.
+Mini evidence /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-17 · P57 focused verdict and P58 preflight
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/source-57/cand-57/built.sha256
+7d47cf458ea97bb60db9112b3bf7f8e2b62de1594e90b0562de56dcffafe09ed
+run-q4lu3e40 3717/3717. Isolated DS04 Chrome 8/8, Firefox 6/8 from
+2/8. All first returns passed. The two remaining same-length failures lack
+a final callback, see P57-firefox-DS04-ssi.json and isolated-ds04-57.json.
+SPC02 mixed-s57ngk0-all.json 96/96. s57exf and s57exc both 10/10.
+P57 independent review 6/10 found an early retry excluded in stock spelling
+presentation and a post-dispatch refusal depending on an optional focus
+read. Scope and risk docs/architecture/decisions/2026-12-17-spelling-gesture-receipt-order.json. One current retry only, one
+consumption only. Preserve unobserved results as unknown. Do not modify the
+stand identity or its frozen test files while the P57 series runs.
+
+### 2026-12-17 · P57 · stock spelling receipt
+Mini red57.log original committed ASCII space survived the actual NBSP.
+green57.log confirms both turns, mismatched feedback, selected text, prefix
+and the revision after changing the field. Extend only the existing
+whole-field check with a matching spelling record. A pending edit never
+proves a second turn. Missing final text still refuses a repeat.
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-17 · P56 verdict and P57 preflight
+P56 /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/source-56/cand-56/built.sha256
+IME ffe9f297e5ab08984bdb6bb380f26f0a185bb5773f918c36d224d354c9e0a051.
+run-pk3mptrx 3717 checks, active-word 14, target 92. Matrix 300/300
+(150 per browser, all 115 historical XRDP failures pass) matrix300.json.
+SPC02 mixed-s56ngk0-all.json 96/96. Chrome DS04 independent trials 8/8,
+Firefox 2/8, isolated-ds04.json. WezTerm s56wg 8/8 with observed BIN173,
+584 engine key events. Separate DS05 s56exf 9/10, s56exc 10/10. Original
+DS04 preconditions blocked on both clients. Firefox no-fragment DS05
+s56a0 2/4, returning original succeeded in all four but two had no SSI
+for the second turn. Do not recover from an unverified output.
+P57 scope docs/architecture/decisions/2026-12-17-kde-observed-spelling-space.json. No new file boundary. Authority change
+only for the previously verified exact inverse of one corrected field.
+Preserve existing case denying a correction feedback with layout inverse.
+Specific risk is a suffix accidentally treated as a full word or a repeated
+unobserved edit becoming a layout conversion. Require exact cursor, owner
+and recorded correction. Keep all other routes intact. Receipt logs
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs.
+
+### 2026-12-17 · P56 · early and repeated gestures
+Mini red56.log 0/2 reproduces early turn DelegatedDaemonBuffer and reused
+rebound. green56.log 2/2. Keep the existing native spelling record pending
+until confirmed. A repeat gesture in the gap cannot be delegated. A bound
+projection becomes irrevocably ineligible on another Reset or transfer.
+Tests exercise real factory handoff and a temporarily unavailable snapshot
+via the original manual gesture entrypoint. Receipts /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-17 · P55 verdict and P56 preflight
+P55 Mini 92 targeted, active-word 14, development 3717 run-b91xhb4y.
+IME 8bb1a58ad7e348b98c40ffd47c92d26d00b778c43c78cd740ce393025f742248.
+s55a0 two DS05 second turns not confirmed, s55f all six PASS. s55y2 first
+DS04 pair restored and then reapplied the correction with Russian input.
+The later fresh typing attempt was left unchanged (rank/full_no_apply).
+All four original extended trials still BLOCKED in this run. Preserve
+that denominator. Isolate each real correction precondition and record
+first and second turns without a shared learner as a separate sample.
+P55 independent review 7/10, two remaining early/lost receipt cases
+docs/architecture/decisions/2026-12-17-pending-native-and-transfer-invalidation.json. Keep P54 initial negative cases and P55 red tests.
+Receipt directory /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs. Same preflight scope. No
+client acceptance for P56 yet.
+
+### 2026-12-17 · P55 · two failing mechanisms reproduced
+red55.log 0/2 with an intervening prefix before the same transferred word,
+and a confirmed Chrome edit losing its repeat when the observer releases
+the native binding. green55.log 2/2 on those same checks.
+Added timeout, identity and extra-revision controls to the same test. The
+Chrome receipt retains only the original field identity. No connection or
+observer survives solely for the next turn. Recheck an explicit observed
+verdict and the exact physical field before using a spelling repeat.
+Mini private evidence /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-17 · P54 verdict and P55 preflight
+P54 /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/source-54, run-_s434vp9 3717/3717, 92/92 targeted,
+active-word 14/14. Mini IME e43c99142ba8fdc352e8e8bc24602ef51b79d3ffdf8f4d8e7f30f294e0eef7b8.
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s54y2-tray.log
+shows first exact native undo, event 256 restore and 257 confirmation,
+then 295 changed_correction_field and delegation. Both Chrome textarea
+inputs failed on the second gesture. Both rich trials blocked before DS04.
+Firefox s54a0 5/6 (iframe-rich second gesture), s54f 6/6. The no-fragment
+failure moves with the missing final observation.
+P55 independent review 5/10 identified three authority risks and one
+censored result. Scope, consequences and checks in docs/architecture/decisions/2026-12-17-closed-gesture-proof-lifetime.json.
+Stop any ambiguous spelling gesture before delegation. Do not retain native
+subscriptions or make a previous field valid from a matching suffix.
+No new output. Roll back P55 as a unit with P54 if the reconstructed
+receipt cannot pass. All private fixtures only. Count native checks on the
+exact tested candidate separately from source output.
+
+### 2026-12-17 · P54 · red and focused green
+Mini private red54.log failed the first NBSP observation. green54.log passed
+the first seven cases. Before broad checks expanded the same table with a
+foreign lease, an unrelated projection, text to the right and a second
+separator. Compare before installing the observed snapshot. A native
+closed-word return still needs a same-field post-edit callback to repeat.
+Scope includes the kde-chrome component declared by the ADR. No desktop
+configuration, input protocol, text writer or service changed.
+Evidence directory /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-17 · P53 verdict and P54 · protect the spelling inverse
+Mini private P53 IME cb2b6679673ca0d3c51793e3a5e4080fbe3a5b0396fa11fd3ba3b96dae21dd47.
+The mixed target53 invocation incorrectly included a trace fixture marked
+process-isolated (114/115). target53private.log passed it in a fresh process.
+Active-word 14/14 and development run-icybp35h 3716/3716. On s53a0 first
+returns now restore original text including the committed-tail NBSP field.
+3/4 full DS05, plus DS01 and TAB01. s53f 6/6. P1 second gesture on the
+textarea after the matched Reset still lacks a final field witness. The new
+engine /9 gets no SSI at all (serial 360-363). Do not publish a guessed field.
+s53auxc and s53auxf still have both initial DS04 preconditions blocked.
+Keep these. Additional DS04 testing (s53y2 and s53y1) uses the transposition
+and deletion cases already named in the checklist. The former shows
+Chrome no_proven_delete_backend followed by restore and delegation of the
+same user gesture despite an exact current inverse. A partial word remains
+after the length-changing edit. The latter shows Firefox Reset and
+unconfirmed spelling return independently. Receipts:
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s53y{1,2}-tray.log
+and /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/s53*-strict.json.
+P54 on f92f23ba plus P44–53, authorization covers the pending request for
+correct Double Shift after autocorrection across these fields. docs/architecture/decisions/2026-12-17-plasma-chrome-spelling-record.json.
+The first failed Chrome transition is exclusion of the current spelling inverse
+from its existing explicit closed-word observation. A generic daemon edit is
+disproved by the live data. Fabricating IBus support or an optimistic result
+would bypass the actual native document observation. Preserve existing
+correction, candidate/lattice, consent and lifetime. Keep the request gated
+by matched field, native observer, actual text, current owner and verifier.
+No model dependencies. No per-keystroke read. Remove this extension together
+if any new user-visible corruption or stale edit is detected. Measure original
+and extra spelling, ownership and raw text, both browsers and three window
+modes. Keep previous evidence, GNOME and fragment controls separate.
+
+### 2026-12-16 · P53 matched transfer and negative controls
+Mini red53.log retained ASCII for a real factory transfer and first
+NBSP observation. green53.log exposed a detached dispatcher reply, so
+the fixture now flushes that exact reply through its standard Ping.
+green53b.log passed the targeted case, preserving UnknownStart. Keep
+the existing 700 ms reset/transfer interval as an upper bound on binding
+the stamp. Add an expired transfer, qualify actual Firefox XRDP before
+the recorded inverse and reject fallback. Distinguish the already opted-in
+projection lifecycle in metadata without recording text. No automatic
+or generic manual grant.
+
+### 2026-12-16 · P53 · DS05 committed-tail transfer
+Base f92f23ba plus P44–52. Exact preflight docs/architecture/decisions/2026-12-16-plasma-transferred-projection-inverse.json.
+See s52a0 and s51a0 above. Hypothesis: the exact requested layout inverse
+survives in the existing undo slot while a matched same-field transfer
+moves the first complete result to the next owner. Only a verified target
+document may reconcile the emitted boundary. Require the current engine,
+authenticated context, same epoch, first revision and exact whole field.
+A matched Reset may authorize only the already verified recorded inverse.
+No earlier model, candidate, lattice, dictionary, policy or Space action changes.
+Changing the active-preedit route for clients that deliver an initial empty
+callback would bypass their normal document path. Promoting an unknown start
+would open independent edits. Reject both. Keep bounded optional provenance
+on a live single-word layout inverse only. No polling, second copy of text,
+new timeout or new controller. Remove the stamp and its two admission sites
+together if a gesture can cross fields, revisions or epochs or if any
+invariant regresses. Check s52a0 and s52f counterparts (6 each), complete
+previously affected development checks, plus ordinary and five gestures
+on the final candidate. Keep both modes, subsequent letter, Tab, empty
+and negative controls as separate evidence.
+
+### 2026-12-16 · P52 verdict · separate remaining DS05 outcomes
+On f92f23ba plus P44–52, Mini active-word 14/14, focused IME controls 90/90.
+Development /home/ubu/.cache/lay/development/run-gyixcr14/RESULT.json passed
+3715/3715. Binary c18b7e4237a94c2d2da7e7cd4d60cd7351b289566b059e5b0946d1e78d431ff7,
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/source-52/cand-52/built.sha256.
+Independent review 9/10. Make the cold first-letter negative control explicit.
+DS01 rich restored for both s52a0 and s52f in Mini Plasma X11. TAB01 passed
+both. DS05 with fragments 4/4. Without fragments 2/4. Never count them
+together with the 300 ordinary checks. See s52{a0,f}-strict.json here.
+s52a0 WITNESS 2: committed-tail projection, matched Reset, actual result
+observed by sender then transfer of UnknownStart, actual seven chars on
+receiver, first gesture refused by context_authority. As in s51a0 WITNESS 3
+but with the result observed earlier. WITNESS 4 has the same committed
+projection, normal transfer with KnownStart, first full field only on target.
+It emits NBSP. Inverse waits for the ASCII suffix. P44 handles the active
+composition variant only. Keep both receipts, including the early cases.
+Full evidence /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s52a0-tray.log.
+
+### 2026-12-16 · P52 · cold rich entry metadata
+P51 on base f92f23ba. Report /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/mixed-s51ngk0-all.json
+confirms all 96 SPC02 fields with engine identity, text and mode, including
+the sixteen instrumented Kitty Plasma rows s52nkk0 and s52nkk1. Browser
+release-to-visible timing on the original phrase is 39.7 ms median and
+42.5 ms p95 over eight samples, including the driver's post-release gap.
+Not an engine-only timing. DS01 s52ew diagnostic output failed to encode
+the wire records (missing import). Corrected s52ewb against the same
+engine in /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s52ewb-tray.log. First rich
+field gets an empty attribute array for the verified AT-SPI entry from
+the same process. Selection count and caret 0, count 1. Its GetCharacterAtOffset
+is never reached. Later plain and iframe-rich fields return textbox/div
+and LF. Native text and DOM independently show an empty editor with BR.
+Hypothesis and source boundary docs/architecture/decisions/2026-12-16-plasma-cold-entry-role-proof.json. Keep the existing 80 ms
+deadline. Reject any other scalar and any persistent ambiguity. Do not retry
+a negative field result. Roll back the cold metadata recheck if new reads
+cross the refusal boundary. The generic report tool does not parse these
+private actor receipts, keep its refusal and the matched wire replies.
+
+### 2026-12-16 · P52 discriminating clients
+s52emp role 79, same owned rich field, no selection, caret 0. DOM has
+a single BR. Native text has one U+000A. Both plain and iframe-rich
+give the same description but accept the gesture. Inspect the first
+GetAttributes and GetCharacterAtOffset replies from the layout probe,
+passively on the isolated private fixture bus only (emptywire52).
+s52emp rows 2 and 4 also reproduce the separate committed-tail loss
+at Reset as in s51a0 row 3. scripts/lay-diagnose.py does not parse these
+receipts. Keep the private reader's immutable actor pins.
+SPC02 P51 has 80 verified cases. Both Kitty Plasma drivers additionally
+returned eight exact texts each but did not prove the running binary.
+Do not include those sixteen. Use the existing GNOME identity check also
+for mixed52kdeterm and keep the same launch config and inputs.
+
+### 2026-12-16 · P51 first controls and P52 discriminating observation
+Mini private P51, IME a27342f6ebfd4e1b0d320ad4b51ea2f3508b21427e3b4498fa2b424fba03591b
+on f92f23ba. run-3ij8rsnm passed all 3714 development checks. Independent
+read-only reviews P49/50 9/10, P51 8/10 (cover the mode in the actual
+request, not just its visibility condition). P51 s51a0 stock Firefox DS05
+3/4, s51f 4/4 with fragments. Original failures preserved. First differing
+state for plain in s51a0 is a committed-tail Space with external empty
+post-delete callback, followed by transfer_installed/unknown_start. In
+s44a0 this field used active composition. Separate from P51 mode timing.
+On both builds the rich DS01 empty IBus receipt and native_field_not_empty
+disagree. P52 adds role, caret, selections, scalar count and up to two
+fixture scalars to the same early27f isolated driver in early27f-empty52.py
+just before the gesture. Check that the same owned object observes e.g.
+an editor line break, as distinct from a stale field or a selection. Compare
+rich, textarea, plain and iframe-rich. No runtime changes for this probe.
+See /home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s51{a0,f}-tray.log with matching
+.inputs.sha256 and /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/source-51/cand-51/built.sha256.
+The stock offline report rejects these private test receipts as unsupported,
+as for s44a0, so keep the independent strict auditor, snapshots and WITNESS.
+Expand SPC02 to both settings and both desktops on the same IME. Check
+the captured source and field and active mode separately for each pair.
+Do not count policy changes as zero deltas to V27. Exactly two of 424
+overlaps changed per the independent 84 rows and all 424 matched the new
+policy in collision51.log.
+
+### 2026-12-16 · P51 · DS05 second gesture after exact layout inverse
+On base f92f23ba plus P44–49, Mini s44a0, four stock Firefox fields
+return the old word after gesture one. WITNESS 1 shows the IME dispatch
+with intent ImeAutoUndo and timing deferred. Between bus serials 66 and
+86 there is no final field callback before gesture two. No verified final
+state exists. KWin group 1 and lay-ime-ru still decode Russian although
+the request returned English. Delegation cannot capture the stale source.
+Contrast s43f with the fragment detector enabled and a manual return.
+/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-s44a0-tray.log.
+Hypothesis: use the existing forward input mode intent after the verified
+inverse while keeping its exact postcondition unconfirmed. Keep all existing
+text transport. Remove this timing choice if the repeated gesture loses the
+field or if it weakens any ownership check. Scope docs/architecture/decisions/2026-12-16-firefox-layout-inverse-forward-mode.json.
+P50 now passes short suite 8/8 for normal, partial and missing dictionaries,
+6/6 in protected50.log and 84/84 in newproof50.log. Mini
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216/history50.json compares all seven intersecting lowercase
+pairs to the earlier oracle. Two capital-only collisions admit the lower
+case in initial position. No claim of historical oracle parity.
+
+### 2026-12-16 · P50 · portable English protection
+P49 on f92f23ba passed run-n3lyfu21 (3714 selected). P43 → P49 native
+s47ogk0 → s47ngk0 and s47okf0 → s47nkf0 both 2/8 → 8/8 on Mini.
+Evidence /home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44/s47ngk0-mixed.json and s47nkf0-mixed.json.
+Firefox s44a0 with fragments off advanced all four DS05 cases to the
+second reversal. None completed the cycle. Keep open. P49 partial49.log
+8/8, missing49.log 7/8 on Mini /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+With both dictionaries absent a valid lowercase pair outside the function
+targets loses protection through an empty word inventory. P50 uses the
+same prebuilt pair inventory in both existing word lookups. No new
+inventory or authority layer. Roll back just the membership call if a
+control regresses. protected49.log was a read-only test output path,
+not a verdict. Scope docs/architecture/decisions/2026-12-16-portable-pair-english-membership.json.
+
+### 2026-12-16 · P49 · English-context fallthrough
+
+Mini traceopen48.log with an actual bound lexical frame reproduces the
+second problem. The exact producer abstains and contextual_layout_en_to_ru
+still obtains a verified replacement on two different pairs. Technical
+command control does not obtain one. P43 fields on Plasma and GNOME
+both give the same visible result. Unsupported mixed diagnostic receipts
+are recorded in diagnose-s47okf0.log and diagnose-s47ogk0.log. They are
+XRDP and GNOME native controls outside the RFB report schema. Use the
+separate mixed field reader and WITNESS with exact bytes and actor input
+receipts. Hypothesis for P49: a single English context token and a short
+last token enable the contextual pipeline, even with no Russian evidence.
+Suppress only that insufficient signal for English pairs. Keep
+fully supported prior wrong-layout phrases and genuine Russian context.
+This is stricter candidate eligibility before scoring, never a new veto
+on a lexical winner or an output check. No new dictionaries, timers,
+workers, cache or learning changes. The warmed pair lookup is bounded
+and immutable. A special-case word or blanket prohibition of short
+projections would broaden the damage. Roll back this producer condition
+and retain the exact guard if the fixture or native controls regress.
+docs/architecture/decisions/2026-12-16-english-context-pair-fallback.json.
+
+### 2026-12-16 · P48 · TD113 chain, first native control and source review
+
+Baseline f92f23ba. P44 and P45–P47 read-only reviews each reached 9/10
+on pass two. The early-gesture negative baseline and one-shot correction
+passed in projected47.log. The independent 84-case full-decision comparison
+passed in proofpair47.log. Both dictionary hashes match both hosts. One
+remaining test gap is preposition overlap without Hunspell. Keep all earlier
+host-English assertions and add the packaged lowercase evidence plus its
+inverse and private user-protected control. Development run-p3kw0l3d failed
+only the prior October exact-authority identity. No installation or release.
+Bind the next hash, mode and four immutable inputs with an ADR. Never change
+an old receipt or relax the comparison. docs/architecture/decisions/2026-12-16-technical-pair-exact-authority-successor.json.
+Native P43 control probes s47ogk0 and s47okf0, archived under
+/home/ubu/.cache/lay/development/xrdp-upgrade-173-20261216/remaining-44, each produced 2/8, including the reported unconverted
+pair, an unwanted rate conversion and an unexpected English-context
+conversion after the primary exact producer had abstained. Recheck all
+eight in the private candidate with the same actor before attributing a
+second producer.
+
+### 2026-12-16 · K1 P44 callback order control
+
+Mini redearly47.log confirms the review finding. Queuing the manual
+undo before the client's exact one-word NBSP snapshot gives zero edits.
+Within the already declared observation and tail owners accept only a
+current retry for that very inverse and check readiness again after
+a confirmed KDE NBSP receipt. Existing timeouts, gesture identity,
+one-shot consumption and stale-snapshot checks stand. Do not retry
+I/O or issue a second gesture. No new behavior on the normal ASCII
+callback or other desktops. Require one delete, one commit and no
+replay on a duplicate receipt. This does not certify the second gesture.
+
+### 2026-12-16 · P47 · responding to review of P44–P46
+
+The Mini development filters passed 8 short function cases, 3 short
+projection cases, 40 Space receipt cases, 3 hint tests and active-word
+14/14 after P46. Static review found that the technical list also contains
+commands. Preserve explicit app membership in the same list. Include
+the subset hash independently because the union would erase membership.
+The system pair inventory loses lowercase evidence if a file is missing.
+Store full 26×26 case facts from the clean Hunspell and wamerican files
+as a compact reproducible floor only for short function projections.
+Merge any additional local evidence with lowercase taking precedence.
+Reject adding token exceptions, freezing a user's dictionary, or requiring
+both dictionary packages on every desktop. No model loads or additional
+I/O on a key event. Startup builds an immutable pair table and app set,
+with stable identity and no separate cache, reranking, mutation, learning,
+cross-window or asynchronous work. Omit the new data and restore the
+previous guard as a unit to roll back. Expected V27 deltas are limited
+to lower typed pairs whose Russian alternate is a function word and
+whose English source has only capital forms. Keep all old rows and guard
+observations and compare deltas separately. P44 review requires checking
+the early gesture and the actual second reversal in a private client.
+See docs/architecture/decisions/2026-12-16-short-layout-collision-coverage.json.
+
+### 2026-12-16 · SPC02 P46 · rate units, separate from P45
+
+P45 greenyt.log reached all four positive cases and negative controls
+through protected short words. The additional technical control found
+a distinct EN source-guard failure. Among 19 metric abbreviations
+evaluated against the three V27 Russian inputs, only the frame rate
+lacks English protection and has a Russian terminal hit. The three overlaps include two already recognized frequency units.
+Use the shared reference data for per-second network, frame and workload
+measurements. Keep existing frequency and resolution coverage unchanged.
+The per-second class has 12 entries. Word detection already knows some
+through host dictionaries, which vary. Do not construct a new regex for
+consonants (blocks common Russian layout words), load shadow corpora at
+runtime or add any code matching an example. This is technical source
+data upstream of L1.1/L2/L3/L4. No ranking changes, new weights or
+Russian exceptions. Direct effects also include reverse recognition and
+protection on other desktops. Existing immutable set, fingerprint and
+restart semantics apply. Extra small startup set only. No new warm
+lookups on behalf of this data, deadline, cache, feedback, async owner,
+package, application setting or daemon change. Remove the entire data
+group to undo. Positive neighbor conversion and guard controls are part
+of the registered regression and the affected development suite. ADR
+docs/architecture/decisions/2026-12-16-technical-rate-unit-inventory.json.
+
+### 2026-12-16 · K1 P44 RED and SPC02 P45
+
+P44 preflight detected two ledger paths that were already in the decision
+but needed an explicit shared-path declaration. Corrected before executing.
+Mini red44.log reproduces the stale ASCII copy even with a fully matched
+layout decision and observed NBSP. In redyt.log and diagyt.log the exact
+frame denies the two-letter source before decision. The warmed source
+reports English true, ASCII protection false, conversion correct. Both
+system dictionaries together contain only YT and Yt for this spelling.
+The loss happens when building the lowercase bank. Preserve it for ordinary
+lookup. Track the existing dictionaries' original lowercase pairs at build
+time and include the metadata in the exact proof. Compare lowercase words,
+case-shaped technical text, the original and neighboring app-name prefix,
+technical sentences and Russian context. Keep the existing no-certificate
+test. Do not edit the ranking layers or verifier. See docs/architecture/decisions/2026-12-16-plasma-projection-and-short-layout-pair.json.
+Proof directory on Mini /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/remaining44-20261216.
+
+### 2026-12-16 · K1 P44 · KDE Space projection and adjacent controls
+
+Base f92f23ba280cf7e9bad51d088c3946dab3677be7, owning checkout /home/ubu/projects/lay-session-recovery-172-20261215.
+The user asked to solve the remaining failures. The same s43a0 receipt
+contains the private SetSurroundingText bus payload. In rich, plain and
+iframe-rich the old and new engines receive U+00A0 after the exact
+single-word projection, while textarea receives U+0020. Tail length,
+caret and anchor all equal seven. The active-composition postcondition
+has feedback without an expected field and so misses the current legacy
+Space acknowledgement. The owner retains ASCII in both its handoff and
+the undo record. Reject the alternative of loosening all snapshot or
+verifier comparisons. Test one whole-field receipt and a single atomic
+update of the existing copies. Keep feedback and the typed source unchanged.
+Separate the textarea second-gesture case. VIS01 identifies the ordinary
+KDE tray background branch. SPC02 now also tests chrome yt with wechat yt.
+See docs/architecture/decisions/2026-12-16-plasma-projected-space-presentation.json for the exact file list. Initial 14/14 active-word on Mini passed.
+
 ### 2026-12-16 · K1 P42–P43 · Verdict on the corrected private build
 
 Retain the two linked changes for KDE DS05 with automatic fragments.

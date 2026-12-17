@@ -258,9 +258,38 @@ fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
             assert_eq!(predecessor["mode"], baseline["expect"]["mode"]);
             let successor = &decision["successor"];
             assert_eq!(successor["path"], predecessor["path"]);
+            // Preserve the October receipt, including its exact source and
+            // mode. Only the pinned reviewed successor may replace those bytes.
+            const PAIR_DECISION: &str =
+                "docs/architecture/decisions/2026-12-16-technical-pair-exact-authority-successor.json";
+            assert_eq!(
+                sha256(&Path::new(ROOT).join(PAIR_DECISION)),
+                "6c962951b0aadca65f557f6a9db52df7d3400f6c36c58d65f4dc642e67c20f9c"
+            );
+            let pair: serde_json::Value = serde_json::from_str(&read(PAIR_DECISION)).unwrap();
+            assert_eq!(pair["schema"], "lay.architecture-decision.v1");
+            assert_eq!(pair["runtime_authority_changed"], true);
+            assert_eq!(pair["predecessor"]["decision"], DECISION);
+            assert_eq!(
+                pair["predecessor"]["decision_sha256"],
+                sha256(&decision_path)
+            );
+            for key in ["path", "mode", "sha256"] {
+                assert_eq!(pair["predecessor"][key], successor[key]);
+            }
+            assert_eq!(pair["successor"]["path"], successor["path"]);
+            assert_eq!(pair["successor"]["mode"], successor["mode"]);
+            assert_eq!(pair["source_review"]["verdict"], "PASS_STATIC_AND_FOCUSED");
+            for (file, expected) in pair["inputs"].as_object().unwrap() {
+                assert_eq!(
+                    sha256(&Path::new(ROOT).join(file)),
+                    expected.as_str().unwrap(),
+                    "{file}"
+                );
+            }
             let successor_path = Path::new(ROOT).join("src/exact_layout_authority.rs");
             assert_eq!(
-                successor["sha256"].as_str(),
+                pair["successor"]["sha256"].as_str(),
                 Some(sha256(&successor_path).as_str())
             );
             let mode = |value: &serde_json::Value| {

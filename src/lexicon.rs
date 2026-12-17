@@ -44,9 +44,11 @@ const VISUAL_B_DEFAULT_DATA: &str = include_str!("../data/lexicon/visual_b_defau
 const VISUAL_B_AFTER_ASCII_DATA: &str = include_str!("../data/lexicon/visual_b_after_ascii.txt");
 
 static USER_PROTECTED_ASCII_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
+static RU_SHORT_FUNCTION_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
 static RU_ONE_LETTER_FUNCTION_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
 static USER_PROTECTED_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
 static RU_LIVE_PROTECTED_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
+static EN_APPLICATIONS: OnceLock<HashSet<String>> = OnceLock::new();
 static COMMON_EN_TECHNICAL_WORDS: OnceLock<HashSet<String>> = OnceLock::new();
 
 pub fn warm_up() {
@@ -131,14 +133,18 @@ pub(crate) fn is_ru_one_letter_function_word_if_warm(word: &str) -> Option<bool>
     Some(RU_ONE_LETTER_FUNCTION_WORDS.get()?.contains(word))
 }
 
+pub(crate) fn is_ru_short_function_word_if_warm(word: &str) -> Option<bool> {
+    Some(RU_SHORT_FUNCTION_WORDS.get()?.contains(word))
+}
+
 pub(crate) fn warm_up_exact_ru_function_class() -> (u64, usize) {
-    let words = ru_one_letter_function_words();
-    let resident_bytes = words
+    let sets = [ru_one_letter_function_words(), ru_short_function_words()];
+    let resident_bytes = sets
         .iter()
-        .map(String::capacity)
-        .sum::<usize>()
-        .saturating_add(words.len().saturating_mul(std::mem::size_of::<String>()));
-    (fingerprint_word_sets(&[words]), resident_bytes)
+        .flat_map(|words| words.iter())
+        .map(|word| word.capacity() + std::mem::size_of::<String>())
+        .sum();
+    (fingerprint_word_sets(&sets), resident_bytes)
 }
 
 pub fn is_ru_single_letter_pronoun(word: &str) -> bool {
@@ -201,14 +207,26 @@ pub fn extend_common_ru_words(words: &mut HashSet<String>) {
 pub(crate) fn warm_up_exact_ascii_protection() -> (u64, usize, usize) {
     let technical = common_en_technical_words();
     let user = user_protected_ascii_words();
-    let fingerprint = fingerprint_word_sets(&[technical, user]);
+    let apps = EN_APPLICATIONS.get_or_init(|| {
+        let (_, start) = COMMON_EN_TECHNICAL_DATA
+            .split_once("# [applications]")
+            .expect("application group");
+        let (names, _) = start
+            .split_once("# [/applications]")
+            .expect("application group end");
+        parse_word_data(names)
+    });
+    let fingerprint =
+        fingerprint_word_sets(&[technical, user]) ^ fingerprint_word_sets(&[apps]).rotate_left(17);
     let entries = technical.len().saturating_add(user.len());
+    let resident_entries = entries.saturating_add(apps.len());
     let resident_bytes = technical
         .iter()
         .chain(user)
+        .chain(apps)
         .map(|word| word.capacity())
         .sum::<usize>()
-        .saturating_add(entries.saturating_mul(std::mem::size_of::<String>()));
+        .saturating_add(resident_entries.saturating_mul(std::mem::size_of::<String>()));
     (fingerprint, entries, resident_bytes)
 }
 
@@ -235,6 +253,10 @@ pub(crate) fn is_exact_cyrillic_protected_word_if_warm(word: &str) -> Option<boo
         RU_LIVE_PROTECTED_WORDS.get()?.contains(&normalized)
             || USER_PROTECTED_WORDS.get()?.contains(&normalized),
     )
+}
+
+pub(crate) fn is_en_application_if_warm(word: &str) -> Option<bool> {
+    Some(EN_APPLICATIONS.get()?.contains(word))
 }
 
 pub(crate) fn is_common_en_technical_word_if_warm(word: &str) -> Option<bool> {
@@ -382,8 +404,7 @@ fn ru_short_prepositions() -> &'static HashSet<String> {
 }
 
 fn ru_short_function_words() -> &'static HashSet<String> {
-    static WORDS: OnceLock<HashSet<String>> = OnceLock::new();
-    WORDS.get_or_init(|| parse_word_data(RU_SHORT_FUNCTION_DATA))
+    RU_SHORT_FUNCTION_WORDS.get_or_init(|| parse_word_data(RU_SHORT_FUNCTION_DATA))
 }
 
 fn ru_hyphen_particles() -> &'static HashSet<String> {

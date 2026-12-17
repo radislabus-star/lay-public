@@ -2337,6 +2337,27 @@ impl LayIbusEngine {
                                     None
                                 }
                             };
+                            if let Some(undo) = shared.pending_auto_undo.as_mut() {
+                                undo.kde_projection =
+                                    undo.kde_projection.take().and_then(|mut proof| {
+                                        if proof.revoke_if_transferred() {
+                                            return Some(proof);
+                                        }
+                                        if undo.recorded_at.elapsed()
+                                            > std::time::Duration::from_millis(700)
+                                        {
+                                            return None;
+                                        }
+                                        proof
+                                            .bind(
+                                                &grant,
+                                                token.as_ref()?,
+                                                self.client_context
+                                                    .surrounding_observation_revision,
+                                            )
+                                            .then_some(proof)
+                                    });
+                            }
                             shared.active_path = Some(self.path.clone());
                             shared.context_owner_generation = Some(grant.target_owner.generation.0);
                             if !preserve_exact_manual_handoff {
@@ -6977,7 +6998,8 @@ impl WindowInteraction {
                             .as_ref()
                             .is_some_and(|(owner, _, _, _)| token.matches_owner(owner))
                 });
-                if post_reset_token.is_some() {
+                if let Some(current) = post_reset_token.as_ref() {
+                    engine.record_kde_projection_reset(current);
                     if let Some(effect) =
                         engine.client_context.managed_commit_snapshot_floor.as_mut()
                     {
@@ -7205,6 +7227,7 @@ impl WindowInteraction {
                     (snapshot.cursor_pos, snapshot.anchor_pos)
                 });
                 engine.observe_external_surrounding_text(snapshot);
+                engine.observe_transferred_projection_space();
                 let retry_status = engine.pending_ime_auto_undo_retry_status();
                 let sensitive = engine.content_is_sensitive();
                 trace::record_surrounding_text_snapshot(
@@ -7304,6 +7327,18 @@ impl WindowInteraction {
                     // cannot loop and this read grants no edit or receipt.
                     output.require_surrounding_text().await?;
                 }
+                // The KDE client may have just acknowledged an NBSP in
+                // place of the emitted Space. Recheck the existing gesture
+                // against that same confirmed presentation exactly once.
+                let retry_status = if retry_status == "waiting_exact_snapshot"
+                    && outcome == OutcomeProof::ExistingPostconditionConfirmed
+                    && engine.committed_tail.buffer.ends_with('\u{a0}')
+                    && engine.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                {
+                    engine.pending_ime_auto_undo_retry_status()
+                } else {
+                    retry_status
+                };
                 if matches!(retry_status, "ready" | "ready_boundary_elided") {
                     let status = if engine.undo_last_ime_autocorrect(output).await?.is_some() {
                         if retry_status == "ready_boundary_elided" {

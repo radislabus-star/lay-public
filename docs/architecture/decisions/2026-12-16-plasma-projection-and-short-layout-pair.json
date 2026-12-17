@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f92f23ba280cf7e9bad51d088c3946dab3677be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/ime_correction.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/exact_layout_authority.rs",
+    "src/lexicon.rs",
+    "src/word_recognizer/lexicon.rs",
+    "src/word_recognizer.rs"
+  ],
+  "title": "K1 P44 and SPC02 P45. Projected Space in Plasma and case-aware short English guards",
+  "reason": "P44 retains its preceding decision. Mini redyt.log and diagyt.log show an English dictionary hit, no ASCII protection and the right Russian projection before the missing certificate. Original dictionaries have title and uppercase spellings only.",
+  "decision": "Keep the P44 observed Space and ordinary KDE suffix scope. Give the immutable exact English guard the original lowercase presence of two-letter entries, and fingerprint it. For lowercase short function projections at the beginning or with compatible context, distinguish case-folded names from fully lowercase words. Keep all explicit, technical, case and warm-terminal guards and the existing verifier. No special-case tokens or new route.",
+  "impact_analysis": "User reported chrome yt and earlier wechat yt. The certificate is shared across desktops, actual application identity is not a decision input. Preserve the ordinary folded word bank, all genuine lowercase English entries, acronyms and English phrase context. No new permissions for ambiguous editing.",
+  "verification": "Existing short projection classes and security controls with closed and missing frame, technical phrase, acronyms and conditioned collision inventory. P44 strict field, trigger and visible window controls unchanged.",
+  "not_tested": "This record does not attest production installation, acceptance or release."
+}

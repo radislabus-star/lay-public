@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3675,
+    "correctness": 3681,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 515,
-    "target": 3253
+    "process": 517,
+    "target": 3257
   },
   "package_fixtures": [
     {
@@ -1132,6 +1132,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::kde_firefox_stock_queued_reset_requires_one_exact_adjacent_whole_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::kde_projected_inverse_tracks_only_first_exact_field_after_transfer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::kde_projected_space_requires_exact_current_observed_word_and_inverse",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -7824,6 +7838,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "ime_correction::tests::sequential_frameless_layout_words_keep_projection_without_automatic_authority",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "ime_correction::tests::short_function_layout_after_single_latin_name",
       "target": "lib:lay"
     },
     {
@@ -19730,6 +19751,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "state::tests::exact_layout_return_changes_mode_but_still_requires_the_final_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "state::tests::exact_legacy_autocorrect_selects_next_mode_before_missing_final_receipt",
       "target": "bin:lay-ibus-engine"
     },
@@ -25120,6 +25148,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::tests::chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::tests::fragment_native_mode_capture_cannot_replace_an_absent_or_inexact_result",
       "target": "bin:lay-ibus-engine"
     },
@@ -26059,6 +26094,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "word_recognizer::lexicon::bank_tests::borrowed_bank_preserves_case_punctuation_and_protected_tokens",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "word_recognizer::lexicon::bank_tests::pair_inventory_preserves_missing_dictionaries_and_local_lowercase_evidence",
       "target": "lib:lay"
     },
     {

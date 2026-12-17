@@ -16,16 +16,16 @@ pub(super) async fn blank_entry(
     path: &str,
     count: i32,
 ) -> NativeResult<bool> {
-    // Firefox activates field attributes lazily. Request them on the
-    // first empty entry too, without caching or repeating the lookup.
-    let reply = call(connection, owner, path, ACCESSIBLE, "GetAttributes", &()).await?;
-    if reply.body().len() > MAX_BODY {
-        return Err("native_attribute_limit");
+    // Firefox activates field attributes lazily, even on a newly
+    // cleared entry whose only remaining node is a line break.
+    let mut attributes = entry_attributes(connection, owner, path).await?;
+    if count == 1 && attributes.is_empty() {
+        if super::state_for(connection, owner, path, super::FieldQuery::EmptyLayout).await? != ENTRY
+        {
+            return Ok(false);
+        }
+        attributes = entry_attributes(connection, owner, path).await?;
     }
-    let attributes: std::collections::HashMap<String, String> = reply
-        .body()
-        .deserialize()
-        .map_err(|_| "native_attributes")?;
     if count == 0 {
         return Ok(true);
     }
@@ -49,6 +49,18 @@ pub(super) async fn blank_entry(
     .deserialize()
     .map_err(|_| "native_character")?;
     Ok(value == i32::from(b'\n'))
+}
+
+async fn entry_attributes(
+    connection: &Connection,
+    owner: &str,
+    path: &str,
+) -> NativeResult<std::collections::HashMap<String, String>> {
+    let reply = call(connection, owner, path, ACCESSIBLE, "GetAttributes", &()).await?;
+    if reply.body().len() > MAX_BODY {
+        return Err("native_attribute_limit");
+    }
+    reply.body().deserialize().map_err(|_| "native_attributes")
 }
 
 pub(super) fn state_bits(reply: &super::Message) -> NativeResult<Vec<u32>> {

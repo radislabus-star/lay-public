@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f92f23ba280cf7e9bad51d088c3946dab3677be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/ime_correction.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/exact_layout_authority.rs",
+    "src/lexicon.rs",
+    "src/word_recognizer/lexicon.rs",
+    "src/word_recognizer.rs",
+    "data/lexicon/common_en_technical.txt",
+    "data/lexicon/en_pair_case.txt",
+    "scripts/proof/short_layout_case.py"
+  ],
+  "title": "K1 P44–46 review. Restrict collision context and preserve independent pair evidence",
+  "reason": "Technical membership also includes commands. Missing host dictionaries can turn a protected source into an unknown token. The historical V27 treats all case-folded collisions as lowercase, including two source spellings found only with capitals.",
+  "decision": "Keep prior scope. Limit the prefix class to the existing app and service group, with explicit membership in the protection fingerprint. Use derived two-letter case evidence from the standard non-personal dictionaries as a minimum solely for projections of two-letter function words. Retain all host lowercase and protected evidence. Keep historical V27 intact and record the precise comparison with a versioned independent check.",
+  "impact_analysis": "No source-only ranking or English membership changes. At most 676 case bytes and one existing set subset in warm authority. A missing host dictionary may no longer create new claims for the ambiguous pair subset. English context, altered frame and protected inputs remain excluded. Other short projections and reverse recognition retain the usual implementation. No extension of integration mechanisms.",
+  "verification": "Independent raw dictionary inventory and contexts, absent and partial data, source tests for user protection and technical commands, reverse and frame checks. Keep separate stock Space and native verification.",
+  "not_tested": "This record does not attest production installation, acceptance or release."
+}

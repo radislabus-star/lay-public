@@ -100,7 +100,27 @@ impl LayIbusEngine {
                 self.context_admission.as_ref().zip(self.context_token.as_ref()).is_some_and(|(admission, token)| admission.revalidate(token)),
             ));
         }
-        if origin.is_manual() && !self.context_word_is_known() && !owned_preedit_at_entry {
+        // A staged KDE spelling return owns its result until observed.
+        // A missing snapshot, selection or focus timeout never authorizes
+        // a second edit through the old word buffer or an exact-tail handoff.
+        if origin.is_manual()
+            && self
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .is_some_and(|p| p.kde_correction_return.is_some())
+        {
+            return Ok((None, ExecutionReceipt::Rejected));
+        }
+        let unknown_manual =
+            origin.is_manual() && !self.context_word_is_known() && !owned_preedit_at_entry;
+        let inverse_only = unknown_manual
+            && (self.reset_projection_inverse_is_current()
+                || self.stock_spelling_repeat_is_current());
+        if inverse_only && !self.kde_firefox_xrdp_projection_client() {
+            return Ok((None, ExecutionReceipt::Rejected));
+        }
+        if unknown_manual && !inverse_only {
             self.clear_preedit_completion_state();
             if self.context_allows_manual_toggle() {
                 // An explicit request uses a proved terminal suffix or a
@@ -162,6 +182,7 @@ impl LayIbusEngine {
         // PROTECTED USER CONTRACT: an immediate double Shift after autocorrect
         // restores the exact recorded input before any layout/manual toggle.
         // Keep this first; typing_transition_authority_contract enforces order.
+        let transferred_only = origin.is_manual() && self.has_transferred_kde_inverse();
         if origin.is_manual() && self.defer_pending_ime_auto_undo_until_visible() {
             trace::record_auto_undo_retry("requested_exact_snapshot");
             if let Some(connection) = emitter.connection() {
@@ -190,6 +211,9 @@ impl LayIbusEngine {
                 ExecutionReceipt::LocalPending,
             ));
         }
+        let spelling_only = origin.is_manual()
+            && self.current_closed_manual_document()
+            && self.owned_spelling_inverse().is_some();
         if origin.is_manual() {
             if let Some(target_layout_is_ru) = self
                 .undo_last_ime_autocorrect_with_effect_progress(emitter)
@@ -197,6 +221,11 @@ impl LayIbusEngine {
             {
                 return Ok((Some(target_layout_is_ru), ExecutionReceipt::LocalComplete));
             }
+        }
+        if inverse_only || transferred_only || spelling_only {
+            // Only the recorded inverse is authorized by this receipt.
+            // Failure must not fall through to a newly inferred edit.
+            return Ok((None, ExecutionReceipt::Rejected));
         }
         let authority = self.manual_toggle_authority();
         match authority {

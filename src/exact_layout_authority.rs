@@ -275,7 +275,6 @@ pub(crate) fn certify_closed_exact_layout(
 
     let token = frame.observed_token.as_str();
     let case_shape = closed_case_shape(token)?;
-    let projected_token = exact_projected_token(token, direction, snapshot)?;
 
     let trimmed = decision_text.trim_end_matches(char::is_whitespace);
     let trailing = &decision_text[trimmed.len()..];
@@ -283,6 +282,7 @@ pub(crate) fn certify_closed_exact_layout(
     if observed != token || trailing.chars().count() != 1 || trailing != " " {
         return None;
     }
+    let projected_token = exact_projected_token(token, prefix, direction, snapshot)?;
     let replacement_text = format!("{prefix}{projected_token}{trailing}");
     Some(ExactLayoutContourCertificate {
         frame_revision: frame.frame_revision,
@@ -297,8 +297,30 @@ pub(crate) fn certify_closed_exact_layout(
     })
 }
 
+// A dictionary abbreviation that exists only with capitals may be typed
+// literally in English. Require a line start, Cyrillic context or a single
+// application name at the start of the phrase or following Cyrillic text.
+fn short_function_context(prefix: &str) -> Option<bool> {
+    let mut previous = prefix.rsplit('\n').next()?.split_whitespace().rev();
+    let Some(last) = previous.next() else {
+        return Some(true);
+    };
+    if last.chars().all(is_cyrillic_letter) {
+        return Some(true);
+    }
+    Some(
+        last.len() > 2
+            && last.bytes().all(|b| b.is_ascii_alphabetic())
+            && crate::lexicon::is_en_application_if_warm(&last.to_ascii_lowercase())?
+            && previous
+                .next()
+                .is_none_or(|word| word.chars().all(is_cyrillic_letter)),
+    )
+}
+
 fn exact_projected_token(
     token: &str,
+    prefix: &str,
     direction: ExactLayoutDirection,
     snapshot: ExactAuthoritySnapshot,
 ) -> Option<String> {
@@ -315,12 +337,31 @@ fn exact_projected_token(
                 return None;
             }
             let source_lower = token.to_ascii_lowercase();
-            if crate::word_recognizer::exact_english_word_if_warm(&source_lower)?
-                || crate::word_recognizer::exact_ascii_protected_if_warm(token)?
-            {
+            if crate::word_recognizer::exact_ascii_protected_if_warm(token)? {
+                return None;
+            }
+            let known = crate::word_recognizer::exact_english_word_if_warm(&source_lower)?;
+            if known && token_len != 2 {
                 return None;
             }
             let projected = crate::dict::convert_us_to_ru_if_warm(token)?;
+            if token_len == 2
+                && crate::lexicon::is_ru_short_function_word_if_warm(&projected.to_lowercase())?
+            {
+                use crate::word_recognizer::PairSpelling;
+                match crate::word_recognizer::exact_pair_spelling_if_warm(token)? {
+                    PairSpelling::Lowercase => return None,
+                    PairSpelling::CapitalsOnly
+                        if token == source_lower && short_function_context(prefix)? =>
+                    {
+                        ()
+                    }
+                    PairSpelling::Unknown if !known => (),
+                    _ => return None,
+                }
+            } else if known {
+                return None;
+            }
             if token_len == 1
                 && !crate::lexicon::is_ru_one_letter_function_word_if_warm(
                     &projected.to_lowercase(),

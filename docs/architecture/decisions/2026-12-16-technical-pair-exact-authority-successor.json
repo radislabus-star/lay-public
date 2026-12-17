@@ -1,0 +1,70 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f92f23ba280cf7e9bad51d088c3946dab3677be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/ime_correction.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/exact_layout_authority.rs",
+    "src/lexicon.rs",
+    "src/word_recognizer/lexicon.rs",
+    "src/word_recognizer.rs",
+    "data/lexicon/common_en_technical.txt",
+    "data/lexicon/en_pair_case.txt",
+    "scripts/proof/short_layout_case.py",
+    "tests/td113_hybrid_source_contract.rs",
+    "tests/protected_words_runtime.rs"
+  ],
+  "title": "K1 P44\u2013P47, TD113 exact-authority successor and portable preposition controls",
+  "reason": "Mini run-p3kw0l3d rejected the new exact-authority bytes against the previous decision. Keep the 2026-10-27 decision immutable. Existing dictionary-dependent preposition checks can also miss protected lowercase forms when a dictionary is absent.",
+  "decision": "Pin the reviewed successor through the preceding decision with source SHA, same protected mode and paths. Keep TD113 checks and all other protected documents. Add portable lowercase evidence for preposition controls, user protection and reverse coverage. No additional production code in this step.",
+  "impact_analysis": "Exact layout eligibility and technical metadata as scoped in P44 through P47. All changes here are source contracts or checks, with no deployment or release authority. No edits to user settings, verifier or installation.",
+  "verification": "Require new digest and complete predecessor checks, isolated user-protected pair, reverse Cyrillic collision, paired controls, unchanged 84-row class proof and broad development checks.",
+  "not_tested": "This record does not attest production installation, acceptance or release.",
+  "predecessor": {
+    "decision": "docs/architecture/decisions/2026-10-27-short-function-layout.json",
+    "decision_sha256": "a34c3ff96c0d09b3d315e55b6e1a07ca02b67c15ad574a001b98b9e6dd093f48",
+    "path": "src/exact_layout_authority.rs",
+    "sha256": "88ef7a7345d938533dc4679f08e076fa34b6e027e873196d64c3c8b9f92ba9c5",
+    "mode": "0664"
+  },
+  "successor": {
+    "path": "src/exact_layout_authority.rs",
+    "sha256": "481efeb7b65a36b40f1f16b274a38daee656af15f8de3323d3e8a042423901f9",
+    "mode": "0664"
+  },
+  "source_review": {
+    "verdict": "PASS_STATIC_AND_FOCUSED",
+    "reviewer": "/root/p45_short_pair_review",
+    "score": 9,
+    "case_count": 84,
+    "scope": "case classification, product context and protected source checks. Native acceptance separate.",
+    "receipt": "remaining44-20261216/proofpair47.log"
+  },
+  "inputs": {
+    "data/lexicon/common_en_technical.txt": "5c86bf81fd7e19eac350e0932f7801c3d9793e63d0edfe34fa3c586dee9c08cb",
+    "data/lexicon/en_pair_case.txt": "065ae87073bcf7ae2f6e810b7966584fe2c1a50e5aaac2862f45ebf261744a35",
+    "data/lexicon/ru_short_function.txt": "1047a916163d20b871ebc06bd742e613a0e0bc0a786aeb2645ed0db718091bbc",
+    "scripts/proof/short_layout_case.py": "260de9395d249c12c22ee567ec05d0bcd67190df5996cc57f1fe07a69c05d41c"
+  }
+}

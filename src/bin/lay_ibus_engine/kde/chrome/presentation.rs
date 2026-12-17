@@ -5,6 +5,97 @@ use crate::engine::SystemOutcomeKind;
 use lay::text_edit::VisibleTailSource;
 
 impl LayIbusEngine {
+    /// With no IBus callback, a spelling receipt can only be joined to
+    /// the first complete result observed for the same owned word.
+    pub(super) fn chrome_spelling_dispatch(&self) -> Option<crate::protocol::PendingImeAutoUndo> {
+        let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
+        let feedback = pending.feedback.as_ref()?;
+        let undo = self.owned_spelling_inverse()?;
+        let original = undo.original.strip_suffix(' ')?;
+        let result = undo.replacement.strip_suffix(' ')?;
+        let ru = self.layout_gesture.layout_is_ru;
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
+            || self.client_context.surrounding_text_supported
+            || self.client_context.surrounding_text_callback_observed
+            || self.client_context.exact_surrounding_refresh_available
+            || self.content_is_sensitive()
+            || self.uses_native_terminal_input()
+            || self.atomic.active
+            || self.atomic.speculation
+            || self.context_handoff_sealed
+            || !self.context_word_is_known()
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+            || self.live_context_token().is_none()
+            || undo.kde_repeat.is_some()
+            || pending.dispatched_epoch != self.committed_tail.epoch
+            || pending.dispatched_at.elapsed() > std::time::Duration::from_millis(1500)
+            || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
+            || pending.snapshot.source != VisibleTailSource::ImeActiveComposition
+            || pending.native_document.is_some()
+            || pending.expected_external_snapshot.is_some()
+            || pending.space_boundary_commit.is_some()
+            || pending.expected_suffix != undo.replacement
+            || !matches!(feedback.kind, SystemOutcomeKind::Correction)
+            || feedback.source != pending.snapshot.source
+            || feedback.original != original
+            || feedback.replacement != undo.replacement
+            || [original, result].into_iter().any(|word| {
+                word.is_empty()
+                    || word.contains(char::is_whitespace)
+                    || lay::keyboard::preferred_layout_for_text(word, ru) != ru
+            })
+        {
+            return None;
+        }
+        Some(undo)
+    }
+
+    pub(super) fn chrome_spelling_matches_field(
+        observed: &SurroundingTextSnapshot,
+        undo: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        !observed.has_selection()
+            && observed.cursor_pos as usize == observed.text.chars().count()
+            && observed.text.strip_suffix([' ', '\u{a0}']) == undo.replacement.strip_suffix(' ')
+    }
+
+    pub(super) fn acknowledge_chrome_spelling(
+        &mut self,
+        undo: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        let Some(binding) = self
+            .client_context
+            .native_document_binding
+            .as_ref()
+            .filter(|binding| binding.closed_manual && binding.is_current(self))
+            .map(|binding| binding.for_result(self))
+        else {
+            return false;
+        };
+        let Some(observed) = self.client_context.surrounding_text_snapshot.clone() else {
+            return false;
+        };
+        if !self.native_document_is_current()
+            || !Self::chrome_spelling_matches_field(&observed, undo)
+            || self
+                .chrome_spelling_dispatch()
+                .is_none_or(|current| current.recorded_at != undo.recorded_at)
+            || self
+                .install_spelling_space_presentation(&observed.text, undo)
+                .is_err()
+        {
+            return false;
+        }
+        let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() else {
+            return false;
+        };
+        pending.expected_suffix.clone_from(&observed.text);
+        pending.expected_external_snapshot = Some(observed);
+        pending.native_document = Some(binding);
+        true
+    }
+
     /// A literal append can make Chrome render the preceding NBSP as ASCII.
     /// Validate the full observed field and the existing local append; this
     /// acknowledges presentation, without projecting an observation or edit.
@@ -174,12 +265,26 @@ impl LayIbusEngine {
         {
             return false;
         }
+        // A spelling undo has no deferred layout action. Use its recorded
+        // emitted word only for an exact, same-field native return.
+        let spelling = pending.kde_correction_return.as_ref().filter(|record| {
+            self.pending_closed_manual_return()
+                && record.replacement == pending.expected_suffix
+                && pending
+                    .expected_external_snapshot
+                    .as_ref()
+                    .is_some_and(|s| {
+                        s.text == record.replacement
+                            && s.cursor_pos as usize == s.text.chars().count()
+                    })
+        });
         let (Some(expected), Some(body), Some(sent)) = (
             pending.expected_external_snapshot.as_ref(),
             pending.expected_suffix.strip_suffix(' '),
             pending
                 .layout_sync_text
                 .as_deref()
+                .or_else(|| spelling.map(|record| record.replacement.as_str()))
                 .filter(|sent| sent.ends_with(' ')),
         ) else {
             return false;
@@ -209,6 +314,7 @@ impl LayIbusEngine {
             return false;
         }
         let actual_tail = format!("{body}\u{a0}");
+        let aligns_spelling = spelling.is_some();
         if self
             .acknowledge_owned_space_tail(&actual_tail, None)
             .is_err()
@@ -218,6 +324,12 @@ impl LayIbusEngine {
         // The owner call above retains the pending result under this exclusive
         // engine borrow. Its original deadline, feedback and scope stay intact.
         if let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() {
+            if aligns_spelling {
+                if let Some(record) = pending.kde_correction_return.as_mut() {
+                    record.replacement.clone_from(&actual_tail);
+                    record.visible_tail.clone_from(&actual_tail);
+                }
+            }
             pending.expected_suffix = actual_tail;
             pending.expected_external_snapshot = Some(observed);
         }

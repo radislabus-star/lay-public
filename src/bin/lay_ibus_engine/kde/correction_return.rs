@@ -1,8 +1,162 @@
-//! Repeated Double Shift on a confirmed, single-word spelling correction.
+//! Confirmed single-word corrections and transferred layout inverses in KDE.
 use crate::engine::LayIbusEngine;
 use crate::protocol::PendingImeAutoUndo;
 use lay::desktop::LayoutBackend;
 use lay::typing_cpu::ObservedSystemTransition;
+
+/// Provenance for one already-recorded whole-field layout inverse. A
+/// factory transfer invalidates the old token even for the same document.
+/// Keep this in the existing undo slot, never as independent word authority.
+#[derive(Clone, Debug)]
+pub(crate) struct ProjectionReceipt {
+    token: crate::context_admission::AdmissionToken,
+    epoch: u64,
+    reset: bool,
+    target: ProjectionTarget,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ProjectionTarget {
+    Awaiting,
+    Bound(u64),
+    Revoked,
+}
+
+impl ProjectionReceipt {
+    pub(crate) fn capture(
+        engine: &LayIbusEngine,
+        original: &str,
+        replacement: &str,
+    ) -> Option<Box<Self>> {
+        use crate::engine::SystemOutcomeKind;
+        use lay::text_edit::VisibleTailSource;
+        let dispatch = engine
+            .committed_tail
+            .pending_visible_postcondition
+            .as_ref()?;
+        let feedback = dispatch.feedback.as_ref()?;
+        let expected = dispatch.expected_external_snapshot.as_ref()?;
+        let word = original.strip_suffix(' ')?;
+        let result = replacement.strip_suffix(' ')?;
+        if engine.config.active_layout_backend() != LayoutBackend::Kde
+            || !engine.client_context.surrounding_text_supported
+            || engine.client_context.exact_surrounding_refresh_available
+            || engine.content_is_sensitive()
+            || engine.uses_native_terminal_input()
+            || engine.atomic.active
+            || engine.context_handoff_sealed
+            || dispatch.snapshot.source != VisibleTailSource::ImeCommittedTail
+            || dispatch.snapshot.focus_id.as_deref() != Some(&engine.path)
+            || feedback.source != dispatch.snapshot.source
+            || !matches!(feedback.kind, SystemOutcomeKind::LayoutProjection)
+            || word.is_empty()
+            || word.contains(char::is_whitespace)
+            || result.is_empty()
+            || result.contains(char::is_whitespace)
+            || feedback.original != word
+            || feedback.replacement != replacement
+            || dispatch.native_document.is_some()
+            || dispatch.space_boundary_commit.is_some()
+            || dispatch.expected_suffix != replacement
+            || engine.committed_tail.buffer != replacement
+            || expected.has_selection()
+            || expected.text != replacement
+            || expected.cursor_pos as usize != replacement.chars().count()
+            || dispatch.dispatched_epoch != engine.committed_tail.epoch
+        {
+            return None;
+        }
+        Some(Box::new(Self {
+            token: engine.live_context_token()?,
+            epoch: dispatch.dispatched_epoch,
+            reset: false,
+            target: ProjectionTarget::Awaiting,
+        }))
+    }
+
+    pub(crate) fn matched_reset(
+        &mut self,
+        current: &crate::context_admission::AdmissionToken,
+        epoch: u64,
+    ) -> bool {
+        if self.reset
+            || self.transferred()
+            || self.epoch != epoch
+            || !current.shares_input_activation(&self.token)
+            || current == &self.token
+        {
+            return false;
+        }
+        self.token = current.clone();
+        self.reset = true;
+        true
+    }
+
+    pub(crate) fn bind(
+        &mut self,
+        grant: &crate::context_admission::TransferGrant,
+        target: &crate::context_admission::AdmissionToken,
+        revision: u64,
+    ) -> bool {
+        use crate::context_admission::{WordCompleteness, WordScope};
+        if self.transferred()
+            || self.epoch != grant.source_tail_epoch
+            || !self.token.matches_owner(&grant.source_owner)
+            || !target.matches_owner(&grant.target_owner)
+            || self.token.exact_field_receipt() != target.exact_field_receipt()
+            || (self.reset
+                && !self
+                    .token
+                    .matches_word_scope(&WordScope::new(grant.lineage)))
+            || self.reset != (grant.lineage.completeness == WordCompleteness::UnknownStart)
+        {
+            return false;
+        }
+        self.token = target.clone();
+        let Some(next) = revision.checked_add(1) else {
+            return false;
+        };
+        self.target = ProjectionTarget::Bound(next);
+        true
+    }
+
+    pub(crate) fn transferred(&self) -> bool {
+        self.target != ProjectionTarget::Awaiting
+    }
+
+    // Losing an already restricted receipt must not make the original
+    // spelling available through an ordinary matching-suffix edit.
+    pub(crate) fn revoke_if_transferred(&mut self) -> bool {
+        if !self.transferred() {
+            return false;
+        }
+        self.target = ProjectionTarget::Revoked;
+        true
+    }
+
+    pub(crate) fn can_consume(&self, engine: &LayIbusEngine, undo: &PendingImeAutoUndo) -> bool {
+        !self.transferred()
+            || (self.current(engine, false)
+                && undo.visible_tail == undo.replacement
+                && engine
+                    .client_context
+                    .surrounding_text_snapshot
+                    .as_ref()
+                    .is_some_and(|s| {
+                        !s.has_selection()
+                            && s.text == undo.replacement
+                            && s.cursor_pos as usize == s.text.chars().count()
+                    }))
+    }
+
+    pub(crate) fn current(&self, engine: &LayIbusEngine, require_reset: bool) -> bool {
+        (!require_reset || self.reset)
+            && self.target
+                == ProjectionTarget::Bound(engine.client_context.surrounding_observation_revision)
+            && self.epoch == engine.committed_tail.epoch
+            && engine.live_context_token().as_ref() == Some(&self.token)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct FieldReceipt {
@@ -10,7 +164,14 @@ pub(crate) struct FieldReceipt {
     lease: u64,
     epoch: u64,
     revision: u64,
-    terminal: Option<TerminalField>,
+    source: FieldSource,
+}
+
+#[derive(Clone, Debug)]
+enum FieldSource {
+    Terminal(TerminalField),
+    Surrounding,
+    Chrome(Box<crate::window_interaction::NativeFieldIdentity>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -54,14 +215,40 @@ impl FieldReceipt {
             && !engine.content_is_sensitive()
     }
 
-    pub(crate) fn is_current(&self, engine: &LayIbusEngine) -> bool {
-        self.same_field(engine)
+    pub(crate) fn awaits_stock_result(&self, engine: &LayIbusEngine) -> bool {
+        matches!(self.source, FieldSource::Surrounding)
+            && self.same_field(engine)
+            && self.epoch == engine.committed_tail.epoch
+            && self.revision < engine.client_context.surrounding_observation_revision
+    }
+
+    pub(crate) fn can_reobserve_chrome(&self, engine: &LayIbusEngine) -> bool {
+        matches!(self.source, FieldSource::Chrome(_))
+            && self.same_field(engine)
             && self.epoch == engine.committed_tail.epoch
             && self.revision == engine.client_context.surrounding_observation_revision
-            && match &self.terminal {
-                Some(field) => TerminalField::capture(engine).as_ref() == Some(field),
-                None => engine.current_external_snapshot_agrees_with_owned_tail(),
+    }
+
+    pub(crate) fn is_current(&self, engine: &LayIbusEngine) -> bool {
+        if !self.same_field(engine) || self.epoch != engine.committed_tail.epoch {
+            return false;
+        }
+        let revision = engine.client_context.surrounding_observation_revision;
+        match &self.source {
+            FieldSource::Terminal(field) => {
+                self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
+            FieldSource::Surrounding => {
+                self.revision == revision
+                    && engine.current_external_snapshot_agrees_with_owned_tail()
+            }
+            // The observer drops its connection after confirmation. The
+            // next explicit gesture must read this same physical field again.
+            FieldSource::Chrome(identity) => {
+                (self.revision == revision || self.revision.checked_add(1) == Some(revision))
+                    && engine.closed_chrome_field_matches(identity)
+            }
+        }
     }
 }
 
@@ -105,15 +292,18 @@ impl LayIbusEngine {
                 lease: self.client_context.runtime_owner_lease_identity,
                 epoch: self.committed_tail.epoch,
                 revision: self.client_context.surrounding_observation_revision,
-                terminal: Some(terminal),
+                source: FieldSource::Terminal(terminal),
             });
             self.restore_pending_ime_auto_undo(record);
             return;
         }
+        let closed = self.pending_closed_manual_return();
         let Some(dispatch) = self.committed_tail.pending_visible_postcondition.as_mut() else {
             return;
         };
-        if dispatch.expected_external_snapshot.is_none() || dispatch.native_document.is_some() {
+        if dispatch.expected_external_snapshot.is_none()
+            || (dispatch.native_document.is_some() && !closed)
+        {
             return;
         }
         record.visible_tail.clone_from(&dispatch.expected_suffix);
@@ -122,7 +312,10 @@ impl LayIbusEngine {
             lease: self.client_context.runtime_owner_lease_identity,
             epoch: dispatch.dispatched_epoch,
             revision: self.client_context.surrounding_observation_revision,
-            terminal: None,
+            source: match dispatch.native_document.as_ref() {
+                Some(binding) => FieldSource::Chrome(Box::new(binding.identity().clone())),
+                None => FieldSource::Surrounding,
+            },
         });
         dispatch.kde_correction_return = Some(Box::new(record));
     }
