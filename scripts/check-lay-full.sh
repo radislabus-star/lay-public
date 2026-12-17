@@ -2,27 +2,34 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "${1:-}" == --compact ]]; then
+  [[ $# == 1 ]] || { echo "unexpected extra arguments" >&2; exit 2; }
+  exec python3 -B "$ROOT/scripts/test_lanes/compact.py" "$ROOT/scripts/check-lay-full.sh"
+fi
 if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != "1" ]]; then
   exec "$ROOT/scripts/lay-resource-guard.sh" -- \
     "$ROOT/scripts/check-lay-full.sh" "$@"
 fi
 cd "$ROOT"
 
-python3 scripts/check_architecture_canon.py --base HEAD
+base=HEAD
+if [[ "${1:-}" == --base && $# == 2 ]]; then base="$2"; fi
+python3 scripts/check_architecture_canon.py --base "$base"
 python3 -m unittest discover -s tests -p test_architecture_canon.py
 
 cargo() {
   "$ROOT/scripts/cargo-guard.sh" "$@"
 }
 
-echo "== cargo fmt --all --check =="
-cargo fmt --all --check
-
-echo "== scripts/check-architecture.sh =="
-scripts/check-architecture.sh
 if [[ "${LAY_AUDIT_50:-0}" == "1" ]]; then
+  # The first two audit checks already run check-architecture and cargo fmt --all.
   echo "== scripts/check-lay-audit-50.sh =="
   scripts/check-lay-audit-50.sh
+else
+  echo "== cargo fmt --all --check =="
+  cargo fmt --all --check
+  echo "== scripts/check-architecture.sh =="
+  scripts/check-architecture.sh
 fi
 
 echo "== hermetic Rust test-lane contracts =="
@@ -46,7 +53,7 @@ node --check extension/lay@radislabus-star.github.io/extension.js
 
 echo "== python compile desktop helpers =="
 python3 -m py_compile scripts/*.py
-bash -n install.sh update.sh dev-reload.sh scripts/*.sh
+for file in install.sh update.sh dev-reload.sh scripts/*.sh; do bash -n "$file"; done
 
 echo "== Firefox compatibility adapter regressions =="
 python3 -m unittest tests.test_firefox_compat_adapter tests.test_firefox_double_shift_probe
@@ -77,8 +84,10 @@ else
   echo "== skip ngram cache check (set LAY_CHECK_NGRAM=1) =="
 fi
 
-echo "== git diff --check =="
-git diff --check
+if [[ "${LAY_AUDIT_50:-0}" != "1" ]]; then
+  echo "== git diff --check =="
+  git diff --check
+fi
 
 if [[ "${LAY_RUNTIME_SMOKE:-0}" == "1" ]]; then
   if [[ "${LAY_RUNTIME_SMOKE_MANAGED_DESKTOP:-0}" != "1" ]]; then

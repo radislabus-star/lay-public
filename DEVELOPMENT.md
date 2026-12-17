@@ -81,8 +81,8 @@ python3 scripts/dev-check.py check
 # One explicit inner-loop target. This is NOT all affected-contract coverage.
 python3 scripts/dev-check.py check --target bin:lay-ibus-engine
 
-# Same remote checks, one completion line with counts and report/log paths.
-python3 scripts/dev-check.py check --target bin:lay-ibus-engine --compact
+# Only for inspecting the full command list. Choose one output mode per run.
+python3 scripts/dev-check.py check --target bin:lay-ibus-engine --verbose
 
 # Include committed branch work since a chosen base as well as dirty work.
 python3 scripts/dev-check.py check --base origin/main
@@ -191,6 +191,39 @@ this supported-entrypoint rule does not impose an OS-level execution ban.
 
 Before release, run the existing mandatory full/release and actual-client
 checks on the remote worker. This development command cannot waive them.
+
+## Compact verification
+
+For ordinary development, `python3 scripts/dev-check.py check` returns one
+record by default. Use the existing `--target` for a known component or
+`self-test` for the verification tools. Keep the report path and consult the
+failure excerpt first. Use `--verbose` when you need the full command list.
+A long test can run unattended. Wait on the same invocation until completion.
+
+On the isolated release worker, use the actual candidate checkout with its
+Git baseline and the existing resource guard. Run both source gates together.
+
+```bash
+scripts/check-lay-changed.sh --release "$PREVIOUS_STABLE_SHA"
+```
+
+Set `PREVIOUS_STABLE_SHA` to the verified previous stable commit. With no
+argument the script resolves the nearest reachable version tag. A shallow
+worker can use the explicit commit. A missing or unrelated base stops the
+run. Deleted and renamed paths still select the relevant tests.
+
+This executes change-specific checks and the full source gate, even for a
+clean tree. The latter owns the common Rust tests, performance checks, lint
+and 50-check audit. It runs once per invocation. There is no cross-run cache.
+The one-line result includes a private log path on the executing host.
+`--release-verbose` streams the same checks for a log consumer.
+Use `--compact` on either individual script for a standalone source check.
+Never follow the combined command with a second full run for the same proof.
+On a source change, failure, or materially different environment, re-evaluate
+the affected scope. Keep independent CI, security, physical input and release
+binary requirements. One representative per distinct trigger and state can
+guide triage. Do not treat different field ownership or expected effects as
+duplicates.
 
 ## Release checklist
 

@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9ee01cd0edf0b791a14ed690cd153851850415dd",
+  "title": "Report one result per check and execute shared release tests once",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "AGENTS.md",
+    "scripts/check-lay-changed.sh",
+    "scripts/check-lay-full.sh",
+    "scripts/dev-check.py",
+    "docs/development/active-field-integration-scope.json"
+  ],
+  "decision": "Keep the full release gate as owner of shared checks during a combined run. Keep changed-only checks and both standalone routes. Store logs separately and bound the default development and combined release output.",
+  "reason": "On 1.0.173, running changed then full repeated the same 36 Rust targets and 3717 selected tests. Independent status calls also resubmitted context. Only an in-process choice of check ownership can eliminate this repetition without trusting old results.",
+  "verification": "Exercise changed-only, full, combined, clean, blocked and deliberately failing paths on Mini. Verify counts, one invocation per shared unit, nonzero exits and private logs. Check the real full gate on the release baseline plus this tooling diff.",
+  "not_tested": "No runtime changes, installation, publication or live desktop verification. Independent CI, audit, timing and native checks retain their own evidentiary scope."
+}

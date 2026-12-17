@@ -1,3 +1,34 @@
+## 2026-12-17 · Compact development and combined release checks
+
+The published baseline is v1.0.173, 9ee01cd0. The installed GNOME and
+Plasma menu checks both offered that update after publication. The 216
+client trials, 207 PASS and 9 FAIL, belong to that release. Remaining
+failures include GNOME DS01 on empty fields and the Plasma engine name
+after rapid gestures. See the private release-173-20261217-final records.
+
+For this tooling change use the combined source command in DEVELOPMENT.md
+on the isolated Mini. Supply the verified prior stable SHA. The two
+standalone routes previously executed 36 identical target lists with
+3717 selected Rust checks each. The combined command ran those 36 once
+with the same selection and zero failures. Performance was 11/11. The
+private data directory had no recent_actions.jsonl, so replay was skipped.
+The Python suites skipped one cgroup integration case and two other cases.
+No release, installation or desktop acceptance for this tooling diff.
+
+Mini test records in /home/ubu/.cache/lay/development/check-cost-173-20261217. See result.json, verified.json,
+full-combined.log, comparison.json, dev-self-final.json and focus.log.
+The old worker stopped on changed permissions for 65 files after extraction.
+Restoring the archived permission bits in a fresh private directory kept
+hash and mode checks active. All 30 focused tests passed. The first combined
+attempt exposed an inherited audit variable in a fixture. The corrected
+fixture exercises explicit standalone defaults.
+
+The o200k_base comparison measured text size only. Full log and returned
+record were 10867 and 58 tokens for combined source checks, 6139 and 72 for
+tool self-tests. These are potential output savings when a raw log would
+otherwise enter context. They are not a measured reduction in billing.
+No open PRs at the 18:49:59 +03:00 handoff check. Recorded 2026-12-17T18:50:51+03:00.
+
 ## 2026-12-17 · K1 P44–P58 · Short pairs and Double Shift after Space
 
 Use /home/ubu/projects/lay-session-recovery-172-20261215 on base

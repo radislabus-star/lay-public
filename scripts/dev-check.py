@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from field_integration_scope import build_receipt, verify_snapshot_receipt
+from test_lanes.compact import diagnostic
 CONFIG = Path.home() / ".config/lay/development.json"
 SAFE_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*\Z")
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
@@ -32,7 +33,7 @@ SELF_TESTS = ["tests.test_dev_check", "tests.test_focused_lanes",
 
 
 def git(*args: str, root: Path = ROOT) -> str:
-    return subprocess.check_output(["git", *args], cwd=root).decode()
+    return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.PIPE).decode()
 
 
 def changed_paths(root: Path, base: str | None = None) -> list[str]:
@@ -161,6 +162,7 @@ def load_config(path: Path) -> dict:
 
 
 def ssh(remote: str, argv: list[str], **kwargs):
+    kwargs.setdefault("capture_output", True)
     return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                            "--", remote, shlex.join(argv)], check=True, **kwargs)
 
@@ -168,6 +170,26 @@ def ssh(remote: str, argv: list[str], **kwargs):
 def assert_remote(origin: str) -> None:
     if not origin or Path("/etc/machine-id").read_text().strip() == origin:
         raise ValueError("refusing local build/test execution: distinct remote machine required")
+
+
+BOOTSTRAP = """import hashlib,json,pathlib,tarfile
+p=pathlib.Path(__import__('sys').argv[1]); req=json.loads((p/'request.json').read_text())
+h=hashlib.sha256()
+with (p/'source.tar').open('rb') as f:
+ for chunk in iter(lambda:f.read(1048576),b''): h.update(chunk)
+if h.hexdigest()!=req['archive_sha256']:raise ValueError('snapshot checksum mismatch')
+with tarfile.open(p/'source.tar') as t:
+ names=t.getnames()
+ if len(names)!=len(set(names)):raise ValueError('duplicate snapshot members')
+ if not all(m.isfile() and not pathlib.PurePosixPath(m.name).is_absolute() and '..' not in pathlib.PurePosixPath(m.name).parts and '.git' not in pathlib.PurePosixPath(m.name).parts for m in t):raise ValueError('unsafe archive member')
+ root=p/'source'
+ root.mkdir(mode=0o700)
+ t.extractall(root, filter='data')
+ # The data filter removes group write and some execute bits. The worker
+ # verifies the original permissions as well as hashes before using this tree.
+ for m in t:
+  (root/m.name).chmod(m.mode & 0o777)
+"""
 
 
 def run_remote(args, selected: dict) -> int:
@@ -194,20 +216,8 @@ def run_remote(args, selected: dict) -> int:
     if not remote_run.startswith(config["runs_dir"] + "/run-") or not SAFE_PATH.fullmatch(remote_run):
         raise ValueError("unexpected remote staging path")
     subprocess.run(["scp", "-q", "--", str(archive), str(result / "request.json"),
-                    f"{config['remote']}:{remote_run}/"], check=True)
-    bootstrap = """import hashlib,json,pathlib,tarfile
-p=pathlib.Path(__import__('sys').argv[1]); req=json.loads((p/'request.json').read_text())
-h=hashlib.sha256()
-with (p/'source.tar').open('rb') as f:
- for chunk in iter(lambda:f.read(1048576),b''): h.update(chunk)
-assert h.hexdigest()==req['archive_sha256'],'snapshot hash mismatch'
-with tarfile.open(p/'source.tar') as t:
- names=t.getnames()
- assert len(names)==len(set(names)),'duplicate snapshot members'
- assert all(m.isfile() and not pathlib.PurePosixPath(m.name).is_absolute() and '..' not in pathlib.PurePosixPath(m.name).parts and '.git' not in pathlib.PurePosixPath(m.name).parts for m in t),'unsafe archive member'
- t.extractall(p/'source')
-"""
-    ssh(config["remote"], ["python3", "-c", bootstrap, remote_run])
+                    f"{config['remote']}:{remote_run}/"], check=True, capture_output=True)
+    ssh(config["remote"], ["python3", "-c", BOOTSTRAP, remote_run])
     command = ["env", "LAY_RESOURCE_PROFILE=dedicated-20cpu", "CARGO_BUILD_JOBS=20",
                "RUST_TEST_THREADS=1", "CARGO_TARGET_DIR=" + config["target_dir"],
                remote_run + "/source/scripts/lay-resource-guard.sh", "--", "python3",
@@ -231,22 +241,31 @@ with tarfile.open(p/'source.tar') as t:
                    "tests": receipt.get("tests") if receipt else None,
                    "seconds": round(time.monotonic() - started, 1),
                    "report": str(result / "RESULT.json"), "log": str(result / "run.log")}
-        if status != "PASS":
-            summary["failed_step"] = next((item["argv"] for item in (receipt or {}).get("commands", [])
-                                           if item.get("returncode")), None)
-            summary["failures"] = (receipt or {}).get("test_failures", [])
-            summary["error"] = (receipt or {}).get("error") or (
-                "remote result unavailable" if receipt is None else None)
+        if args.action == "self-test" and status == "PASS":
             with (result / "run.log").open("rb") as log:
-                log.seek(max(0, (result / "run.log").stat().st_size - 2048))
-                summary["diagnostic"] = log.read().decode(errors="replace")
-        print(json.dumps(summary, separators=(",", ":")), flush=True)
+                log.seek(max(0, log.seek(0, os.SEEK_END) - 1024))
+                total = re.search(rb"Ran (\d+) tests? in [^\n]+\s+OK(?: \(skipped=(\d+)\))?", log.read())
+            if total:
+                summary["tests"] = {"run": int(total[1]), "skipped": int(total[2] or 0)}
+        if status != "PASS":
+            failed = next((item["argv"] for item in (receipt or {}).get("commands", [])
+                           if item.get("returncode")), [])
+            summary["failed_step"] = failed[:2]
+            summary["failures"] = [
+                {key: str(row[key])[:180] for key in ("target", "test") if key in row}
+                if isinstance(row, dict) else str(row)[:180]
+                for row in (receipt or {}).get("test_failures", [])[:3]
+            ]
+            summary["error"] = str((receipt or {}).get("error") or (
+                "remote result unavailable" if receipt is None else ""))[:240]
+            summary["diagnostic"] = diagnostic(result / "run.log")
+        print(json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     else:
         print(f"development_check rc={completed.returncode} local={result} remote={remote_run}", flush=True)
     if receipt is not None and not args.compact:
         print(json.dumps({key: receipt.get(key) for key in
                           ("verdict", "scope", "elapsed_seconds", "commands", "error")}, indent=2))
-    return completed.returncode or (0 if fetched.returncode == 0 else 1)
+    return completed.returncode or (0 if receipt and receipt.get("verdict") == "PASS" else 1)
 
 
 def prepare_workspace(req: dict, request_path: Path) -> None:
@@ -360,7 +379,11 @@ def main(argv=None) -> int:
     parser.add_argument("--base", help="also include committed changes since this Git ref")
     parser.add_argument("--target", action="append", default=[], help="explicit development scope, not affected-closure proof")
     parser.add_argument("--client-config", help="absolute configuration path on the remote host")
-    parser.add_argument("--compact", action="store_true", help="one JSON completion line; full logs stay on disk")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--compact", action="store_true", default=True,
+                        help="one JSON completion line (default); full logs stay on disk")
+    output.add_argument("--verbose", dest="compact", action="store_false",
+                        help="also print the command list and remote execution details")
     parser.add_argument("--request", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
@@ -382,12 +405,25 @@ def main(argv=None) -> int:
         if args.action == "client" and (not args.client_config or not SAFE_PATH.fullmatch(args.client_config)):
             raise ValueError("client requires --client-config with an absolute remote path")
         if args.action == "check" and selected["mode"] == "none":
-            print("NO_CHANGES: no tests executed; use --target or --base for an explicit scope")
+            if args.compact:
+                print(json.dumps({"status": "NO_CHANGES", "tests": None, "scope": selected["scope"]}))
+            else:
+                print("NO_CHANGES: no tests executed; use --target or --base for an explicit scope")
             return 0
         return run_remote(args, selected)
+    except subprocess.CalledProcessError as error:
+        # Never paste the SSH bootstrap command or all of its arguments.
+        detail = error.stderr or ""
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        message = f"{error.cmd[0]} rc={error.returncode} {detail.strip()[-320:]}"
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        print(f"development_check=BLOCKED error={error}", file=sys.stderr)
-        return 1
+        message = str(error)[:400]
+    if args.compact and args.action != "_worker":
+        print(json.dumps({"status": "BLOCKED", "error": message}, ensure_ascii=False))
+    else:
+        print(f"development_check=BLOCKED error={message}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

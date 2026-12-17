@@ -593,6 +593,118 @@ class CargoGuardResourceTests(unittest.TestCase):
             self.terminate_and_wait(monitor_sleep_pid)
 
 
+class CombinedReleaseTests(unittest.TestCase):
+    """Use the real entrypoints, recording each expensive child instead of compiling."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        scripts = self.root / "scripts"
+        (scripts / "test_lanes").mkdir(parents=True)
+        for name in ("check-lay-changed.sh", "check-lay-full.sh", "test_lanes/compact.py"):
+            src = ROOT / "scripts" / name
+            if src.exists():
+                (scripts / name).write_bytes(src.read_bytes())
+                (scripts / name).chmod(0o700)
+        for name in ("install.sh", "update.sh", "dev-reload.sh", "scripts/example.py", "scripts/install-remote.sh"):
+            (self.root / name).touch()
+        self.env = dict(os.environ, XDG_CACHE_HOME=str(self.root / ".git/cache"),
+                        XDG_DATA_HOME=str(self.root / "data"), LAY_RESOURCE_GUARD_ACTIVE="1",
+                        PATH=str(scripts) + os.pathsep + os.environ["PATH"])
+        # Reproduce standalone defaults even when this test runs inside the release audit.
+        for key in ("LAY_AUDIT_50", "LAY_CHECK_PERFORMANCE", "LAY_CHECK_NGRAM",
+                    "LAY_CHANGED_PERFORMANCE", "LAY_CHANGED_RELEASE", "LAY_CHANGED_CLIPPY", "LAY_RUNTIME_SMOKE"):
+            self.env.pop(key, None)
+        # The real audit invokes the architecture and formatting checks.
+        for name in ("check-lay-tests.sh", "check-lay-lints.sh", "check-lay-audit-50.sh",
+                     "check-architecture.sh", "cargo-guard.sh", "test-public-issues.sh",
+                     "test-install-release-binaries.sh", "node", "python3"):
+            f = scripts / name
+            f.write_text("""#!/bin/bash
+if [[ $1 == -B ]]; then exec /usr/bin/python3 "$@"; fi
+echo "${0##*/} $*" >> .git/calls
+if [[ "$*" == "$BREAK_AT" && -n "$BREAK_AT" ]]; then
+    echo "error: deliberate failure" >&2
+    exit 23
+fi
+if [[ $1 == all ]]; then
+    echo 'test_lanes=correctness,package selected=17 known_semantic_failures=0 infrastructure_failures=0 verdict=PASS'
+fi
+if [[ $1 == run ]]; then echo 'confidence: 1';fi
+""")
+            f.chmod(0o700)
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Lay", "-c",
+                     "user.email=lay@example.invalid", "commit", "-qm", "base"], ["tag", "v1.0.0"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+    def invoke(self, *args, failure="", entry="changed"):
+        return subprocess.run([f"scripts/check-lay-{entry}.sh", *args], cwd=self.root,
+                              env=dict(self.env, BREAK_AT=failure), text=True, capture_output=True)
+
+    def test_release_runs_shared_gates_once_and_preserves_changed_only_work(self):
+        (self.root / "tests").mkdir()
+        (self.root / "tests/test_kde_ime_startup.py").touch()
+        (self.root / "scripts/dev-check.py").touch()
+        p = self.invoke("--release")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        result = json.loads(p.stdout)
+        self.assertEqual((result["status"], result["selected"]), ("PASS", 17))
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        for call in ("check-lay-tests.sh all", "check-lay-tests.sh self-test",
+                     "check-lay-tests.sh performance", "cargo-guard.sh check --lib --bins",
+                     "python3 -m unittest tests.test_kde_ime_startup", "check-lay-lints.sh ",
+                     "check-lay-audit-50.sh "):
+            self.assertEqual(calls.count(call), 1, call)
+        self.assertEqual(len(p.stdout.splitlines()), 1)
+        self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
+
+    def test_clean_commit_and_deleted_path_select_installer_tests(self):
+        for args in (["rm", "-q", "scripts/install-remote.sh"], ["-c", "user.name=Lay", "-c",
+                     "user.email=lay@example.invalid", "commit", "-qm", "removed updater"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        p = self.invoke("--release")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual((self.root / ".git/calls").read_text().count("test-public-issues.sh "), 1)
+
+    def test_release_checks_committed_whitespace_before_heavy_work(self):
+        (self.root / "example.txt").write_text("trailing spaces  \n")
+        for args in (["add", "example.txt"], ["-c", "user.name=Lay", "-c",
+                     "user.email=lay@example.invalid", "commit", "-qm", "trailing spaces"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        p = self.invoke("--release", "v1.0.0")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("example.txt", json.loads(p.stdout)["diagnostic"])
+        self.assertFalse((self.root / ".git/calls").exists())
+
+    def test_clean_release_and_failed_child_cannot_be_reported_as_pass(self):
+        p = self.invoke("--release", failure="all")
+        self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
+        result = json.loads(p.stdout)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("deliberate failure", result["diagnostic"])
+        self.assertNotIn("check-lay-lints.sh", (self.root / ".git/calls").read_text())
+
+    def test_standalone_changed_checks_second_shell_file(self):
+        (self.root / "a.sh").touch()
+        (self.root / "b.sh").write_text("if then\n")
+        p = self.invoke("--compact")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("b.sh", json.loads(p.stdout)["diagnostic"])
+
+    def test_clean_changed_run_does_not_claim_rust_execution(self):
+        p = self.invoke("--compact")
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(json.loads(p.stdout)["status"], "NO_CHANGES")
+        self.assertNotIn("check-lay-tests.sh all", (self.root / ".git/calls").read_text())
+
+    def test_full_alone_keeps_all_tests(self):
+        p = self.invoke("--compact", entry="full")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(json.loads(p.stdout)["selected"], 17)
+        self.assertIn("check-architecture.sh", (self.root / ".git/calls").read_text())
+
+
 class ResourceEntrypointContractTests(unittest.TestCase):
     def test_heavy_entrypoints_enter_one_resource_owner(self) -> None:
         changed = (ROOT / "scripts" / "check-lay-changed.sh").read_text(encoding="utf-8")

@@ -181,14 +181,16 @@
   trusted trigger or unavailable completion is BLOCKED, never an assumed PASS.
   Report Space/Tab timing and coverage separately from Double Shift timing.
 
-- Run development checks with one command:
-  `python3 scripts/dev-check.py check --compact`. Use an explicit `--target`
-  only when the affected component is known; a focused PASS is not release
-  acceptance. Preserve the required remote execution, guards and release gates.
-- Let the command perform setup, execution, waiting and report collection.
-  For an asynchronous tool call, wait for its returned session/cell to finish;
-  avoid frequent short status polls or separate process/log checks unless a
-  timeout, failure or user status request requires diagnosis.
+- Use one compact command per scope. For development, run
+  `python3 scripts/dev-check.py check` (compact by default). For the combined
+  changed and full source gates on the isolated release worker, run
+  `scripts/check-lay-changed.sh --release "$PREVIOUS_STABLE_SHA"` once. It includes the full audit,
+  lints and performance lane. Do not separately repeat those stages. Preserve
+  independent CI, native acceptance, release artifacts and updater verification.
+- Use the established runner and wait on the original invocation. Batch
+  independent reads. Do not query healthy jobs separately or reconstruct
+  scripts at each release. Diagnose a timeout, failure or status request
+  from the saved evidence for that invocation.
 - On success, read only the verdict, executed/passed counts and report path.
   Keep full logs and per-test output on disk. On failure, first read the failed
   test identities and bounded error excerpt; open only the relevant log section
@@ -202,12 +204,10 @@
 
 ## Lay progress table
 
-- Every Lay progress/status reply must include the user's pseudographic browser
-  table: Firefox, Chrome, total; PASS, FAIL, BLOCKED, total. Use the latest complete
-  native matrix receipts and retain their denominator. Show partial/diagnostic
-  runs and source-test results separately; they do not replace full browser totals.
-  Keep NOT_TESTED visible separately whenever present. Update counts only from
-  verified receipts, never from an expected fix or a review score.
+- Show the Firefox, Chrome and total table on a new browser result or explicit
+  status request. Retain the verified denominator, PASS, FAIL, BLOCKED and
+  NOT_TESTED. Label diagnostics separately. Do not insert unchanged browser
+  tables into unrelated work or infer application results from source tests.
 
 ## TD-121 core experiment log
 

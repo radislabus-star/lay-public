@@ -2,32 +2,70 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "${1:-}" in
+  --compact|--release)
+    mode=()
+    if [[ "$1" == --release ]]; then mode=(--release-verbose); fi
+    shift
+    exec python3 -B "$ROOT/scripts/test_lanes/compact.py" "$ROOT/scripts/check-lay-changed.sh" "${mode[@]}" "$@"
+    ;;
+  ""|--release-verbose) ;;
+  *) echo "usage: $0 [--compact | --release [BASE] | --release-verbose [BASE]]" >&2; exit 2 ;;
+esac
 if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != "1" ]]; then
   exec "$ROOT/scripts/lay-resource-guard.sh" -- \
     "$ROOT/scripts/check-lay-changed.sh" "$@"
 fi
 cd "$ROOT"
 
-python3 scripts/check_architecture_canon.py --base HEAD
-python3 -m unittest discover -s tests -p test_architecture_canon.py
+# Only this invocation can delegate common checks. There is no persisted PASS
+# or environment switch that can suppress a standalone gate.
+release=false
+if [[ "${1:-}" == --release-verbose ]]; then
+  release=true
+  (( $# <= 2 )) || { echo "expected at most one release base" >&2; exit 2; }
+  base="${2:-}"
+  if [[ -z "$base" ]]; then
+    base="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD)" ||
+      { echo "supply the previous stable commit as the release base" >&2; exit 2; }
+  fi
+  base="$(git rev-parse --verify --end-of-options "$base^{commit}")"
+  git merge-base --is-ancestor "$base" HEAD
+  echo "release_base=$base"
+  # The full audit checks unstaged edits. Cover the two other ranges here.
+  git diff --check "$base" HEAD --
+  git diff --check --cached --
+else
+  python3 scripts/check_architecture_canon.py --base HEAD
+  python3 -m unittest discover -s tests -p test_architecture_canon.py
+fi
+
+finish() {
+  if "$release"; then
+    LAY_AUDIT_50=1 LAY_CHECK_PERFORMANCE=1 scripts/check-lay-full.sh --base "$base"
+  fi
+  echo "== lay changed check OK =="
+  exit 0
+}
 
 cargo() {
   "$ROOT/scripts/cargo-guard.sh" "$@"
 }
 
-changed_files() {
-  {
-    git diff --name-only --diff-filter=ACMRTUXB --cached
-    git diff --name-only --diff-filter=ACMRTUXB
-    git ls-files --others --exclude-standard
-  } | sed '/^$/d' | sort -u
-}
-
-mapfile -t files < <(changed_files)
+# Route removed files too, including the former name of a renamed file.
+# Check Git's exit status before interpreting an empty list as a clean tree.
+paths="$(mktemp)"
+trap 'rm -f -- "$paths"' EXIT
+if "$release"; then git diff --name-only --no-renames -z "$base" HEAD -- >> "$paths"; fi
+git diff --name-only --no-renames -z --cached -- >> "$paths"
+git diff --name-only --no-renames -z -- >> "$paths"
+git ls-files --others --exclude-standard -z >> "$paths"
+sort -zu -o "$paths" "$paths"
+mapfile -d '' -t files < "$paths"
 
 if [[ "${#files[@]}" == "0" ]]; then
   echo "== no modified files =="
-  exit 0
+  finish
 fi
 
 has_file_matching() {
@@ -45,39 +83,47 @@ changed_list_for_ext() {
   local ext="$1"
   local file
   for file in "${files[@]}"; do
-    [[ "$file" == *"$ext" ]] && printf '%s\n' "$file"
+    if [[ "$file" == *"$ext" && -f "$file" ]]; then
+      if "$release" && [[ "$file" =~ ^scripts/[^/]+\.(py|sh)$ ]]; then continue; fi
+      printf '%s\0' "$file"
+    fi
   done
 }
 
 echo "== changed files =="
 printf '  %s\n' "${files[@]}"
 
-echo "== git diff --check =="
-git diff --check
-
-mapfile -t shell_files < <(changed_list_for_ext ".sh")
-if [[ "${#shell_files[@]}" -gt 0 ]]; then
-  echo "== bash -n changed shell files =="
-  bash -n "${shell_files[@]}"
+if ! "$release"; then
+  echo "== git diff --check =="
+  git diff --check
 fi
 
-mapfile -t python_files < <(changed_list_for_ext ".py")
+mapfile -d '' -t shell_files < <(changed_list_for_ext ".sh")
+if [[ "${#shell_files[@]}" -gt 0 ]]; then
+  echo "== bash -n changed shell files =="
+  for file in "${shell_files[@]}"; do
+    if "$release" && [[ "$file" =~ ^(install|update|dev-reload)\.sh$ ]]; then continue; fi
+    bash -n "$file"
+  done
+fi
+
+mapfile -d '' -t python_files < <(changed_list_for_ext ".py")
 if [[ "${#python_files[@]}" -gt 0 ]]; then
   echo "== py_compile changed python files =="
   python3 -m py_compile "${python_files[@]}"
 fi
 
-if has_file_matching '(^scripts/compat/|^tests/test_firefox_(compat_adapter|double_shift_probe)\.py$|^tests/manual/(firefox_double_shift\.|chrome_double_shift\.|browser_ime_standard\.|browser_ime_cases\.))'; then
+if ! "$release" && has_file_matching '(^scripts/compat/|^tests/test_firefox_(compat_adapter|double_shift_probe)\.py$|^tests/manual/(firefox_double_shift\.|chrome_double_shift\.|browser_ime_standard\.|browser_ime_cases\.))'; then
   echo "== Firefox compatibility adapter regressions =="
   python3 -m unittest tests.test_firefox_compat_adapter tests.test_firefox_double_shift_probe
 fi
 
-if has_file_matching '(^scripts/lay-runtime-control\.sh$|^tests/test_kde_ime_startup\.py$)'; then
+if ! "$release" && has_file_matching '(^scripts/lay-runtime-control\.sh$|^tests/test_kde_ime_startup\.py$)'; then
   echo "== KDE IME startup regressions =="
   python3 -m unittest tests.test_kde_ime_startup
 fi
 
-if has_file_matching '(^scripts/lay-ime-client-setup\.py$|^tests/test_ime_client_setup\.py$|^install\.sh$|^uninstall\.sh$)'; then
+if ! "$release" && has_file_matching '(^scripts/lay-ime-client-setup\.py$|^tests/test_ime_client_setup\.py$|^install\.sh$|^uninstall\.sh$)'; then
   echo "== ordinary terminal IME startup regressions =="
   python3 -m unittest tests.test_ime_client_setup
 fi
@@ -89,7 +135,7 @@ if has_file_matching '(^scripts/install-live-release-[0-9.]+\.sh$|^scripts/lay-r
     tests.test_release_l11_process_guard
 fi
 
-if has_file_matching '^extension/.*\.json$'; then
+if ! "$release" && has_file_matching '^extension/.*\.json$'; then
   echo "== json check changed GNOME metadata =="
   python3 -m json.tool extension/lay@radislabus-star.github.io/metadata.json >/dev/null
 fi
@@ -117,18 +163,20 @@ fi
 
 if has_file_matching '^extension/.*\.js$'; then
   echo "== node --check changed GNOME JS =="
-  mapfile -t js_files < <(changed_list_for_ext ".js")
+  mapfile -d '' -t js_files < <(changed_list_for_ext ".js")
   for file in "${js_files[@]}"; do
+    if "$release" && [[ "$file" =~ ^extension/lay@radislabus-star\.github\.io/(lay-impl|extension)\.js$ ]]; then continue; fi
     node --check "$file"
   done
 fi
 
-if has_file_matching '(^scripts/(lay-resource-guard|cargo-guard|check-lay-tests)\.sh$|^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^scripts/dev-check\.py$|^scripts/proof/ime-client/|^tests/test_(test_lanes|resource_guard|focused_lanes|dev_check|ime_client_harness)\.py$)'; then
+if ! "$release" && has_file_matching '(^scripts/(lay-resource-guard|cargo-guard|check-lay-tests)\.sh$|^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^scripts/dev-check\.py$|^scripts/proof/ime-client/|^tests/test_(test_lanes|resource_guard|focused_lanes|dev_check|ime_client_harness)\.py$)'; then
   echo "== hermetic test-lane self-check =="
   scripts/check-lay-tests.sh self-test
 fi
 
-if has_file_matching '(^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^tests/test_test_lanes\.py$)'; then
+# The full 'all' action already calls prepare() and verifies the manifest.
+if ! "$release" && has_file_matching '(^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^tests/test_test_lanes\.py$)'; then
   echo "== hermetic test-lane manifest =="
   scripts/check-lay-tests.sh manifest
 fi
@@ -183,18 +231,20 @@ PY
 fi
 
 if ! has_file_matching '(^src/|^tests/|^data/|^Cargo\.toml$|^Cargo\.lock$)'; then
-  echo "== no Rust/data/test changes; changed check OK =="
-  exit 0
+  echo "== no Rust/data/test changes =="
+  finish
 fi
 
-echo "== cargo fmt --check =="
-cargo fmt --check
+if ! "$release"; then
+  echo "== cargo fmt --check =="
+  cargo fmt --check
 
-echo "== hermetic Rust correctness and package lanes =="
-scripts/check-lay-tests.sh all
-if [[ "${LAY_CHANGED_PERFORMANCE:-0}" == "1" ]]; then
-  echo "== serialized Rust performance lane =="
-  scripts/check-lay-tests.sh performance
+  echo "== hermetic Rust correctness and package lanes =="
+  scripts/check-lay-tests.sh all
+  if [[ "${LAY_CHANGED_PERFORMANCE:-0}" == "1" ]]; then
+    echo "== serialized Rust performance lane =="
+    scripts/check-lay-tests.sh performance
+  fi
 fi
 
 echo "== cargo check --lib --bins =="
@@ -211,14 +261,14 @@ else
   echo "== transition replay release gate skipped: no recent_actions.jsonl =="
 fi
 
-if [[ "${LAY_CHANGED_CLIPPY:-0}" == "1" ]]; then
+if ! "$release" && [[ "${LAY_CHANGED_CLIPPY:-0}" == "1" ]]; then
   echo "== Lay lint contract =="
   scripts/check-lay-lints.sh
 fi
 
-if [[ "${LAY_CHANGED_RELEASE:-0}" == "1" ]]; then
+if ! "$release" && [[ "${LAY_CHANGED_RELEASE:-0}" == "1" ]]; then
   echo "== cargo build --release --bins --features research-tools =="
   cargo build --release --bins --features research-tools
 fi
 
-echo "== lay changed check OK =="
+finish

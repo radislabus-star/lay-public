@@ -1,5 +1,6 @@
 """Development orchestration contracts; subprocesses are mocked, never live."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -24,6 +25,36 @@ class PlannerTests(unittest.TestCase):
         (self.root / "Cargo.toml").write_text('[package]\nname="lay"\n')
         (self.root / "tests/one.rs").write_text("#[test] fn one() {}")
         (self.root / "tests/dynamic.rs").write_text("// dynamic source contract")
+
+    def test_check_default_is_one_record_with_explicit_verbose_opt_out(self):
+        for args, compact in (([], True), (["--compact"], True), (["--verbose"], False)):
+            with self.subTest(args=args), mock.patch.object(dev, "git", return_value="abc"), \
+                    mock.patch.object(dev, "changed_paths", return_value=["Cargo.toml"]), \
+                    mock.patch.object(dev, "run_remote", return_value=0) as remote:
+                self.assertEqual(dev.main(["check", *args]), 0)
+                self.assertEqual(remote.call_args.args[0].compact, compact)
+
+    def test_clean_or_blocked_development_returns_one_json_record(self):
+        with mock.patch.object(dev, "git", return_value="abc"), \
+                mock.patch.object(dev, "changed_paths", return_value=[]), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(dev.main(["check"]), 0)
+            self.assertEqual(json.loads(out.getvalue())["status"], "NO_CHANGES")
+        failure = subprocess.CalledProcessError(1, ["ssh", "private-argv"], stderr=b"bad host")
+        with mock.patch.object(dev, "git", side_effect=failure), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(dev.main(["check"]), 1)
+            self.assertEqual(json.loads(out.getvalue())["status"], "BLOCKED")
+            self.assertNotIn("private-argv", out.getvalue())
+
+    def test_short_error_retains_cause_not_previous_stage_or_repeated_output(self):
+        log = self.root / "run.log"
+        log.write_text("error: earlier step\n== affected tests ==\ntest_blocked_summary ... ok\nerror: real failure\n"
+                       + ("repeated output " * 400 + "\n") * 5)
+        result = dev.diagnostic(log)
+        self.assertIn("real failure", result)
+        self.assertNotIn("earlier step", result)
+        self.assertLessEqual(len(result), 720)
 
     def test_ime_includes_every_integration_consumer_not_only_literal_matches(self):
         result = dev.plan(["src/bin/lay_ibus_engine/engine.rs"], self.root)
@@ -65,6 +96,23 @@ class PlannerTests(unittest.TestCase):
         with tarfile.open(archive) as bundle:
             self.assertEqual(names, bundle.getnames())
         self.assertEqual("abc123", receipt["source_head"])
+
+    def test_worker_bootstrap_preserves_checked_permissions_in_private_tree(self):
+        archive = self.root / "source.tar"
+        names = ["Cargo.toml", "tests/one.rs"]
+        for name, mode in zip(names, (0o664, 0o775)):
+            (self.root / name).chmod(mode)
+        with mock.patch.object(dev, "file_list", return_value=names), \
+                mock.patch.object(dev, "git", return_value="abc"), \
+                mock.patch.object(dev, "changed_paths", return_value=[]):
+            req = dev.snapshot(self.root, archive, {"source_head": "abc", "changed": []})
+        (self.root / "request.json").write_text(json.dumps(req))
+        subprocess.run([dev.sys.executable, "-B", "-c", dev.BOOTSTRAP, str(self.root)], check=True)
+        dest = self.root / "source"
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o700)
+        for row in req["files"]:
+            f = dest / row["path"]
+            self.assertEqual((dev.digest(f), f.stat().st_mode & 0o777), (row["sha256"], row["mode"]))
 
     def test_snapshot_rejects_symlink_even_inside_repo(self):
         (self.root / "link").symlink_to("Cargo.toml")
