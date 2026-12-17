@@ -1,0 +1,30 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "592541036731cf10fca0e71a7c0386c68972f91b",
+  "title": "Keep the established Plasma correction checks in their original order",
+  "protected_paths": [
+    "src/exact_layout_authority.rs",
+    "src/ime_correction.rs",
+    "tests/td113_hybrid_source_contract.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "docs/development/active-field-integration-scope.json"
+  ],
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The release lint lane reached the IME after the library fixes and rejected the nested spelling test and the spelling-transfer fixture mutex lifetime at lines 1056 and 1798. First scope and protected source pin are in the preceding lint-equivalence decision.",
+  "decision": "Preserve the four predicates, their short circuit order and the enclosing spelling guard. Limit a single fixture lock to the existing assertions before await. Retain the preceding lint scope unchanged.",
+  "alternatives": "No lint suppression or change in timeouts. Reject the patch if any predicate, refusal or executor changes. Remove both lint changes as a unit if the release is withdrawn.",
+  "impact_analysis": "No field operation, focus logic, decoder, routing fallback, observer or GNOME behaviour is added or removed. Failed checks must still clear both native fields and return false. A fixture retaining its lock across await could deadlock.",
+  "verification": "Check the real Chrome spelling case and first exact field after transfer, active words, both lint feature sets, all Rust checks and real clients. Preserve first failures and the strict mode checks separately.",
+  "not_tested": "This equivalence record does not verify physical keyboard input or installation."
+}

@@ -1,0 +1,37 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "592541036731cf10fca0e71a7c0386c68972f91b",
+  "title": "Preserve the short pair proof across the 1.0.173 Clippy cleanup",
+  "invariants": [
+    "C01",
+    "C02",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/exact_layout_authority.rs",
+    "src/ime_correction.rs",
+    "tests/td113_hybrid_source_contract.rs",
+    "docs/development/active-field-integration-scope.json"
+  ],
+  "reason": "The release lint check at 59254103 refused an explicit trailing unit in an empty match arm and a test config constructed with field assignments after Default. Both correctness runs passed. Keep the 16 December policy and its evidence intact.",
+  "decision": "Remove the redundant unit, initialise the same four test fields in the literal and chain the byte pin to the previous short pair receipt. Preserve every guard and every authorised input hash.",
+  "alternatives": "Do not suppress lints, regenerate the historical record or relax source equality. Revert this entire change before publication if the reviewed edit cannot be verified.",
+  "impact_analysis": "Correction-only syntax and fixture cleanup. No change to branch guards, match order, outcomes, configured fields, callbacks, gesture timeouts or executors. A change to a condition or loss of the predecessor pin would invalidate this decision.",
+  "verification": "Prove the predecessor digest by reconstructing its single removed token. Pin the successor independently. Run the TD-113 contract, short layout, lint, changed and full lanes, performance checks, exact binary build, actual clients and CI.",
+  "not_tested": "Release acceptance and user installation are separate. No claim about fresh client observations is made by this source record.",
+  "predecessor": {
+    "decision": "docs/architecture/decisions/2026-12-16-technical-pair-exact-authority-successor.json",
+    "decision_sha256": "6c962951b0aadca65f557f6a9db52df7d3400f6c36c58d65f4dc642e67c20f9c",
+    "path": "src/exact_layout_authority.rs",
+    "sha256": "481efeb7b65a36b40f1f16b274a38daee656af15f8de3323d3e8a042423901f9",
+    "mode": "0664"
+  },
+  "successor": {
+    "path": "src/exact_layout_authority.rs",
+    "mode": "0664",
+    "sha256": "c424577d7f8369a2663aa90d968ac8beda04439c8beba5a45ba6a275b9ea53d0"
+  }
+}

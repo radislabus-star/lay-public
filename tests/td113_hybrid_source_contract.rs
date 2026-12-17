@@ -287,9 +287,29 @@ fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
                     "{file}"
                 );
             }
+            // Keep the original short-pair decision and all four input pins immutable.
+            const LINT_DECISION: &str =
+                "docs/architecture/decisions/2026-12-17-release-173-lint-equivalence.json";
+            assert_eq!(
+                sha256(&Path::new(ROOT).join(LINT_DECISION)),
+                "79fc7e41a798662c72e258c772712d6cc07442ccfbe08feaf01d1cd6a78eab67"
+            );
+            let lint: serde_json::Value = serde_json::from_str(&read(LINT_DECISION)).unwrap();
+            assert_eq!(lint["schema"], "lay.architecture-decision.v1");
+            assert_eq!(lint["runtime_authority_changed"], false);
+            assert_eq!(lint["predecessor"]["decision"], PAIR_DECISION);
+            assert_eq!(
+                lint["predecessor"]["decision_sha256"],
+                sha256(&Path::new(ROOT).join(PAIR_DECISION))
+            );
+            for key in ["path", "mode", "sha256"] {
+                assert_eq!(lint["predecessor"][key], pair["successor"][key]);
+            }
+            assert_eq!(lint["successor"]["path"], successor["path"]);
+            assert_eq!(lint["successor"]["mode"], successor["mode"]);
             let successor_path = Path::new(ROOT).join("src/exact_layout_authority.rs");
             assert_eq!(
-                pair["successor"]["sha256"].as_str(),
+                lint["successor"]["sha256"].as_str(),
                 Some(sha256(&successor_path).as_str())
             );
             let mode = |value: &serde_json::Value| {

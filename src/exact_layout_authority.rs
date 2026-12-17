@@ -352,10 +352,7 @@ fn exact_projected_token(
                 match crate::word_recognizer::exact_pair_spelling_if_warm(token)? {
                     PairSpelling::Lowercase => return None,
                     PairSpelling::CapitalsOnly
-                        if token == source_lower && short_function_context(prefix)? =>
-                    {
-                        ()
-                    }
+                        if token == source_lower && short_function_context(prefix)? => {}
                     PairSpelling::Unknown if !known => (),
                     _ => return None,
                 }

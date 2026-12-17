@@ -1795,11 +1795,12 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
             let expected = if accepted { field } else { "abc " };
             assert_eq!(receiver.committed_tail.buffer, expected, "{variant}");
             assert_eq!(receiver.context_word_is_known(), known, "{variant}");
-            let state = receiver.shared.lock().unwrap();
-            let undo = state.pending_auto_undo.as_ref().unwrap();
-            assert_eq!(undo.original, "фис ");
-            assert_eq!(undo.replacement, expected, "{variant}");
-            drop(state);
+            {
+                let state = receiver.shared.lock().unwrap();
+                let undo = state.pending_auto_undo.as_ref().unwrap();
+                assert_eq!(undo.original, "фис ");
+                assert_eq!(undo.replacement, expected, "{variant}");
+            }
             if variant == "reset_after_bind" || variant == "rebound" {
                 assert!(receiver.transferred_kde_inverse(false).is_some());
                 if variant == "reset_after_bind" {

@@ -1053,14 +1053,13 @@ impl LayIbusEngine {
             self.observe_document_snapshot(Some(observation.snapshot));
         }
         if let Some(undo) = spelling {
-            if self.acknowledge_chrome_spelling(&undo) {
-                if self.observe_native_document_postcondition()
+            if self.acknowledge_chrome_spelling(&undo)
+                && self.observe_native_document_postcondition()
                     == super::OutcomeProof::ExistingPostconditionConfirmed
-                    && self.current_closed_manual_document()
-                    && self.owned_spelling_inverse().is_some()
-                {
-                    return true;
-                }
+                && self.current_closed_manual_document()
+                && self.owned_spelling_inverse().is_some()
+            {
+                return true;
             }
             self.client_context.native_document_binding = None;
             self.client_context.surrounding_text_snapshot = None;

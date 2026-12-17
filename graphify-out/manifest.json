@@ -1220,8 +1220,8 @@
     "semantic_hash": "e6fdbc6001da80e49fd905fe306afbac"
   },
   "src/ime_correction.rs": {
-    "mtime": 1797502156.7788506,
-    "ast_hash": "ee0a6de63fb267352d122a67af304068",
+    "mtime": 1797503669.0,
+    "ast_hash": "c9a3a879b1ee5b3f1270205ab4b58e4b",
     "semantic_hash": ""
   },
   "src/input_gate.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797502156.7788506,
-    "ast_hash": "e8ab44698fb213bd9b08acc3ce2f708f",
+    "mtime": 1797503747.0135798,
+    "ast_hash": "3c494528fbf8b7fac3bfa730381a1e69",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4820,8 +4820,8 @@
     "semantic_hash": ""
   },
   "src/exact_layout_authority.rs": {
-    "mtime": 1797502156.7788506,
-    "ast_hash": "720c8b7ba971b5dab4c86f4874c40c4b",
+    "mtime": 1797503698.0,
+    "ast_hash": "6a22616dc41d807861ff8dd92c01843f",
     "semantic_hash": ""
   },
   "src/exact_layout_authority/proof.rs": {
@@ -5155,8 +5155,8 @@
     "semantic_hash": ""
   },
   "tests/td113_hybrid_source_contract.rs": {
-    "mtime": 1797502156.8305187,
-    "ast_hash": "11430aaa139f27fe9ce7adf9db68335d",
+    "mtime": 1797503698.0,
+    "ast_hash": "9f258f0825003aefb338d521cb2e8c42",
     "semantic_hash": ""
   },
   "tech_debt/113-restore-hybrid-nanda-autocorrect.md": {
@@ -7450,8 +7450,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs": {
-    "mtime": 1797502156.7611299,
-    "ast_hash": "b80938a26b10a879f769b119aee76b1c",
+    "mtime": 1797503863.0,
+    "ast_hash": "1f2a3a712d3752d66af597cb795e76b3",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-revoked-native-acquisition-retirement.json": {
@@ -8195,8 +8195,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document.rs": {
-    "mtime": 1797502156.7695186,
-    "ast_hash": "71192ea4b175e8cb442fb764e7f52bcf",
+    "mtime": 1797503863.0,
+    "ast_hash": "dde70c2bac6f908b9c18e9dac3b10a5e",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797502231.0,
-    "ast_hash": "dd9ea485652558543882f850eb7bb740",
+    "mtime": 1797503863.0,
+    "ast_hash": "8f5b196c49e47aa365cd27a8d709de38",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11127,6 +11127,16 @@
   "docs/architecture/decisions/2026-12-17-release-173.json": {
     "mtime": 1797502231.0,
     "ast_hash": "e33863ee02861e33bd3288d429631407",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-17-release-173-lint-equivalence.json": {
+    "mtime": 1797503698.0,
+    "ast_hash": "42e964fca3d67238a6d5f568814e9c46",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-17-release-173-ime-lint.json": {
+    "mtime": 1797503863.0,
+    "ast_hash": "a43500000e1e836a3aebfba6cde17405",
     "semantic_hash": ""
   }
 }

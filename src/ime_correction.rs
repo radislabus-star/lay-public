@@ -1412,11 +1412,13 @@ mod tests {
             &exact_ru_frame("азы"),
         );
         assert!(reverse.prepared.is_none());
-        let mut live = LayConfig::default();
-        live.auto_replace = true;
-        live.auto_switch_layout = true;
-        live.typing_assist = true;
-        live.text_backend = "ime".into();
+        let live = LayConfig {
+            auto_replace: true,
+            auto_switch_layout: true,
+            typing_assist: true,
+            text_backend: "ime".into(),
+            ..LayConfig::default()
+        };
         for (prefix, token, want) in [
             ("open ", "yt", None),
             ("open ", "nj", None),

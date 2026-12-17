@@ -1,11 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "0598eb333227f8dbaa51622e1018e1fa1fa8c7c3",
+  "base": "592541036731cf10fca0e71a7c0386c68972f91b",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "src/exact_layout_authority.rs",
+    "src/ime_correction.rs",
+    "tests/td113_hybrid_source_contract.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-17-release-173.json"
+  "decision": "docs/architecture/decisions/2026-12-17-release-173-ime-lint.json"
 }
