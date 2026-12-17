@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.172`
+- `1.0.173`
+
+1.0.173 preserves short English words and technical abbreviations during layout correction, improves Double Shift after Space and Tab on Plasma, and keeps pending updates tied to their desktop session.
 
 1.0.172 improves Double Shift on Plasma X11 over XRDP, protects browser input when focus or layout changes, and restores repeat correction in supported terminal fields.
 
