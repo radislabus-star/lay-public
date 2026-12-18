@@ -1,3 +1,28 @@
+## 2026-12-18 · TD-171 · GNOME Wayland
+
+Baseline `4eb0937b`, stable `v1.0.173` at `9ee01cd0`. The
+[register](../../tech_debt/README.md) records TD-171 as verified on Mini.
+On an empty, editable GNOME field the V3 Double Shift gesture now checks
+the actual focused control before calling the existing layout operation.
+A lost target cancels this gesture. No new text route, change to KDE
+policy, installation, service restart or release. The common admission
+and AT-SPI read helpers are shared. See the [decision](../architecture/decisions/2026-12-18-gnome-empty-field-layout.json)
+and [experiments](td121-core-experiments.md#2026-12-18--td-171--gnome-preflight).
+
+Private receipts in `/home/ubu/.cache/lay/development/td171-20261218/`,
+index `VERIFIED.sha256`. IME `7a6345fb54d862fe561be94b295a5f3758610e271824229afcf77d4586f44cfb`.
+Original 0/24 to 24/24 within 96/96 DS01, adjacent cases 30/30,
+standard browser controls 240/240, extra eight-gesture controls 4/4
+and controlled focus loss 2/2. Private bus fixture 3720/3720 fresh.
+Review 8/10, then 9/10. No physical keyboard, live profile, terminal
+or update verification. Check the installed version on the next release.
+
+Next defect TD-172, reproduced in Plasma X11 Chrome. The full Plasma
+control set was 31/32 including all four passing empty switches.
+TD-203 and TD-204 track debug startup and the default worker bus fixture.
+GitHub readback at 22:07 UTC+03 on 2026-12-18 found no open PRs.
+Open issues 86, 85, 84, 83, 81, 74 and 73. Stable tag unchanged.
+
 ## 2026-12-18 · TD-201 and TD-202
 
 The [register](../../tech_debt/README.md) closes two internal tooling tasks.

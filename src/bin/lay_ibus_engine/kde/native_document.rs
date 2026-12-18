@@ -101,6 +101,14 @@ pub(super) async fn kde_confirm_layout_only(idle: bool, terminal_purpose: Option
     result.is_ok()
 }
 
+/// The caller binds and rechecks GNOME focus across the metadata read.
+pub(super) async fn confirm_gnome_empty_field(
+    desktop: FocusedWindow,
+    line_break: bool,
+) -> NativeResult<()> {
+    bus::gnome_empty::confirm(desktop, line_break).await
+}
+
 pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,
     expected: &SurroundingTextSnapshot,

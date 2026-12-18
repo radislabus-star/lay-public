@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3681,
+    "correctness": 3684,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 517,
-    "target": 3257
+    "target": 3260
   },
   "package_fixtures": [
     {
@@ -24889,6 +24889,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::authority::gnome_empty_layout::tests::gnome_blank_layout_never_takes_over_a_word_or_a_private_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::authority::gnome_empty_layout::tests::gnome_blank_layout_requires_a_new_observation_for_the_same_activation",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::authority::tests::daemon_authority_exposes_its_typed_ime_observation_without_claiming_ime_ownership",
       "target": "bin:lay-ibus-engine"
     },
@@ -24981,6 +24995,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::manual_selection::tests::physical_double_shift_owner_selection_requires_a_real_nonempty_range_and_change",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::gnome_blank_layout_requires_exactly_one_populated_root_and_verified_break",
       "target": "bin:lay-ibus-engine"
     },
     {

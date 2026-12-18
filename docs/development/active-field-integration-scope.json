@@ -1,13 +1,18 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ef5c9c92cdd02b1e7d69cedb05d227aa95d72735",
+  "base": "4eb0937b28c68292522671311cfcc58f27fc224f",
   "components": [
+    "gnome",
     "tooling"
   ],
   "shared_paths": [
-    "scripts/check-lay-changed.sh",
-    "scripts/check-lay-full.sh",
-    "scripts/dev-check.py"
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-18-confirmed-test-reuse.json"
+  "decision": "docs/architecture/decisions/2026-12-18-gnome-empty-field-layout.json"
 }

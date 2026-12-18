@@ -3,6 +3,9 @@ use super::{TextTargetAuthority, WindowInteraction, WindowRejectReason};
 
 #[path = "fragment_word_mode.rs"]
 mod fragment_word_mode;
+#[path = "../gnome/empty_layout.rs"]
+mod gnome_empty_layout;
+
 /// Shared output-backend capability selector for committed-text targets.
 ///
 /// GUI targets must expose SurroundingText and an exact current snapshot before
@@ -151,6 +154,31 @@ impl BridgeAdmissionError {
             Self::Unavailable => fdo::Error::Failed("context admission unavailable".to_string()),
             Self::Adapter(error) => fdo::Error::Failed(error.to_string()),
         }
+    }
+}
+
+impl LayIbusEngine {
+    // Enter can commit preedit and then let the client clear the widget.
+    // No layout action can finish or consume a pending edit.
+    pub(crate) fn manual_layout_state_settled(&self) -> bool {
+        self.context_admission_required
+            && !self.context_handoff_sealed
+            && self.live_context_token().is_some()
+            && !self.content_is_sensitive()
+            && !self.atomic.active
+            && !self.has_live_composition_state()
+            && !self.composition.legacy_word_preedit_active
+            && (self.committed_tail.buffer.is_empty()
+                || self.committed_tail.last_commit_at.is_some())
+            && self.committed_tail.pending_visible_postcondition.is_none()
+            && self.committed_tail.recent_replace.is_none()
+            && !self.completed_native_replay_awaits_exact_receipt()
+            && !self.exact_replay_quarantine_active()
+            && !self.exact_replay_tail_change_quarantined
+            && self
+                .shared
+                .lock()
+                .is_ok_and(|s| s.pending_auto_undo.is_none())
     }
 }
 
@@ -776,6 +804,26 @@ impl LayImeBridge {
                 {
                     // A gesture admitted for the old field must never fall
                     // through to word acquisition on a new observation.
+                    return Ok(ImeManualToggleOutcome::NotHandled);
+                }
+                blank_observed = confirmed;
+            } else if let Some(initial) = gnome_empty_layout::Probe::capture(&engine) {
+                blank_probe_started = Some(Instant::now());
+                drop(engine);
+                let confirmed = match initial.confirm().await {
+                    gnome_empty_layout::Observation::Blank => true,
+                    gnome_empty_layout::Observation::NoProof => false,
+                    // Native focus loss can precede the IBus notification.
+                    // Never start a word read for that obsolete target.
+                    gnome_empty_layout::Observation::Invalidated => {
+                        return Ok(ImeManualToggleOutcome::NotHandled);
+                    }
+                };
+                engine = iface_ref.get_mut().await;
+                if self.active_path().as_deref() != Some(path.as_str())
+                    || !self.bridge_token_is_live(&engine, token.as_ref())
+                    || gnome_empty_layout::Probe::capture(&engine).as_ref() != Some(&initial)
+                {
                     return Ok(ImeManualToggleOutcome::NotHandled);
                 }
                 blank_observed = confirmed;

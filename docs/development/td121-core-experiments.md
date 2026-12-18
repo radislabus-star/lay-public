@@ -6163,3 +6163,291 @@ revocation, expiry and cancellation. The two p05 cold starts passed 6/6 lines
 and a separate rapid test passed five transitions. This does not quantify
 the probability of collision. No physical replay change or desktop install.
 Evidence in /home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/REPORT.md.
+
+### 2026-12-18 · TD-171 · GNOME preflight
+
+[Decision](../architecture/decisions/2026-12-18-gnome-empty-field-layout.json).
+Clean checkout lay-session-recovery-172-20261215 at 4eb0937b. No product
+source changed since 9ee01cd0. On Mini the installed 1.0.173 (daemon
+8334ece7, engine 999fdbf6) and release fixtures (8b599ac1, 3a9ff5d2)
+are distinct. Only the latter were run, with private HOME, session bus,
+display, daemon input, actual clients and both stock Lay sources.
+The current running installations and desktop settings stay untouched.
+The worker copy passed active-word 14/14. See the private log directory
+/home/ubu/.cache/lay/development/td171-20261218/logs/.
+Base0 reproduced six DS01 failures. Base1 isolated both directions with
+and without typing Z and erasing it, 24/24 failed at decoding. Browser
+fields are reused after cleanup. Native editors are relaunched per trial.
+The bridge can reject for unrelated freshness reasons, so retain every
+negative outcome. The common path is daemon manual_trigger_runtime/ime.rs,
+window_interaction/authority.rs, then layout_sync.rs. Only the middle
+admission may grant a verified blank layout switch. No word acquisition,
+selection replacement, changed adapter fences or delivery changes.
+
+On the first candidate seven target tests passed (unitb.log). The
+unoptimized IME b1a9de8c disappeared in the disposable session or left
+the stock xkb engine active before the first gesture (group a). None of
+those setup rows measures a failed or successful switch. Compare the same
+source in the canonical optimized research-tools profile (group b), with
+the initial four original controls as the first per-client cases. Collect
+private engine stderr and a clean baseline for the debug startup before
+attributing it to TD-171. The release JSON is an aggregate of private
+desktop drivers. The offline lay-diagnose report rejected it as unsupported
+(initial.log). Its RFB-only schema cannot label these Mutter input trials.
+Use individual RESULT, T171, inputs and focus records here.
+
+B (optimized 16919a88, same daemon and release actors extended in place).
+GTK 4 4/4, Firefox 8/8, Qt 6 0/4 with native_ambiguous_application,
+Chrome 4/8 including zero first Collection matches and three rich fields
+with one surrounding character after Backspace. Keep one-character text
+protected. Before changing the proof distinguish duplicate registration
+of the very same object from distinct peers, inspect the cold Collection,
+DOM and IBus value for a sole break in a private field. Group obs uses
+the same input with an extra read-only observer. Exclude its timings.
+
+Private matching observer obs (same B) confirmed two distinct bus peers
+for one Qt PID in two processes, one childless root and one single-field
+root. agent-desktop 1.4.1 confirmed the latter. The first Chrome
+Collection query returned no matches, the subsequent V3 read passed.
+After clearing rich the DOM held only BR, caret zero, and AT-SPI reported
+one LF. Measure initial Collection readiness separately from the verified
+entry attributes and possible real text. Debug baseline 3f8ab47a and
+candidate b1a9de8c both exceeded the L2 startup warmup budget (5000 ms).
+No budget adjustment in this fix.
+
+Chrome cold, 19:22 Mini. The first two measurements found zero controls at
+3.95 and 7.91 ms, exactly one at 15.27 ms. The active IBus connection sent
+four single LF values and 16 empty ones. The one-character case had tag
+div, xml-roles textbox, LF at offset zero, unchanged caret zero and no
+selection in a DOM with only BR. No one-character grant from IBus alone.
+Before integrating, capture whether a unique peer emits a wakeup while
+the lazy tree becomes ready. No sleep/poll strategy for product code.
+
+Activity C had GetAttributes and GetMatches 1.2 ms apart and no wakeup
+from unregistered event monitoring. Test an AT-SPI subscription in this
+private controller before the first gesture. Compare its initial outcome
+and signal identities while preserving client launch and the timing of the
+two Shift presses. Do not equate any accessibility event with authority.
+
+Events C, three registered event classes only in the private bus.
+GetMatches at +173.8 ms had no candidate. Same owner delivered its
+initial tree notifications ~7 ms later including one TextCaretMoved.
+Test the single caret event with a scoped listener at first use, no
+permanent registration, count and bind sender/path. The signal never
+counts as proof of the text, editability, focus or privacy.
+
+Group caretc isolated the caret signal on the same unique sender about
+8 ms after an empty lookup. Candidate C uses a short-lived connection,
+one wakeup for an empty Collection and a fresh focus query within the
+existing 80 ms limit. No repeated polling and no new listener on the
+shared connection. Only a verified field can authorize the old V3 layout
+operation. The original KDE idle predicate moved intact, with private
+desktop checks retained in each adapter.
+
+The optimized test IME f6416402 with the same daemon passed the original
+four-direction scenarios on all six fields, 24/24 compared with 0/24
+on base1. Logs refresh-d171c{g,q,f,c}-tray.log retain 24 confirmations
+and independent decoded Z results. Test keys originate in the isolated
+driver. These checks do not qualify a user's installed binaries. The
+five-second dev startup failure is tracked separately as TD-203.
+
+New transition, C. GNOME mixed controls passed 29/30, with 9/10 in
+Chrome. In ctrl2c the trace crossed the 500 KiB log compaction boundary.
+Preserve the previous tail as a marker for the next private capture.
+The shorter movec and the complete ctrl3c both failed after accepting with
+Tab and flipping the previous word in textarea, then tabbing to empty rich.
+The daemon observed the gesture on the new focus, zero tail and preedit.
+V3 had a live bridge but no blank read, then refused context_authority.
+No surrounding callback arrived on the new focus before the gesture.
+The previous field had many actual callbacks. state.rs clears the snapshot
+on a focus reset. The engine-lifetime callback flag can remain set.
+Prove this distinction with a real observation and focus reset, then
+allow a supported client without a current snapshot to request the same
+independent check. Keep the missing state distinct from confirmed blank
+and reject unsupported contradictory combinations. No change to reset,
+callback handling, shared gesture ownership, desktop or terminal behavior.
+Defer the broader source gate on C until the extra case passes.
+
+The old guard failed the new focus-reset assertion in unitred.log
+(7 passed, 1 failed). The same first transition also failed on
+search → text in Chrome. In moref and morec, 63/72 passed, 1 failed,
+8 stopped in setup because email lacks DOM selectionStart. Read the
+caret from the existing PID-bound native observer for those fields.
+D preserves the four distinct local views across the lock release.
+Supported with no snapshot after an earlier callback permits only an
+independent read. The new user-visible gate is still the same field,
+the same gesture and a current independently verified blank control.
+
+D, optimized d45a5988. The same eight focused tests now pass. movedc
+(two cases) and ctldc (ten cases) passed, including both transitions from
+the previous textarea with an accepted and inverted completion. In the
+latter, a private trace records the empty-field confirmation before the
+first new decoder result. The later observation of nine characters never
+authorizes a word action on the new focus. The existing email observer
+from the release actor verifies the field by application PID, native focus,
+DOM/native equality, selection and AT-SPI caret. In separate email groups
+maildf and maildc both directions with and without erase passed, 8/8.
+The earlier missing DOM caret remains a blocked setup on C. Plasma controls
+with C passed 31/32. The only failure is the existing TD-172 active
+rapid-eight mismatch in Chrome. All eight intermediate words matched and
+the next letter probe passed, but the IBus mode did not. See also the
+release-173-20261217-final/native-release.json zc173 entry.
+
+D, target verification. /home/ubu/.cache/lay/development/td171-20261218/
+contains gnome-d-final.json with the log digests, steps and decoder checks,
+dcontrols.json for neighboring cases and proof/d/built.sha256 for artifacts.
+The private GNOME Wayland worker ran the unmodified daemon with engine
+d45a5988598df907ab4bcb8e5d1cbac060eb639f19744eb26c79f668154608fb.
+All 96 trials confirmed one independent empty control before V3, switched
+source, global engine and InputMode, then produced the expected Z probe.
+A browser contributes 40 trials on ten different fields, plus four for
+the text → search → text return. Both browser totals were 44/44.
+GTK 4 and Qt 6 contributed four trials each. These include two initial
+directions with and without a single-letter insertion and deletion.
+The initial browser control can be a previously cleared field.
+
+The six original controls, five cases each, passed 30/30 on D. All six
+ownership checks from agent-desktop list-windows supplemented direct
+focus and client observations. Held Shift typed AB. A real space at
+position zero stayed intact and kept its layout. Release to first matching
+observed text, ordered median/p95/max in ms, includes driver overhead.
+Active word: 18/18 samples 36.05/38.35/38.88. Tab: 12/12 samples
+12.79/13.89/14.04. After Tab: 18/18 samples 98.54/113.49/113.49.
+DS01 uses a fixed wait, so its elapsed time is not a switch latency.
+
+The first focused run before editing and the post-change run passed 14
+active-word cases each. Seven tests for single physical gesture ownership
+passed. Manifest discovery retained all old rows and added three. The
+architecture refresh and lint contract passed. No local desktop,
+installation, input delivery, trigger, learning or publication change.
+
+TD-204, adjacent source tooling. scripts/dev-check.py check executed
+3,720 tests in 36 targets, including the three new regressions. All
+14 errors belonged to the seven kde_focus::tests::actual_ipc_* KWin
+D-Bus tests in both binaries. The first could not create the private
+KWin peer at focus_observer/tests.rs:370. D-Bus reported AppArmor
+read-only. See /home/ubu/.cache/lay/development/run-n09b93iw/run.log
+and the earlier unchanged-source observation under XRDP-01. Use the
+existing private-release-check.sh mount namespace and session-local.conf
+on Mini for the affected development gate. Do not edit the KWin tests,
+allowlist their failures, change the host bus or disable host protections.
+
+Independent review of D, 8/10. A positively contradicted native focus
+could be reduced to the same false result as an ordinary nonempty field,
+allowing V3 to continue toward a word read before IBus caught up. Also
+the final field check preceded a second root lookup. Close both holes
+inside the declared GNOME blank probe and the existing V3 branch.
+Abort this gesture on explicit native invalidation even with a still-live
+bridge. Keep the ordinary unavailable/nonblank case on its original route.
+Move the metadata check after the repeated root lookup. Assert the native
+loss and privacy outcomes in the existing tests. No new selector, delivery,
+permission or KDE logic. Review of code, not an observed text mutation.
+
+E follows the review. The previous window and registration are checked
+again. Focused, editable, nonprivate state and blank metadata are read on
+the selected native object after registry I/O. Invalidated returns
+NotHandled before normal V3 word admission. The tests now also remove
+the FOCUSED bit from the original field and change its role to private.
+The final read-only review scored 9/10. The early return was inspected
+in source. Unit tests alone cannot prove timing of IBus notifications.
+
+On Mini, the same private D-Bus fixture as the previous release ran
+scripts/check-lay-changed.sh with 3,720 freshly executed, zero reused,
+zero semantic and infrastructure failures. It does not resolve TD-204
+for the default dev-check invocation. No recent_actions.jsonl was
+present. Transition replay did not run. Architecture, lints, eight
+target tests, 14 active-word tests and seven physical owner tests
+passed. Proof files are changed.log, graphe.log, linte.log, unite.log,
+activee.log and ownere.log under the same proof directory. Only the IME
+in artifact set e changed from the release fixture binaries.
+
+Supplemental observer correction. mxnf and mxnc on D each marked the
+20 ordinary active-word rows and one rapid-eight active control failed,
+while the same rows after Space passed. They required an engine swap
+before the first letter, so those active diagnostics stopped short of
+the decoder or used an inappropriate mode comparison. Per layout_sync.rs
+sync_layout_for_owned_preedit, GNOME keeps the selected engine while
+a word is composing. Only the native InputMode changes. Keep raw runs.
+For active preedit prove ownership from the actual preedit sequence,
+both source and engine unchanged, the exact new mode and physical Z
+then Backspace. For the empty and committed cases keep the full source,
+engine, InputMode and decoder check. No change to product layout logic.
+
+E, 7a6345fb54d862fe561be94b295a5f3758610e271824229afcf77d4586f44cfb,
+includes both review fixes. gnome-e-final.json contains 96/96, including
+four cases per field in ten fields per browser, four return cases per
+browser and eight standalone widget cases. Each row recorded one blank
+confirmation, the correct mode triple and decoded Z. econtrols.json
+contains 30/30 on the original six fields. Same observer endpoints on
+this build, active word 18/18 samples 36.14/37.74/37.74 ms, Tab 12/12
+12.71/14.13/14.13 ms, after Tab 18/18 102.36/125.05/125.05 ms.
+The worker compared copied binary hashes to the old release fixture and
+asserted the launched process paths. The artifact manifest changed only
+for lay-ibus-engine. Neither the system indicator nor a physical keyboard
+was examined. There was no live installation.
+
+
+Final GNOME controls on E. The private directory above contains
+native-e-final.json and standard-summary.json. In each browser and each
+of normal, private and fullscreen windows, test ten fields both before
+Space and after a single literal Space. One row checks both directions
+with physical keycode Z and Backspace, another five rapid complete
+gestures with all intermediate targets and a final decoder probe.
+
+| GNOME Wayland | Both directions | Five gestures | Extra eight-gesture controls |
+|---|---:|---:|---:|
+| Firefox | 60/60 | 60/60 | 2/2 |
+| Chrome | 60/60 | 60/60 | 2/2 |
+
+The separate eight-gesture controls cover ordinary input during typing
+and textarea after Space. On this worker, release to observed text for
+round trips was 85.66/104.25/148.61 ms median/p95/max (240 samples).
+Five-gesture batches measured 75.87/88.70/99.54 ms (600 samples) and
+eight-gesture controls 42.45/88.57/90.80 ms (32 samples). Rapid samples
+use browser event timestamps mapped to the driver clock. Round trips
+use the first matching field observation. None measures empty DS01.
+
+Preserve observer failures alongside the final counts. The first Chrome
+private launch (expc) failed to identify the switch in its rewritten
+process title. expc2c matched the active PID and exact argument and
+captured chrome-private.png with the Incognito badge. In 20 before-Space
+rows the decoder worked but the test wrongly expected a composing word.
+Private Chrome in this fixture set text_assistance=false. The word
+was already committed. excdiagc recorded the delegation. On expc3c
+require a confirmed committed-tail delegation per gesture, no visible
+preedit or empty action, suppressed assistance, matching source, engine,
+mode, text, caret and decoded Z. Fourteen rows passed. Six round trips
+included stale activation records from traversing other fields. Separate
+the one-second log flush in src/debug_log.rs from the gesture using
+1.16 seconds before and after the trial. All six passed on expc4c with
+unchanged assertions and key cadence. Confirm-summary retains superseded
+rows, exact replacement identities and hashes. The 20 after-Space rows
+come from expc2c. No runtime change followed E.
+
+Additional focus-loss test, transfer-e.json. Initial Tab transfer was
+too late to prove the race. Pointer placement in racex and racey was
+unconfirmed. In racez both clicks reached the second field but the
+trace was read before it flushed. In raceflushf and raceflushc the
+private driver calibrated the pointer inside the second field while
+the first still had focus. On the AT-SPI GetMatches call, hold only
+the isolated test IME by verified pidfd for one scheduling interval
+(35.81 and 35.10 ms), click the second field and resume. Inspect the
+trace after the flush. Both browsers returned native_field_state.
+Both fields stayed empty. The second had focus and caret zero. Source,
+engine and mode stayed English. No old-scope request for surrounding
+text before focus loss and no commit or deletion appeared on the wire.
+New focus may request a fresh snapshot. This is a controlled interleaving,
+not a natural-frequency estimate. No user service was paused.
+
+On the same E artifact set, plasma-e.json records 4/4 DS01 in private
+Plasma X11 with XRDP input. All controls together were 31/32 including
+DS01. Firefox 9/9, Chrome 8/9, KWrite 7/7 and Kate 7/7. The known
+TD-172 Chrome mismatch during eight gestures on an active word remains.
+The text sequence and next letter were correct but the engine name
+disagreed. Keep this failure separate and open. No KDE acceptance claim.
+
+Eight focused Rust tests on E took 0.21 seconds of test execution.
+The combined correctness and package stage took 495.584 seconds, with
+no reuse. See proof/unite.log and proof/changed.log. VERIFIED.sha256
+binds the private evidence. The generated engine and source hashes
+describe the tested files. The handoff and results were updated later.

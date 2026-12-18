@@ -793,3 +793,73 @@ fn native_document_geometry_cannot_outlive_field_privacy_or_document_checks() {
         assert_eq!(document.lock().unwrap().private_text_reads, 0, "{change}");
     }
 }
+
+#[test]
+fn gnome_blank_layout_requires_exactly_one_populated_root_and_verified_break() {
+    let (server, client, identity, document) = peer();
+    let a = Arc::new(Mutex::new(LayoutRoot::default()));
+    let b = Arc::new(Mutex::new(LayoutRoot::default()));
+    let first = (identity.owner.clone(), identity.application.clone());
+    let second = (":1.2".to_owned(), "/second".try_into().unwrap());
+    let field = (identity.owner.clone(), identity.field.clone());
+    zbus::block_on(async {
+        server
+            .object_server()
+            .at("/application", LayoutApplication(a.clone()))
+            .await
+            .unwrap();
+        server
+            .object_server()
+            .at("/second", LayoutApplication(b.clone()))
+            .await
+            .unwrap();
+        assert!(gnome_empty::single_tree(&client, &first, &second)
+            .await
+            .is_err());
+        a.lock().unwrap().children.push(field.clone());
+        for (one, two) in [(&first, &second), (&second, &first)] {
+            assert_eq!(
+                gnome_empty::single_tree(&client, one, two).await,
+                Ok(first.clone())
+            );
+        }
+        b.lock().unwrap().children.push(field.clone());
+        assert!(gnome_empty::single_tree(&client, &first, &second)
+            .await
+            .is_err());
+        assert!(unique_focused_field(&identity.owner, &[]).is_err());
+        assert!(unique_focused_field(&identity.owner, &[field.clone(), field]).is_err());
+        for (text, tag, valid) in [
+            ("", "div", false),
+            (" ", "div", false),
+            ("x", "div", false),
+            ("\n", "textarea", false),
+            ("\n", "div", true),
+        ] {
+            {
+                let mut d = document.lock().unwrap();
+                d.text = text.into();
+                d.html_tag = Some(tag.into());
+                d.caret = 0;
+            }
+            assert_eq!(
+                check_blank_control(&client, &identity, true).await.is_ok(),
+                valid
+            );
+        }
+        document.lock().unwrap().private = true;
+        assert_eq!(
+            check_blank_control(&client, &identity, true).await,
+            Err("native_private_or_terminal")
+        );
+        {
+            let mut d = document.lock().unwrap();
+            d.private = false;
+            d.state_words = vec![1 << 7, 0];
+        }
+        assert_eq!(
+            check_blank_control(&client, &identity, true).await,
+            Err("native_field_state")
+        );
+    });
+}

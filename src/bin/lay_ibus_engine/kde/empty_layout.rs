@@ -25,7 +25,7 @@ impl LayIbusEngine {
             && self.config.active_layout_backend() == LayoutBackend::Kde
             && !self.atomic.speculation
             && self.live_layout_intent_token().is_some()
-            && self.kde_layout_state_settled()
+            && self.manual_layout_state_settled()
     }
 
     pub(crate) async fn kde_refresh_idle_terminal_for_layout(&mut self) {
@@ -38,29 +38,6 @@ impl LayIbusEngine {
             // Reuse the ordinary once-per-focus probe before testing eligibility.
             self.refresh_terminal_focus_if_ready().await;
         }
-    }
-
-    // Enter can commit preedit and then let the client clear the widget.
-    // No layout action can finish or consume a pending edit.
-    fn kde_layout_state_settled(&self) -> bool {
-        self.context_admission_required
-            && !self.context_handoff_sealed
-            && self.live_context_token().is_some()
-            && !self.content_is_sensitive()
-            && !self.atomic.active
-            && !self.has_live_composition_state()
-            && !self.composition.legacy_word_preedit_active
-            && (self.committed_tail.buffer.is_empty()
-                || self.committed_tail.last_commit_at.is_some())
-            && self.committed_tail.pending_visible_postcondition.is_none()
-            && self.committed_tail.recent_replace.is_none()
-            && !self.completed_native_replay_awaits_exact_receipt()
-            && !self.exact_replay_quarantine_active()
-            && !self.exact_replay_tail_change_quarantined
-            && self
-                .shared
-                .lock()
-                .is_ok_and(|s| s.pending_auto_undo.is_none())
     }
 
     pub(crate) fn kde_blank_field_probe(&self) -> Option<EmptyFieldObservation> {
@@ -146,7 +123,7 @@ impl LayIbusEngine {
                     "suffix":self.live_context_token().map(|t|t.word_scope().lineage().observed_suffix_chars),
                     "exact":context.exact_surrounding_refresh_available,
                     "same":context.terminal_focus_receipt==self.terminal_input_focus_receipt(),
-                    "ready":self.kde_layout_state_settled(),
+                    "ready":self.manual_layout_state_settled(),
                     "fresh":self.fresh_exact_manual_source_read_allowed(),
                     "callback":callback,
                     "snapshot":snapshot.is_some(),

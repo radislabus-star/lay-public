@@ -8,6 +8,8 @@ use zbus::{Connection, Message};
 
 #[path = "bus/empty_layout.rs"]
 mod empty_layout;
+#[path = "../../gnome/empty_layout/accessibility.rs"]
+pub(super) mod gnome_empty;
 
 #[cfg(test)]
 #[path = "bus/tests.rs"]
@@ -371,7 +373,7 @@ pub(super) fn character_end_rect([x, y, width, height]: [i32; 4]) -> Option<[i32
     (end.abs_diff(0) <= 100_000).then_some([end, y, 0, height])
 }
 
-async fn application_for_pid(connection: &Connection, pid: u32) -> NativeResult<AccessibleRef> {
+async fn registered_applications(connection: &Connection) -> NativeResult<Vec<AccessibleRef>> {
     let applications: Vec<AccessibleRef> = call(
         connection,
         REGISTRY,
@@ -387,6 +389,11 @@ async fn application_for_pid(connection: &Connection, pid: u32) -> NativeResult<
     if applications.len() > MAX_APPLICATIONS {
         return Err("native_application_limit");
     }
+    Ok(applications)
+}
+
+async fn application_for_pid(connection: &Connection, pid: u32) -> NativeResult<AccessibleRef> {
+    let applications = registered_applications(connection).await?;
     let mut matched = None;
     for (owner, path) in applications {
         // Only the bus-authenticated unique peer can identify an application.
@@ -417,10 +424,7 @@ enum FieldQuery {
     EmptyLayout,
 }
 
-async fn read_focused_identity(
-    desktop: FocusedWindow,
-    query: FieldQuery,
-) -> NativeResult<(Connection, NativeFieldIdentity)> {
+async fn accessibility_address() -> NativeResult<String> {
     let session = Connection::session().await.map_err(|error| {
         crate::trace::record(
             serde_json::json!({
@@ -444,6 +448,14 @@ async fn read_focused_identity(
     .body()
     .deserialize()
     .map_err(|_| "native_bus_address")?;
+    Ok(address)
+}
+
+async fn read_focused_identity(
+    desktop: FocusedWindow,
+    query: FieldQuery,
+) -> NativeResult<(Connection, NativeFieldIdentity)> {
+    let address = accessibility_address().await?;
     let connection = native_bus_cache()
         .connect(&address, || async {
             zbus::connection::Builder::address(address.as_str())
@@ -500,6 +512,14 @@ async fn check_empty_metadata(
     connection: &Connection,
     identity: &NativeFieldIdentity,
 ) -> NativeResult<()> {
+    check_blank_control(connection, identity, false).await
+}
+
+async fn check_blank_control(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    require_line_break: bool,
+) -> NativeResult<()> {
     let owner = &identity.owner;
     let field = identity.field.as_str();
     let role = state_for(connection, owner, field, FieldQuery::EmptyLayout).await?;
@@ -509,6 +529,9 @@ async fn check_empty_metadata(
         return Err("native_field_not_empty");
     }
     let count = property(connection, owner, field, "CharacterCount").await?;
+    if require_line_break && (count != 1 || role != empty_layout::ENTRY) {
+        return Err("native_break_mismatch");
+    }
     match count {
         0 if role != empty_layout::ENTRY => (),
         0 | 1 if role == empty_layout::ENTRY => {
@@ -591,11 +614,11 @@ pub(super) async fn verify_manual_selection(
     Ok(Some((start as u32, end as u32)))
 }
 
-async fn focused_field(
+async fn focused_matches(
     connection: &Connection,
     owner: &str,
     application: &OwnedObjectPath,
-) -> NativeResult<OwnedObjectPath> {
+) -> NativeResult<Vec<AccessibleRef>> {
     let rule = (
         vec![((1u32 << 7) | (1u32 << 12)) as i32],
         1i32,
@@ -619,7 +642,20 @@ async fn focused_field(
     .body()
     .deserialize()
     .map_err(|_| "native_focused_fields")?;
-    let [(field_owner, field)] = matches.as_slice() else {
+    Ok(matches)
+}
+
+async fn focused_field(
+    connection: &Connection,
+    owner: &str,
+    application: &OwnedObjectPath,
+) -> NativeResult<OwnedObjectPath> {
+    let matches = focused_matches(connection, owner, application).await?;
+    unique_focused_field(owner, &matches)
+}
+
+fn unique_focused_field(owner: &str, matches: &[AccessibleRef]) -> NativeResult<OwnedObjectPath> {
+    let [(field_owner, field)] = matches else {
         crate::trace::record(
             serde_json::json!({
                 "kind": "ibus_native_document", "stage": "focused_field_lookup",
