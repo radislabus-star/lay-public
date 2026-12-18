@@ -3,6 +3,14 @@
 Development checks are not release acceptance. Build/test execution is remote
 only. Nothing here installs binaries, restarts the desktop or accepts TD-121.
 
+Start each bug report or incidental finding in the [Lay task register](tech_debt/README.md).
+Keep one TD number across sessions and releases. Look up the failed behaviour
+before adding an entry. Preserve the reported example, its test class, a second
+example, a nearby control and the first observed mismatch. Record affected
+clients and missing coverage. Link the investigation and verification results
+to that row. Update it at every change of status, including deferral and
+reopening. Use the handoff for the next action and the TD number.
+
 ## Mandatory field-isolation preflight and completion check
 
 This is the third reminder after `AGENTS.md` and the C07 boundary in
@@ -226,6 +234,13 @@ guide triage. Do not treat different field ownership or expected effects as
 duplicates.
 
 ## Release checklist
+
+Reconcile the [register](tech_debt/README.md) with the candidate diff, new
+findings and open issues. Cite the TD numbers and evidence for each fix.
+Group related reports under their verified cause. Carry incomplete and
+deferred items forward with their next action. After publication record
+the tag and updater check in each verified row before closing it. Keep
+the original release reference if the defect recurs.
 
 1. Compare the candidate with the latest published stable tag. List each
    independent defect, its user-visible effect and the evidence of the fix.

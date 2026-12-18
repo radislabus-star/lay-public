@@ -1,3 +1,10 @@
+# Продолжение работы над Lay
+
+Открыть [единый реестр задач](tech_debt/README.md) и
+[последнюю запись о работе](docs/development/lay2-handoff.md).
+Найти задачу по номеру TD и сверить версию перед воспроизведением.
+Ниже — исторические сведения о прежних сборках и рабочих каталогах.
+
 # Current checkpoint — 2026-10-17, installed/published1.0.89; TD154/155 DONE
 
 Authoritative /home/ubu/projects/lay-space-boundary-shift-20261007,

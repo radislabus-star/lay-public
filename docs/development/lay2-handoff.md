@@ -1,3 +1,21 @@
+## 2026-12-18 · One task register across sessions
+
+Start with the [Lay task register](../../tech_debt/README.md). Update the
+same TD at intake, diagnosis, verification, release and any recurrence.
+Link supporting observations here by ID. Include incidental findings and
+deferred work in each handoff review. Historical counts below retain their
+original scopes.
+
+Development is paused at the user's request. This is a documentation change
+on `1554b9e9`. When resumed, the outstanding work on selecting affected tests
+and reusing confirmed results is tracked as TD-201 and TD-202. See the
+[ordered input cases](../../tech_debt/README.md#ближайшие-проверки-ввода)
+for the remaining release and field observations. No runtime, desktop,
+installation, release or change of verification gates in this step.
+
+GitHub read at 2026-12-18T11:47:20+03:00. No open PRs. All seven open issues
+have register entries. No external actions taken.
+
 ## 2026-12-17 · Compact development and combined release checks
 
 The published baseline is v1.0.173, 9ee01cd0. The installed GNOME and
