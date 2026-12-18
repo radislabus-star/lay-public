@@ -215,7 +215,9 @@ def run_non_timing(
         "reused": sum(reused.values()),
         "reused_by_target": reused,
         "unit_evidence": entries,
-        "reuse_reason": "matched" if reused else evidence.reason,
+        "reuse_reason": (",".join(sorted(set(evidence.misses.values()))) or
+                         ("matched" if reused else evidence.reason)),
+        "reuse_misses": evidence.misses,
         "known_semantic_failures": len(failures),
         "known_semantic_failures_by_lane": failures_by_lane,
         "infrastructure_failures": 0,

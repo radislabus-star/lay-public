@@ -371,6 +371,8 @@ def worker(request_path: Path) -> int:
                            ("selected", "executed", "reused", "passed", "failed")
                            if type(summary.get(key)) is int}
         result["test_failures"] = summary.get("failures", [])[:8]
+        if isinstance(summary.get("reuse_reason"), str):
+            result["tests"]["reuse_reason"] = summary["reuse_reason"]
     write_json(run / "RESULT.json", result)
     return status
 

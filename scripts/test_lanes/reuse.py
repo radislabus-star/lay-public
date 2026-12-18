@@ -92,7 +92,8 @@ def dependencies(root: Path, executable: Path) -> set[str]:
     return paths
 
 
-def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str) -> dict:
+def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str,
+                *, diagnostics: dict | None = None) -> dict:
     """Only unit tests can reuse. Integration tests scan files dynamically."""
     units = {row["target"] for row in manifest["tests"]
              if row["lane"] == "correctness" and row["target"].startswith(("bin:", "lib:"))}
@@ -117,14 +118,21 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
         private.add(receipt)
     shared = {p: v for p, v in files.items() if p not in private}
     base = digest([worker, manifest, shared])
+    # These hashes explain a miss. Only the original complete key authorizes reuse.
+    if diagnostics is not None:
+        common = {"worker": worker, "manifest": digest(manifest), "shared": digest(shared)}
     keys = {}
     for name, paths in deps.items():
         exe = Path(artifacts[name]["executable"])
         if name.startswith("bin:"):
             owner = name.split(":")[1].replace("-", "_")
             paths.update(p for p in owned if p.startswith(f"src/bin/{owner}/"))
-        keys[name] = digest([base, name, str(exe), exe.stat().st_mode, fingerprint(exe), generated[name],
-                             {path: files[path] for path in paths}])
+        executable = [str(exe), exe.stat().st_mode, fingerprint(exe)]
+        sources = {path: files[path] for path in paths}
+        keys[name] = digest([base, name, *executable, generated[name], sources])
+        if diagnostics is not None:
+            diagnostics[name] = dict(common, executable=digest(executable),
+                                     generated=digest(generated[name]), sources=digest(sources))
     return keys
 
 
@@ -140,35 +148,35 @@ def store_path(root: Path, target_dir: Path) -> Path | None:
     return directory / (digest([str(root), str(target_dir)]) + ".json")
 
 
-def take(path: Path) -> dict:
+def take(path: Path) -> tuple[dict, str]:
     """Consume before discovery, so a failed or interrupted run cannot leave old proof."""
     try:
         info = path.lstat()
     except FileNotFoundError:
-        return {}
+        return {}, "missing_record"
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
         raise ValueError("untrusted evidence file")
     try:
         if info.st_mode & 0o077:
-            return {}
+            return {}, "untrusted_permissions"
         data = path.read_bytes()
     finally:
         path.unlink()
     try:
         record = json.loads(data)
     except ValueError:
-        return {}
+        return {}, "invalid_record"
     if not isinstance(record, dict) or record.get("schema") != "lay.unit-evidence.v1":
-        return {}
+        return {}, "invalid_record"
     if record.pop("sha256", None) != digest(record) or record.get("verdict") != "PASS":
-        return {}
+        return {}, "invalid_record"
     entries = record.get("targets")
     if not isinstance(entries, dict) or not all(
         isinstance(row, dict) and isinstance(row.get("origin"), str) and row["origin"]
         and isinstance(row.get("key"), str) for row in entries.values()
     ):
-        return {}
-    return entries
+        return {}, "invalid_record"
+    return entries, "missing_target"
 
 
 def publish(path: Path, entries: dict) -> None:
@@ -184,7 +192,7 @@ def invalidate(root: Path, target_dir: Path, targets: set[str]) -> None:
     try:
         path = store_path(root, target_dir)
         if path:
-            prior = take(path)
+            prior, _ = take(path)
             remaining = {name: row for name, row in prior.items() if name not in targets}
             if remaining:
                 publish(path, remaining)
@@ -200,6 +208,8 @@ class Evidence:
         self.path = None
         self.previous = {}
         self.keys = {}
+        self.details = {}
+        self.misses = {}
         self.reason = "fresh_requested"
         if args.action not in ("all", "correctness"):
             return
@@ -208,16 +218,16 @@ class Evidence:
             if path is None:
                 self.reason = "independent_run"
                 return
-            previous = take(path)
+            previous, reason = take(path)
             if (args.action != "all" or not args.reuse_confirmed or args.observations_out is not None
                     or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
                 return
             self.files = inputs(root)
             self.worker = environment()
             self.path = path
-            self.reason = "no_matching_evidence"
             if not os.environ.get("LAY_FORCE_FRESH"):
                 self.previous = previous
+                self.reason = reason
         except (ValueError, OSError, subprocess.SubprocessError):
             self.reason = "unverified_inputs"
 
@@ -229,7 +239,18 @@ class Evidence:
             self.reason = "known_failures"
             return
         try:
-            self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker)
+            self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker,
+                                    diagnostics=self.details)
+            for name in sorted(self.keys):
+                if self.hit(name):
+                    continue
+                if name not in self.previous:
+                    self.misses[name] = self.reason
+                    continue
+                prior = self.previous[name].get("details")
+                changed = [key for key, value in self.details[name].items()
+                           if isinstance(prior, dict) and prior.get(key) != value]
+                self.misses[name] = "+".join(changed) or "key_changed"
         except (ValueError, OSError):
             self.path = None
             self.reason = "unknown_dependencies"
@@ -246,5 +267,6 @@ class Evidence:
                 raise ContractError("test evidence inputs changed during verification")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             raise ContractError(f"unable to confirm test evidence inputs: {error}") from error
-        return {name: self.previous[name] if self.hit(name) else {"origin": origin, "key": key}
+        return {name: {"origin": self.previous[name]["origin"] if self.hit(name) else origin,
+                       "key": key, "details": self.details[name]}
                 for name, key in self.keys.items()}

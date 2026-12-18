@@ -132,6 +132,19 @@
 
 ## Automated checks and compact evidence
 
+- Start a resumed task with `python3 -B scripts/lay-work.py resume`, then
+  `task TD-N` on the same script. Resolve drift against Git before reusing a
+  map. Use `task TD-N --index` for older entries and follow mandatory reads.
+  At a pause save `resume` output outside the checkout for `resume --compare`.
+  In a handoff keep the baseline, changes, last result, proof and next action
+  within its first fourteen lines. See [the workflow](DEVELOPMENT.md#compact-first-look).
+- Use `python3 -B scripts/lay-work.py review BASE` for the first diff and
+  `--patch` for authored changes. Check the full path list for admission and
+  review generated files separately. Never scope execution to a display filter.
+- On the same Mini use one isolated worker root and target per task series.
+  Inspect `reuse_reason` before repeating a lane. For private X11 XRDP use
+  the [reproducible browser fixture](docs/development/native-diagnostics-workflow.md#private-xrdp-replay).
+
 - Before another native-input hypothesis or rerun, use the saved-receipt
   workflow in [native diagnostics](docs/development/native-diagnostics-workflow.md):
   `python3 scripts/lay-diagnose.py report <receipt> --output <new-directory>`.

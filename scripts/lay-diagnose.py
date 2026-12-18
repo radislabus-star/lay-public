@@ -14,6 +14,7 @@ def main():
     report = sub.add_parser("report", help="validate/group a saved matrix; optionally compare a prior receipt")
     report.add_argument("input", type=Path, help="combined JSON, actor JSON or one-browser run directory")
     report.add_argument("--compare", type=Path, help="previous receipt, in the same supported formats")
+    report.add_argument("--xrdp", action="store_true", help="private XRDP actor log or summary, diagnostic only")
     report.add_argument("--output", type=Path, required=True, help="new output directory (never overwritten)")
     timeline = sub.add_parser("wire", help="pair sanitized event JSONL and export a Perfetto timeline")
     timeline.add_argument("input", type=Path)
@@ -23,7 +24,13 @@ def main():
     started = time.perf_counter()
     try:
         if args.command == "report":
-            data = receipts.summarize(receipts.load_bundle(args.input))
+            if args.xrdp:
+                from native_diagnostics import xrdp
+                if args.compare:
+                    raise ValueError("XRDP counts are diagnostic only. Compare the original cases.")
+                data = xrdp.report(args.input)
+            else:
+                data = receipts.summarize(receipts.load_bundle(args.input))
             if args.compare:
                 previous = receipts.summarize(receipts.load_bundle(args.compare))
                 data["comparison"] = receipts.compare(previous, data)

@@ -6166,6 +6166,10 @@ Evidence in /home/ubu/.cache/lay/development/release-163-20261214/field-c1-164/R
 
 ### 2026-12-18 · TD-171 · GNOME preflight
 
+Map @c97d3665 src/bin/lay_ibus_engine/window_interaction/authority.rs → gnome_empty_layout::Probe::capture → confirm
+src/bin/lay_ibus_engine/gnome/empty_layout.rs → src/bin/lay_ibus_engine/kde/native_document/bus.rs → src/bin/lay_ibus_engine/gnome/empty_layout/accessibility.rs
+DS01 empty GNOME field 0/24 → 24/24. Missing proof is not an empty field. Check focus loss and stale owner too. Evidence in td171-20261218/VERIFIED.sha256.
+
 [Decision](../architecture/decisions/2026-12-18-gnome-empty-field-layout.json).
 Clean checkout lay-session-recovery-172-20261215 at 4eb0937b. No product
 source changed since 9ee01cd0. On Mini the installed 1.0.173 (daemon
@@ -6454,6 +6458,10 @@ describe the tested files. The handoff and results were updated later.
 
 ### 2026-12-18 · TD-172 · Plasma DS08
 
+Map @bc9233e9 tests/manual/browser_ime_kde_layout.py → _gesture_routes → verify_kde_layouts → scripts/tests/test_browser_ime_kde_layout.py
+Reject engine-name-only checks. Composition retains the engine. A committed word requires the target engine. Require group and both mode witnesses.
+Plasma DS08, DS15, DS16. 16/16 focused rows, 108 gestures. Test change only. See td172-20261218/summary.json.
+
 [Observation decision](../architecture/decisions/2026-12-18-kde-double-shift-observer.json)
 on clean c97d3665 in lay-session-recovery-172-20261215. This task changes
 only test tooling and its records. No runtime, delivery, ownership, focus,
@@ -6601,3 +6609,36 @@ and package stage selected 3720, executed 3720, reused zero, passed
 in 546.529 seconds. No matching evidence for reuse. No recent_actions.jsonl
 so no transition replay. See changed.log. Generated graph and metadata
 hashes are in graph.sha. No new release or installation.
+
+### 2026-12-19 · TD-205–211 · Maintenance measurements
+
+Baseline bc9233e9. Tooling only. [Decision](../architecture/decisions/2026-12-19-maintenance-loop.json).
+The private evidence directory is /home/ubu/.cache/lay/development/td205-211-20261219/.
+No production input, updater, installation, service or release action.
+
+| Task | Measurement on Mini |
+|---|---|
+| TD-205 | Git review of bc9233e9 kept all 15 paths. Detailed view 9 files, 507 lines. Generated summary 6 files, 15,916 lines. Additions plus deletions. |
+| TD-206 | The historical mv173f and mv173c logs retained 2 PASS, 1 FAIL each. Engine-expectation hint only with eight paired receipts. Incomplete traces gave UNKNOWN. The isolated D-Bus failure identifies TD-204. |
+| TD-207 | Lookups of TD-171 and TD-172 returned the register, source chain, references and Git changes. The test edits a shared dependency and a path past the abbreviated excerpt. |
+| TD-208 | Snapshot comparison detects a second edit of the same dirty path, file mode drift, branch changes and later commits. The compact record was 1,077 bytes in the preflight checkout. |
+| TD-209 | TD-171 and TD-172 lookups were 2,451 and 2,529 bytes respectively. The two journals together were 972,556 bytes. The index includes old entries. Bytes measure output volume only. |
+| TD-210 | Different work and target paths yield different evidence keys. Both previous Mini records were present under separate path keys e965ce61 and 4bfcd834. On one isolated checkout, 3,720 fresh in 544.920 s, then 156 fresh plus 3,564 reused in 71.759 s. With a handoff note the same counts took 71.900 s. |
+| TD-211 | Clean private clone, two independent sessions in each browser using the same profile bytes. See final.json for per-session hashes, all 28 release-to-next-start intervals and DOM timing. |
+
+TD-210 controls on the worker used actual Cargo discovery and varied a
+fingerprint in memory. These are selection results. They did not execute
+the selected tests. tests/test_test_lanes.py and src/lib.rs each invalidated
+all 11 unit targets. The shared KDE observer invalidated the daemon and IME,
+1,729 fresh including integrations and 1,991 reusable. notes.log records
+the actual repeat with a note. No cache transfer across workers or roots.
+
+TD-211 used xrdpKeyboard in private Plasma X11. Each session checked text,
+caret 6, focus, group, engine, both mode publishers and held keys. Each
+completed two series of eight gestures, one with eight Z probes and one
+uninterrupted with a final Z. Firefox 4/4 and Chrome 4/4, 64 gestures and
+36 probes total. Actual series gaps 156.050–156.179 ms including the 36 ms
+release gap. Release to browser DOM update (16 samples per client), median,
+p95, maximum in ms were 79.65, 85.80, 85.80 in Firefox and 5.51, 5.93, 5.93
+in Chrome. No video or end-to-end hardware timing claim. This focused run
+covers active text only. It does not update the 207/216 release result.

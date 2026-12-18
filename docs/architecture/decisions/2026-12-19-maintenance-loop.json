@@ -1,0 +1,59 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bc9233e9764afb0d53e1f0c4a2f877f89eee3a9d",
+  "invariants": [
+    "C03",
+    "C04",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "scripts/lay-work.py",
+    "scripts/lay-diagnose.py",
+    "scripts/native_diagnostics/xrdp.py",
+    "scripts/dev-check.py",
+    "DEVELOPMENT.md",
+    "AGENTS.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "scripts/test_lanes/reuse.py",
+    "scripts/test_lanes/compact.py",
+    "scripts/test_lanes/cli.py",
+    "tests/test_test_lanes.py",
+    "tests/test_lay_work.py",
+    "tests/test_xrdp_diagnostics.py",
+    "tests/manual/xrdp_focus.py",
+    "tests/manual/xrdp_focus.sh",
+    "tests/manual/xrdp_desktop.sh",
+    "tests/manual/xrdp_session.sh",
+    "tests/manual/browser_ime_standard.md",
+    "docs/development/native-diagnostics-workflow.md",
+    "docs/architecture/decisions/2026-12-19-maintenance-loop.json",
+    "docs/development/active-field-integration-scope.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-205 to TD-211. Two isolated worker roots produced 3720 fresh checks each with no explanation. Previous XRDP logs are unsupported by the RFB reader. Generated files accounted for 15916 of 16423 changed lines in bc9233e9. Long notes and private actors required rediscovery.",
+  "decision": "Tooling only. Before editing the only dirty file is the user-approved queue in tech_debt/README.md. Reuse existing Git, test evidence, private XRDP driver, desktop fixture and saved reports. No product file, install, session, model, protected route, test authority or release gate changes. Roll back each tool with its tests and usage together. Bound output, retain raw evidence, validate negative cases. A stale map is a hint, never a pass.",
+  "alternatives": [
+    "Filtering paths globally risks hiding changes from admission. Limit it to display.",
+    "A new result store could cross-contaminate workers. Explain the existing transaction and reuse one isolated worktree.",
+    "A second input mechanism would no longer test the affected path. Use the existing isolated driver with a fresh private session per invocation."
+  ],
+  "verification": "Compare all 15 paths including unknown and generated cases. Resume by TD with dirty/stale controls. Analyze saved XRDP and bad reports. On Mini use 20 jobs, isolated D-Bus, run repeat/notes/Python/shared tests. Replay the same focused scenario twice in each browser with field, mode and focus checks.",
+  "not_tested": "No production UI or new runtime acceptance. No release, installed credentials, desktop or IME changes.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td205-211-20261219/",
+    "result": "fast3.log, impact.log, final.json, cold.log, repeat.log, notes.log",
+    "scope": "Private Mini, 20 jobs, two checks per browser per clean session, active text only. Checks are development evidence. No release or installation.",
+    "source": "9 authored paths / 507 lines, 6 generated / 15916 in bc9233e9. 43 focused checks. No target-key relaxation. Separate evidence records for td171-18 and td172-18. First 3720 fresh then 156 fresh plus 3564 reused on both repeats.",
+    "native": "Two clean runs each Firefox and Chrome using pinned private profiles, same executables as TD-172. 8/8 focused cases, 64 gestures and 36 decoder probes. No DS04 result."
+  }
+}

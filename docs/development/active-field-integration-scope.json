@@ -1,9 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "c97d366521983b6dd674575fe833e83e930a94b9",
+  "base": "bc9233e9764afb0d53e1f0c4a2f877f89eee3a9d",
   "components": [
     "tooling"
   ],
-  "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-18-kde-double-shift-observer.json"
+  "shared_paths": [
+    "tests/manual/xrdp_desktop.sh",
+    "scripts/lay-work.py",
+    "scripts/lay-diagnose.py",
+    "scripts/native_diagnostics/xrdp.py",
+    "scripts/dev-check.py"
+  ],
+  "decision": "docs/architecture/decisions/2026-12-19-maintenance-loop.json"
 }

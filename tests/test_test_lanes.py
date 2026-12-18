@@ -594,11 +594,30 @@ class ReuseTests(unittest.TestCase):
         cli.run_target.reset_mock()
         row = cli.run_non_timing(self.args, self.manifest, list(self.artifacts.values()),
                                  {"correctness", "package"}, reuse.Evidence(self.root, self.args))
+        self.summary = row
         actual = {call.args[0]["target"] for call in cli.run_target.call_args_list}
         self.assertIn("test:contract", actual)
         self.assertEqual(row["executed"], len(actual))
         self.assertEqual(row["executed"] + row["reused"], row["selected"])
         return actual - {"test:contract"}
+
+    def test_miss_report_distinguishes_cold_corrupt_shared_and_partial(self):
+        self.execute()
+        self.assertEqual(self.summary["reuse_reason"], "missing_record")
+        self.execute()
+        self.assertEqual(self.summary["reuse_reason"], "matched")
+        self.put("src/bin/daemon/focus.rs", "changed")
+        self.execute()
+        self.assertEqual(self.summary["reuse_misses"], {"bin:ime": "sources", "bin:daemon": "sources"})
+        self.put("tests/manual/probe.py", "# unknown dynamic input")
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "shared")
+        reuse.store_path(self.root, self.args.target_dir).write_text("{")
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "invalid_record")
+        reuse.environment.return_value = "other"
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "worker")
 
     def test_selects_all_consumers_and_keeps_integration_fresh(self):
         self.assertEqual(len(self.execute()), 3)

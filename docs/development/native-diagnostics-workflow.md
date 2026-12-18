@@ -103,6 +103,39 @@ remain selections; missing rows are visible as NOT_TESTED. Do not use a source
 test report as a native receipt. Configuration/launcher hashes missing from an
 old report remain unknown; never fill them from the currently installed setup.
 
+## Private XRDP replay
+
+Use the isolated Mini only, as its fixture user. The desktop under test has
+its own X server, xrdpKeyboard device, PID, mount and network namespaces,
+private HOME and D-Bus. Machine-specific inputs are a verified binary
+directory with its adjacent `../built.sha256`, the trusted fixture profile
+home, and the worker's private D-Bus configuration. The profile supplies its
+XRDP session startup, model package, layouts, and configuration. The launcher
+copies those inputs into the new private run directory, binds copies read-only
+and checks hashes at exit. Keep them private. Discard disposable profile
+copies after the reports and input manifests are secured. No shared login,
+global accessibility change or installed service restart is needed.
+
+```bash
+export LAY_RESOURCE_PROFILE=dedicated-20cpu CARGO_BUILD_JOBS=20 RUST_TEST_THREADS=1
+bash tests/manual/xrdp_focus.sh firefox "$BIN_DIR" "$PROFILE_HOME" "$PRIVATE_DBUS" "$NEW_OUTPUT"
+```
+
+Use `chrome` in a separate new directory for the other client. The actor
+uses the native field and DOM, verifies ownership, and checks eight Double
+Shifts with Z probes and eight uninterrupted gestures. It exits unsuccessfully
+on a missing observation or failure. Each run keeps the raw log, checksum
+list, summary and analysis. Read the bounded summary first.
+
+```bash
+python3 -B scripts/lay-diagnose.py report --xrdp "$LOG" --output "$NEW_ANALYSIS"
+```
+
+The offline reader also supports historical XRDP cases and grouped reports.
+It preserves the original verdict even when the expected engine was suspect.
+Missing trace data gives an unknown cause. Missing end records do not establish
+coverage. This is diagnostic evidence, separate from the RFB acceptance format.
+
 ## Supplemental field observations with agent-desktop
 
 Use the verified `agent-desktop` 1.4.1 CLI on the development worker. Install

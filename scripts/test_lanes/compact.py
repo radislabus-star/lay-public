@@ -18,6 +18,8 @@ def diagnostic(log: Path) -> str:
     first = ""
     with log.open(errors="replace") as stream:
         for line in stream:
+            if line.startswith("first_failure=") and "Failed to query AppArmor policy: Read-only file system" in line:
+                return "D-Bus fixture: AppArmor policy query failed (read-only filesystem). Check TD-204."
             line = line.strip()[:360]
             if not line:
                 continue
@@ -50,6 +52,9 @@ def run(argv: list[str]) -> int:
             match = re.match(r"^test_evidence executed=(\d+) reused=(\d+) ", line)
             if match:
                 counts.append(tuple(map(int, match.groups())))
+                reason = re.search(r"\breason=([a-z_+,]+)\b", line)
+                if reason:
+                    result["reuse_reason"] = reason[1]
             if line.startswith("test_lanes=correctness,package "):
                 lane_count += 1
                 selected = re.search(r"\bselected=(\d+)\b", line)

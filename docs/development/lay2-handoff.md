@@ -1,3 +1,14 @@
+## 2026-12-19 · TD-205–211 · Development tools
+
+Branch codex/session-recovery-172-20261215 base bc9233e9
+The seven internal improvements are verified. No product, installation or release change.
+Private evidence ~/.cache/lay/development/td205-211-20261219/ with fast3.log, impact.log and final.json.
+One worker and target. Cold 3,720, repeat 156 + 3,564 reused, same with a handoff edit.
+Clean XRDP fixture on Mini, Firefox 4/4 and Chrome 4/4, active text only.
+Final changed gate PASS, 3,720 fresh tests, logs changed.log and changed.summary in that directory.
+Next TD-173. Reproduce the second Double Shift following correction undo in Firefox textarea and rich text.
+Keep the stable 1.0.173 matrix separate. No open PRs at 00:26 or 00:48 UTC+03.
+
 ## 2026-12-18 · TD-172 · Plasma X11 browser checks
 
 Baseline `c97d3665`. TD-172 is closed as a test defect in the

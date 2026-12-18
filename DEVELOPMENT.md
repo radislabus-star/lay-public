@@ -11,6 +11,38 @@ clients and missing coverage. Link the investigation and verification results
 to that row. Update it at every change of status, including deferral and
 reopening. Use the handoff for the next action and the TD number.
 
+## Compact first look
+
+Run these read-only commands in the owning checkout. The registry owns the
+status. Maps and the latest handoff guide investigation, never acceptance.
+
+```bash
+python3 -B scripts/lay-work.py resume
+python3 -B scripts/lay-work.py task TD-171
+python3 -B scripts/lay-work.py task TD-171 --index
+python3 -B scripts/lay-work.py review HEAD
+python3 -B scripts/lay-work.py review c97d3665 bc9233e9 --patch
+```
+
+The review lists added and deleted lines separately. Counts exclude binary
+and untracked contents. The patch also displays new files. It folds only
+five named graph products and the generated architecture receipt. Use
+`git diff` for these products and the unfiltered planner for the scope.
+
+Start each current handoff with `## DATE · TD-N · subject` followed by
+`Branch NAME base SHA`. Keep the next step and evidence near the top. To
+detect a further edit of an already dirty file, redirect `resume` to a
+private JSON file outside the repo, then use `resume --compare FILE`.
+`--all` includes every path. A changed branch, newer HEAD or dirty checkout
+requires checking the actual files. A clean checkout alone proves no result.
+
+In the existing experiment section, start a short paragraph with
+`Map @SHA path/to/source → function → path/to/control`. Include shared inputs,
+the failed transition, rejected hypotheses and a proof link. Use plain paths
+separated by spaces. The reader prioritizes exact matches even past the
+excerpt. Review other changed paths before deciding what evidence still holds.
+The map is a manual reading aid. Cargo determines actual test dependencies.
+
 ## Mandatory field-isolation preflight and completion check
 
 This is the third reminder after `AGENTS.md` and the C07 boundary in
@@ -129,6 +161,14 @@ or invalid receipt or dependency list causes fresh execution.
 
 The compact record separates `executed` and `reused`. They add up to
 `selected`. The lane's `SUMMARY.json` retains origin, target and key.
+`reuse_reason` summarizes misses. `reuse_misses` in that file identifies
+each affected target. `missing_record` is normal after a fresh checkout,
+an interrupted run or a different target path. `invalid_record` means a
+record failed validation. `shared` includes unknown dynamic inputs, including
+Python tests. `sources` includes direct compiler consumers. Compare the
+worker, manifest, executable and generated-input changes separately. Keep
+the same guarded development workspace for comparable runs. Never move or
+edit evidence to obtain a hit. New diagnostic hashes do not authorize reuse.
 Use `python3 scripts/dev-check.py check --fresh` or
 `LAY_FORCE_FRESH=1 scripts/check-lay-changed.sh --release "$PREVIOUS_STABLE_SHA"`
 to repeat every selected test. Direct `scripts/check-lay-tests.sh all` runs
