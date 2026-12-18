@@ -1,6 +1,7 @@
 ## 2026-12-19 · TD-173 · Firefox DS04
 
-Branch codex/session-recovery-172-20261215, base fd4b53d4, product version 1.0.173.
+Branch codex/session-recovery-172-20261215 base b3809b64
+Implementation b3809b64 on fd4b53d4. Clean checkout. Stable version 1.0.173.
 TD-173 verified on private Plasma X11 XRDP, Firefox 6/8 → 8/8 and Chrome 8/8 → 8/8.
 Only two Firefox equal-length repeats used the new read. No release, push or installation.
 Mini engine ca15e01991e76e2821c085d3b73c61f8920c7bbf06e1bc21c2957e5b465f621f.
@@ -8,6 +9,15 @@ Proof ~/.cache/lay/development/td173-20261219/ with red.json, final.json, contro
 Next TD-174 is separate. Firefox layout undo with fragments off remains unverified here.
 TD-212 tracks shared test invalidation. TD-172 and TD-205–211 count as tools only.
 GitHub at 01:43 UTC+03 had no open PR and issues 86, 85, 84, 83, 81, 74, 73 already tracked.
+
+Map @b3809b64 TD-173, DS04. For the next missing same-length receipt start with
+src/bin/lay_ibus_engine/kde/correction_return.rs stage_kde_correction_return
+→ src/bin/lay_ibus_engine/kde/native_document/bus.rs focused_document_identity
+→ src/bin/lay_ibus_engine/kde/native_document.rs kde_observe_closed_manual_word
+→ src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs read_firefox_spelling_return
+→ src/bin/lay_ibus_engine/window_interaction/observation.rs observe_visible_postcondition.
+Controls in src/bin/lay_ibus_engine/kde/native_document/tests.rs and tests/manual/xrdp_focus.py
+through tests/manual/xrdp_focus.sh (DS04). Reject the old window-only check.
 
 The actor in tests/manual/xrdp_focus.py (spelling_return) checks two fields,
 two mistakes and one or two Double Shifts in separate clean profiles.
