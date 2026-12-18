@@ -1,0 +1,44 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "c97d366521983b6dd674575fe833e83e930a94b9",
+  "invariants": [
+    "C03",
+    "C04",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-18-kde-double-shift-observer.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "tests/manual/window_checklist.md",
+    "tests/manual/browser_ime_standard.md",
+    "tests/manual/browser_ime_kde_layout.py",
+    "scripts/tests/test_browser_ime_kde_layout.py",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-172. A private Plasma X11 test demanded an engine replacement at every gesture. Its own V3 plans show active IME composition. The 2026-10-19 KDE decision requires preserving that engine while updating InputMode and the KDE group.",
+  "decision": "Tooling only. Select the expected engine from independent evidence of the executed route. Verify group against the observed map, both InputMode witnesses against the target, and retained or replaced engine as appropriate. Reject incomplete evidence. Preserve actual target, clock, caret, focus, physical-key probe and all original results. No permissions for runtime changes.",
+  "alternatives": [
+    "Changing the active engine to match a test risks losing preedit and conflicts with the owned-composition contract.",
+    "Ignoring the name or deriving expectations from the observed engine would miss a stale committed engine or an unexpected reset."
+  ],
+  "verification": "Recheck the three saved failures. Test the observer with both initial languages, occupied and committed text, stale witnesses and an inverted layout map. Use the existing Plasma X11 actors for DS08, DS15 and DS16 in Firefox and Chrome on Mini. Keep letter probes distinct from uninterrupted runs.",
+  "not_tested": "This is diagnostic tooling. No installation, user desktop, physical keyboard, Wayland Plasma, release qualification or general client support claim.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td172-20261218/",
+    "scope": "Private Plasma X11, xrdpKeyboard on Mini, unchanged development IME 7a6345fb from c97d3665.",
+    "record": "summary.json",
+    "outcome": "16/16 focused rows, 108 confirmed changes, 62 physical keycode probes. Test defect only. Preserve the three historical release failures.",
+    "limits": "No change to the input path. TD-160 is independently visible in DS15/DS16 captures. No claim for visual presentation or other fields."
+  }
+}

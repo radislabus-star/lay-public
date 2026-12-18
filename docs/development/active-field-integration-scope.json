@@ -1,18 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "4eb0937b28c68292522671311cfcc58f27fc224f",
+  "base": "c97d366521983b6dd674575fe833e83e930a94b9",
   "components": [
-    "gnome",
     "tooling"
   ],
-  "shared_paths": [
-    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
-    "src/bin/lay_ibus_engine/kde/native_document.rs",
-    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
-    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
-    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-18-gnome-empty-field-layout.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-18-kde-double-shift-observer.json"
 }

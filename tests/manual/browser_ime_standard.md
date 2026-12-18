@@ -326,3 +326,42 @@ receipts remain unchanged; the8 recovered Search cells use the new reader,
 not changed Lay bytes. Per-reader latency is kept separate because DOM reading
 adds observation cost. See the owning architecture document's full browser
 observer qualification entry and its pinned receipt; native112 was not rerun.
+
+
+## Проверка режима Plasma
+
+Для DS08, DS15 и DS16 использовать [проверку состояния KDE](browser_ime_kde_layout.py)
+в общем тестовом драйвере Firefox и Chrome. Проверить окно, поле и начальный
+движок, сохранить порядок из `getLayoutsList`. На каждый жест собрать события
+от начала плана или делегирования до ответа V3 и независимые наблюдения.
+Один вызов охватывает одну серию на том же поле без смены фокуса.
+
+```python
+routes = verify_kde_layouts(
+    events, steps, initial_engine=before_engine, layouts=layout_names,
+    complete=trace_complete, after_space=word_finished_with_space,
+)
+```
+
+- `events` содержит упорядоченные записи IME ровно для этой серии. При
+  вытеснении строк из журнала соединять участки только по однозначному
+  перекрытию. Для каждого жеста требуются план или делегирование, запись
+  исполненного действия и ответ. При активной композиции подтвердить также
+  видимый текст замены в IME и положение курсора.
+- `steps` содержит для каждого жеста ожидаемую по сценарию раскладку
+  `target` (`us` или `ru`), фактический индекс `group`, имя выбранного
+  движка `engine` и список пар `updates` вида `("Engine", "EN")`,
+  `("Panel", "EN")`. Читать штатный InputMode в интервале данного жеста.
+  Значение от предыдущего жеста не подходит.
+- Для `ime_active_composition` сохранить движок, владевший набираемым
+  словом, и сверить новую группу и оба обновления. При `ime_committed_tail`
+  и точном делегировании проверить также целевой движок. Даже до пробела
+  поле может уже содержать слово. Смена движка при композиции способна
+  сбросить слово. [Решение KDE](../../docs/architecture/decisions/2026-10-19-kde-owned-preedit-layout-group.json).
+- `IncompleteKdeLayout` означает BLOCKED, выявленное расхождение означает
+  FAIL. Сохранить исходный результат каждой попытки. Полный PASS требует
+  независимой проверки всех промежуточных строк, курсора, выделения,
+  фокуса, времени и реального ввода после переключения. Для восьми жестов
+  повторить серию с физической клавишей Z и Backspace после каждой пары.
+  Указать, если в серии с контрольными буквами изменился владелец слова.
+  Для DS15 и DS16 отдельно сохранить кадры подсказки до первого жеста.

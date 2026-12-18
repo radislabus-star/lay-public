@@ -6451,3 +6451,153 @@ The combined correctness and package stage took 495.584 seconds, with
 no reuse. See proof/unite.log and proof/changed.log. VERIFIED.sha256
 binds the private evidence. The generated engine and source hashes
 describe the tested files. The handoff and results were updated later.
+
+### 2026-12-18 · TD-172 · Plasma DS08
+
+[Observation decision](../architecture/decisions/2026-12-18-kde-double-shift-observer.json)
+on clean c97d3665 in lay-session-recovery-172-20261215. This task changes
+only test tooling and its records. No runtime, delivery, ownership, focus,
+GNOME, package, service or installation change. The existing
+[KDE decision](../architecture/decisions/2026-10-19-kde-owned-preedit-layout-group.json)
+and td159_kde_owned_preedit_updates_group_without_switching_engine
+explicitly require the current engine to retain open preedit.
+
+Saved evidence root /home/ubu/.cache/lay/development/. Release
+release-173-20261217-final/clients/logs/refresh-{zc173,mv173c,mv173f}-tray.log
+contains the three original failing DS08 trials. All eight V3 plans in
+each identify ime_active_composition. The rapid trial's text, next
+letter and group match. mode-proof.json has both Engine and Panel
+InputMode updates for mv173c and mv173f. Do not extend these to zc173.
+The later td171-20261218/logs/refresh-d171plaec-tray.log only includes
+seven such plans before trace collection. The old offline RFB report
+command rejected both mv173c-proof.json and plasma-e.json as unsupported
+formats. See td172-20261218/*.analysis. Keep the XRDP evidence separate.
+
+The first inconsistency is the private rel173mode.py:656 engine assertion.
+The driver assumes an already committed token on every transition.
+In preedit.rs the IME publishes the new word and InputMode, then
+layout_sync.rs completes only the KDE group. The chosen IBus engine
+must stay live. The opposite error would be equally serious after a
+committed edit. An active word label alone does not establish ownership.
+Before-Space Firefox had both behaviours in the old receipts. Require a
+route witness independent of the name and record the full trace between
+setup and cleanup, including successes, with a flush outside the gestures.
+Do not weaken the clock, text, focus, decoder or mode checks.
+
+On Mini the installed daemon 8334ece7 and engine 999fdbf6 remain untouched.
+Reuse the unmodified c97d3665 candidate binaries from td171-20261218/proof/e,
+daemon 8b599ac1 and IME 7a6345fb. The private Plasma X11 fixture uses
+recovery165-sandbox.sh afcbffde, isolated home, PID, display, input,
+network and bus, XRDP keyboard and both Lay sources. Start from the
+release rel173mode.py 924e9923 and plae launchers 0c740bf5 and cf7bdbae.
+Retain input hashes, PID/start ticks, raw failures, checks and timings in
+td172-20261218. Active-word passed 14/14 in the isolated worker.
+
+Scope and rollback cover the nine authored paths in the decision. Remove the test
+observer and its use together if an unsupported path passes. This adds
+no new runtime state, cache, learning, IPC or per-keystroke cost. Test
+both composition and committed transitions, explicit ownership loss,
+stale mode, reordered groups and a missing witness. Reproduce in text,
+compare textarea after one Space, separately verify physical Z after
+each pair and the two live-hint positions. No input edit, so no unrelated
+desktop, terminal or full release matrix.
+
+diagnostic diagc and diagf on c97d3665, same actors and preconditions
+with trace retention extended to successful rows. Each reports 4/5.
+Both failing rapid rows contain eight complete ime_active_composition
+plans, eight visible preedit updates and eight successful V3 replies.
+The selected engine remains lay-ime-ru. Chrome after Space shows
+ime_committed_tail. Firefox also takes observed_suffix_ime_committed_tail
+before Space in some runs. In that case V3 status 3 delegates the exact
+tail and its boolean is a placeholder, not the target language.
+The finished rows for Firefox's letter probes and the Space burst
+lack two earlier route events after the 500 KiB log trim. Preserve these
+as incomplete route evidence. For the next run merge trace segments at
+unique existing anchors, reject gaps, and verify modes on both bus
+endpoints for each step. No additional key, delay inside bursts or log
+policy change. The earlier Chrome and Firefox frames also show the
+separate TD-160 presentation issue.
+
+Verification with the observer on the two original clients (verifyf and
+verifyc) passed six functional rows each. The physical Z probe series
+for Firefox used a committed word where the first, uninterrupted series
+used preedit. To distinguish these, start a separate trial with letter
+probes in a newly opened field, then try the rapid burst in the reused
+field. Preserve timing of all gestures. No product input code changed.
+
+Read-only review 9/10. The private actor still compared two intermediate
+groups to absolute indexes. Use the actual observed layout map before
+calling the helper too. The tested mapping was us,ru. Cover ru,us in
+source tests. Add a check for the other exact-tail delegation documented
+in shift.rs, which must also change the selected engine. Never guess a
+route for an unsupported or partial receipt. Use only the corresponding
+explicit key stage paired with V3, per src/manual_toggle.rs. No change
+to the existing runtime or the expectations on any previous receipt.
+
+Before the mandatory graph refresh, include only its standard generated
+outputs in addition to the nine declared paths. The change to the graph
+is diagnostic metadata only. The updated decision lists these files.
+
+Result. The private directory /home/ubu/.cache/lay/development/td172-20261218/
+contains summary.json, the original inputs and tray logs under logs/,
+the observers and the verification code. Test sessions used xrdpKeyboard
+in isolated Plasma X11 and pinned the c97d3665 binaries on both sides
+of the trial. Window inventory from agent-desktop supplements the active
+window PID, DOM and AT-SPI checks. No external input, release or desktop
+installation. Preserve the 207/216 release record. The three historical
+failures had a contradictory test condition. In particular zc173 still
+lacks the independent mode recording available on the fresh runs.
+
+| Fresh run | Firefox | Chrome | Keyboard actions |
+|---|---:|---:|---|
+| verifyf, verifyc | 6/6 | 6/6 | Active and Space, each with a rapid burst and a paired decoder series. First and second word with an unaccepted completion. |
+| firstf, firstc | 2/2 | 2/2 | Decoder series first in a new field, then a burst after cleanup. |
+| Total | 8/8 | 8/8 | 108 gesture outcomes and 62 Z probes with deletion |
+
+Each six-row group contributes 38 gestures. Each two-row group adds 16.
+Each physical-letter series uses eight gestures. It is separate from the
+uninterrupted burst. In Firefox the first series had live composition,
+the reused field took exact-tail delegation, and reversing the order
+swapped which series used each route. Chrome kept open preedit for both
+active series. All 54 composition gestures retained the expected engine.
+The 38 exact-tail delegations and 16 local committed edits selected the
+target engine. All groups, Engine and Panel InputMode updates and decoder
+checks agreed. On both clients only the typed part of the word changed
+during DS15 and DS16. The confirmed suggestion was not accepted.
+
+The recorder joined bounded trace segments at unique twelve-line
+overlaps outside the input loop. The original actor assertion still
+failed for the two diagnostic preedit bursts. The fresh verifier
+required complete traces, independently timed observations, the expected
+engine for each actual route and both InputMode publishers. Replayed all
+six-row logs on the final helper after extending exact-tail coverage.
+See verify/actor.py, first/actor.py, replay-verify.log and summary.py.
+The reusable actor for future checks is standard/actor.py in that same
+private directory. The old release fixture is unchanged. The ru,us
+order was tested in the observer only. No desktop keymap was changed.
+
+Time from release to observed text, median/p95/max ms. The rapid runs
+use clock-mapped browser events, the others use the first matching
+field read. These are different observation methods.
+
+| Trial | Samples | Median | p95 | Maximum |
+|---|---:|---:|---:|---:|
+| Eight rapid gestures | 48 | 26.48 | 85.73 | 89.97 |
+| With decoder probe | 48 | 46.30 | 94.95 | 100.96 |
+| Hint, first word | 6 | 65.19 | 94.33 | 94.33 |
+| Hint, second word | 6 | 63.64 | 98.46 | 98.46 |
+
+Presentation remains a separate failure under TD-160. In private
+verifyc-text-DS15-pair.png and c-textarea-DS16-pair.png Chrome underlines
+the typed prefix. In f-text-DS15-pair.png and verifyf-textarea-DS16-pair.png
+Firefox renders a smaller completion. Chrome also renders it smaller.
+No visual PASS. Recheck both positions and focus loss in that task.
+
+Final worker checks in the private receipt directory. active-before.log
+14/14, python-check.log 43/43 including seven new tests, graph.log
+architecture PASS. The known TD-204 restriction required the existing
+private bus fixture for scripts/check-lay-changed.sh. The correctness
+and package stage selected 3720, executed 3720, reused zero, passed
+in 546.529 seconds. No matching evidence for reuse. No recent_actions.jsonl
+so no transition replay. See changed.log. Generated graph and metadata
+hashes are in graph.sha. No new release or installation.

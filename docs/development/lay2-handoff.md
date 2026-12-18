@@ -1,3 +1,32 @@
+## 2026-12-18 · TD-172 · Plasma X11 browser checks
+
+Baseline `c97d3665`. TD-172 is closed as a test defect in the
+[register](../../tech_debt/README.md). During confirmed preedit, keep
+the engine and require both the KDE group and InputMode to change.
+For an already committed word require the target engine too. Use the
+[shared observer](../../tests/manual/browser_ime_standard.md#проверка-режима-plasma)
+for DS08, DS15 and DS16. Do not infer word ownership from Space or
+the name of the selected engine. No runtime, desktop or installation
+change. Do not count this as a user-facing fix in a release.
+
+[Evidence and limits](td121-core-experiments.md#2026-12-18--td-172--plasma-ds08)
+in `/home/ubu/.cache/lay/development/td172-20261218/`, see `summary.json`
+and `VERIFIED.sha256`. Keep the old 207/216 result unchanged.
+On Mini, private Plasma X11 and xrdpKeyboard, 8/8 focused cases in
+each browser, 108 matching gestures, 62 Z probes. The observer retains
+all pre- and post-Space receipts. Independent review 9/10. Active-word
+14/14, Python 43/43, architecture and private changed check passed,
+3720 fresh and zero reused. No saved action stream for transition replay.
+The isolated D-Bus fixture is still required on this worker (TD-204).
+Current launcher and actor for a future focused run are under
+`td172-18/standard/` in the private worker directory.
+
+Next TD-173, Firefox DS04 repeat after undo in textarea and rich text.
+Separately TD-160 has new visual evidence for Chrome and Firefox.
+GitHub PR checks at 22:57, 23:14 and 23:27 UTC+03 found no open PRs.
+Open issues 86, 85, 84, 83, 81, 74 and 73. Stable tag `v1.0.173`.
+No push or release.
+
 ## 2026-12-18 · TD-171 · GNOME Wayland
 
 Baseline `4eb0937b`, stable `v1.0.173` at `9ee01cd0`. The
