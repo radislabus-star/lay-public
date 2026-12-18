@@ -6,6 +6,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import sys
 import time
 from typing import Any
 
+from . import reuse
 from .contracts import (
     ContractError,
     compare_known_failures,
@@ -124,6 +126,7 @@ def run_non_timing(
     manifest: dict[str, Any],
     artifacts: list[dict[str, str]],
     lanes: set[str],
+    evidence: reuse.Evidence,
 ) -> dict[str, Any]:
     run_started = time.monotonic()
     source_before = source_closure_identity()
@@ -136,11 +139,19 @@ def run_non_timing(
     failures = []
     elapsed_by_target = {}
     artifact_by_target = artifact_map(artifacts)
+    known = known_failures_for_lanes(load_known_failures(KNOWN_FAILURES, MANIFEST), lanes)
+    evidence.prepare(manifest, artifact_by_target, known)
+    reused = {}
+    origin = datetime.datetime.now(datetime.timezone.utc).isoformat()
     sandbox_root = args.results_dir / "sandboxes"
     for target in sorted(by_target):
         rows = by_target[target]
         selected = [row for row in rows if row["lane"] in lanes]
         if not selected:
+            continue
+        if evidence.hit(target):
+            reused[target] = len(selected)
+            print(f"test_reused={target} count={len(selected)} origin={evidence.previous[target]['origin']}")
             continue
         target_slug = target.replace(":", "-")
         target_failures, elapsed = run_target(
@@ -188,9 +199,9 @@ def run_non_timing(
                 f"cannot attribute target elapsed time to one lane: {target} {target_lanes}"
             )
         elapsed_by_lane[next(iter(target_lanes))] += elapsed
-    known_payload = load_known_failures(KNOWN_FAILURES, MANIFEST)
-    known = known_failures_for_lanes(known_payload, lanes)
     compare_known_failures(failures, known)
+    entries = evidence.finish(manifest, artifact_by_target, origin)
+    executed = sum(selected_by_lane.values()) - sum(reused.values())
     summary = {
         "schema": "lay.test-lane-run.v1",
         "lanes": sorted(lanes),
@@ -198,6 +209,13 @@ def run_non_timing(
             1 for row in manifest["tests"] if row["lane"] in lanes
         ),
         "selected_by_lane": selected_by_lane,
+        "executed": executed,
+        "passed": executed - len(failures),
+        "failed": len(failures),
+        "reused": sum(reused.values()),
+        "reused_by_target": reused,
+        "unit_evidence": entries,
+        "reuse_reason": "matched" if reused else evidence.reason,
         "known_semantic_failures": len(failures),
         "known_semantic_failures_by_lane": failures_by_lane,
         "infrastructure_failures": 0,
@@ -256,6 +274,9 @@ def run_non_timing(
                 "installed_runtime_authority_changed": False,
             },
         )
+    if entries and not failures:
+        reuse.publish(evidence.path, entries)
+    print(f"test_evidence executed={executed} reused={summary['reused']} reason={summary['reuse_reason']}")
     print(
         f"test_lanes={','.join(sorted(lanes))} selected={summary['selected']} "
         f"known_semantic_failures={len(failures)} infrastructure_failures=0 "
@@ -341,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target-dir", type=pathlib.Path, default=DEFAULT_TARGET)
     parser.add_argument("--results-dir", type=pathlib.Path, default=DEFAULT_RESULTS)
     parser.add_argument("--observations-out", type=pathlib.Path)
+    parser.add_argument("--reuse-confirmed", action=argparse.BooleanOptionalAction,
+                        default=os.environ.get("LAY_TEST_REUSE") == "1")
     args = parser.parse_args(argv)
     args.target_dir = args.target_dir.resolve()
     args.results_dir = args.results_dir.resolve()
@@ -351,6 +374,7 @@ def main(argv: list[str] | None = None) -> int:
             write_json(MANIFEST, manifest)
             print(f"test_manifest_written={MANIFEST} total={len(manifest['tests'])}")
             return 0
+        evidence = reuse.Evidence(ROOT, args)
         manifest, artifacts = prepare(args)
         if args.action == "manifest":
             return 0
@@ -362,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
                 "package": {"package"},
                 "all": {"correctness", "package"},
             }[args.action]
-            run_non_timing(args, manifest, artifacts, lanes)
+            run_non_timing(args, manifest, artifacts, lanes, evidence)
         print(f"test_lane_action={args.action} elapsed_seconds={time.monotonic() - started:.3f}")
         return 0
     except PerformanceLaneError as error:

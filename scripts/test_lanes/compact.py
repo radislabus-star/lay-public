@@ -40,12 +40,16 @@ def run(argv: list[str]) -> int:
     result = {"status": "PASS" if rc == 0 else "FAIL", "scope": "full_source" if full else "changed",
               "log": str(log)}
     lane_count = 0
+    counts = []
     clean = False
     with log.open(errors="replace") as stream:
         for line in stream:
             if line.startswith("== "):
                 clean |= line.strip() == "== no modified files =="
                 result["step"] = line.strip("= \n")[:140]
+            match = re.match(r"^test_evidence executed=(\d+) reused=(\d+) ", line)
+            if match:
+                counts.append(tuple(map(int, match.groups())))
             if line.startswith("test_lanes=correctness,package "):
                 lane_count += 1
                 selected = re.search(r"\bselected=(\d+)\b", line)
@@ -63,6 +67,12 @@ def run(argv: list[str]) -> int:
         result["rust"] = "NOT_RUN"
         if result.get("step") == "lay changed check OK" and clean:
             result["status"] = "NO_CHANGES"
+    if not rc and lane_count:
+        if lane_count != 1 or len(counts) != 1 or sum(counts[0]) != result.get("selected"):
+            result.update(status="FAIL", diagnostic="Missing or inconsistent executed/reused Rust counts")
+            rc = 1
+        else:
+            result.update(executed=counts[0][0], reused=counts[0][1])
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     return 128 - rc if rc < 0 else rc
 

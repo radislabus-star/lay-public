@@ -17,7 +17,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from test_lanes import cli, contracts, discovery, execution
+from test_lanes import cli, contracts, discovery, execution, focused, reuse
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -545,7 +545,203 @@ class ExecutionTests(unittest.TestCase):
                 discovery.cargo_configuration_closure(root, cargo_home)
 
 
+class ReuseTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = pathlib.Path(tmp.name)
+        self.root = home / "repo"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.args = argparse.Namespace(action="all", target_dir=home / "build", reuse_confirmed=True,
+                                       observations_out=None, results_dir=home / "results")
+        self.args.target_dir.mkdir()
+        self.artifacts = {}
+        self.manifest = {"tests": [], "toolchain": "A"}
+        for name in ("daemon", "ime", "other", "contract"):
+            target = ("test:" if name == "contract" else "bin:") + name
+            exe = self.args.target_dir / name
+            exe.write_bytes(b"program")
+            self.artifacts[target] = {"target": target, "executable": str(exe)}
+            self.manifest["tests"].append({"target": target, "name": name, "lane": "correctness"})
+            sources = [f"src/bin/{name}.rs"]
+            if name in {"daemon", "ime"}:
+                sources.append("src/bin/daemon/focus.rs")
+            for path in sources:
+                self.put(path, "fn test() {}")
+            dep = exe.with_suffix(".d")
+            dep.write_text("".join(f"{p}: {' '.join(sources)}\n" for p in (dep, exe)))
+        self.put("src/lib.rs", "shared")
+        self.put("docs/development/lay2-handoff.md", "notes")
+        for patcher in (
+            mock.patch.dict(os.environ, {"HOME": str(home), "PATH": os.environ["PATH"],
+                "LAY_RESOURCE_GUARD_ACTIVE": "1", "LAY_RESOURCE_LEASE_HELD": "1"}, clear=True),
+            mock.patch.object(reuse, "environment", return_value="worker"),
+            mock.patch.object(cli, "source_closure_identity", return_value={}),
+            mock.patch.object(cli, "load_known_failures", return_value={"failures": []}),
+            mock.patch.object(cli, "run_target", return_value=([], 0.1)),
+            mock.patch("builtins.print"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def put(self, name, data):
+        file = self.root / name
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_text(data)
+
+    def execute(self):
+        cli.run_target.reset_mock()
+        row = cli.run_non_timing(self.args, self.manifest, list(self.artifacts.values()),
+                                 {"correctness", "package"}, reuse.Evidence(self.root, self.args))
+        actual = {call.args[0]["target"] for call in cli.run_target.call_args_list}
+        self.assertIn("test:contract", actual)
+        self.assertEqual(row["executed"], len(actual))
+        self.assertEqual(row["executed"] + row["reused"], row["selected"])
+        return actual - {"test:contract"}
+
+    def test_selects_all_consumers_and_keeps_integration_fresh(self):
+        self.assertEqual(len(self.execute()), 3)
+        self.put("docs/development/lay2-handoff.md", "new notes")
+        self.assertEqual(self.execute(), set())
+        self.put("src/bin/ime.rs", "changed without recompilation")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.put("src/bin/daemon/focus.rs", "shared between executables")
+        self.assertEqual(self.execute(), {"bin:daemon", "bin:ime"})
+        self.put("src/lib.rs", "common change")
+        self.assertEqual(len(self.execute()), 3)
+        self.put("unknown-file", "unclassified")
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_executable_toolchain_and_environment_are_part_of_proof(self):
+        self.execute()
+        (self.args.target_dir / "ime").write_bytes(b"new")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.manifest["toolchain"] = "B"
+        self.assertEqual(len(self.execute()), 3)
+        reuse.environment.return_value = "other"
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(len(self.execute()), 0)
+
+    def test_interruption_failure_and_input_drift_leave_no_receipt(self):
+        self.execute()
+        reuse.Evidence(self.root, self.args)
+        self.assertEqual(len(self.execute()), 3)
+        cli.run_target.side_effect = execution.ExecutionError("failed")
+        with self.assertRaises(execution.ExecutionError):
+            self.execute()
+        cli.run_target.side_effect = None
+        self.assertEqual(len(self.execute()), 3)
+
+        def drift(*args):
+            self.put("src/lib.rs", "changed in flight")
+            return [], 0.1
+
+        cli.run_target.side_effect = drift
+        with self.assertRaisesRegex(contracts.ContractError, "changed"):
+            self.execute()
+        cli.run_target.side_effect = None
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_missing_and_inconsistent_dependencies_run_every_target(self):
+        self.execute()
+        path = self.args.target_dir / "ime.d"
+        path.write_text(f"{path}: src/bin/ime.rs\n{path.with_suffix('')}: src/lib.rs")
+        self.assertEqual(len(self.execute()), 3)
+        path.unlink()
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_corrupt_or_untrusted_record_never_supplies_a_pass(self):
+        self.execute()
+        path = reuse.store_path(self.root, self.args.target_dir)
+        path.write_text(path.read_text().replace("PASS", "FAIL"))
+        self.assertEqual(len(self.execute()), 3)
+        path.write_text("{")
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(len(self.execute()), 0)
+        path.chmod(0o644)
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_failed_focus_invalidates_just_the_requested_target(self):
+        self.execute()
+        with mock.patch.object(focused, "ROOT", self.root), \
+                mock.patch.object(focused, "source_closure_identity", return_value={}), \
+                mock.patch.object(focused, "cargo_discovery", side_effect=discovery.DiscoveryError("broken")):
+            with self.assertRaises(discovery.DiscoveryError):
+                focused.run_focused(["bin:ime"], self.args.target_dir, self.root.parent / "focused")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.args.action = "correctness"
+        reuse.Evidence(self.root, self.args)
+        self.args.action = "all"
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_focused_invalidation_never_follows_a_symlink(self):
+        self.execute()
+        path = reuse.store_path(self.root, self.args.target_dir)
+        other = self.root / "src/lib.rs"
+        path.unlink()
+        path.symlink_to(other)
+        with self.assertRaisesRegex(contracts.ContractError, "cannot invalidate"):
+            reuse.invalidate(self.root, self.args.target_dir, {"bin:ime"})
+        self.assertEqual(other.read_text(), "shared")
+
+    def test_generated_receipt_still_invalidates_a_direct_consumer(self):
+        receipt = "src/generated/architecture_graph_receipt.json"
+        self.put(receipt, "first")
+        artifact = self.artifacts.pop("bin:other")
+        artifact["target"] = "lib:lay"
+        self.artifacts["lib:lay"] = artifact
+        self.manifest["tests"][2]["target"] = "lib:lay"
+        exe = pathlib.Path(artifact["executable"])
+        dep = exe.with_suffix(".d")
+        dep.write_text("".join(f"{p}: src/lib.rs {receipt}\n" for p in (dep, exe)))
+        self.execute()
+        self.put("graphify-out/graph.json", "index")
+        self.put(receipt, "second")
+        self.assertEqual(self.execute(), {"lib:lay"})
+
+    def test_compiler_generated_source_invalidates_its_consumer(self):
+        exe = self.args.target_dir / "ime"
+        generated = exe.parent.parent / "build/lay-abc/out/fixture.rs"
+        generated.parent.mkdir(parents=True)
+        generated.write_text("before")
+        dep = exe.with_suffix(".d")
+        dep.write_text("".join(f"{p}: src/bin/ime.rs {generated}\n" for p in (dep, exe)))
+        self.execute()
+        self.assertFalse(self.execute())
+        generated.write_text("after")
+        self.assertEqual(self.execute(), {"bin:ime"})
+
+    def test_ci_forced_runs_and_missing_lease_do_not_reuse(self):
+        self.execute()
+        for config in ({"CI": "true"}, {"LAY_RESOURCE_LEASE_HELD": "0"},
+                       {"LAY_FORCE_FRESH": "1"}):
+            with self.subTest(config=config), mock.patch.dict(os.environ, config):
+                self.assertEqual(len(self.execute()), 3)
+        self.args.reuse_confirmed = False
+        self.assertEqual(len(self.execute()), 3)
+
+
 class CliTests(unittest.TestCase):
+    def test_runtime_helper_content_and_mode_affect_evidence(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(reuse, "HARNESS_PATH", directory), \
+                mock.patch.object(reuse.shutil, "which", side_effect=lambda n, **kw: (
+                    str(pathlib.Path(directory, n)) if kw else "/bin/sh")):
+            helper = pathlib.Path(directory, "dbus-daemon")
+            helper.write_bytes(b"one")
+            helper.chmod(0o700)
+            # A synthetic sysroot keeps the fixture independent of installed Rust locations.
+            with mock.patch.object(reuse.subprocess, "check_output", return_value=directory):
+                helper.parent.joinpath("bin").mkdir()
+                for name in ("cargo", "rustc"):
+                    helper.parent.joinpath("bin", name).symlink_to("/bin/sh")
+                first = reuse.environment()
+                helper.write_bytes(b"two")
+                self.assertNotEqual(first, reuse.environment())
+                helper.chmod(0o600)
+                with self.assertRaisesRegex(ValueError, "helper"):
+                    reuse.environment()
+
     def test_blocked_summary_separates_infrastructure_and_contract(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             args = argparse.Namespace(

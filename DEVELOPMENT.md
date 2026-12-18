@@ -99,12 +99,41 @@ python3 scripts/dev-check.py check --base origin/main
 python3 scripts/dev-check.py self-test
 ```
 
-The automatic selector knows one private source boundary: IME-only changes
+The development planner has one private source boundary. IME-only changes
 select its binary plus **all integration-test targets**, including tests that
 inspect source dynamically. A cross-owner reference, dynamic cross-owner code
 include, custom Cargo test layout or any unknown/shared/mixed change broadens
 to existing correctness/package lanes. It does not claim to be a Rust
 dependency parser. No changes means `NO_CHANGES`, not a test PASS.
+
+### Selecting tests on the worker
+
+The broad plan (`mode=all`) covers the entire correctness and package manifest.
+After Cargo discovery the worker determines which test executables to run.
+It reads the matching rustc dependency files, including cross-directory
+imports and embedded inputs. A file shared by the daemon and IME invalidates
+both. Integration and package tests read additional inputs at runtime and
+always execute. Timing, explicit focused checks, observation capture, CI
+and native acceptance stay independent.
+
+The first broad check executes every selected test. The next one may reuse
+unit results when the manifest, toolchain, shared inputs, worker identity,
+per-target sources and executable bytes still match. Only documented notes
+listed in `scripts/test_lanes/reuse.py` can change outside the shared key
+unless a compiler dependency names them. Unclassified changes invalidate
+all unit results. Generated Graphify indexes are checked independently.
+The compiled graph receipt invalidates its direct compiler consumers and
+any changed linked executable. The leased worker consumes its private receipt before
+discovery and writes a new one only after a complete clean lane. A missing
+or invalid receipt or dependency list causes fresh execution.
+
+The compact record separates `executed` and `reused`. They add up to
+`selected`. The lane's `SUMMARY.json` retains origin, target and key.
+Use `python3 scripts/dev-check.py check --fresh` or
+`LAY_FORCE_FRESH=1 scripts/check-lay-changed.sh --release "$PREVIOUS_STABLE_SHA"`
+to repeat every selected test. Direct `scripts/check-lay-tests.sh all` runs
+fresh by default. Keep the explicit selection when diagnosing an intermittent
+failure.
 
 For a small known regression use explicit `--target` during editing, then the
 automatic affected check when ready. Multiple `--target` flags form an explicit
@@ -222,7 +251,8 @@ run. Deleted and renamed paths still select the relevant tests.
 
 This executes change-specific checks and the full source gate, even for a
 clean tree. The latter owns the common Rust tests, performance checks, lint
-and 50-check audit. It runs once per invocation. There is no cross-run cache.
+and 50-check audit. It runs once per invocation. The same
+[worker rules](#selecting-tests-on-the-worker) apply to the Rust unit tests.
 The one-line result includes a private log path on the executing host.
 `--release-verbose` streams the same checks for a log consumer.
 Use `--compact` on either individual script for a standalone source check.

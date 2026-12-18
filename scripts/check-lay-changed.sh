@@ -240,7 +240,7 @@ if ! "$release"; then
   cargo fmt --check
 
   echo "== hermetic Rust correctness and package lanes =="
-  scripts/check-lay-tests.sh all
+  LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
   if [[ "${LAY_CHANGED_PERFORMANCE:-0}" == "1" ]]; then
     echo "== serialized Rust performance lane =="
     scripts/check-lay-tests.sh performance

@@ -82,7 +82,7 @@ def plan(paths: list[str], root: Path = ROOT) -> dict:
                 "targets": ["bin:lay-ibus-engine", *integration],
                 "reason": "private IME owner plus all integration contracts"}
     return {**common, "mode": "all", "targets": [],
-            "reason": "shared, tooling, deleted/unknown or mixed change; broad verification"}
+            "reason": "verify full manifest, select execution by worker dependencies and confirmed results"}
 
 
 def file_list(root: Path) -> list[str]:
@@ -288,7 +288,9 @@ def prepare_workspace(req: dict, request_path: Path) -> None:
     workspace.mkdir(exist_ok=True)
     # This is a disposable owned mirror, NOT a user checkout. Prior source
     # archives stay in sibling run directories for recovery and attribution.
-    subprocess.run(["rsync", "-a", "--checksum", "--delete", "--exclude=.git", "--",
+    # An older snapshot can have new contents. Cargo must see worker mtimes
+    # on changed files. Unchanged files keep their local timestamps.
+    subprocess.run(["rsync", "-a", "--no-times", "--checksum", "--delete", "--exclude=.git", "--",
                     str(ROOT) + "/", str(workspace) + "/"], check=True)
     os.execv(sys.executable, [sys.executable, str(workspace / "scripts/dev-check.py"),
                              "_worker", "--request", str(request_path)])
@@ -341,6 +343,7 @@ def worker(request_path: Path) -> int:
         else:
             commands.append(["scripts/check-lay-tests.sh", "self-test"])
             command = ["scripts/check-lay-tests.sh", "all"]
+            command.append("--no-reuse-confirmed" if selected.get("fresh") else "--reuse-confirmed")
         commands.append([*command, "--target-dir", req["target_dir"],
                          "--results-dir", str(run / "tests")])
     status = 0
@@ -365,7 +368,7 @@ def worker(request_path: Path) -> int:
     if summary_path.is_file():
         summary = json.loads(summary_path.read_text())
         result["tests"] = {key: summary[key] for key in
-                           ("selected", "executed", "passed", "failed")
+                           ("selected", "executed", "reused", "passed", "failed")
                            if type(summary.get(key)) is int}
         result["test_failures"] = summary.get("failures", [])[:8]
     write_json(run / "RESULT.json", result)
@@ -377,6 +380,7 @@ def main(argv=None) -> int:
     parser.add_argument("action", choices=["plan", "check", "self-test", "client", "_worker"])
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--base", help="also include committed changes since this Git ref")
+    parser.add_argument("--fresh", action="store_true", help="execute all selected Rust tests again")
     parser.add_argument("--target", action="append", default=[], help="explicit development scope, not affected-closure proof")
     parser.add_argument("--client-config", help="absolute configuration path on the remote host")
     output = parser.add_mutually_exclusive_group()
@@ -394,6 +398,10 @@ def main(argv=None) -> int:
         if head != git("rev-parse", "HEAD").strip():
             raise ValueError("HEAD changed during planning")
         selected.update(source_head=head, base=args.base)
+        if selected["mode"] == "all":
+            selected["fresh"] = args.fresh or any(os.environ.get(key) for key in
+                                                ("LAY_FORCE_FRESH", "CI", "GITHUB_ACTIONS"))
+            selected["execution"] = "fresh" if selected["fresh"] else "resolve_after_cargo_discovery"
         if args.target:
             if any(not re.fullmatch(r"(?:bin|lib|test):[A-Za-z0-9_-]+", item) for item in args.target):
                 raise ValueError("invalid target identity")

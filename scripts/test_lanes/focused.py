@@ -11,6 +11,7 @@ import time
 from typing import Any, Iterable
 
 from .cli import MANIFEST, artifact_map, source_closure_identity
+from .reuse import invalidate
 from .contracts import (
     ContractError,
     file_sha256,
@@ -18,7 +19,7 @@ from .contracts import (
     validate_manifest_shape,
     write_json,
 )
-from .discovery import DiscoveryError, cargo_discovery, focused_cargo_args
+from .discovery import ROOT, DiscoveryError, cargo_discovery, focused_cargo_args
 from .execution import ExecutionError, run_target
 
 
@@ -127,6 +128,7 @@ def run_focused(
         validate_manifest_shape(canonical)
         requested = normalize_targets(requested_input)
         requested_set = set(requested)
+        invalidate(ROOT, target_dir, requested_set)
         source_before = source_closure_identity()
 
         discovery_started = time.monotonic()

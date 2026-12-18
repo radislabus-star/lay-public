@@ -191,7 +191,7 @@
   independent reads. Do not query healthy jobs separately or reconstruct
   scripts at each release. Diagnose a timeout, failure or status request
   from the saved evidence for that invocation.
-- On success, read only the verdict, executed/passed counts and report path.
+- On success, read only the verdict, executed/reused counts and report path.
   Keep full logs and per-test output on disk. On failure, first read the failed
   test identities and bounded error excerpt; open only the relevant log section
   if that packet does not explain the failure.
@@ -199,6 +199,12 @@
   toolchain identities still match. Rerun after a relevant change, a failure or
   an unresolved concern; do not repeat unchanged checks just to watch progress
   or regenerate a receipt. Never reinterpret BLOCKED/NOT_TESTED as PASS.
+- For TD-201/202, use the normal development and combined release commands.
+  Leave selection to the worker after Cargo discovery. Only matching unit
+  targets from a completed clean Rust lane can be reused. Report fresh and
+  reused counts separately. Use `--fresh` on dev-check or set
+  `LAY_FORCE_FRESH=1` for the release check when reproducing a failure or
+  investigating a suspected regression. Keep explicit focused checks fresh.
 - Report one concise test result at completion. Intermediate updates should
   describe a new finding or blocker, not repeat that tests are still running.
 

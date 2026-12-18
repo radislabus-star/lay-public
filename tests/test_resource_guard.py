@@ -629,6 +629,7 @@ if [[ "$*" == "$BREAK_AT" && -n "$BREAK_AT" ]]; then
     exit 23
 fi
 if [[ $1 == all ]]; then
+    echo 'test_evidence executed=12 reused=5 reason=matched'
     echo 'test_lanes=correctness,package selected=17 known_semantic_failures=0 infrastructure_failures=0 verdict=PASS'
 fi
 if [[ $1 == run ]]; then echo 'confidence: 1';fi
@@ -650,6 +651,7 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         result = json.loads(p.stdout)
         self.assertEqual((result["status"], result["selected"]), ("PASS", 17))
+        self.assertEqual((result["executed"], result["reused"]), (12, 5))
         calls = (self.root / ".git/calls").read_text().splitlines()
         for call in ("check-lay-tests.sh all", "check-lay-tests.sh self-test",
                      "check-lay-tests.sh performance", "cargo-guard.sh check --lib --bins",
@@ -658,6 +660,15 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
             self.assertEqual(calls.count(call), 1, call)
         self.assertEqual(len(p.stdout.splitlines()), 1)
         self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
+
+    def test_inconsistent_or_missing_reuse_counts_do_not_pass(self):
+        script = self.root / "scripts/check-lay-tests.sh"
+        code = script.read_text()
+        for replacement in ("test_evidence executed=17 reused=5 ", "no_counts "):
+            script.write_text(code.replace("test_evidence executed=12 reused=5 ", replacement))
+            result = self.invoke("--release")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("executed/reused", json.loads(result.stdout)["diagnostic"])
 
     def test_clean_commit_and_deleted_path_select_installer_tests(self):
         for args in (["rm", "-q", "scripts/install-remote.sh"], ["-c", "user.name=Lay", "-c",

@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ef5c9c92cdd02b1e7d69cedb05d227aa95d72735",
+  "title": "Select affected Rust test executables after manifest verification",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "AGENTS.md",
+    "scripts/check-lay-changed.sh",
+    "scripts/check-lay-full.sh",
+    "scripts/dev-check.py",
+    "docs/development/active-field-integration-scope.json"
+  ],
+  "decision": "Use the existing test lane owner to compare compiler dependencies, environment, manifest and actual binaries against one prior complete clean result under the worker lease. Keep integration, package, timing, observations, CI and explicit focused execution fresh. Report executed and reused counts separately.",
+  "reason": "TD-201 and TD-202. Even a handoff edit currently schedules every Rust test. Directory heuristics cannot identify cross-target dependencies, including the KDE observer shared by the daemon and IME.",
+  "verification": "Compare cold and repeated full selections, a document, a single binary, shared imports and shared inputs. Reject missing, corrupt, stale and incomplete records. Check the combined release wrapper and workspace on Mini.",
+  "not_tested": "No installation, live desktop verification, publication or change of runtime authority."
+}

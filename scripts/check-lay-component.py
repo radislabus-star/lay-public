@@ -11,6 +11,7 @@ import sys
 import time
 
 from test_lanes.cli import artifact_map, source_closure_identity
+from test_lanes.reuse import invalidate
 from test_lanes.contracts import ContractError, file_sha256, load_json, write_json
 from test_lanes.discovery import DiscoveryError, cargo_discovery
 from test_lanes.execution import ExecutionError, run_target
@@ -78,6 +79,7 @@ def run(component: str, target_dir: Path, results: Path) -> dict:
     canonical = load_json(MANIFEST)
     expected = select_rows(canonical, component)
     targets = {row["target"] for row in expected}
+    invalidate(ROOT, target_dir, targets)
     discovered, artifacts = cargo_discovery(target_dir, targets)
     drift = canonical_drift(discovered, canonical, targets)
     if drift["status"] != "MATCH":

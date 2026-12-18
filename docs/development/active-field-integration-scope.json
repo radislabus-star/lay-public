@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "9ee01cd0edf0b791a14ed690cd153851850415dd",
+  "base": "ef5c9c92cdd02b1e7d69cedb05d227aa95d72735",
   "components": [
     "tooling"
   ],
@@ -9,5 +9,5 @@
     "scripts/check-lay-full.sh",
     "scripts/dev-check.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-17-single-release-check.json"
+  "decision": "docs/architecture/decisions/2026-12-18-confirmed-test-reuse.json"
 }

@@ -35,7 +35,7 @@ fi
 echo "== hermetic Rust test-lane contracts =="
 scripts/check-lay-tests.sh self-test
 scripts/check-lay-tests.sh fetch
-scripts/check-lay-tests.sh all
+LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
 if [[ "${LAY_CHECK_PERFORMANCE:-0}" == "1" ]]; then
   echo "== serialized Rust performance lane =="
   scripts/check-lay-tests.sh performance

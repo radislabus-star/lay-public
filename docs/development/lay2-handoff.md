@@ -1,3 +1,47 @@
+## 2026-12-18 · TD-201 and TD-202
+
+The [register](../../tech_debt/README.md) closes two internal tooling tasks.
+Baseline `ef5c9c92`, previous stable `9ee01cd0`. Use the
+[standard development and release commands](../../DEVELOPMENT.md#selecting-tests-on-the-worker).
+The worker verifies the full manifest and decides per test executable.
+The first decision point is after Cargo discovery. It covers shared module
+imports that the previous directory heuristic could not distinguish.
+The private receipt is consumed before discovery. Overlapping explicit
+checks invalidate the affected results before attempting execution.
+
+On Mini, 20 jobs, isolated profiles, the combined source command completed
+in 956 seconds with 36 groups executed once, 3,717 selected and 11/11
+performance checks. The table measures the correctness and package stage
+including discovery. Timings are single observations on one worker.
+
+| Private worktree input | Executed | Reused | Seconds |
+|---|---:|---:|---:|
+| Initial lane within combined gate | 3717 | 0 | 517.236 |
+| Identical repeat | 156 | 3561 | 72.264 |
+| Handoff note | 156 | 3561 | 71.878 |
+| Additional comment in lay_debug_actions.rs | 168 | 3549 | 72.925 |
+| Additional comment in the KDE focus observer | 1726 | 1991 | 383.960 |
+
+These are cumulative changes in a temporary clone. Each trial reran all 25
+integration targets. The observer invalidated the daemon and IME. An extra
+change in src/lib.rs invalidated all 11 unit targets at discovery. That last
+case was a plan comparison only. Restored source hashes matched. The trials
+did not measure token billing or repeat every release step. The remote
+development command with an explicit lay-debug-actions target ran 12/12.
+The focused tooling suite ran 83/83. Independent review 6/10 then 9/10.
+Follow-up coverage includes permission and symlink handling for receipts.
+
+Local evidence under `~/.cache/lay/development/test-reuse-20261218/proof/`
+includes VERIFIED.sha256, full-candidate.sha256, full.log, timings.json,
+baseline-summary.json, trial-*/SUMMARY.json, common.json and focused-cli.json.
+Only the register and this handoff were updated after the source gate.
+The release wrapper skipped replay without recent_actions.jsonl and the
+optional n-gram check. Three Python cases required an explicit cgroup
+fixture or DISPLAY. No live GNOME or Plasma run was needed for tooling.
+No runtime, deployment or publication changes. These tasks do not count
+towards the product release batch. GitHub had no open PRs at
+2026-12-18T19:55:41+03:00. Next input investigation is TD-171.
+
 ## 2026-12-18 · One task register across sessions
 
 Start with the [Lay task register](../../tech_debt/README.md). Update the

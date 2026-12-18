@@ -16,6 +16,15 @@ SPEC.loader.exec_module(dev)
 
 
 class PlannerTests(unittest.TestCase):
+    def test_full_selection_can_force_fresh_execution_on_worker(self):
+        for flags, ci, fresh in (([], "", False), (["--fresh"], "", True), ([], "true", True)):
+            with mock.patch.object(dev, "git", return_value="head"), \
+                    mock.patch.object(dev, "changed_paths", return_value=["src/lib.rs"]), \
+                    mock.patch.object(dev, "run_remote", return_value=0) as remote, \
+                    mock.patch.dict(dev.os.environ, {"LAY_FORCE_FRESH": "", "CI": ci, "GITHUB_ACTIONS": ""}):
+                self.assertEqual(dev.main(["check", *flags]), 0)
+                self.assertEqual(remote.call_args.args[1]["fresh"], fresh)
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -25,6 +34,28 @@ class PlannerTests(unittest.TestCase):
         (self.root / "Cargo.toml").write_text('[package]\nname="lay"\n')
         (self.root / "tests/one.rs").write_text("#[test] fn one() {}")
         (self.root / "tests/dynamic.rs").write_text("// dynamic source contract")
+
+    def test_replacing_with_older_source_does_not_restore_stale_cargo_mtime(self):
+        folder = self.root / "mirror"
+        request = folder / "run/request.json"
+        workspace = folder / "workspace"
+        request.parent.mkdir(parents=True)
+        source = request.parent / "source"
+        source.mkdir()
+        file = source / "test.rs"
+        dest = workspace / file.name
+        req = {"workspace_dir": str(workspace)}
+        with mock.patch.object(dev, "ROOT", source), mock.patch.object(dev.os, "execv"):
+            file.write_text("assert!(true);")
+            dev.prepare_workspace(req, request)
+            dev.os.utime(dest, (100, 100))
+            dev.prepare_workspace(req, request)
+            self.assertEqual(100, dest.stat().st_mtime)
+            file.write_text("assert!(false);")
+            dev.os.utime(file, (10, 10))
+            dev.prepare_workspace(req, request)
+            self.assertGreater(dest.stat().st_mtime, 100)
+            self.assertEqual(file.read_bytes(), dest.read_bytes())
 
     def test_check_default_is_one_record_with_explicit_verbose_opt_out(self):
         for args, compact in (([], True), (["--compact"], True), (["--verbose"], False)):

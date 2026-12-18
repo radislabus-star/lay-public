@@ -1,0 +1,250 @@
+"""Reuse evidence per compiled Rust unit target under Lay's exclusive worker lease."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import stat
+import subprocess
+import tempfile
+
+from .contracts import ContractError, file_sha256
+from .execution import HARNESS_PATH
+
+# These records describe prior runs. A compiler reference still takes precedence.
+NOTES = {"CONTINUE.md", "DEVELOPMENT.md", "tech_debt/README.md",
+         "docs/development/lay2-handoff.md", "tests/manual/window_checklist.md"}
+# The architecture gate runs independently. Its generated Rust input is
+# covered by dep-info for direct consumers and the binary hash for linkers.
+GRAPH_OUTPUTS = {"graphify-out/" + name for name in (
+    ".graphify_labels.json", "graph.json", "manifest.json", "GRAPH_REPORT.md",
+    "source_graph_binding.json",
+)}
+
+
+def digest(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def fingerprint(path: Path) -> str:
+    # Rust test executables can be hundreds of MiB.
+    value = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(chunk)
+    return value.hexdigest()
+
+
+def inputs(root: Path) -> dict[str, str]:
+    names = subprocess.check_output(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root
+    ).decode().split("\0")
+    result = {}
+    for name in set(names) - {""}:
+        path = root / name
+        if path.is_symlink():
+            raise ValueError("unresolved symlink")
+        if path.is_file():
+            result[name] = f"{path.stat().st_mode}:{file_sha256(path)}"
+    return result
+
+
+def environment() -> str:
+    # The harness itself sets a fixed environment in execution.clean_environment.
+    # An unrecognised worker image cannot supply a reusable result.
+    system = ["/etc/machine-id", "/proc/sys/kernel/random/boot_id", "/var/lib/dpkg/status",
+              "/etc/ld.so.cache", "/etc/dbus-1/session.conf", "/etc/dbus-1/session-local.conf"]
+    sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
+    binaries = [shutil.which(name) for name in ("bwrap", "rustc", "cargo")]
+    binaries.extend([f"{sysroot}/bin/rustc", f"{sysroot}/bin/cargo", "/usr/bin/python3", "/bin/bash",
+                     shutil.which("dbus-daemon", path=HARNESS_PATH)])
+    if not all(binaries) or not Path("/var/lib/dpkg/status").is_file():
+        raise ValueError("unidentified worker")
+    files = {}
+    for name in system + binaries:
+        path = Path(name)
+        if name in binaries and (not path.is_file() or not os.access(path, os.X_OK)):
+            raise ValueError("unavailable test helper")
+        files[name] = (str(path.resolve()), path.stat().st_mode, fingerprint(path)) if path.is_file() else None
+    return digest([os.uname(), os.getuid(), files, os.environ.get("LAY_RESOURCE_PROFILE")])
+
+
+def dependencies(root: Path, executable: Path) -> set[str]:
+    """Require rustc's matching dep-info and executable rules, including #[path] imports."""
+    dep = executable.with_suffix(".d")
+    rules = [line for line in dep.read_text().splitlines() if line][:2]
+    if len(rules) != 2 or not rules[0].startswith(f"{dep}: ") or not rules[1].startswith(f"{executable}: "):
+        raise ValueError("unrecognised dep-info")
+    sources = rules[0].removeprefix(f"{dep}: ")
+    if not sources or sources != rules[1].removeprefix(f"{executable}: "):
+        raise ValueError("inconsistent dep-info")
+    paths = set()
+    for path in shlex.split(sources):
+        source = (root / path).resolve()
+        build = executable.parent.parent / "build"
+        if source.is_relative_to(build) and source.relative_to(build).match("lay-*/out/*.rs"):
+            paths.add(str(source))
+        else:
+            paths.add(source.relative_to(root).as_posix())
+    return paths
+
+
+def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str) -> dict:
+    """Only unit tests can reuse. Integration tests scan files dynamically."""
+    units = {row["target"] for row in manifest["tests"]
+             if row["lane"] == "correctness" and row["target"].startswith(("bin:", "lib:"))}
+    deps = {}
+    generated = {}
+    for target in units:
+        paths = dependencies(root, Path(artifacts[target]["executable"]))
+        generated[target] = {p: fingerprint(Path(p)) for p in paths if Path(p).is_absolute()}
+        paths -= generated[target].keys()
+        if not paths or paths - files.keys():
+            raise ValueError("untracked compiler input")
+        deps[target] = paths
+
+    # Private binary modules may also be read as text by their own tests.
+    # Unknown files and library sources remain shared. Every actual compiler
+    # consumer participates even when a file belongs to a different directory.
+    owned = {path for paths in deps.values() for path in paths
+             if path.startswith("src/bin/") and path.endswith(".rs")}
+    private = owned | NOTES | GRAPH_OUTPUTS
+    receipt = "src/generated/architecture_graph_receipt.json"
+    if receipt in deps.get("lib:lay", set()):
+        private.add(receipt)
+    shared = {p: v for p, v in files.items() if p not in private}
+    base = digest([worker, manifest, shared])
+    keys = {}
+    for name, paths in deps.items():
+        exe = Path(artifacts[name]["executable"])
+        if name.startswith("bin:"):
+            owner = name.split(":")[1].replace("-", "_")
+            paths.update(p for p in owned if p.startswith(f"src/bin/{owner}/"))
+        keys[name] = digest([base, name, str(exe), exe.stat().st_mode, fingerprint(exe), generated[name],
+                             {path: files[path] for path in paths}])
+    return keys
+
+
+def store_path(root: Path, target_dir: Path) -> Path | None:
+    if (os.environ.get("LAY_RESOURCE_GUARD_ACTIVE") != "1"
+            or os.environ.get("LAY_RESOURCE_LEASE_HELD") != "1"):
+        return None
+    directory = Path.home() / ".cache/lay/test-evidence"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    metadata = directory.lstat()
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+        raise ValueError("untrusted evidence directory")
+    return directory / (digest([str(root), str(target_dir)]) + ".json")
+
+
+def take(path: Path) -> dict:
+    """Consume before discovery, so a failed or interrupted run cannot leave old proof."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError("untrusted evidence file")
+    try:
+        if info.st_mode & 0o077:
+            return {}
+        data = path.read_bytes()
+    finally:
+        path.unlink()
+    try:
+        record = json.loads(data)
+    except ValueError:
+        return {}
+    if not isinstance(record, dict) or record.get("schema") != "lay.unit-evidence.v1":
+        return {}
+    if record.pop("sha256", None) != digest(record) or record.get("verdict") != "PASS":
+        return {}
+    entries = record.get("targets")
+    if not isinstance(entries, dict) or not all(
+        isinstance(row, dict) and isinstance(row.get("origin"), str) and row["origin"]
+        and isinstance(row.get("key"), str) for row in entries.values()
+    ):
+        return {}
+    return entries
+
+
+def publish(path: Path, entries: dict) -> None:
+    record = {"schema": "lay.unit-evidence.v1", "verdict": "PASS", "targets": entries}
+    record["sha256"] = digest(record)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(json.dumps(record, sort_keys=True).encode())
+    os.replace(out.name, path)
+
+
+def invalidate(root: Path, target_dir: Path, targets: set[str]) -> None:
+    """A later full run must never hide an interrupted or failed focused check."""
+    try:
+        path = store_path(root, target_dir)
+        if path:
+            prior = take(path)
+            remaining = {name: row for name, row in prior.items() if name not in targets}
+            if remaining:
+                publish(path, remaining)
+    except (OSError, ValueError) as error:
+        raise ContractError(f"cannot invalidate overlapping unit results: {error}") from error
+
+
+class Evidence:
+    """One transaction, opened before Cargo discovery and sealed after a clean lane."""
+
+    def __init__(self, root: Path, args):
+        self.root = root
+        self.path = None
+        self.previous = {}
+        self.keys = {}
+        self.reason = "fresh_requested"
+        if args.action not in ("all", "correctness"):
+            return
+        try:
+            path = store_path(root, args.target_dir)
+            if path is None:
+                self.reason = "independent_run"
+                return
+            previous = take(path)
+            if (args.action != "all" or not args.reuse_confirmed or args.observations_out is not None
+                    or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+                return
+            self.files = inputs(root)
+            self.worker = environment()
+            self.path = path
+            self.reason = "no_matching_evidence"
+            if not os.environ.get("LAY_FORCE_FRESH"):
+                self.previous = previous
+        except (ValueError, OSError, subprocess.SubprocessError):
+            self.reason = "unverified_inputs"
+
+    def prepare(self, manifest: dict, artifacts: dict, known: dict) -> None:
+        if self.path is None:
+            return
+        if known["failures"]:
+            self.path = None
+            self.reason = "known_failures"
+            return
+        try:
+            self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker)
+        except (ValueError, OSError):
+            self.path = None
+            self.reason = "unknown_dependencies"
+
+    def hit(self, target: str) -> bool:
+        return target in self.keys and self.previous.get(target, {}).get("key") == self.keys[target]
+
+    def finish(self, manifest: dict, artifacts: dict, origin: str) -> dict:
+        if self.path is None:
+            return {}
+        try:
+            if (self.files != inputs(self.root) or self.worker != environment()
+                    or self.keys != target_keys(self.root, manifest, artifacts, self.files, self.worker)):
+                raise ContractError("test evidence inputs changed during verification")
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            raise ContractError(f"unable to confirm test evidence inputs: {error}") from error
+        return {name: self.previous[name] if self.hit(name) else {"origin": origin, "key": key}
+                for name, key in self.keys.items()}

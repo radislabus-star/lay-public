@@ -13,6 +13,7 @@ from typing import Any
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+HARNESS_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 STATUS = re.compile(r"^test (.+) \.\.\. (ok|FAILED|ignored(?:,.*)?)$")
 SUCCESS_SUMMARY = re.compile(
     r"^test result: ok\. 1 passed; 0 failed; 0 ignored;", re.MULTILINE
@@ -39,7 +40,7 @@ def clean_environment(sandbox: pathlib.Path, inherited: dict[str, str] | None = 
     runtime.chmod(0o700)
     environment.update(
         {
-            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "PATH": HARNESS_PATH,
             "HOME": str(home),
             "XDG_CONFIG_HOME": str(config),
             "XDG_DATA_HOME": str(data),
