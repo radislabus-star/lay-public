@@ -1,0 +1,49 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fd4b53d4ecb871de9e2c66c92636565524824d1a",
+  "invariants": [
+    "C03",
+    "C04",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-spelling-return.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "tests/manual/xrdp_focus.sh",
+    "tests/manual/xrdp_focus.py",
+    "tests/manual/window_checklist.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs"
+  ],
+  "reason": "TD-173. P58 showed two refused second spelling gestures in Firefox on Plasma X11 XRDP. An equal-length return may leave an unobserved postcondition. Prove the first disagreement on the current product before any production change.",
+  "decision": "Field integration TD-173, KDE Firefox on XRDP X11 only. Preserve the staged spelling return and refuse reuse without a fresh exact field observation. Bind the read to the existing IBus admission, Plasma window and dispatch. Only the next explicit gesture can request the bounded AT-SPI read. Reuse the native focused reader, existing document observation, visible postcondition verifier and existing undo slot. No new writer, timer, selection path, manual gesture detector or fallback edit. No changes to GNOME, Chrome logic, terminals, layout, ordinary Space, model, install or release. Rollback removes the read and its private receipt together. Review refinement within the same KDE read adapter. Pin the unique active AT-SPI document identity at dispatch without reading its text. On explicit repeat compare this identity to the fresh result. A mismatch retires the repeat receipt. Keep the pending-write fence. Retain the current Firefox/KDE scope and all non-Firefox behavior.",
+  "alternatives": [
+    "Reusing the old P58 verdict would miss later product changes.",
+    "A decoder probe between gestures would invalidate the existing word. Check it at the end."
+  ],
+  "verification": "Compare Firefox textarea and rich text for single and repeated gestures, transposition and omission. Check exact visible value, focus, selection, caret, layout, RPC and physical probe against Chrome controls.",
+  "not_tested": "No user session or publication. Private receipts only.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td173-20261219",
+    "reproduction": "red/{f002,f102}/trace.json first RPC handled, no subsequent IBus field text before second RPC rejected. f012 shorter original and c002 same width pass. Active-word 14/14. Mini baseline engine 7a6345fb54d862fe561be94b295a5f3758610e271824229afcf77d4586f44cfb.",
+    "candidate_a": "a.json. Both failures became PASS, references f012 and c002 PASS. Review identified a missing AT-SPI object comparison inside one window. Do not ship candidate A."
+  }
+}

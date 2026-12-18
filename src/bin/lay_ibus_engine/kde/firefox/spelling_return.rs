@@ -1,0 +1,171 @@
+//! Firefox can omit SetSurroundingText when undo keeps the same caret.
+//! Only a new explicit gesture may read the missing result. Do not bind a
+//! second transport or infer success from the text Lay sent.
+use super::super::{desktop::kde, OutcomeProof};
+use super::{
+    bounded, bus, firefox_hint_geometry::is_firefox_process, LayIbusEngine, NativeFieldIdentity,
+    SurroundingTextSnapshot, OBSERVATION_BUDGET,
+};
+use crate::kde::correction_return::FirefoxReturn;
+use crate::protocol::PendingImeAutoUndo;
+use lay::text_edit::VisibleTailSource;
+use std::time::Instant;
+
+impl LayIbusEngine {
+    fn stock_spelling_document(&self) -> bool {
+        let c = &self.client_context;
+        c.surrounding_text_supported
+            && c.surrounding_text_callback_observed
+            && !c.exact_surrounding_refresh_available
+            && c.native_document_binding.is_none()
+            && !self.context_handoff_sealed
+            && !self.content_is_sensitive()
+            && !self.uses_native_terminal_input()
+            && !self.atomic.active
+            && !self.atomic.speculation
+            && !self.has_live_composition_state()
+            && !self.exact_replay_quarantine_active()
+            && !self.exact_replay_tail_change_quarantined
+    }
+
+    pub(crate) fn firefox_spelling_origin(
+        &self,
+        record: &PendingImeAutoUndo,
+    ) -> Option<Box<FirefoxReturn>> {
+        if record.original.chars().count() != record.replacement.chars().count()
+            || self.config.trigger != "double-lshift"
+            || !self.stock_spelling_document()
+            || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
+            || std::env::var_os("XRDP_SESSION").is_none_or(|id| id.is_empty())
+        {
+            return None;
+        }
+        let token = self.live_context_token()?;
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let window = kde::observe_focused_window_until(deadline).ok()?;
+        let exe = std::fs::read_link(format!("/proc/{}/exe", window.pid)).ok()?;
+        if !is_firefox_process(&exe) || Instant::now() >= deadline {
+            return None;
+        }
+        // Staging is synchronous. Pin the unique accessible under the same
+        // deadline as KWin, without waiting for a particular text result.
+        let field =
+            async_io::block_on(bounded(deadline, bus::focused_document_identity(window))).ok()?;
+        let current = kde::observe_focused_window_until(deadline).ok()?;
+        if !kde::native_window_continues(&field.desktop, &current)
+            || self.live_context_token().as_ref() != Some(&token)
+        {
+            return None;
+        }
+        self.pin_firefox_return(field)
+    }
+
+    pub(super) fn pin_firefox_return(
+        &self,
+        field: NativeFieldIdentity,
+    ) -> Option<Box<FirefoxReturn>> {
+        Some(Box::new(FirefoxReturn {
+            token: self.live_context_token()?,
+            layout: self.layout_gesture.layout_generation,
+            field,
+        }))
+    }
+
+    pub(super) fn pending_firefox_field(&self) -> Option<&NativeFieldIdentity> {
+        let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
+        let record = pending.kde_correction_return.as_ref()?;
+        let origin = record
+            .kde_repeat
+            .as_ref()?
+            .unobserved_firefox_return(self)?;
+        let expected = pending.expected_external_snapshot.as_ref()?;
+        if !self.stock_spelling_document()
+            || pending.snapshot.source != VisibleTailSource::ImeCommittedTail
+            || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
+            || pending.dispatched_epoch != self.committed_tail.epoch
+            || pending.feedback.is_some()
+            || pending.space_boundary_commit.is_some()
+            || pending.native_document.is_some()
+            || record.replacement != pending.expected_suffix
+            || record.visible_tail != expected.text
+            || self.committed_tail.buffer != expected.text
+            || expected.text != pending.expected_suffix
+            || expected.has_selection()
+            || expected.cursor_pos as usize != expected.text.chars().count()
+        {
+            return None;
+        }
+        Some(&origin.field)
+    }
+
+    // Keep the pending mutation fenced. Never let a later matching field
+    // resurrect an inverse contradicted by a previous observation.
+    fn retire_firefox_repeat(&mut self) {
+        if let Some(record) = self
+            .committed_tail
+            .pending_visible_postcondition
+            .as_mut()
+            .and_then(|pending| pending.kde_correction_return.as_mut())
+        {
+            record.kde_repeat = None;
+        }
+    }
+
+    pub(super) async fn read_firefox_spelling_return(
+        &mut self,
+        origin: NativeFieldIdentity,
+    ) -> bool {
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let read = bounded(deadline, async {
+            let start = kde::observe_focused_window_until(deadline)?;
+            if !kde::native_window_continues(&origin.desktop, &start) {
+                return Err("changed_window");
+            }
+            let (_, identity, field) = Box::pin(bus::read_focused(start.clone(), false)).await?;
+            let end = kde::observe_focused_window_until(deadline)?;
+            if !kde::native_window_continues(&start, &end) {
+                return Err("changed_window");
+            }
+            Ok((identity, field.snapshot))
+        })
+        .await;
+        if read.is_err() {
+            self.retire_firefox_repeat();
+        }
+        let result = read.and_then(|(identity, actual)| {
+            self.confirm_firefox_spelling_field(&identity, actual)
+                .then_some(())
+                .ok_or("unconfirmed_field")
+        });
+        crate::trace::record(format!(
+            r#"{{"kind":"ibus_firefox_spelling_return","stage":"{}"}}"#,
+            result.err().unwrap_or("confirmed")
+        ));
+        result.is_ok()
+    }
+
+    pub(super) fn confirm_firefox_spelling_field(
+        &mut self,
+        identity: &NativeFieldIdentity,
+        actual: SurroundingTextSnapshot,
+    ) -> bool {
+        let Some(origin) = self.pending_firefox_field() else {
+            return false;
+        };
+        let expected = &self.committed_tail.buffer;
+        if !identity.continues_from(origin)
+            || actual.has_selection()
+            || actual.cursor_pos as usize != expected.chars().count()
+            || (actual.text != *expected
+                && !expected
+                    .strip_suffix(' ')
+                    .is_some_and(|body| actual.text.strip_suffix('\u{a0}') == Some(body)))
+        {
+            self.retire_firefox_repeat();
+            return false;
+        }
+        self.observe_document_snapshot(Some(actual));
+        self.observe_visible_postcondition() == OutcomeProof::ExistingPostconditionConfirmed
+            && self.stock_spelling_repeat_is_current()
+    }
+}

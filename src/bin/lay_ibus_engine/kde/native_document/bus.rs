@@ -410,6 +410,15 @@ async fn application_for_pid(connection: &Connection, pid: u32) -> NativeResult<
     matched.ok_or("native_application_missing")
 }
 
+/// Capture the focused editable object without reading its contents.
+pub(super) async fn focused_document_identity(
+    desktop: FocusedWindow,
+) -> NativeResult<NativeFieldIdentity> {
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    state(&connection, &identity.owner, identity.field.as_str()).await?;
+    Ok(identity)
+}
+
 pub(super) async fn read_focused(
     desktop: FocusedWindow,
     with_hint_geometry: bool,

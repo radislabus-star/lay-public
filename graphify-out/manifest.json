@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797629354.9473293,
-    "ast_hash": "d0fb74c7051333fce33ca86afa177a4d",
+    "mtime": 1797631810.080693,
+    "ast_hash": "eb3e3a4163de20acba7aa0b000ef84bc",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797629078.7146351,
-    "ast_hash": "c2261765ab64cc8cb61aa49deabfd16b",
+    "mtime": 1797632189.895668,
+    "ast_hash": "c69643e1d58ab970cf546976c8dff6c2",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1797629353.793796,
-    "ast_hash": "67a6aedeadb3fbd6cc21b57de95aa397",
+    "mtime": 1797631774.3175037,
+    "ast_hash": "fbe1fce6d70c351ac1a4618762b2459c",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1797629353.794323,
-    "ast_hash": "cdc4a5945958db242c751cbd03e8e7f6",
+    "mtime": 1797631773.8895013,
+    "ast_hash": "ef8cad426e2cc058b9480f6321d8284a",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797629353.6623223,
-    "ast_hash": "dff9ee05f92d29e4f57547b6366ed68e",
+    "mtime": 1797632857.560517,
+    "ast_hash": "740300caab65c6ba76b2015021224106",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797629578.3239694,
-    "ast_hash": "b4ba6e188a9f7d024c6b1e932320f341",
+    "mtime": 1797632857.558517,
+    "ast_hash": "9f9291ee30dcec346e1bb29732686d28",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797629578.3259695,
-    "ast_hash": "e048ea97a4199ad2c90dfa326a3b731b",
+    "mtime": 1797631245.590682,
+    "ast_hash": "44b627c26ca38e6c2ea492d28a04b3ba",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8195,18 +8195,18 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document.rs": {
-    "mtime": 1797629353.8095345,
-    "ast_hash": "d43d6e05f25533689c5bdbd4f98137d3",
+    "mtime": 1797632717.1857502,
+    "ast_hash": "d1a9320d57fcc64381e8b13ec6c289dd",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
-    "mtime": 1797629353.8095345,
-    "ast_hash": "ba59837aacdbf95c1e20ac077f9bb57c",
+    "mtime": 1797632717.1827502,
+    "ast_hash": "ba20647fccb3490df7fc19680058d0d4",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
-    "mtime": 1797629353.810234,
-    "ast_hash": "b2451cfd890d4dd1b81bc6c03423d8d4",
+    "mtime": 1797632822.749079,
+    "ast_hash": "0cb621a8c73745681780302acb477c15",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-native-text-notification.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797629980.3480692,
-    "ast_hash": "b8f42f1c165ac06e914f8871e76da619",
+    "mtime": 1797631554.6005657,
+    "ast_hash": "d2fbb2469c24bfa37d6b4840e9a957b6",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10730,8 +10730,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/correction_return.rs": {
-    "mtime": 1797629353.809186,
-    "ast_hash": "f04ec0d77c7957b89960b3c97fbed3b2",
+    "mtime": 1797632717.1847503,
+    "ast_hash": "c204a905ba4ad464f3b4a0a6df82970a",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/empty_layout.rs": {
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797629354.9483292,
-    "ast_hash": "4e6c6ce802881dff4cf705dca0d42704",
+    "mtime": 1797631931.4728587,
+    "ast_hash": "f36d30153739e83b721f1148f26459fd",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {
@@ -11195,8 +11195,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-maintenance-loop.json": {
-    "mtime": 1797629415.3689415,
-    "ast_hash": "a7d678f655f7f4c7a241a5faa0a4c50c",
+    "mtime": 1797630611.6994364,
+    "ast_hash": "f0b65a2439d8f986a97e17ab9045ac05",
     "semantic_hash": ""
   },
   "scripts/lay-work.py": {
@@ -11215,13 +11215,13 @@
     "semantic_hash": ""
   },
   "tests/manual/xrdp_focus.py": {
-    "mtime": 1797630430.06087,
-    "ast_hash": "7b15713169babdb8ede25198f0fb880f",
+    "mtime": 1797632822.746079,
+    "ast_hash": "c087e7054cd8aa11e74557b6ac77a6c5",
     "semantic_hash": ""
   },
   "tests/manual/xrdp_focus.sh": {
-    "mtime": 1797630290.7500854,
-    "ast_hash": "7f6b9c345919ac5d28316ea84410b69e",
+    "mtime": 1797631289.6677687,
+    "ast_hash": "b184ce0627a727f93194f65357a3868f",
     "semantic_hash": ""
   },
   "tests/manual/xrdp_session.sh": {
@@ -11237,6 +11237,16 @@
   "tests/test_xrdp_diagnostics.py": {
     "mtime": 1797630430.06087,
     "ast_hash": "bc5c1c637e95f058a623771223baa725",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-firefox-spelling-return.json": {
+    "mtime": 1797632689.0143435,
+    "ast_hash": "92307e4b48017cecd25ca58af85a3782",
+    "semantic_hash": ""
+  },
+  "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs": {
+    "mtime": 1797632822.746079,
+    "ast_hash": "eb61873e7306d9b7e12c87da242c5685",
     "semantic_hash": ""
   }
 }

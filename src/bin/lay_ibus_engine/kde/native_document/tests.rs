@@ -2048,6 +2048,134 @@ fn native_document_current_word_readout_does_not_authorize_an_older_prefix() {
 }
 
 #[test]
+fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
+    use crate::context_admission::WordCompleteness;
+    use lay::typing_cpu::ObservedSystemTransition;
+    for (case, field, cursor, anchor) in [
+        ("textarea", "првиет ", 7, 7),
+        ("rich", "првиет\u{a0}", 7, 7),
+        ("another", "рабтоа ", 7, 7),
+        ("old", "привет ", 7, 7),
+        ("prefix", "x првиет ", 9, 9),
+        ("right", "првиет x", 7, 7),
+        ("selection", "првиет ", 7, 6),
+        ("caret", "првиет ", 5, 5),
+        ("field", "првиет ", 7, 7),
+        ("peer", "првиет ", 7, 7),
+        ("bus", "првиет ", 7, 7),
+        ("window", "првиет ", 7, 7),
+        ("focus", "првиет ", 7, 7),
+        ("lease", "првиет ", 7, 7),
+        ("layout", "првиет ", 7, 7),
+        ("epoch", "првиет ", 7, 7),
+        ("revision", "првиет ", 7, 7),
+        ("private", "првиет ", 7, 7),
+        ("lost", "првиет ", 7, 7),
+        ("expired", "првиет ", 7, 7),
+        ("gnome", "првиет ", 7, 7),
+    ] {
+        let (mut e, binding) =
+            observed_native_engine_with_component(WordCompleteness::KnownStart, "lay-ime-ru");
+        let mut identity = binding.identity;
+        let origin = identity.clone();
+        e.client_context.native_document_binding = None;
+        e.set_client_capabilities(41);
+        let (before, after) = if case == "another" {
+            ("работа ", "рабтоа ")
+        } else {
+            ("привет ", "првиет ")
+        };
+        e.committed_tail.buffer = before.into();
+        e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            before.into(),
+            7,
+            7,
+        )));
+        e.remember_pending_ime_auto_undo(
+            after.into(),
+            before.into(),
+            ObservedSystemTransition::Correction,
+        );
+        let record = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
+        e.committed_tail.buffer = after.into();
+        e.committed_tail.epoch += 1;
+        {
+            let mut s = e.shared.lock().unwrap();
+            s.handoff_tail_epoch = e.committed_tail.epoch;
+            s.handoff_tail_buffer = after.into();
+        }
+        e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+            Instant::now(),
+            None,
+            None,
+            SurroundingTextSnapshot::new(after.into(), 7, 7),
+        );
+        e.stage_kde_return_with_origin(record, |engine, _| {
+            engine.pin_firefox_return(origin.clone())
+        });
+        assert!(e.shared.lock().unwrap().pending_auto_undo.is_none());
+        match case {
+            "field" => identity.field = "/adjacent".try_into().unwrap(),
+            "peer" => identity.owner = ":1.19".into(),
+            "bus" => identity.bus.push('2'),
+            "window" => identity.desktop.identity.push('2'),
+            "focus" => e.client_context.focus_serial += 1,
+            "lease" => e.client_context.runtime_owner_lease_identity += 1,
+            "layout" => e.layout_gesture.layout_generation += 1,
+            "epoch" => e.committed_tail.epoch += 1,
+            "revision" => e.client_context.surrounding_observation_revision += 1,
+            "private" => {
+                e.client_context.content_purpose =
+                    crate::window_interaction::IBUS_INPUT_PURPOSE_PASSWORD
+            }
+            "lost" => e.context_token = None,
+            "expired" => {
+                e.committed_tail
+                    .pending_visible_postcondition
+                    .as_mut()
+                    .unwrap()
+                    .dispatched_at -= Duration::from_secs(2)
+            }
+            "gnome" => e.config.layout_backend = "gnome".into(),
+            _ => {}
+        }
+        let actual = SurroundingTextSnapshot::new(field.into(), cursor, anchor);
+        let accepted = matches!(case, "textarea" | "rich" | "another");
+        assert_eq!(
+            e.confirm_firefox_spelling_field(&identity, actual.clone()),
+            accepted,
+            "{case}"
+        );
+        if accepted {
+            let inverse = e.owned_spelling_inverse().unwrap();
+            assert_eq!(inverse.original, before);
+            assert_eq!(inverse.replacement, field);
+            assert_eq!(
+                e.client_context.surrounding_text_snapshot,
+                Some(actual.clone())
+            );
+            assert!(e.client_context.native_document_binding.is_none());
+            assert!(!e.confirm_firefox_spelling_field(&identity, actual));
+        } else {
+            let matching = SurroundingTextSnapshot::new(after.into(), 7, 7);
+            assert!(
+                !e.confirm_firefox_spelling_field(&origin, matching.clone()),
+                "revived {case}"
+            );
+            if matches!(case, "old" | "peer" | "field" | "selection" | "caret") {
+                assert!(e.committed_tail.pending_visible_postcondition.is_some());
+                e.observe_external_surrounding_text(Some(matching));
+                e.observe_visible_postcondition();
+            }
+            assert!(
+                e.shared.lock().unwrap().pending_auto_undo.is_none(),
+                "{case}"
+            );
+        }
+    }
+}
+
+#[test]
 fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() {
     use crate::context_admission::WordCompleteness;
     use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};

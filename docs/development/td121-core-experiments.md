@@ -6642,3 +6642,56 @@ release gap. Release to browser DOM update (16 samples per client), median,
 p95, maximum in ms were 79.65, 85.80, 85.80 in Firefox and 5.51, 5.93, 5.93
 in Chrome. No video or end-to-end hardware timing claim. This focused run
 covers active text only. It does not update the 207/216 release result.
+
+### 2026-12-19 · TD-173 · DS04 preflight
+
+Base fd4b53d4, unchanged product from c97d3665. On P58 the first observed
+return succeeded, the second gesture had no effect in Firefox after an
+equal-length transposition. Compare the field and the IBus postcondition
+against the shorter word in the same kind of fresh profile. Do not retry
+a write or authorize one based on expected text. Initial scope is the
+private actor and its launch script. No product edits before reproduction.
+Private receipts in ~/.cache/lay/development/td173-20261219/.
+
+TD-173 reproduction, private XRDP Firefox on the current Mini binaries.
+Both f002 and f102 returned the original seven-character field including
+the space. The second RPC returned zero without a fresh surrounding-text
+event after the first. f012 got the event and c002 also completed both.
+See red/ and red.inspect. Reuse the exact KDE document reader only for
+this staged, still current, unobserved, same-length spelling return. Keep
+the original refusal for missing or changed text, owner, focus or layout.
+
+Source control unit-red.log rejected the correct textarea after the
+first undo. unit-1.log passed the same control and negative variants
+using the current verifier. Verify the whole changed dependency set and
+then independently replay the real clients. No result from stock
+callbacks is replaced. No new mutation mechanism.
+
+Candidate A. 3,721/3,721 source checks, changed.log, candidate fd6407c7.
+Four private cases passed, a.json. Both failed Firefox pairs confirmed
+via a fresh read. Firefox omission used the client event. Chrome retained
+its own path. Review 6/10. Reject the missing object identity guarantee.
+Preserve bus, peer, application and field identity in the same KDE receipt.
+Retire a conflicting result even if the same text reappears. Require
+the native scenario to retain each actual value and its evidence source.
+
+Candidate B preflight. The review reproducer in unit-review-red.log
+failed on revival after a mismatched field. The new isolated regression
+in unit-review-final.log checks 21 variants, including an adjacent object
+in the same process, peer or bus change, selection, stale caret, private
+purpose, expiry and a late IBus callback. Only a scoped read can confirm
+this inverse. Keep the pending mutation fenced on failure. Native proof
+must include actual intermediate field states and where each came from.
+
+### 2026-12-19 · TD-173 · Candidate B verified
+
+Mini engine ca15e01991e76e2821c085d3b73c61f8920c7bbf06e1bc21c2957e5b465f621f.
+Active word 14/14, changed 3,721 fresh. Review 9/10 after repair.
+Private evidence ~/.cache/lay/development/td173-20261219/ includes
+check-b.log, b.summary, b/built.sha256, final.json and controls.json.
+Four targeted cases followed by the other twelve, no duplicate votes.
+The Firefox equal-length repeats used AT-SPI twice, the omission
+repeats used IBus. Both preserved the observed separator and Russian
+decoder. Chrome's eight retained native observations. No unhandled RPC
+or missing result in this 16-case sample. The four active-word control
+series used no spelling read. TD-174 covers a different transition.

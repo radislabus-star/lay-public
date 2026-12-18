@@ -100,6 +100,11 @@ def mode_read():
 
 
 manifest = [("text", "probe-eight", "active"), ("text", "rapid-eight", "active")]
+if scenario := os.environ.get("QA_CASE"):
+    case, field, typo, turns = scenario.split(":")
+    assert case == "DS04" and field in ("textarea", "rich")
+    assert typo in ("првиет", "привт") and turns in ("1", "2")
+    manifest = [(field, case, typo)]
 a = types.SimpleNamespace(only=None, observe_wire=False, output=Path("/tmp/private/out"), browser=client)
 a.output.mkdir()
 rows = []
@@ -865,6 +870,38 @@ def verify_mode(r, events, w, t, u, observer):
     states = r.get("observations", r.get("steps"))
     starts = r["gesture_starts"]
     rel = r["releases"]
+    if r["name"] == "DS04":
+        if not r["native_trace_complete"]:
+            raise observer.IncompleteKdeLayout("incomplete correction trace")
+        replies = [i for i, e in enumerate(events) if e["kind"] == "ibus_manual_toggle_rpc"]
+        assert len(starts) == len(rel) == len(replies) == len(states) == int(turns)
+        previous = -1
+        confirmations = []
+        for i in replies:
+            event = events[i]
+            assert event["stage"] == "complete" and event["status"] == 1 and event["target_layout_is_ru"]
+            part = events[previous + 1:i]
+            assert [e["status"] for e in part if e["kind"] == "ibus_auto_undo"] == ["restored_exact_original"]
+            if not any(e["kind"] == "ibus_visible_postcondition" and e.get("status") == "observed" for e in part):
+                raise observer.IncompleteKdeLayout("unconfirmed spelling postcondition")
+            reads = [e["stage"] for e in part if e["kind"] == "ibus_firefox_spelling_return"]
+            if reads:
+                assert client == "firefox" and previous >= 0 and reads == ["confirmed"]
+                assert len(r["word"]) == len("привет")
+                confirmations.append("firefox-atspi")
+            elif any(e["kind"] == "ibus_surrounding_text" for e in part):
+                confirmations.append("ibus")
+            elif client == "chrome" and any(e["kind"] == "ibus_native_document" for e in part):
+                confirmations.append("chrome-native")
+            else:
+                raise observer.IncompleteKdeLayout("unpaired spelling result")
+            previous = i
+        (probe,) = r["decoder_probes"]
+        index = probe["kde_layout_list"].index("ru")
+        assert probe["status"] == "PASS" and probe["expected"] == "я" and probe["kde_group"] == index
+        assert r["before_mode"] == [str(index), "lay-ime-ru"]
+        assert all(s["mode"] == r["before_mode"] for s in states)
+        return dict(completed=len(replies), layout="ru", confirmations=confirmations)
     n = 3 if r["name"] in ("DS15", "DS16") else 8
     assert len(states) == len(starts) == len(rel) == n
     layouts = r["before_probe"][0][0]
@@ -1041,6 +1078,38 @@ def row(mode, name, boundary, fn):
         ),
         flush=True,
     )
+
+
+def spelling_return(r, turns):
+    # One clean profile per trial. Never type a decoder probe between gestures.
+    def field_state(expected):
+        state = compact_snapshot()
+        assert state["focused"] and not state["selection"] and state["caret"] == len(expected)
+        assert state["text"] == expected
+        return {key: state[key] for key in ("text", "raw_text", "caret", "selection", "focused")}
+
+    clear()
+    typo, corrected = r["word"] + " ", "привет "
+    type_text(r["word"])
+    time.sleep(0.22)
+    r["before_space"] = field_state(r["word"])
+    r["phase"] = "autocorrect"
+    released = tap(32)
+    try:
+        matched = target(corrected, timeout=1.35, settle=0.16)
+        r["corrected"] = field_state(corrected)
+    except AssertionError as error:
+        raise ObservationBlocked(f"no initial correction: {error}") from error
+    r.update(correction_ms=round(1000 * (matched - released), 2), steps=[], gesture_starts=[], releases=[])
+    for i, text in enumerate([typo, corrected][:turns], 1):
+        r["phase"] = f"shift{i}"
+        released = double_shift(r["gesture_starts"])
+        r["releases"].append(released)
+        matched = target(text, timeout=1.35, settle=0.16)
+        r["steps"].append(dict(field_state(text), ms=round(1000 * (matched - released), 2), mode=mode_read()))
+        time.sleep(0.12)
+    r["phase"] = "decoder"
+    decoder(text, True)
 
 
 def extra_decoder(boundary, r):
@@ -1245,6 +1314,8 @@ try:
     for field, name, word in manifest:
 
         def check(r):
+            if name == "DS04":
+                return spelling_return(r, int(turns))
             {"probe-eight": extra_decoder, "rapid-eight": burst}[name](word == "space", r)
 
         row(mode, name, word, check)

@@ -4578,3 +4578,50 @@ P57-firefox-DS04-ssi.json и matrix300-57.json. Отчёт с проверяем
 в /home/ubu/Документы/Lay/Short-Words-Double-Shift-2026-12-17/index.html.
 Это программный ввод в тестовых сеансах. Физическая клавиатура и
 рабочий сеанс пользователя этим не проверялись.
+
+### 2026-12-19 · TD-173 · Firefox spelling return
+
+Private Plasma X11 XRDP. Base fd4b53d4, unchanged Mini engine 7a6345fb.
+The report in ~/.cache/lay/development/td173-20261219/red/ shows a
+handled RPC after Space and no further SetSurroundingText before the
+second RPC refused the repeat in both Firefox fields. The omission
+control received a fresh event. Chrome's equal-length control passed.
+
+Keep the staged correction under its existing focus and epoch. Check the
+original Firefox window, current admission and fresh actual whole text
+at the next explicit gesture. Keep the existing document observer, result
+verifier and single undo slot. No new authority to mutate text. The focused
+source control in unit-red.log and unit-1.log covers acceptance and
+rejection. A real client result is still required. No installation.
+
+Candidate A passed the four private cases, a.json in that same directory.
+It did not distinguish two objects inside one window. The review reproducer
+also proved revival after a contradictory observation (unit-review-red.log).
+Candidate B pins the focus identity without reading the document content
+at dispatch. A subsequent read must match the bus, application, object,
+window, activation and the pending field in full. Contradictions retire
+the inverse, preserving the existing pending-mutation fence. The source
+control passed (unit-review-final.log). The same release scope and
+requirement for separate native proof apply.
+
+#### TD-173 verification on 2026-12-19
+
+Private engine ca15e01991e76e2821c085d3b73c61f8920c7bbf06e1bc21c2957e5b465f621f.
+Local evidence ~/.cache/lay/development/td173-20261219/ in final.json,
+controls.json, check-b.log, active-b.log and b/built.sha256. Fresh Mini
+profiles for each of the 16 spelling cases, two editors per browser,
+a transposition and omission, one or two gestures per trial. P58 had
+Firefox 6/8, Chrome 8/8. Both failures reproduced on 7a6345fb. Now
+Firefox 8/8 and Chrome 8/8 with 24 gestures and 16 final character probes.
+The two equal-length Firefox repeats confirmed the same object and exact
+field through AT-SPI. Normal IBus and Chrome controls stayed independent.
+The median interval from final Shift release to first matching field
+observation for the second gesture was 41.98 ms in Firefox and 53.13 ms
+in Chrome, four samples each. These intervals include probe scheduling.
+No claim about rendering latency. The four additional active-word series
+had 32 gestures and 18 probes with no spelling refresh. All 21 scoped
+source cases passed including the field change without an IBus notification.
+No cross-field race was injected into the live desktop. No GNOME, Wayland,
+physical keyboard, installed-client or general browser qualification.
+The change adds a verified observation for an existing inverse. No new
+delivery or mutation authority. No release or installation.

@@ -14,6 +14,8 @@ mod firefox_hint_geometry;
 mod firefox_preedit_echo;
 #[path = "firefox/presentation.rs"]
 mod firefox_presentation;
+#[path = "firefox/spelling_return.rs"]
+mod firefox_spelling_return;
 #[path = "native_document/observer.rs"]
 mod observer;
 #[path = "native_document/preparation.rs"]
@@ -647,6 +649,9 @@ impl LayIbusEngine {
         &mut self,
         output: &crate::output::EngineOutput<'_, '_>,
     ) -> bool {
+        if let Some(origin) = self.pending_firefox_field().cloned() {
+            return Box::pin(self.read_firefox_spelling_return(origin)).await;
+        }
         let context = &self.client_context;
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || self.config.trigger != "double-lshift"

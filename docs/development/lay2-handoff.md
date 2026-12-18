@@ -1,3 +1,34 @@
+## 2026-12-19 · TD-173 · Firefox DS04
+
+Branch codex/session-recovery-172-20261215, base fd4b53d4, product version 1.0.173.
+TD-173 verified on private Plasma X11 XRDP, Firefox 6/8 → 8/8 and Chrome 8/8 → 8/8.
+Only two Firefox equal-length repeats used the new read. No release, push or installation.
+Mini engine ca15e01991e76e2821c085d3b73c61f8920c7bbf06e1bc21c2957e5b465f621f.
+Proof ~/.cache/lay/development/td173-20261219/ with red.json, final.json, controls.json, b.summary.
+Next TD-174 is separate. Firefox layout undo with fragments off remains unverified here.
+TD-212 tracks shared test invalidation. TD-172 and TD-205–211 count as tools only.
+GitHub at 01:43 UTC+03 had no open PR and issues 86, 85, 84, 83, 81, 74, 73 already tracked.
+
+The actor in tests/manual/xrdp_focus.py (spelling_return) checks two fields,
+two mistakes and one or two Double Shifts in separate clean profiles.
+The independent check in finish-summary.py preserves raw text and caret.
+Both failing pairs on 7a6345fb had an accepted first RPC, no subsequent
+IBus text and a rejected second RPC. In the verified candidate the first
+turn pins the exact accessible object. On a new explicit gesture only,
+kde/native_document.rs → kde/firefox/spelling_return.rs checks the
+unobserved result using the focused reader in kde/native_document/bus.rs.
+The existing visible postcondition verifier restores the existing inverse
+in kde/correction_return.rs. No change to shift.rs or the write executor.
+Never infer acceptance from the sent string or just the window PID.
+
+Candidate A failed the review control for revival after mismatch. Candidate B
+keeps the rejection fence and checks the AT-SPI object. Two review scores
+6/10 and 9/10. 21 variants, active-word 14/14, changed check 3,721/3,721.
+No actual user focus race was induced. Rejection cases are source checks.
+Controls with active words completed 32 gestures and 18 probes separately.
+Each client used the same pinned hardware-independent private XRDP fixture.
+For timing and proof scope see the linked architecture record and final.json.
+
 ## 2026-12-19 · TD-205–211 · Development tools
 
 Branch codex/session-recovery-172-20261215 base bc9233e9

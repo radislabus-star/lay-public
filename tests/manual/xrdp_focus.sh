@@ -4,8 +4,8 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 repo=$PWD
-if [[ $# != 5 || "$1" != firefox && "$1" != chrome ]]; then
-    echo "Usage: bash tests/manual/xrdp_focus.sh firefox|chrome BIN_DIR PROFILE_HOME DBUS_FIXTURE NEW_OUTPUT" >&2
+if [[ ( $# != 5 && $# != 6 ) || "$1" != firefox && "$1" != chrome ]]; then
+    echo "Usage: bash tests/manual/xrdp_focus.sh firefox|chrome BIN_DIR PROFILE_HOME DBUS_FIXTURE NEW_OUTPUT [DS04:textarea|rich:првиет|привт:1|2]" >&2
     exit 64
 fi
 test "$(id -u):$(id -g)" = 1000:1000
@@ -15,6 +15,11 @@ if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != 1 ]]; then
 fi
 test "${LAY_RESOURCE_LEASE_HELD:-0}" = 1
 client=$1
+expected=2
+if (( $# == 6 )); then
+    [[ $6 =~ ^DS04:(textarea|rich):(првиет|привт):(1|2)$ ]] || exit 64
+    expected=1
+fi
 stage=$(realpath -e "$2")
 profile=$(realpath -e "$3")
 dbus=$(realpath -e "$4")
@@ -94,7 +99,7 @@ ln -s /proc/self/fd dev/fd
 mount --rbind dev /dev
 test -c /dev/ptmx
 cd /tmp
-exec /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/env -i PATH=/usr/bin:/bin USER=e LOGNAME=e LANG=C.UTF-8 QA_TERM="$client" LAY_DEBUG_LOG=1 LP_NUM_THREADS=2 QT_QUICK_BACKEND=software RAYON_NUM_THREADS=2 /bin/bash -ec '
+exec /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/env -i PATH=/usr/bin:/bin USER=e LOGNAME=e LANG=C.UTF-8 QA_TERM="$client" QA_CASE="$9" LAY_DEBUG_LOG=1 LP_NUM_THREADS=2 QT_QUICK_BACKEND=software RAYON_NUM_THREADS=2 /bin/bash -ec '
 test "$(id -u)" = 1000 && test "$(id -g)" = 1000
 test ! -e /home/e
 test ! -e /run/user/1000/bus
@@ -106,7 +111,7 @@ SETUP_END
 rc=0
 timeout -k 6 260 /bin/bash -euc '
 exec /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/unshare --mount --pid --fork --kill-child --net --mount-proc --propagation private /bin/bash --noprofile --norc -euc "$1" isolated-ns "$(readlink /proc/self/ns/mnt)" "$(readlink /proc/self/ns/net)" "$(cat /proc/self/cgroup)" "${@:2}"
-' setup "$setup_script" "$stage" "$audit" "$repo" "$client" "$dbus" > "$f" 2>&1 || rc=$?
+' setup "$setup_script" "$stage" "$audit" "$repo" "$client" "$dbus" "${6-}" > "$f" 2>&1 || rc=$?
 sha256sum --strict --quiet -c "$out/inputs.sha256"
 if ! python3 -B scripts/lay-diagnose.py report --xrdp "$f" --output "$out/analysis" > "$out/summary.json"; then
     echo "Incomplete XRDP capture: $f" >&2
@@ -114,4 +119,4 @@ if ! python3 -B scripts/lay-diagnose.py report --xrdp "$f" --output "$out/analys
 fi
 jq -c '{counts, warnings, failure_groups, report}' "$out/summary.json"
 if ((rc)); then exit "$rc"; fi
-jq -e '.counts.PASS == 2 and .coverage.expected == 2 and (.warnings | length) == 1' "$out/summary.json" >/dev/null
+jq -e --argjson n "$expected" '.counts.PASS == $n and .coverage.expected == $n and (.warnings | length) == 1' "$out/summary.json" >/dev/null

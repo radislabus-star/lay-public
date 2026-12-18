@@ -170,8 +170,17 @@ pub(crate) struct FieldReceipt {
 #[derive(Clone, Debug)]
 enum FieldSource {
     Terminal(TerminalField),
-    Surrounding,
+    Surrounding(Option<Box<FirefoxReturn>>),
     Chrome(Box<crate::window_interaction::NativeFieldIdentity>),
+}
+
+/// Extra identity for a missing notification only. A real IBus result
+/// continues through the ordinary surrounding-text receipt.
+#[derive(Clone, Debug)]
+pub(crate) struct FirefoxReturn {
+    pub(crate) token: crate::context_admission::AdmissionToken,
+    pub(crate) layout: u64,
+    pub(crate) field: crate::window_interaction::NativeFieldIdentity,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -216,10 +225,25 @@ impl FieldReceipt {
     }
 
     pub(crate) fn awaits_stock_result(&self, engine: &LayIbusEngine) -> bool {
-        matches!(self.source, FieldSource::Surrounding)
+        matches!(self.source, FieldSource::Surrounding(_))
             && self.same_field(engine)
             && self.epoch == engine.committed_tail.epoch
             && self.revision < engine.client_context.surrounding_observation_revision
+    }
+
+    pub(crate) fn unobserved_firefox_return(
+        &self,
+        engine: &LayIbusEngine,
+    ) -> Option<&FirefoxReturn> {
+        let FieldSource::Surrounding(Some(origin)) = &self.source else {
+            return None;
+        };
+        (self.same_field(engine)
+            && self.epoch == engine.committed_tail.epoch
+            && self.revision == engine.client_context.surrounding_observation_revision
+            && origin.layout == engine.layout_gesture.layout_generation
+            && engine.live_context_token().as_ref() == Some(&origin.token))
+        .then_some(origin)
     }
 
     pub(crate) fn can_reobserve_chrome(&self, engine: &LayIbusEngine) -> bool {
@@ -238,7 +262,7 @@ impl FieldReceipt {
             FieldSource::Terminal(field) => {
                 self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
-            FieldSource::Surrounding => {
+            FieldSource::Surrounding(_) => {
                 self.revision == revision
                     && engine.current_external_snapshot_agrees_with_owned_tail()
             }
@@ -255,7 +279,15 @@ impl FieldReceipt {
 impl LayIbusEngine {
     /// Preserve the first correction's expiry across every turn. Document
     /// clients still need a separate exact post-edit observation.
-    pub(crate) fn stage_kde_correction_return(&mut self, mut record: PendingImeAutoUndo) {
+    pub(crate) fn stage_kde_correction_return(&mut self, record: PendingImeAutoUndo) {
+        self.stage_kde_return_with_origin(record, Self::firefox_spelling_origin);
+    }
+
+    pub(crate) fn stage_kde_return_with_origin(
+        &mut self,
+        mut record: PendingImeAutoUndo,
+        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+    ) {
         if self.config.active_layout_backend() != LayoutBackend::Kde
             || self.atomic.active
             || record.transition != ObservedSystemTransition::Correction
@@ -298,6 +330,7 @@ impl LayIbusEngine {
             return;
         }
         let closed = self.pending_closed_manual_return();
+        let firefox = origin(self, &record);
         let Some(dispatch) = self.committed_tail.pending_visible_postcondition.as_mut() else {
             return;
         };
@@ -314,7 +347,7 @@ impl LayIbusEngine {
             revision: self.client_context.surrounding_observation_revision,
             source: match dispatch.native_document.as_ref() {
                 Some(binding) => FieldSource::Chrome(Box::new(binding.identity().clone())),
-                None => FieldSource::Surrounding,
+                None => FieldSource::Surrounding(firefox),
             },
         });
         dispatch.kde_correction_return = Some(Box::new(record));

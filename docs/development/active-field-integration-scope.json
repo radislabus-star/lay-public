@@ -1,15 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "bc9233e9764afb0d53e1f0c4a2f877f89eee3a9d",
+  "base": "fd4b53d4ecb871de9e2c66c92636565524824d1a",
   "components": [
-    "tooling"
+    "tooling",
+    "kde-common"
   ],
   "shared_paths": [
-    "tests/manual/xrdp_desktop.sh",
-    "scripts/lay-work.py",
-    "scripts/lay-diagnose.py",
-    "scripts/native_diagnostics/xrdp.py",
-    "scripts/dev-check.py"
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-maintenance-loop.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-spelling-return.json"
 }

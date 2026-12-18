@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3684,
+    "correctness": 3685,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 517,
-    "target": 3260
+    "target": 3261
   },
   "package_fixtures": [
     {
@@ -25170,6 +25170,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::tests::chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::tests::firefox_equal_width_spelling_return_requires_a_fresh_exact_field",
       "target": "bin:lay-ibus-engine"
     },
     {
