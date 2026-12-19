@@ -6819,3 +6819,70 @@ PID. No installed session, clipboard, keymap or application changes.
   The initial setpriv failure and GTK icon-loader abort were setup
   errors. A private mount namespace and undecorated test window kept
   the actual entry, route and native input intact.
+
+## 2026-12-19 · TD-177 · base 7009c616
+
+TD-177. Mini Plasma XRDP. In the 14 field baseline, Chrome input type search has six TAB02 failures on the first manual command, six TAB01 successes and both adjacent text controls pass. Before the second word the authenticated field and local boundary agree at 7. After Tab the page and caret are at 16 but the complete accessible field advertises only 11 and has no separate child. closed_manual correctly refuses native_document_shape. A previous isolated Chrome fixture established that literal commits avoid this mismatch.
+User-authorized TD-177 field integration, Chrome HTML input type search in Plasma X11 XRDP only. Before choosing legacy preedit for the next word, require a current admission, canonical Chrome, a verified search accessible and an exact nonempty preceding word and single space at field end. Use the already existing managed literal entry when eligible. Keep the existing observation limit. Never install a document from this probe or give it mutation authority. Skip the branch for pending or unavailable evidence. The one shared seam is the decision before the first letter in managed.rs. Preserve first word, other fields, GNOME, terminal input, Tab, Space and Double Shift implementations, correction, layout, output, edit verification and identity. Remove the special qualification if Chrome makes composition and document views agree.
+Unit proof for matching and mismatched field, focus, selection, text and role. Observe the actual hint, Tab result, complete native value, two gesture directions and decoder for text and search. Confirm first word, Space and editable-field neighbors. Keep initial failures and timing. Run active-word, source checks, graph, scope, independent review and native controls before acceptance.
+Preflight [2026-12-19-chrome-search-owned-prefix.json](../architecture/decisions/2026-12-19-chrome-search-owned-prefix.json). Evidence /home/ubu/.cache/lay/development/td177-20261219.
+
+## TD-219 Firefox rich TAB02
+
+Mini Plasma XRDP on 31e66ae3, tools-1219/seq/base-verified.json
+td179-firefox-base row 4. In the editable rich block the first manual
+reply was 3, the second refused context_authority. The original NBSP
+still followed the converted second word. The matching iframe and
+the first-word control passed. All eight on 1411325a passed once
+(fixed-verified.json). This is intermittent. A Chrome configuration
+change does not explain an independent Firefox outcome. Check source
+observation, binding and the first authority transition against the
+matched trace before making any change. Never normalize the stored range.
+
+## TD-177 decision
+
+Declined A, kept 7009c616 and its generated graph. No install or
+authority change. Trial evidence in ~/.cache/lay/development/td177-20261219
+and tools-1219/seq on Mini. Affected checks passed 3723/3723 and
+active word 14/14. A 1411325a search literal start on a proven second
+word passed 14/14 vs 8/14 on 31e66ae3 (fixed vs base verified JSON).
+Independent review 5/10 identified loss of Space authority, the final
+attribute read after field verification, and coverage gaps. Verified
+the first concern without granting a new edit permission.
+
+In neighbors-verified.json, compare-verified.json the six wide
+controls in each version score 3/6. Crucially, the failures moved.
+On the original, Space produced «дом привет » and «test привет » in
+search. The following manual gestures failed. A could no longer
+produce either initial correction. Both stayed available in plain
+text. DS16 passed in both fields. Chrome caps 9 gives no verified
+delete for early commitment. See managed.rs, committed_tail.rs,
+window_interaction/authority.rs and kde/native_document.rs. Track
+the original manual failures separately as TD-220/221.
+
+Additional controls on the original: td177-bounds-neighbors kept
+11/16 despite character and range extents, attribute runs and
+bounded ranges. The isolated IBus sequence fixture td177-method-neighbors
+does not qualify Lay. Cursor 0, hidden show signal, visible empty,
+two commits, explicit preedit before commit and underline all failed
+to recover the document. An invisible preedit hid typed characters
+and is inadmissible. Preserve normal preedit. A new attempt needs
+a fresh, exact document observation after an accepted Tab. Do not
+derive unseen characters from the cursor. Archive a/declined.patch,
+source.sha256 and built.sha256. No rejected code is present in HEAD.
+
+## TD-178 and TD-179
+
+Plasma X11 XRDP. Same data directory as TD-177. Compare base-verified
+and pilot-verified JSON to fixed-verified JSON using the engine and
+log hashes and the exact per-step text, caret and decoder checks.
+On 31e66ae3 both DS03/EDIT01 vocabularies passed in all three web
+fields, and the same six on A. The Chrome omnibox and URL input
+are outside this test. Count no product fix for TD-178.
+
+The synthetic rich and iframe-rich fields passed all DS15 and DS16
+gestures in Chrome and Firefox, both words. Chrome also passed all
+four Tab cases. Firefox failed second-word rich Tab at the second
+gesture, see TD-219. A passed all sixteen. No evidence of a change
+to Firefox, no credentials used, no personal drafts opened and no
+acceptance for either actual WhatsApp client.

@@ -1,0 +1,46 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7009c616d7bc9f3e97bd2a0dcabb2a0296532cf9",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-chrome-search-owned-prefix.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/kde/chrome/observation.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-177. Mini Plasma XRDP. In the 14 field baseline, Chrome input type search has six TAB02 failures on the first manual command, six TAB01 successes and both adjacent text controls pass. Before the second word the authenticated field and local boundary agree at 7. After Tab the page and caret are at 16 but the complete accessible field advertises only 11 and has no separate child. closed_manual correctly refuses native_document_shape. A previous isolated Chrome fixture established that literal commits avoid this mismatch.",
+  "decision": "REJECTED after isolated negative controls. Original experiment follows. User-authorized TD-177 field integration, Chrome HTML input type search in Plasma X11 XRDP only. Before choosing legacy preedit for the next word, require a current admission, canonical Chrome, a verified search accessible and an exact nonempty preceding word and single space at field end. Use the already existing managed literal entry when eligible. Keep the existing observation limit. Never install a document from this probe or give it mutation authority. Skip the branch for pending or unavailable evidence. The one shared seam is the decision before the first letter in managed.rs. Preserve first word, other fields, GNOME, terminal input, Tab, Space and Double Shift implementations, correction, layout, output, edit verification and identity. Remove the special qualification if Chrome makes composition and document views agree.",
+  "alternatives": [
+    "A longer wait did not refresh the exposed field in P31.",
+    "Trusting the caret as a complete field or inferring the suffix would weaken the verifier.",
+    "Splitting the Tab commit introduces a second partial-effect boundary."
+  ],
+  "verification": "Unit proof for matching and mismatched field, focus, selection, text and role. Observe the actual hint, Tab result, complete native value, two gesture directions and decoder for text and search. Confirm first word, Space and editable-field neighbors. Keep initial failures and timing. Run active-word, source checks, graph, scope, independent review and native controls before acceptance.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td177-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td177",
+    "before": "Mini tools-1219/seq/base-verified.json and pilot-verified.json, td177-base, td177-ax-pilot and td177-in-pilot. Prior P31 read attempts in the TD-121 journal. 31e66ae3. No change to source between the failures and this preflight.",
+    "verdict": "Rejected. The Chrome search input lost two working Space actions. See TD-177 in td121-core-experiments and the retained experiment patch in a/declined.patch."
+  }
+}

@@ -1,3 +1,11 @@
+## 2026-12-19 · TD-177 rejected, TD-178 verified, TD-179 partial
+
+Preserve 31e66ae3. Do not ship 1411325a. Space failures documented
+under TD-177 decision in td121-core-experiments.md. Actual WhatsApp
+drafts unavailable. Track TD-219 through TD-221 after TD-182.
+Next use tools-1219/seq on Mini for TD-180–182. In the GTK editor
+separate the Z decoder probe from Space correction.
+
 ## 2026-12-19 · TD-176 blocked on the physical executor, next TD-177
 
 Revision f7583868. Full account in td121-core-experiments.md, TD-176.

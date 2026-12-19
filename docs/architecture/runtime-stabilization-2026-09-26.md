@@ -4697,3 +4697,19 @@ TD-175 G 31e66ae3. 14/14 active-word, two geometry cases, 3723/3723 fresh. On Mi
 ### 2026-12-19 · TD-176 · f7583868
 
 Private GNOME Remote Desktop, 0/3 manual, 2/2 automatic Space. One IME confirmed, three direct diagnostic calls delegated to a path without isolated input. Duplicate launcher tracked as TD-218. No authority change or physical claim. [Evidence and constraints](../development/td121-core-experiments.md#td-176-gnome-remote-desktop).
+
+## 2026-12-19 · TD-177 · base 7009c616
+
+TD-177. Mini Plasma XRDP. In the 14 field baseline, Chrome input type search has six TAB02 failures on the first manual command, six TAB01 successes and both adjacent text controls pass. Before the second word the authenticated field and local boundary agree at 7. After Tab the page and caret are at 16 but the complete accessible field advertises only 11 and has no separate child. closed_manual correctly refuses native_document_shape. A previous isolated Chrome fixture established that literal commits avoid this mismatch.
+User-authorized TD-177 field integration, Chrome HTML input type search in Plasma X11 XRDP only. Before choosing legacy preedit for the next word, require a current admission, canonical Chrome, a verified search accessible and an exact nonempty preceding word and single space at field end. Use the already existing managed literal entry when eligible. Keep the existing observation limit. Never install a document from this probe or give it mutation authority. Skip the branch for pending or unavailable evidence. The one shared seam is the decision before the first letter in managed.rs. Preserve first word, other fields, GNOME, terminal input, Tab, Space and Double Shift implementations, correction, layout, output, edit verification and identity. Remove the special qualification if Chrome makes composition and document views agree.
+Unit proof for matching and mismatched field, focus, selection, text and role. Observe the actual hint, Tab result, complete native value, two gesture directions and decoder for text and search. Confirm first word, Space and editable-field neighbors. Keep initial failures and timing. Run active-word, source checks, graph, scope, independent review and native controls before acceptance.
+Preflight [2026-12-19-chrome-search-owned-prefix.json](decisions/2026-12-19-chrome-search-owned-prefix.json). Evidence /home/ubu/.cache/lay/development/td177-20261219.
+
+### TD-177 to TD-179 · 19 December
+
+Trial 1411325a failed two working second-word Space corrections in
+Chrome HTML search despite 14/14 on the Tab matrix. Restored source
+7009c616, including its scope and generated bindings. No new runtime
+authority. [Evidence, controls and excluded clients](../development/td121-core-experiments.md#td-177-decision).
+TD-178 six verified field scenarios, TD-179 draft clients still open.
+Independent observations tracked in TD-219, TD-220 and TD-221.
