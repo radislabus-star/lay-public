@@ -197,7 +197,8 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
     .await
     {
         Ok(pending) => match pending.bootstrap().await {
-            Ok((admission, observer, _bootstrap_identity)) => {
+            Ok((admission, mut observer, _bootstrap_identity)) => {
+                observer.configure_factory_observation(startup_config.active_layout_backend());
                 ibus_connection
                     .executor()
                     .spawn(

@@ -930,8 +930,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/server.rs": {
-    "mtime": 1797668309.0,
-    "ast_hash": "b15be26ad332de11297a395d94a171e9",
+    "mtime": 1797712435.0,
+    "ast_hash": "f263e10d214011dfd816056862764d82",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/shift.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797711181.3257563,
-    "ast_hash": "950db1dbab0bfccca0f88b6ad35a5b6e",
+    "mtime": 1797712525.8140419,
+    "ast_hash": "eb8d74729450effe2ec72f0da14a3459",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797701206.0,
-    "ast_hash": "789fc330079f3f09c66cf68a0f975a20",
+    "mtime": 1797712662.0,
+    "ast_hash": "448f6d41c99a4b89216f32eaa711d747",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5395,13 +5395,13 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission.rs": {
-    "mtime": 1797629353.8024578,
-    "ast_hash": "bc026ce06523aef662b78899b1cecd4b",
+    "mtime": 1797712435.0,
+    "ast_hash": "409e7c07fbd4129ee9f31c1cd0653565",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter.rs": {
-    "mtime": 1797629353.8024578,
-    "ast_hash": "b2b192a63c3f854b44056116be123e79",
+    "mtime": 1797712435.0,
+    "ast_hash": "47abfb8921900ed721f8cade3134429a",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests.rs": {
@@ -5605,8 +5605,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs": {
-    "mtime": 1797629353.8040528,
-    "ast_hash": "35d6b4e14eb4d78d03a4d1dfa634cc59",
+    "mtime": 1797713405.0,
+    "ast_hash": "d563ef89d56ce896830770dda5ad51b6",
     "semantic_hash": ""
   },
   "tech_debt/evidence/release-1.0.66-installation.md": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797712257.0,
-    "ast_hash": "6f0b87a787dc4aaa663d1c5722b57006",
+    "mtime": 1797713437.0,
+    "ast_hash": "c4b845f3da743c02a377f00e6946686f",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797712257.0,
-    "ast_hash": "b15c584713e6f292538abc7204711edf",
+    "mtime": 1797713437.0,
+    "ast_hash": "b629e7b458a518d5ada9a46c18d65338",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797701206.0,
-    "ast_hash": "058a642bb014b19ea8618f44f3247534",
+    "mtime": 1797712272.0,
+    "ast_hash": "4c38271ff1ec46a1df9549a0a36b50a7",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797710700.0,
-    "ast_hash": "4df3dbff10c1b0bf4d52b6b22c7a8334",
+    "mtime": 1797712354.0,
+    "ast_hash": "869887e31a0859b8cda2fe9445f9a42b",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10740,8 +10740,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_activation.rs": {
-    "mtime": 1797629353.8095345,
-    "ast_hash": "1508d51814e547196b2b51ed9640a5f6",
+    "mtime": 1797712435.0,
+    "ast_hash": "6509cc8a8489dc84b6720b511d9f6cfc",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/plasma_desktop.rs": {
@@ -11417,6 +11417,11 @@
   "docs/architecture/decisions/2026-12-19-firefox-completed-space-second-reset.json": {
     "mtime": 1797710700.0,
     "ast_hash": "c531eca238d942b942bc49fafea3e75e",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-plasma-xrdp-adjacent-profile-requests.json": {
+    "mtime": 1797712354.0,
+    "ast_hash": "7ce1c03ee28c09912e060ce7c610b6df",
     "semantic_hash": ""
   }
 }

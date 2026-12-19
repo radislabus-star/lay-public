@@ -365,6 +365,7 @@ impl PendingContextAdapter {
         let observer = ContextAdmissionObserver {
             shared,
             streams: Some(self.streams),
+            adjacent_factories: None,
         };
         Ok((adapter, observer, identity))
     }
@@ -3249,6 +3250,7 @@ impl ContextAdmissionAdapter {
 
 pub(crate) struct ContextAdmissionObserver {
     shared: Arc<AdapterState>,
+    adjacent_factories: Option<kde_native_activation::AdjacentFactories>,
     streams: Option<JoinedMessages>,
 }
 
@@ -3297,7 +3299,7 @@ impl ContextAdmissionObserver {
         Ok(())
     }
 
-    fn process_message(&self, message: Message) -> Result<(), AdapterError> {
+    fn process_message(&mut self, message: Message) -> Result<(), AdapterError> {
         let header = message.header();
         let member = header.member().map(|member| member.as_str()).unwrap_or("");
         let interface = header
@@ -3308,6 +3310,10 @@ impl ContextAdmissionObserver {
         let key = HeaderKey::from_zbus_header(self.shared.connection_generation, &header)
             .ok_or(AdapterError::Denied)?;
 
+        let previous_factory = self
+            .adjacent_factories
+            .as_mut()
+            .and_then(|pair| pair.take_previous(&key));
         if header.message_type() == Type::MethodCall
             && ((interface == FACTORY_INTERFACE && member == "CreateEngine")
                 || (interface == ENGINE_INTERFACE && ENGINE_CALLBACK_MEMBERS.contains(&member))
@@ -3325,8 +3331,14 @@ impl ContextAdmissionObserver {
             }
             let mut stamp = IngressStamp::from_message(self.shared.connection_generation, &message)
                 .ok_or(AdapterError::Denied)?;
-            stamp.disposition = match self.apply_ingress(&message, interface, member, path, &stamp)
-            {
+            stamp.disposition = match self.apply_ingress(
+                &message,
+                interface,
+                member,
+                path,
+                &stamp,
+                previous_factory,
+            ) {
                 Ok(disposition) => disposition,
                 Err(error) => {
                     if trace::enabled() {
@@ -3344,6 +3356,15 @@ impl ContextAdmissionObserver {
                     return Err(error);
                 }
             };
+            if previous_factory.is_none() && interface == FACTORY_INTERFACE {
+                if let Some(pair) = self.adjacent_factories.as_mut() {
+                    pair.remember(
+                        &stamp.header,
+                        &stamp.disposition,
+                        Instant::now() + self.shared.activation_budget,
+                    );
+                }
+            }
             if trace::enabled() {
                 let (disposition, owner_generation) =
                     context_admission_trace_disposition(&stamp.disposition);
@@ -3485,6 +3506,7 @@ impl ContextAdmissionObserver {
         member: &str,
         path: &str,
         stamp: &IngressStamp,
+        previous_factory: Option<TicketId>,
     ) -> Result<IngressDisposition, AdapterError> {
         if interface == PROPERTIES_INTERFACE && member == "Set" {
             let body = message.body();
@@ -3561,6 +3583,9 @@ impl ContextAdmissionObserver {
                         .map(|activation| activation.generation.0),
                 )
             });
+            if let Some(previous) = previous_factory {
+                reducer.retire_idle_factory(previous, &expected_profile, &stamp.position);
+            }
             let ticket = reducer.open_factory_request(expected_profile.clone(), stamp.position);
             drop(reducer);
             if let Some((state, owner, activation)) = diagnostic {

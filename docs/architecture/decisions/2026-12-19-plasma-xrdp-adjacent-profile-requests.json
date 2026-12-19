@@ -1,0 +1,43 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ea3b56ef434fca38f07d052375d536d6548d0948",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-plasma-xrdp-adjacent-profile-requests.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/native_activation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/server.rs"
+  ],
+  "reason": "TD-226, isolated Plasma X11 XRDP. In td226-double-stable227dec the same IBus connection requested two successive RU engines, serials 57 and 58. The second request revoked the pending transfer before any FocusOut or source seal. The later Firefox field had the expected word but could not authorize the first manual conversion. Single-creation controls passed. Treat a second completed handoff as a separate case.",
+  "decision": "Use the existing KDE startup backend and the one ordered observer. Only in Plasma X11 XRDP, carry an adjacent request identifier for one immediately consecutive authenticated factory call, same serial stream, same path, same target and existing activation budget. The reducer can replace only an untouched pending cross-profile reservation for the same live owner. Retire the earlier binding before a new ticket. No replay or extension of grants, seal, ownership or deadlines. Any intervening callback, target activation, source event, outstanding key, unsettled request, profile mismatch or further overlap retains the existing rejection. Keep the existing source seal, target focus, marker, verifier and executor. Do not change text delivery, GNOME policies, user settings or installations. Rollback removes the narrow adjacency input and branch, preserving all evidence.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Use an isolated IBus connection to reproduce on the original code. Cover both orders of the old callback bind, unchanged non-XRDP behavior, nonconsecutive requests, intervening events, different profile, stale binding and third request. Run active-word, focused and affected scope, canon and independent review, then real duplicate and single creation, known reset and iframe cases. Verify exact release artifacts on both desktops separately before publication.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td226dup-20261219-AIEyCQu8"
+  }
+}

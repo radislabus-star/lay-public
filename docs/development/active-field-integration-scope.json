@@ -1,12 +1,14 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "12e98a5f9dcd3ed2b07e29091dc8785dac4e882d",
+  "base": "ea3b56ef434fca38f07d052375d536d6548d0948",
   "components": [
     "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/server.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-completed-space-second-reset.json"
+  "decision": "docs/architecture/decisions/2026-12-19-plasma-xrdp-adjacent-profile-requests.json"
 }

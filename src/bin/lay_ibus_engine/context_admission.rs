@@ -897,6 +897,32 @@ where
         }
     }
 
+    // Only the next authenticated factory call may retire a reservation.
+    // Once either side has acted, normal overlapping transfers must revoke.
+    fn retire_idle_factory(&mut self, previous: TicketId, target: &EngineProfile, position: &P) {
+        if self.mode == GlobalEngineMode::Verified
+            && matches!(&self.profile, GlobalProfile::Lay(current) if current != target)
+            && self.request.is_none()
+            && self.unsettled.is_empty()
+            && self.ticket.as_ref().is_some_and(|ticket| {
+                ticket.id == previous
+                    && ticket.kind == TicketKind::Factory
+                    && ticket.status == TicketStatus::Pending
+                    && &ticket.expected_target_profile == target
+                    && &ticket.factory_position < position
+                    && ticket.revocation_at_open == self.revocation
+                    && self.owner.as_ref() == Some(&ticket.source_owner)
+                    && self.activation.as_ref() == Some(&ticket.source_activation)
+                    && ticket.focus_out_position.is_none()
+                    && ticket.disable_position.is_none()
+                    && ticket.target_focus_position.is_none()
+                    && ticket.source_seal.is_none()
+            })
+        {
+            self.ticket = None;
+        }
+    }
+
     pub(crate) fn open_factory_request(
         &mut self,
         expected_target_profile: EngineProfile,

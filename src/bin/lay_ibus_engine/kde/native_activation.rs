@@ -1,5 +1,10 @@
 //! A bridge read can take the slot between FocusInId and its activation marker.
-use super::{before_deadline, AdapterError, ContextAdmissionAdapter, FenceKind, PendingFenceState};
+use super::{
+    before_deadline, AdapterError, ContextAdmissionAdapter, ContextAdmissionObserver, FenceKind,
+    HeaderKey, IngressDisposition, PendingFenceState, TicketId,
+};
+use crate::protocol::IBUS_FACTORY_PATH;
+use lay::desktop::LayoutBackend;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -43,6 +48,46 @@ impl ContextAdmissionAdapter {
                 pending.deadline,
             )
             .await?;
+        }
+    }
+}
+
+// Plasma XRDP can send two consecutive CreateEngine requests for one
+// switch. Only remember the preceding authenticated reservation, never a
+// grant or text. The ordered observer consumes this on *every* message.
+#[derive(Default)]
+pub(super) struct AdjacentFactories {
+    last: Option<(u32, TicketId, Instant)>,
+}
+
+impl ContextAdmissionObserver {
+    pub(crate) fn configure_factory_observation(&mut self, backend: LayoutBackend) {
+        self.adjacent_factories = (backend == LayoutBackend::Kde
+            && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty()))
+        .then(AdjacentFactories::default);
+    }
+}
+
+impl AdjacentFactories {
+    pub(super) fn take_previous(&mut self, header: &HeaderKey) -> Option<TicketId> {
+        let (serial, id, deadline) = self.last.take()?;
+        (header.path == IBUS_FACTORY_PATH
+            && serial.checked_add(1) == Some(header.serial)
+            && Instant::now() < deadline)
+            .then_some(id)
+    }
+
+    pub(super) fn remember(
+        &mut self,
+        header: &HeaderKey,
+        disposition: &IngressDisposition,
+        deadline: Instant,
+    ) {
+        if let IngressDisposition::Factory { ticket, .. } = disposition {
+            if header.path == IBUS_FACTORY_PATH {
+                self.last = Some((header.serial, *ticket, deadline));
+            }
         }
     }
 }

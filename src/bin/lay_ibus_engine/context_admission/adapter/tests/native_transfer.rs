@@ -1125,8 +1125,101 @@ fn td121_pending_cross_profile_reset_or_content_type_retains_source_free_unknown
     }));
 }
 
+async fn request_engine(
+    h: &mut Harness,
+    serial: u32,
+    requested: &str,
+) -> Result<FactoryCallback, AdapterError> {
+    let message = factory_message_for_profile(serial, requested);
+    send_manually_observed_callback(
+        h,
+        &message,
+        "/org/freedesktop/IBus/Factory",
+        FACTORY_INTERFACE,
+    )
+    .await;
+    h.adapter
+        .begin_factory_callback(&message.header(), Instant::now(), profile(requested))
+        .await
+}
+
+async fn adjacent_factory_case(case: &str) {
+    let mut h = bootstrap_harness_with_profiles_and_budget(
+        "lay-us",
+        vec![profile("lay-us"), profile("lay-ru")],
+        NATIVE_TRANSFER_BUDGET,
+    )
+    .await;
+    let _source =
+        establish_known_source(&mut h, Arc::new(Mutex::new(SharedState::default()))).await;
+    h.observer.adjacent_factories = Some(Default::default());
+    if case == "disabled" {
+        h.observer
+            .configure_factory_observation(lay::desktop::LayoutBackend::Gnome);
+        assert!(h.observer.adjacent_factories.is_none());
+    }
+    let old = request_engine(&mut h, 57, "lay-ru").await.unwrap();
+    if case == "expired" {
+        // Keep the correct ticket and serial, expire only the pairing window.
+        let header = HeaderKey::from_zbus_header(
+            h.adapter.shared.connection_generation,
+            &factory_message_for_profile(57, "lay-ru").header(),
+        )
+        .unwrap();
+        h.observer.adjacent_factories.as_mut().unwrap().remember(
+            &header,
+            &IngressDisposition::Factory {
+                ticket: old.ticket,
+                expected_profile: profile("lay-ru"),
+            },
+            Instant::now(),
+        );
+    }
+    if case != "unbound" {
+        assert!(h
+            .adapter
+            .bind_factory_target(&old, engine_path(TARGET_PATH)));
+    }
+    if case == "focus" {
+        let msg = focus_out_id_message(99);
+        send_manually_observed_callback(&mut h, &msg, SOURCE_PATH, ENGINE_INTERFACE).await;
+    }
+    let serial = if case == "gap" { 59 } else { 58 };
+    let profile = if case == "other" { "lay-us" } else { "lay-ru" };
+    let next = request_engine(&mut h, serial, profile).await;
+    if matches!(case, "other" | "gap" | "focus" | "disabled" | "expired") {
+        assert!(next.is_err(), "{case}");
+        return;
+    }
+    let next = next.expect("the second reservation should supersede the idle first one");
+    assert_ne!(old.ticket, next.ticket);
+    assert!(!h
+        .adapter
+        .bind_factory_target(&old, engine_path(TARGET_PATH)));
+    assert!(h
+        .adapter
+        .bind_factory_target(&next, engine_path("/engine/last")));
+    {
+        let mut r = h.adapter.shared.reducer.lock().unwrap();
+        let pending = r.ticket.as_ref().unwrap();
+        assert_eq!(pending.id, next.ticket);
+        assert_eq!(pending.status, TicketStatus::Pending);
+        assert_eq!(Some(&pending.source_owner), r.owner());
+        assert_eq!(Some(&pending.source_activation), r.activation());
+        assert_eq!(pending.target_path, Some(engine_path("/engine/last")));
+        assert!(pending.source_seal.is_none());
+        assert!(r.consume().is_none());
+    }
+    assert!(request_engine(&mut h, 59, "lay-ru").await.is_err());
+}
+
 #[test]
 fn superseded_source_free_cannot_publish_its_stale_fence() {
+    for case in [
+        "bound", "unbound", "other", "gap", "focus", "disabled", "expired",
+    ] {
+        zbus::block_on(bounded(adjacent_factory_case(case)));
+    }
     zbus::block_on(bounded(async {
         let mut harness = bootstrap_harness_with_budget(NATIVE_TRANSFER_BUDGET).await;
         let stale_nonce = BarrierNonce(7_300);
