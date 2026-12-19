@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "90f53989de29ff610e9e8d13662543e3a5fa22684b76141373314e0e3516f409",
-  "manifest_fingerprint": "220544bc416b21440a6f4715b696e260d07ef2010fde5969cd158016a04ef5bf",
+  "graph_fingerprint": "6892963c699acf47cc823ad759731b7d445b54ded12fc53d321983140cf01c3f",
+  "manifest_fingerprint": "62df3ea14f3bfdaebde99cd09fdd51c8a62dc6b81bcc0958bb2976ad4c13572b",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -43,7 +43,7 @@
     "src/bin/lay_daemon/kde/firefox_replay_pacing.rs": "6c817f71228e8f0fee1da86e74160ebc105dac84c311c95e3056dc10a9678ae0",
     "src/bin/lay_daemon/kde/firefox_replay_receipt.rs": "56fa07bb555c6ae8380eb2695b4e118c18fbbebe3c9aab53277b1633281b7946",
     "src/bin/lay_daemon/kde/focus_observer.rs": "3182abdb13c9526003b209102639d8a4761501701c309d785c85d5d0b28ac8ce",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "adf461c85cefa93fa8a108f5919e324de50ba04b766dd4900abfcdb6c3ec94c0",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "f7093ea78900385e92d49d073453ceef3697f4bb2967ea8c7c31e45237430af0",
     "src/bin/lay_daemon/kde/focus_policy.rs": "0e4401d558ad8b931f61792ae6669881c04d4bd10f4b0b96ae4b78e60d47bc0c",
     "src/bin/lay_daemon/kde/layout.rs": "36fdd179985213cdbe1ff6ba93e0a81dae6203d20b7098fc286dc1ee50c18831",
     "src/bin/lay_daemon/kde/layout_handoff.rs": "6bcf33bac9d593b59ad0949ec4b341f6d222ae0152034081865f7e2a586087c3",

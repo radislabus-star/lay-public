@@ -1,0 +1,37 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "c3ec90ae41ee0b12585948cf5c95235894eb9d57",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "On the unmodified private KWin test bus, 14 direct tests pass. Under the normal read-only source sandbox all 14 fail on RequestName with the system session configuration because the DBus AppArmor policy query gets EROFS. Both versions start a fresh socket.",
+  "decision": "Use the existing test-only scripts/proof/ime-client/dbus.conf for the isolated process. Require the exact private socket in the mode 0700 test directory. Do not edit the config, system bus, AppArmor, worker sandbox, production observer, runtime or installers.",
+  "alternatives": [
+    "Changing host AppArmor or the worker namespace broadens access.",
+    "Masking errors or skipping private buses removes coverage."
+  ],
+  "verification": "Run all seven KWin IPC tests in each real consumer inside the ordinary sandbox and directly. Verify both private bus addresses and the complete source gate without the release wrapper.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td204-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td204",
+    "before": "Red receipts td204/red*.log and ipc.py on Mini, exact source attributed before the test-only change."
+  }
+}

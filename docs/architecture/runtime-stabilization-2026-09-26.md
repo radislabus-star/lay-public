@@ -4782,3 +4782,15 @@ Preflight [2026-12-19-dev-ime-warmup.json](decisions/2026-12-19-dev-ime-warmup.j
 
 Only dev package optimizations changed. Probe 15,582 → 1,726 ms. Actual concurrent Exact and L2 completed below 1.19 s twice on Mini with no deadline change. Isolated GNOME activation passed, its legacy lack of remote manual authority is still TD-176. Full source gate passed. No runtime authority changed.
 Evidence in `/home/ubu/.cache/lay/development/td203-20261219`. See the TD-203 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-204 · base c3ec90ae
+
+On the unmodified private KWin test bus, 14 direct tests pass. Under the normal read-only source sandbox all 14 fail on RequestName with the system session configuration because the DBus AppArmor policy query gets EROFS. Both versions start a fresh socket.
+Use the existing test-only scripts/proof/ime-client/dbus.conf for the isolated process. Require the exact private socket in the mode 0700 test directory. Do not edit the config, system bus, AppArmor, worker sandbox, production observer, runtime or installers.
+Run all seven KWin IPC tests in each real consumer inside the ordinary sandbox and directly. Verify both private bus addresses and the complete source gate without the release wrapper.
+Preflight [2026-12-19-private-kwin-ipc-test-bus.json](decisions/2026-12-19-private-kwin-ipc-test-bus.json). Evidence /home/ubu/.cache/lay/development/td204-20261219.
+
+## 2026-12-19 · TD-204 · Private KWin IPC tests
+
+Private KWin bus creation passes in ordinary development isolation for both consumers. The final gate accounted for 3,724 tests. This is a test-only fix. Desktop sessions and runtime authority did not change.
+Evidence in `/home/ubu/.cache/lay/development/td204-20261219`. See the TD-204 entry in docs/development/td121-core-experiments.md.

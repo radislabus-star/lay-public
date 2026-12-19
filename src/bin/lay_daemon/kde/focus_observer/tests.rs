@@ -299,9 +299,16 @@ impl PrivateBus {
         let runtime = PrivateRuntime::new();
         let address = format!("unix:path={}", runtime.0.join("bus").display());
         let output = std::fs::File::create(runtime.0.join("bus.log")).unwrap();
+        // A system session policy queries the read-only AppArmor filesystem
+        // inside the source test sandbox. Use the existing isolated test bus
+        // configuration with an explicit socket inside this test's 0700 dir.
         let process = std::process::Command::new("dbus-daemon")
             .args([
-                "--session",
+                concat!(
+                    "--config-file=",
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/scripts/proof/ime-client/dbus.conf"
+                ),
                 "--nofork",
                 "--print-address=1",
                 "--address",
@@ -322,11 +329,15 @@ impl PrivateBus {
                 bus.process.try_wait().unwrap().is_none(),
                 "private bus exited"
             );
-            if !std::fs::read_to_string(bus.runtime.0.join("bus.log"))
-                .unwrap()
-                .trim()
-                .is_empty()
-            {
+            let ready = std::fs::read_to_string(bus.runtime.0.join("bus.log")).unwrap();
+            if ready.ends_with('\n') {
+                let (bound, guid) = ready
+                    .strip_suffix('\n')
+                    .unwrap()
+                    .split_once(",guid=")
+                    .unwrap();
+                assert_eq!(bound, bus.address, "unexpected private D-Bus endpoint");
+                assert!(guid.len() == 32 && guid.bytes().all(|b| b.is_ascii_hexdigit()));
                 return bus;
             }
             assert!(Instant::now() < deadline, "private bus startup deadline");

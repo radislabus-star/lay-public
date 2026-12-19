@@ -7250,3 +7250,18 @@ The real dev engine 68301b4122783bdc reported ibus_startup_warmup.completed incl
 Independent review 9/10. Added actual test compiler-artifact.profile records (test-profile.json, Lay, SHA-256 and IME opt-level 0, debug assertions and overflow checks enabled). The dev optimization affects all Lay targets. No change to release or metrics. Full changed gate 3,724/3,724 fresh on Mini (b-changed.log).
 
 Receipts in `/home/ubu/.cache/lay/development/td203-20261219`. The user sessions, installed bytes and published version were left untouched.
+
+## 2026-12-19 · TD-204 · base c3ec90ae
+
+On the unmodified private KWin test bus, 14 direct tests pass. Under the normal read-only source sandbox all 14 fail on RequestName with the system session configuration because the DBus AppArmor policy query gets EROFS. Both versions start a fresh socket.
+Use the existing test-only scripts/proof/ime-client/dbus.conf for the isolated process. Require the exact private socket in the mode 0700 test directory. Do not edit the config, system bus, AppArmor, worker sandbox, production observer, runtime or installers.
+Run all seven KWin IPC tests in each real consumer inside the ordinary sandbox and directly. Verify both private bus addresses and the complete source gate without the release wrapper.
+Preflight [2026-12-19-private-kwin-ipc-test-bus.json](../architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json). Evidence /home/ubu/.cache/lay/development/td204-20261219.
+
+## 2026-12-19 · TD-204 · Private KWin IPC tests
+
+Same seven actual_ipc tests in each of lay-daemon and lay-ibus-engine. Before the edit, direct 14/14, ordinary hermetic sandbox 0/14. The daemon started, but the service could not request its name because the system bus config queried AppArmor through a read-only filesystem. The existing private test config is used with one exact --address in a test-owned 0700 directory. AppArmor mediation is disabled solely on this fixture bus by its existing config. Host bus, host policies and the production observer are unchanged.
+
+Review 9/10. After review, require the entire output line including a single 32-digit hexadecimal bus GUID. In both revisions 14/14 directly and 14/14 in the actual source sandbox. Both full development gates passed on Mini, without the release wrapper. Initial 3,724 fresh, final 3,607 fresh and 117 confirmed from unchanged units. Red, green, final logs, ipc.py, b-changed.log and c-changed.log record the comparisons.
+
+Receipts in `/home/ubu/.cache/lay/development/td204-20261219`. The user sessions, installed bytes and published version were left untouched.

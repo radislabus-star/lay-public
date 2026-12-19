@@ -1,11 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "4560f6ad3ac578b2052c2d17dabc4fb4e1e7ce46",
+  "base": "c3ec90ae41ee0b12585948cf5c95235894eb9d57",
   "components": [
-    "tooling"
+    "kde-focus"
   ],
-  "shared_paths": [
-    "Cargo.toml"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json"
 }

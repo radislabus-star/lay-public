@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797653893.0,
-    "ast_hash": "ea2a96b878967792bdf94358ffc7a52a",
+    "mtime": 1797656821.0,
+    "ast_hash": "a49decd3c73e06249af3ce95d635b5c4",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797655912.0,
-    "ast_hash": "8cf8d49f9722405879df9766b511748d",
+    "mtime": 1797656735.0,
+    "ast_hash": "2c29ce824f584830f16ca806f2c89542",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797655936.0,
-    "ast_hash": "05dc42db224115f461f63b1fc3cbc1f5",
+    "mtime": 1797656748.0,
+    "ast_hash": "0ca390a89f4160eb81cd93e1959a743e",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797655936.0,
-    "ast_hash": "27954456871d91bc6a8c39abec662182",
+    "mtime": 1797656748.0,
+    "ast_hash": "0519b2c8d7aad358bd22188a2428a06d",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797655912.0,
-    "ast_hash": "9f1ff409b47ef2080384255eeb50dd49",
+    "mtime": 1797656735.0,
+    "ast_hash": "faaec1179be46be3a23a2e410815d9bf",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797655936.0,
-    "ast_hash": "9ec2fecdca5348ef1533595c7f7f0694",
+    "mtime": 1797656748.0,
+    "ast_hash": "a3c62e52a2802377c0420b41f237f79c",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9945,8 +9945,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/focus_observer/tests.rs": {
-    "mtime": 1797629353.798421,
-    "ast_hash": "651abaf513e6b8459bf9edcd16d8c417",
+    "mtime": 1797657433.0,
+    "ast_hash": "6235e978034e2527dfceba41ab1daf81",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/layout.rs": {
@@ -11295,8 +11295,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json": {
-    "mtime": 1797655936.0,
-    "ast_hash": "b59420b4bed073dfbfaa5ef7cf1b177a",
+    "mtime": 1797656735.0,
+    "ast_hash": "df9ded63ef6257b783a11920336c9d83",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json": {
+    "mtime": 1797656748.0,
+    "ast_hash": "9b03ab41c2dc0c8ae2a408418861a659",
     "semantic_hash": ""
   }
 }

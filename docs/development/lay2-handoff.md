@@ -1,3 +1,8 @@
+## 2026-12-19 · TD-204 · Private KWin IPC tests
+
+Приватная тестовая шина KWin. В обычной песочнице до исправления 0/14, после 14/14, напрямую 14/14. Изменён только запуск шины в тестах. Рабочий KWin и системная политика сохранены.
+Next TD-212. TD-205–211 were previously closed. Preserve full discovery and prove per-target invalidation.
+
 ## 2026-12-19 · TD-203 · Development engine startup
 
 В частных сеансах Mini отладочный IME 68301b41 запустился в Plasma XRDP и GNOME Wayland. В Plasma реальный прогрев Exact и L2 занял 1,187 и 1,188 с при прежнем лимите 5 с. Открытый отказ самого жеста в GNOME учтён в TD-176.
