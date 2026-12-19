@@ -7769,3 +7769,203 @@ shell and Python entrypoints and their tests. The Rust suite and any
 physical release checks are separate. Receipts in
 /home/ubu/.cache/lay/development/td223-20261219-9swVgQku/evidence and /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td223.
 The original red223.log and diagnose223 on the worker are in td222.
+
+## 2026-12-19 · firefox-sealed-pair-cycle · preflight 7ce61573
+
+TD-224 and TD-225, Plasma X11 XRDP Firefox. On the isolated baseline td186-firefoxb-probe221, the first manual undo restored each pair but neither repeat had an intervening final surrounding callback. td186-context-probe221 and td186-contextb-probe221 lost their initial receipt on a prefix-only delete after Reset. The observed four characters matched the prefix of a 16-character target. No evidence that granting KnownStart or repeating a layout projection is justified.
+
+Reuse only the current sealed two-word correction and its existing recorded inverse. Match one exact surviving prefix after the same authenticated Reset, then require a fresh exact full result. For a manual cycle bind the existing KDE field receipt and Firefox observation to the same focused non-sensitive field, token, lease, epoch, revision and complete tail. Alternate only the two verified physical plans through the shared request slot in committed_tail.rs. No change to ordinary Space, Backspace, layout, candidate generation, rank, delivery, verifier, GNOME, Chrome or other client behavior. No renewed learning on later manual returns. Limit to the existing stock XRDP Firefox proof and one optional field read on an explicit gesture with the original deadline. Preserve old records' TTL. No new cache, model reads or polling. Extra cost is limited to matching one bounded suffix and recording the already selected action. Retire on stale evidence, focus, selection, partial failure or changed field. Remove the paired branch and its tests together if any unrelated range or new target can be applied.
+
+Reproduce both losses with existing tests before enabling the branches. Check exact and different prefix, stale revisions, selection, changed activation, sealed action direction, unchanged one-word controls. Compare private Firefox two-pair and two prefix runs, controls for active typing, Space, Backspace, Tab and held Shift, plus the active-word lane and complete affected source suite. No release or actual session modifications. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json`.
+
+Map @7ce61573 src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs → observe_pair_result → src/bin/lay_ibus_engine/committed_tail.rs → stage_kde_correction_return → src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs
+Mini private Plasma X11, adopted 186-context actor with four independent lines and three gestures. Compare the same 224-cycle before and after the patch and retain the original 186-firefoxb controls. Engine 7b7bcd26 from TD-222 and V9/V90. Verify that only the second manual action needs a new exact field read in the missing notification case. No ordinary prefix grants start authority.
+
+TD-224/225 before the candidate. td224-cycle-base224, checksum cd9f6af7 for the private actor, four declared and recorded text rows, 0/4. The first three restored the original pair before failing the repeat. The fourth reported a 4-character prefix, then the exact full result of 16, and refused the first inverse. A completed RPC did not establish field change. The two extended test identities both failed first on the missing proofs, then passed. The candidate binds the origin and full expected suffix, rejects a changed field on re-arming, and shares the existing request and verifier. Check the release-profile private actor only after the source gate.
+
+### TD-226 and TD-227 · next discriminating observations on Mini
+
+Map @7ce61573 src/bin/lay_ibus_engine/kde/layout_sync.rs → src/bin/lay_ibus_engine/window_interaction/observation.rs → src/bin/lay_ibus_engine/kde/correction_return.rs → src/bin/lay_ibus_engine/kde/firefox/presentation.rs
+TD-226 baseline 3469aa866a00, td174-215stress-f-off row 11, SHA-256
+646a3e9393f3b8e4abc8134b84a655ae2cbcc27751d20d84f3e9a00528a9f6a9.
+The analyzer could not classify WITNESS. The independent PILOT-SSI record
+shows the old US engine 41, no field or key event for intermediate RU
+engine 42, then a 7/7 SSI with a trailing NBSP on RU 43 before the first
+manual pair. The two transfer_ready records had revocation 114. The
+first receipt is revoked on a second transfer. The old observation never
+proves an exact inverse in that receiver. The successful plain controls
+at rows 3 and 7 also saw in_flight_context_conflict, so that diagnostic
+alone cannot distinguish failure. The daemon already selects the alias
+before notifying the private XRDP listener. The IME selects the KDE group
+first. Do not copy the daemon order without checking token invalidation.
+The private 226-wire actor preserves stress.py's 12 trials, delays and DOM
+checks and adds the passive IBus records including factory operations.
+
+Map @7ce61573 src/bin/lay_ibus_engine/window_interaction/observation.rs → acknowledge_owned_space_boundary → src/bin/lay_ibus_engine/tail_memory.rs
+TD-227 baseline 543fa7d46832, td219-slow-pace219, two failed rows.
+The DOM has ASCII Space before the word and NBSP at the end. Row one
+reported nine key presses, including the closing Space, and an armed
+9-character suffix. The next revision is 16/16 and current, with no
+selection or prior-erasure echo. Compare raw SSI versus the DOM and
+the final Reset/release order with the 227-wire actor. No change to
+the scope of accepted whitespace or the verifier is inferred from length.
+Both actors derive from the existing 219-slow sandbox with separate
+temporary profiles and no access to the user session.
+
+TD-224 and TD-225 follow-up after the 4a00f6ed0f06 Mini run. td224-cycle-a224 improved 0/4 to 3/4 with td186-firefoxb-a224 8/8 and td186-context{,b}-a224 2/2. Cycle row four logged a new matched activation Reset, 4/4 prefix then 16/16 exact result on the manual dispatch. The original origin could no longer match. Review found a prior contrary real callback could be hidden by the 500 ms settle window. Limit the shared observation.rs change to forwarding an already matched reset and passing the same pending result by mutable reference to the existing KDE receipt. Reject any other intermediate result permanently for this return and never rebind on a second reset. Keep the existing empty sentinel for ordinary pairs. Require the established KDE XRDP Firefox client predicate for nonempty prefix receipts. Consume matching manual feedback even if a repeated pair loses its pin. Preserve all other observations, delivery, timers, word authority and postcondition handling. Verify a selected or foreign callback followed by the expected text, unsupported KDE, repeated Reset and exact third gesture before accepting this change.
+
+TD-224 review follow-up, Mini $X/td224/b candidate. The reviewer found that removing
+the staged entry can lift shift.rs's pending dispatch barrier during the settle
+window. Confirm rejection between two callbacks and retain an inert dispatch
+with no repeat proof after a contradiction or two matched resets. Add one
+and two real Reset calls to the existing isolated test with a pinned field
+fixture. The fixture supplies no input token, text, binding or gesture.
+No added paths or changes to shared admission or the settle deadline.
+
+### TD-226 and TD-227 · controlled delay and activation probes
+
+Prior worker 4a00f6ed0f06, files under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/seq/.
+The 226-wire-evidence226 run passed 9/12. Its three losses are all the
+second Double Shift inside iframe-rich with a deliberate extra 650 ms.
+The first gesture in plain passed in all three trials, including 320 ms
+lead. Preserve the historical failure of the first gesture separately.
+The 227-wire-evidence226 run failed 2/2 on the second gesture after Tab.
+PILOT-SSI under the same private run records exactly the right 16 input
+characters ending in U+00A0 on receipt, 1002 and 1014 ms after Reset.
+On 226-wire all rich and plain returns with NBSP and 319–331 ms succeeded,
+three slow iframe-rich returns with NBSP and 973–981 ms failed, three
+slow textarea controls with U+0020 succeeded. The replay timeout is 700 ms.
+Hypothesis for the two slow cases is that the full field arrives after
+the replay has expired and the ordinary literal comparison rejects the new
+last separator. Before changing behavior, compare the same two Firefox
+editors, two actions and two delays, then run only the original plain
+and textarea input patterns with the 320 ms lead to separate the first
+gesture. New actor hashes 227-delay 9f72c1fdedd0c36ec0cf04d807b7c177e9ce4ddcb7171ee41c722220f20c63b4
+and 226-collision 4a2b13d19fe3375ec831930f178beb5a97f4b7c531f75c0dc32865114e6555e2.
+Verify the actual on-wire gaps. No relaxation of expired handoffs is assumed.
+
+TD-244 setup using $X/stress244.py SHA-256
+0a3b8a505a5dfab8c4bae1b381c5dc9d7d6e0d06b53b095c7379b8c6d7894f76.
+The two former failures took 1.035 and 0.569 seconds respectively. The
+first test puts nine independent fixtures under one one-second budget.
+The second shares that budget across eight editors and additionally checks
+that polling the handler returns Pending before the canonical observer.
+Determine which condition fails under contention. Use the verified private
+launcher from TD-238 and separate per-process homes, run just the two alone
+then three 20-process groups with the 18 longest successful neighbors on
+the same binary. A timeout does not establish a product fault.
+
+TD-242 source inspection @7ce61573. Both identical assertions have been
+present together since at least 50c4303a. active_composition_gate_text
+already covers the prefix and a matching single word with known layout.
+The missing independent control is the same active word with no usable tail
+and unknown layout. Keep both registered identities and the separate
+compilation targets for the other 33 pairs.
+
+TD-224 and TD-225 second pass, b58497f7b0f87e1b593f434291a99a771a86175ef62f0c635369dce03f8320d1.
+First review 6/10 and 7/10, corrected missing client isolation and mismatch
+retention. The added negative tests reproduced prefix_unsupported and
+callback_selection on the initial patch. After repair both complete test
+groups passed, including three manual actions and missing Firefox pin.
+The second static review (8/10 and 9/10 respectively) confirmed both fixes
+and recommended the two additional callback controls recorded above. It
+began before completion of the second full lane. Only accept results
+after the full lane and the extra controls pass.
+Mini active-word 14/14, check-pj_rgapl 3726 executed, 0 reused, PASS.
+The private Plasma XRDP standard text component in td224-cycle-b224 gave
+4/4 (first patch 3/4, initial 0/4), matching complete text, one separator,
+caret and ru mode after each Space, undo, redo and undo again. Four Space
+responses median 13.58 ms, p95 and max 13.97 ms. Twelve gestures median
+41.30 ms, p95 and max 42.41 ms. Two normal prefix checks 2/2 and the
+separate eight Firefox controls 8/8. Field observations under
+/home/ubu/.cache/lay/development/td224-20261219-pjcQQWeN/native. The standalone analyzer does not classify the new
+trace rows. These private results rely on the actor's explicit observed
+fields. This is diagnostic development evidence only.
+
+### TD-226 and TD-227 · same-field time controls, TD-244 · CPU controls
+
+Plasma X11 XRDP, b58497f7b0f8. `td227-delay-contrast227`, four identical
+field/action comparisons. At 110 ms 4/4 passed. At 800 ms all 4 failed
+on the second gesture, both after Space autocorrection (DS05) and after
+Tab on the second word (TAB02), in rich and iframe-rich. The DOM and
+the input bus both have the correct entire first result. On the slow
+rows the first final snapshot was 1009, 1005, 1008 and 1003 ms after
+Reset. The last separator alone differed from the sent Space.
+`td226-collision-contrast227` 8/8 at 320 ms typing lead, plain and
+textarea with two gestures, no duplicate adjacent SetGlobalEngine alias
+in 32 requests. No proof of the old activation race being solved.
+Keep TD-226 open. Do not equate delayed second gestures with that first
+gesture. Receipts under /home/ubu/.cache/lay/development/td224-20261219-pjcQQWeN/native/tools-1219/seq/.
+
+TD-244 on the same revision, executable e7729fc302570048. The two
+named tests passed 2/2 on one worker (0.862 s). With 18 long neighbors
+on 20 independent processes all three groups passed 20/20 (13.236,
+13.671 and 12.988 s). The old failures occurred under a different order.
+Next compare their actual original neighbors with the saved task order.
+Receipt /home/ubu/.cache/lay/development/td224-20261219-pjcQQWeN/evidence/fresh244/.
+Do not lengthen the runtime deadline or mark the stress failures fixed.
+
+TD-243 Linux dictionary check, identical on T480 and Mini. Among lowercase
+3-letter projections of the existing common Russian and short-function
+word sets, the two English collisions in the host files are `ult` (bare
+Hunspell entry only) and `tot` (inflected Hunspell and plain dictionary).
+Other frequencies give control pairs such as `dbl` and `вид`. This is
+evidence for a comparison, not a rule for responding to less common words.
+
+TD-244 retained control. $X/order244.py fingerprint
+0199ff2e336bc5969540d29e5e2ae4187a222d8022f343453311f13ae1ee034c
+reuses the verified launcher and original 282 ordered identifiers, including
+the two cases formerly failing at zero-based rows 27 and 86. Keep failures
+with their private logs. On the final TD-224/225 candidate, compare the
+standard isolated 186-controls on Firefox and 186-chromeb on Chrome to
+the saved pre-change observations to check the scope of the common call.
+
+### TD-224 and TD-225 · Firefox Plasma X11 XRDP · 2026-12-19
+
+Private Mini, base 7ce61573, decision
+[firefox-sealed-pair-cycle](../architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json).
+The existing Space correction owns the sealed pair. A verified manual return
+can alternate that pair only after observing the actual whole field,
+including unchanged prefix, end caret and no selection. Only a pinned
+Firefox X11 XRDP receipt can pass the nonempty intermediate prefix after
+one authenticated Reset. A conflicting callback or repeated reset destroys
+the repeat proof. The pending dispatch still blocks a second edit until
+settlement. No learning is repeated by a replay. No new mutation authority,
+transport, timeout, model or configuration change.
+
+Private build 9a5e3a585a81d44e460d840f3c0e5db97bccdfb0dcdde7be86eefad058d55a6a.
+Initial implementation 0/4 → 3/4. Both follow-up builds reached 4/4
+through Space and three consecutive undo/redo/undo gestures. Last run
+`td224-cycle-c224` checked both pairs with and without a preceding word,
+preserving cursor, text and ru layout at all 16 observations. Space
+median 13.33 ms, p95 and max 13.82 ms over four samples. Double Shift
+median 40.50 ms, p95 and max 42.58 ms over twelve. The separate
+`td186-firefoxb-c224` and `td186-context{,b}-c224` controls passed 8/8
+and 2/2. Private driver checks the live field even where the generic trace
+analyzer marks a row unknown. No user desktop, new installation, general
+browser certification or publication.
+
+Focused tests reproduced the mismatches and the unblocked gesture during
+a pending selection. The final focused run includes a single and a double
+Reset, third gesture, changed field, intervening selection, expired record,
+withdrawn lease, missing origin and negative adjacent cases. Both groups
+passed. Active-word 14/14. Mini check-gu31r2kq verified 3726 results,
+3261 fresh and 465 reused. Evidence /home/ubu/.cache/lay/development/td224-20261219-pjcQQWeN/
+under evidence and native. Static review TD-224 6→8/10 and TD-225 7→9/10,
+followed by the extra tests and pending-dispatch fix.
+
+TD-244. On Mini Rust executable 15b3bbe26a8f53e7 the exact original
+282-test selection passed 282/282 on 20 workers in 15.726 s. The order
+and group alone are not sufficient to reproduce the earlier scheduling
+failures. The small repeated group also passed without source edits.
+The original red logs remain evidence. No deadline, scheduler or production
+code has been changed for this task.
+
+Adjacent controls, 9a5e3a585a81. On the same Firefox profile DS05 and
+held Shift passed. Three fixed TAB01/02/03 checks were blocked, showing
+«проверить» instead of «проверка» as on the baseline. The independent
+pre-existing «проверить» variant passed 3/3 including the following key.
+Keep both totals. Chrome SPC03 preserved its existing 2/8, including
+the refusal before delivery at pair_scope_missing. Checking the repeat
+in Firefox gives no evidence that the first correction works in Chrome.
+Private receipts td186-{controls,alt,chromeb}-cross224 under the same directory.

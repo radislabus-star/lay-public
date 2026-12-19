@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7ce61573f57a7feabf3b76516b77dc5902d8083f",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "reason": "TD-224 and TD-225, Plasma X11 XRDP Firefox. On the isolated baseline td186-firefoxb-probe221, the first manual undo restored each pair but neither repeat had an intervening final surrounding callback. td186-context-probe221 and td186-contextb-probe221 lost their initial receipt on a prefix-only delete after Reset. The observed four characters matched the prefix of a 16-character target. No evidence that granting KnownStart or repeating a layout projection is justified.",
+  "decision": "Reuse only the current sealed two-word correction and its existing recorded inverse. Match one exact surviving prefix after the same authenticated Reset, then require a fresh exact full result. For a manual cycle bind the existing KDE field receipt and Firefox observation to the same focused non-sensitive field, token, lease, epoch, revision and complete tail. Alternate only the two verified physical plans through the shared request slot in committed_tail.rs. No change to ordinary Space, Backspace, layout, candidate generation, rank, delivery, verifier, GNOME, Chrome or other client behavior. No renewed learning on later manual returns. Limit to the existing stock XRDP Firefox proof and one optional field read on an explicit gesture with the original deadline. Preserve old records' TTL. No new cache, model reads or polling. Extra cost is limited to matching one bounded suffix and recording the already selected action. Retire on stale evidence, focus, selection, partial failure or changed field. Remove the paired branch and its tests together if any unrelated range or new target can be applied. TD-224 and TD-225 follow-up after the 4a00f6ed0f06 Mini run. td224-cycle-a224 improved 0/4 to 3/4 with td186-firefoxb-a224 8/8 and td186-context{,b}-a224 2/2. Cycle row four logged a new matched activation Reset, 4/4 prefix then 16/16 exact result on the manual dispatch. The original origin could no longer match. Review found a prior contrary real callback could be hidden by the 500 ms settle window. Limit the shared observation.rs change to forwarding an already matched reset and passing the same pending result by mutable reference to the existing KDE receipt. Reject any other intermediate result permanently for this return and never rebind on a second reset. Keep the existing empty sentinel for ordinary pairs. Require the established KDE XRDP Firefox client predicate for nonempty prefix receipts. Consume matching manual feedback even if a repeated pair loses its pin. Preserve all other observations, delivery, timers, word authority and postcondition handling. Verify a selected or foreign callback followed by the expected text, unsupported KDE, repeated Reset and exact third gesture before accepting this change.",
+  "alternatives": [
+    "Lifting the multiword veto on every undo could authorize an unrelated pair and would still lack the physical receipt.",
+    "A new rewriter or inferred field would bypass the verified Space decision and the client identity."
+  ],
+  "verification": "Reproduce both losses with existing tests before enabling the branches. Check exact and different prefix, stale revisions, selection, changed activation, sealed action direction, unchanged one-word controls. Compare private Firefox two-pair and two prefix runs, controls for active typing, Space, Backspace, Tab and held Shift, plus the active-word lane and complete affected source suite. No release or actual session modifications.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td224-20261219-pjcQQWeN"
+  }
+}

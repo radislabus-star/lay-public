@@ -1,15 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "8260249ed972139fcfed4fa24251c4027b4f841c",
+  "base": "7ce61573f57a7feabf3b76516b77dc5902d8083f",
   "components": [
-    "tooling"
+    "kde-common"
   ],
   "shared_paths": [
-    "scripts/l2-package-contract.sh",
-    "scripts/resolve-l2-package.sh",
-    "scripts/test-install-release-binaries.sh",
-    "install.sh",
-    "tests/test_auto_update.py"
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-install-productive-pair.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json"
 }

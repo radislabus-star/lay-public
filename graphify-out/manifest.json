@@ -850,8 +850,8 @@
     "semantic_hash": "562af74b70d3d9a2ef9b8fe78fb73ccf"
   },
   "src/bin/lay_ibus_engine/committed_tail.rs": {
-    "mtime": 1797629353.8024578,
-    "ast_hash": "ea18c2a521fbe5d840e8196661d675da",
+    "mtime": 1797683990.0,
+    "ast_hash": "d52f566b2c4df57ec46001989b4aead5",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/composition_commit.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797683174.0,
-    "ast_hash": "b07173faf8b877a7578a23940c00ec58",
+    "mtime": 1797685226.0,
+    "ast_hash": "ba046d581b0c1f657c15d45b42f1c77a",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797683150.0,
-    "ast_hash": "9e0e661fb874aaf869f32bf7add2ceff",
+    "mtime": 1797683729.0,
+    "ast_hash": "b01df25a6628b51d6b68c82c8a40f858",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5740,8 +5740,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/observation.rs": {
-    "mtime": 1797652893.0,
-    "ast_hash": "2718688ef5d7b1feea29f6a0b91b9c5a",
+    "mtime": 1797685071.0,
+    "ast_hash": "99b3c5542138b916df2a79cdfa31e9f9",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/tests.rs": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797683717.0,
-    "ast_hash": "2c8845a3726aabb17f9ba670c3aa7078",
+    "mtime": 1797686964.0,
+    "ast_hash": "30d9f5ab05f69c5dd717da489824b784",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797683717.0,
-    "ast_hash": "d0ab445687b4fe765b513655189d6258",
+    "mtime": 1797686964.0,
+    "ast_hash": "42a0837881b0a81eb3b0588a7c0fa12b",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7450,8 +7450,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs": {
-    "mtime": 1797678055.0,
-    "ast_hash": "972d03a6f71916fc40bfedfee126083d",
+    "mtime": 1797685307.0,
+    "ast_hash": "c4497d392a9461a78cb0c6b5c31d6f73",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-revoked-native-acquisition-retirement.json": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797683150.0,
-    "ast_hash": "3b90f0c6b7ce1f147bcbabd52d065467",
+    "mtime": 1797683729.0,
+    "ast_hash": "4ead6154e525761c09ede199832a21fe",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8205,8 +8205,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
-    "mtime": 1797681818.0,
-    "ast_hash": "296204412514409c67ffbb2d33e727be",
+    "mtime": 1797685307.0,
+    "ast_hash": "bf817c2be3a833f0e23d57fe67441582",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-native-text-notification.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797683566.0,
-    "ast_hash": "b79c15002ec4a7d62cf2a9c3df9a4125",
+    "mtime": 1797685000.0,
+    "ast_hash": "9747d0132203e05b0fa97ae4068f61ec",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10730,8 +10730,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/correction_return.rs": {
-    "mtime": 1797662866.0,
-    "ast_hash": "0b25e860494f206e4ad10d00715263a3",
+    "mtime": 1797685086.0,
+    "ast_hash": "b2502bd65f8c7e4ebeafdb7e8e984d1d",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/empty_layout.rs": {
@@ -11245,8 +11245,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs": {
-    "mtime": 1797662866.0,
-    "ast_hash": "47e9bbd28bdb4a1af8855bfa35747a25",
+    "mtime": 1797684075.0,
+    "ast_hash": "06d209117bd4ae9ac09e98219bc821a8",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-firefox-layout-return.json": {
@@ -11290,8 +11290,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs": {
-    "mtime": 1797653837.0,
-    "ast_hash": "e378e8b1c7ccf57b2760fd80c68ff51b",
+    "mtime": 1797686141.0,
+    "ast_hash": "d83620427a3f263351379d0d8a5e618d",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json": {
@@ -11377,6 +11377,11 @@
   "docs/architecture/decisions/2026-12-19-install-productive-pair.json": {
     "mtime": 1797683566.0,
     "ast_hash": "8c7f5667466aa5cc6f6f4a135613ba55",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json": {
+    "mtime": 1797685000.0,
+    "ast_hash": "7a8abf7109a34d4cd6125154788e4f0d",
     "semantic_hash": ""
   }
 }

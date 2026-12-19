@@ -248,7 +248,7 @@ impl FieldReceipt {
             && self.revision < engine.client_context.surrounding_observation_revision
     }
 
-    pub(crate) fn unobserved_firefox_return(
+    pub(crate) fn firefox_origin_at_current_revision(
         &self,
         engine: &LayIbusEngine,
     ) -> Option<&FirefoxReturn> {
@@ -589,15 +589,34 @@ impl LayIbusEngine {
         if self.config.active_layout_backend() != LayoutBackend::Kde
             || self.atomic.active
             || record.transition != ObservedSystemTransition::Correction
-            || record.boundary_forward_action.is_some()
             || record.recorded_boundary_precondition.is_some()
             || record.atomic_submission_proven
         {
             return;
         }
+        let pair = record.boundary_forward_action.is_some();
+        // Suppress duplicate learning for a matching manual replay even
+        // when the next field pin is no longer available.
+        let manual_feedback = pair
+            && record.kde_repeat.is_some()
+            && self
+                .committed_tail
+                .pending_visible_postcondition
+                .as_mut()
+                .is_some_and(|d| {
+                    d.feedback
+                        .take_if(|f| {
+                            f.original == record.replacement && f.replacement == record.original
+                        })
+                        .is_some()
+                });
+        if pair && !self.stock_pair_client() {
+            return;
+        }
+        let expected_words = if pair { 2 } else { 1 };
         let ru = self.layout_gesture.layout_is_ru;
         if [&record.original, &record.replacement].iter().any(|text| {
-            text.split_whitespace().count() != 1
+            text.split_whitespace().count() != expected_words
                 || lay::keyboard::preferred_layout_for_text(text, ru) != ru
         }) {
             return;
@@ -637,6 +656,39 @@ impl LayIbusEngine {
         {
             return;
         }
+        if pair {
+            let Some(prefix) = record.visible_tail.strip_suffix(&record.original) else {
+                return;
+            };
+            let Some(current) = firefox.as_deref() else {
+                return;
+            };
+            if record.kde_repeat.as_ref().is_some_and(|receipt| {
+                !matches!(&receipt.source, FieldSource::Surrounding(Some(previous))
+                    if previous.field == current.field && previous.token == current.token
+                        && previous.layout == current.layout)
+            }) || dispatch.native_document.is_some()
+                || dispatch
+                    .expected_external_snapshot
+                    .as_ref()
+                    .is_none_or(|s| {
+                        s.text != dispatch.expected_suffix
+                            || s.has_selection()
+                            || s.cursor_pos as usize != s.text.chars().count()
+                    })
+                || dispatch.space_boundary_commit.is_some()
+                || dispatch.expected_suffix.strip_suffix(&record.replacement) != Some(prefix)
+                || (!manual_feedback
+                    && !dispatch.feedback.as_ref().is_some_and(|feedback| {
+                        feedback.original == record.original
+                            && feedback.replacement == record.replacement
+                    }))
+            {
+                return;
+            }
+            // A manual repetition has no new automatic correction to learn.
+            dispatch.feedback = None;
+        }
         record.visible_tail.clone_from(&dispatch.expected_suffix);
         record.kde_repeat = Some(FieldReceipt {
             focus: self.client_context.focus_serial,
@@ -648,6 +700,12 @@ impl LayIbusEngine {
                 None => FieldSource::Surrounding(firefox),
             },
         });
+        if pair {
+            record.kde_pair = record
+                .kde_repeat
+                .as_ref()
+                .and_then(boundary_return::PairReceipt::manual);
+        }
         dispatch.kde_correction_return = Some(Box::new(record));
     }
 

@@ -2573,6 +2573,13 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
     let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
     for variant in [
         "exact",
+        "prefix",
+        "prefix_unsupported",
+        "prefix_empty_sentinel",
+        "manual_prefix",
+        "manual_prefix_twice",
+        "other_prefix",
+        "partial_prefix",
         "no_reset",
         "again",
         "gnome",
@@ -2590,7 +2597,13 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
             let (h, e) = compose_owned_word_with_initial_snapshot(None, 41).await;
             let (mut h, mut e) = commit_owned_space(h, e).await;
             e.config.layout_backend = if variant == "gnome" { "gnome" } else { "kde" }.into();
-            let text = forward.to_text();
+            let prefix = if variant.contains("prefix") {
+                "они "
+            } else {
+                ""
+            };
+            let full = format!("{prefix}{}", forward.to_text());
+            let text = full.as_str();
             let cursor = text.chars().count() as u32;
             e.committed_tail.buffer = text.into();
             assert!(e.publish_tail_handoff());
@@ -2598,7 +2611,7 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                 std::time::Instant::now(),
                 Some(PendingSystemOutcomeFeedback {
                     original: forward.from_text().into(),
-                    replacement: text.into(),
+                    replacement: forward.to_text().into(),
                     source: VisibleTailSource::ImeCommittedTail,
                     kind: SystemOutcomeKind::Correction,
                 }),
@@ -2606,6 +2619,64 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                 crate::engine::SurroundingTextSnapshot::new(text.into(), cursor, cursor),
             );
             e.remember_pending_ime_boundary_undo(forward.clone());
+            if variant.starts_with("manual_") {
+                let record = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
+                let inverse = lay::text_edit::plan_recorded_boundary_inverse(&forward).unwrap();
+                e.committed_tail.buffer = format!("{prefix}{}", inverse.to_text());
+                assert!(e.publish_tail_handoff());
+                e.layout_gesture.layout_is_ru = true;
+                e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                    std::time::Instant::now(),
+                    Some(PendingSystemOutcomeFeedback::from_winner(
+                        VisibleTailSource::ImeCommittedTail,
+                        &inverse,
+                    )),
+                    None,
+                    crate::engine::SurroundingTextSnapshot::new(
+                        e.committed_tail.buffer.clone(),
+                        cursor,
+                        cursor,
+                    ),
+                );
+                e.stage_test_firefox_pair(record);
+                assert!(e
+                    .committed_tail
+                    .pending_visible_postcondition
+                    .as_ref()
+                    .unwrap()
+                    .kde_correction_return
+                    .is_some());
+                actual_reset(&mut h, &mut e, 177003, false).await;
+                if variant == "manual_prefix_twice" {
+                    actual_reset(&mut h, &mut e, 177004, false).await;
+                }
+                cycle09_surrounding_receipt(&mut h, &mut e, prefix, 4, 4).await;
+                assert!(!e.stock_boundary_inverse_is_current());
+                let expected = format!("{prefix}{}", inverse.to_text());
+                cycle09_surrounding_receipt(&mut h, &mut e, &expected, cursor, cursor).await;
+                assert_eq!(
+                    e.stock_boundary_inverse_is_current(),
+                    variant == "manual_prefix",
+                    "{variant}"
+                );
+                return;
+            }
+            if variant.contains("prefix") {
+                let proof =
+                    crate::kde::correction_return::boundary_return::PairReceipt::capture_for_client(
+                        &e,
+                        "должн ыбыть ",
+                        forward.to_text(),
+                        |_| variant != "prefix_unsupported",
+                    );
+                e.shared
+                    .lock()
+                    .unwrap()
+                    .pending_auto_undo
+                    .as_mut()
+                    .unwrap()
+                    .kde_pair = proof;
+            }
             assert!(!e.stock_boundary_inverse_is_current());
             if variant != "no_reset" {
                 actual_reset(&mut h, &mut e, 177001, false).await;
@@ -2617,7 +2688,15 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
             if variant == "missing" {
                 e.committed_tail.pending_visible_postcondition = None;
             }
-            cycle09_surrounding_receipt(&mut h, &mut e, "", 0, 0).await;
+            let remaining = match variant {
+                "prefix_empty_sentinel" => "",
+                "other_prefix" => "мы  ",
+                "partial_prefix" => "он",
+                _ => prefix,
+            };
+            let pos = remaining.chars().count() as u32;
+            cycle09_surrounding_receipt(&mut h, &mut e, remaining, pos, pos).await;
+            assert!(!e.stock_boundary_inverse_is_current());
             if matches!(variant, "different" | "early" | "selected") {
                 let s = if variant == "different" {
                     "должны быть!"
@@ -2650,10 +2729,10 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
             }
             assert_eq!(
                 e.stock_boundary_inverse_is_current(),
-                variant == "exact",
+                matches!(variant, "exact" | "prefix" | "prefix_empty_sentinel"),
                 "{variant}"
             );
-            if variant == "exact" {
+            if matches!(variant, "exact" | "prefix" | "prefix_empty_sentinel") {
                 assert!(!e.context_word_is_known());
                 let undo = e.take_pending_ime_auto_undo().unwrap();
                 assert_eq!(undo.original, "должн ыбыть ");

@@ -77,7 +77,7 @@ impl LayIbusEngine {
         let origin = record
             .kde_repeat
             .as_ref()?
-            .unobserved_firefox_return(self)?;
+            .firefox_origin_at_current_revision(self)?;
         let expected = pending.expected_external_snapshot.as_ref()?;
         if !self.client_context.surrounding_text_callback_observed
             || !self.stock_return_document()
@@ -87,7 +87,9 @@ impl LayIbusEngine {
             || pending.feedback.is_some()
             || pending.space_boundary_commit.is_some()
             || pending.native_document.is_some()
-            || record.replacement != pending.expected_suffix
+            || (record.replacement != pending.expected_suffix
+                && !(record.boundary_forward_action.is_some()
+                    && pending.expected_suffix.ends_with(&record.replacement)))
             || record.visible_tail != expected.text
             || self.committed_tail.buffer != expected.text
             || expected.text != pending.expected_suffix
@@ -236,6 +238,6 @@ impl LayIbusEngine {
         }
         self.observe_document_snapshot(Some(actual));
         self.observe_visible_postcondition() == OutcomeProof::ExistingPostconditionConfirmed
-            && self.stock_spelling_repeat_is_current()
+            && (self.stock_spelling_repeat_is_current() || self.stock_boundary_inverse_is_current())
     }
 }

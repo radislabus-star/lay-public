@@ -7000,6 +7000,7 @@ impl WindowInteraction {
                 });
                 if let Some(current) = post_reset_token.as_ref() {
                     engine.record_kde_autocorrection_reset(current);
+                    engine.record_firefox_pair_reset(current);
                     if let Some(effect) =
                         engine.client_context.managed_commit_snapshot_floor.as_mut()
                     {
@@ -7570,7 +7571,7 @@ impl LayIbusEngine {
                 &pending.expected_suffix,
             ),
         };
-        self.observe_pair_result(&pending, observed == SurroundingSnapshotMatch::Exact);
+        self.observe_pair_result(&mut pending, observed == SurroundingSnapshotMatch::Exact);
         let status = if matches!(
             observed,
             SurroundingSnapshotMatch::Exact | SurroundingSnapshotMatch::TrailingBoundaryElided

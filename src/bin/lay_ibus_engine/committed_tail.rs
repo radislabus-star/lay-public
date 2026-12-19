@@ -1392,13 +1392,18 @@ impl LayIbusEngine {
             request = request.with_ime_projection_return();
         }
         if let Some(forward) = pending.boundary_forward_action.as_ref() {
-            let Some(inverse) = lay::text_edit::plan_recorded_boundary_inverse(forward) else {
+            let action = if pending.kde_repeat.is_some() {
+                self.firefox_pair_repeat_action(&pending)
+            } else {
+                lay::text_edit::plan_recorded_boundary_inverse(forward)
+            };
+            let Some(action) = action else {
                 return Ok(None);
             };
-            if inverse.from_text() != pending.replacement || inverse.to_text() != pending.original {
+            if action.from_text() != pending.replacement || action.to_text() != pending.original {
                 return Ok(None);
             }
-            request = request.with_winner_action(inverse);
+            request = request.with_winner_action(action);
         }
         if causal_precondition_snapshot {
             request = request.with_causal_precondition_external_snapshot(pending.original.clone());

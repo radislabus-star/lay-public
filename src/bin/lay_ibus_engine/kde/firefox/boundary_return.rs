@@ -4,6 +4,7 @@
 use crate::{
     context_admission::AdmissionToken,
     engine::{LayIbusEngine, PendingVisiblePostcondition, SystemOutcomeKind},
+    protocol::PendingImeAutoUndo,
 };
 use lay::{desktop::LayoutBackend, text_edit::VisibleTailSource};
 
@@ -14,6 +15,7 @@ pub(crate) struct PairReceipt {
     focus: u64,
     lease: u64,
     phase: Phase,
+    firefox_prefix: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +31,20 @@ impl PairReceipt {
         engine: &LayIbusEngine,
         original: &str,
         replacement: &str,
+    ) -> Option<Box<Self>> {
+        Self::capture_for_client(
+            engine,
+            original,
+            replacement,
+            LayIbusEngine::kde_firefox_xrdp_projection_client,
+        )
+    }
+
+    pub(crate) fn capture_for_client(
+        engine: &LayIbusEngine,
+        original: &str,
+        replacement: &str,
+        firefox_xrdp: impl FnOnce(&LayIbusEngine) -> bool,
     ) -> Option<Box<Self>> {
         let pending = engine
             .committed_tail
@@ -62,6 +78,21 @@ impl PairReceipt {
             focus: engine.client_context.focus_serial,
             lease: engine.client_context.runtime_owner_lease_identity,
             phase: Phase::Dispatched,
+            firefox_prefix: expected.text != replacement && firefox_xrdp(engine),
+        }))
+    }
+
+    pub(super) fn manual(receipt: &super::FieldReceipt) -> Option<Box<Self>> {
+        let super::FieldSource::Surrounding(Some(origin)) = &receipt.source else {
+            return None;
+        };
+        Some(Box::new(Self {
+            token: origin.token.clone(),
+            epoch: receipt.epoch,
+            focus: receipt.focus,
+            lease: receipt.lease,
+            phase: Phase::Dispatched,
+            firefox_prefix: true,
         }))
     }
 
@@ -88,7 +119,7 @@ impl PairReceipt {
 }
 
 impl LayIbusEngine {
-    fn stock_pair_client(&self) -> bool {
+    pub(super) fn stock_pair_client(&self) -> bool {
         self.config.active_layout_backend() == LayoutBackend::Kde
             && self.client_context.surrounding_text_supported
             && !self.client_context.exact_surrounding_refresh_available
@@ -101,8 +132,26 @@ impl LayIbusEngine {
     }
 
     // Only the observed postcondition of the original dispatch may bind
-    // this receipt. One empty sentinel can precede the actual Firefox text.
-    pub(crate) fn observe_pair_result(&self, pending: &PendingVisiblePostcondition, exact: bool) {
+    // this receipt. Firefox may report the untouched prefix after deletion
+    // and before CommitText. This intermediate state never authorizes undo.
+    pub(crate) fn observe_pair_result(
+        &self,
+        pending: &mut PendingVisiblePostcondition,
+        exact: bool,
+    ) {
+        if let Some(record) = pending
+            .kde_correction_return
+            .as_mut()
+            .filter(|r| r.boundary_forward_action.is_some())
+        {
+            if !self.observe_manual_pair_result(record, pending.dispatched_epoch, exact) {
+                // Preserve the pending dispatch barrier in shift.rs while
+                // permanently retiring its right to repeat the pair.
+                record.kde_pair = None;
+                record.kde_repeat = None;
+            }
+            return;
+        }
         if !pending.feedback.as_ref().is_some_and(|f| {
             f.source == VisibleTailSource::ImeCommittedTail
                 && matches!(f.kind, SystemOutcomeKind::Correction)
@@ -139,6 +188,13 @@ impl LayIbusEngine {
         }
         proof.phase = match proof.phase {
             Phase::Reset if snapshot.text.is_empty() => Phase::Cleared,
+            Phase::Reset
+                if proof.firefox_prefix
+                    && undo.visible_tail.strip_suffix(&undo.replacement)
+                        == Some(snapshot.text.as_str()) =>
+            {
+                Phase::Cleared
+            }
             Phase::Reset | Phase::Cleared
                 if exact
                     && snapshot.text == undo.visible_tail
@@ -152,6 +208,71 @@ impl LayIbusEngine {
             crate::trace::record(r#"{"kind":"ibus_pair_undo","stage":"observed"}"#);
         }
         undo.kde_pair = Some(proof);
+    }
+
+    // A matched Reset is the only way to carry the already pinned manual
+    // dispatch across one token revocation. A second Reset consumes it.
+    pub(crate) fn record_firefox_pair_reset(&mut self, current: &AdmissionToken) {
+        let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() else {
+            return;
+        };
+        let Some(record) = pending.kde_correction_return.as_mut() else {
+            return;
+        };
+        if record.boundary_forward_action.is_some()
+            && !record
+                .kde_pair
+                .as_mut()
+                .is_some_and(|p| p.matched_reset(current, self.committed_tail.epoch))
+        {
+            record.kde_pair = None;
+            record.kde_repeat = None;
+        }
+    }
+
+    // Only the already pinned Firefox pair can survive a delete callback.
+    // The generic 500 ms settle window must not revive a contradicted return.
+    fn observe_manual_pair_result(
+        &self,
+        record: &mut PendingImeAutoUndo,
+        epoch: u64,
+        exact: bool,
+    ) -> bool {
+        let (Some(proof), Some(receipt), Some(token), Some(snapshot)) = (
+            record.kde_pair.as_mut(),
+            record.kde_repeat.as_mut(),
+            self.live_context_token(),
+            self.client_context.surrounding_text_snapshot.as_ref(),
+        ) else {
+            return false;
+        };
+        let super::FieldSource::Surrounding(Some(origin)) = &mut receipt.source else {
+            return false;
+        };
+        let offset = if proof.phase == Phase::Cleared { 2 } else { 1 };
+        if !self.stock_pair_client()
+            || !proof.same_field(self, &token)
+            || proof.epoch != epoch
+            || receipt.revision.checked_add(offset)
+                != Some(self.client_context.surrounding_observation_revision)
+            || origin.layout != self.layout_gesture.layout_generation
+            || snapshot.has_selection()
+            || snapshot.cursor_pos as usize != snapshot.text.chars().count()
+        {
+            return false;
+        }
+        if exact && snapshot.text == record.visible_tail {
+            origin.token = token;
+            record.kde_pair = None;
+            return true;
+        }
+        if proof.phase == Phase::Reset
+            && record.visible_tail.strip_suffix(&record.replacement) == Some(snapshot.text.as_str())
+        {
+            proof.phase = Phase::Cleared;
+            return true;
+        }
+        false
     }
 
     pub(crate) fn stock_boundary_inverse_is_current(&self) -> bool {
@@ -173,25 +294,59 @@ impl LayIbusEngine {
         let Some(undo) = shared.pending_auto_undo.as_ref() else {
             return false;
         };
-        undo.kde_pair.as_deref().is_some_and(|p| {
+        let reset = undo.kde_pair.as_deref().is_some_and(|p| {
             p.same_field(self, &token)
                 && p.phase == Phase::Observed(self.client_context.surrounding_observation_revision)
-        }) && self.owns_shared_context_state(&shared)
+        });
+        (reset || self.bound_pair_repeat(undo))
+            && self.owns_shared_context_state(&shared)
             && shared.handoff_tail_epoch == self.committed_tail.epoch
             && shared.handoff_tail_buffer == self.committed_tail.buffer
             && shared.pending_auto_undo_retry.is_none()
-            && self
-                .client_context
-                .surrounding_text_snapshot
-                .as_ref()
-                .is_some_and(|s| {
-                    !s.has_selection()
-                        && s.text == undo.visible_tail
-                        && s.cursor_pos as usize == s.text.chars().count()
-                })
+            && self.observed_pair_tail(undo)
             && !undo.atomic_submission_proven
             && undo.recorded_boundary_precondition.is_none()
             && undo.boundary_forward_action.is_some()
             && crate::tail_memory::pending_ime_auto_undo_invalid_reason(self, undo).is_none()
+    }
+
+    fn bound_pair_repeat(&self, record: &PendingImeAutoUndo) -> bool {
+        record.boundary_forward_action.is_some()
+            && record
+                .kde_repeat
+                .as_ref()
+                .is_some_and(|receipt| receipt.firefox_origin_at_current_revision(self).is_some())
+    }
+
+    fn observed_pair_tail(&self, record: &PendingImeAutoUndo) -> bool {
+        self.client_context
+            .surrounding_text_snapshot
+            .as_ref()
+            .is_some_and(|s| {
+                !s.has_selection()
+                    && s.text == record.visible_tail
+                    && s.cursor_pos as usize == s.text.chars().count()
+            })
+    }
+
+    // The ordinary inverse always uses plan_recorded_boundary_inverse.
+    // Only an observed manual return may also consume the sealed forward
+    // action, with the original pending Space now physically present.
+    pub(crate) fn firefox_pair_repeat_action(
+        &self,
+        record: &PendingImeAutoUndo,
+    ) -> Option<lay::text_edit::EditAction> {
+        if !self.stock_pair_client()
+            || !self.bound_pair_repeat(record)
+            || !self.observed_pair_tail(record)
+        {
+            return None;
+        }
+        let forward = record.boundary_forward_action.as_ref()?;
+        if forward.recorded_boundary_source()? == record.replacement {
+            forward.clone().with_committed_boundary_space()
+        } else {
+            lay::text_edit::plan_recorded_boundary_inverse(forward)
+        }
     }
 }

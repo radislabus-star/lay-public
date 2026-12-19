@@ -2051,6 +2051,14 @@ fn native_document_current_word_readout_does_not_authorize_an_older_prefix() {
 fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
     use crate::context_admission::WordCompleteness;
     use lay::typing_cpu::ObservedSystemTransition;
+    let name = concat!(
+        module_path!(),
+        "::",
+        stringify!(firefox_equal_width_spelling_return_requires_a_fresh_exact_field)
+    );
+    if !crate::space_boundary_pair_tests::isolated_case(name.split_once("::").unwrap().1) {
+        return;
+    }
     for (case, field, cursor, anchor) in [
         ("textarea", "првиет ", 7, 7),
         ("rich", "првиет\u{a0}", 7, 7),
@@ -2172,6 +2180,191 @@ fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
                 "{case}"
             );
         }
+    }
+    firefox_sealed_pair_needs_the_entire_same_field();
+}
+
+impl LayIbusEngine {
+    pub(crate) fn stage_test_firefox_pair(&mut self, record: crate::protocol::PendingImeAutoUndo) {
+        let (_, binding) = observed_native_engine();
+        self.stage_kde_return_with_origin(record, |engine, _| {
+            engine.pin_firefox_return(binding.identity)
+        });
+    }
+}
+
+fn firefox_sealed_pair_needs_the_entire_same_field() {
+    use crate::context_admission::WordCompleteness;
+    use crate::engine::PendingSystemOutcomeFeedback;
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use lay::text_edit::{plan_recorded_boundary_inverse, VisibleTailSource};
+    let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+    let inverse = plan_recorded_boundary_inverse(&forward).unwrap();
+    for case in [
+        "first",
+        "prefix",
+        "callback_selection",
+        "callback_foreign",
+        "callback_caret",
+        "changed",
+        "selection",
+        "field",
+        "lease",
+        "backspace",
+    ] {
+        let (mut e, binding) =
+            observed_native_engine_with_component(WordCompleteness::KnownStart, "lay-ime-ru");
+        e.client_context.native_document_binding = None;
+        e.set_client_capabilities(41);
+        let prefix = if case == "first" { "" } else { "они " };
+        let before = format!("{prefix}{}", inverse.from_text());
+        let after = format!("{prefix}{}", inverse.to_text());
+        let n = after.chars().count() as u32;
+        e.committed_tail.buffer = before.clone();
+        e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            before.clone(),
+            n,
+            n,
+        )));
+        e.remember_pending_ime_boundary_undo(forward.clone());
+        let record = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
+        e.committed_tail.buffer = after.clone();
+        assert!(e.publish_tail_handoff());
+        let expected = SurroundingTextSnapshot::new(after, n, n);
+        e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+            Instant::now(),
+            Some(PendingSystemOutcomeFeedback::from_winner(
+                VisibleTailSource::ImeCommittedTail,
+                &inverse,
+            )),
+            None,
+            expected.clone(),
+        );
+        e.stage_kde_return_with_origin(record, |engine, _| {
+            engine.pin_firefox_return(binding.identity.clone())
+        });
+        assert!(!e.stock_boundary_inverse_is_current());
+        let mut identity = binding.identity;
+        if case.starts_with("callback_") {
+            let mut other = expected.clone();
+            match case {
+                "callback_selection" => other.anchor_pos -= 1,
+                "callback_foreign" => other.text = format!("все {}", inverse.to_text()),
+                "callback_caret" => {
+                    other.cursor_pos -= 1;
+                    other.anchor_pos -= 1;
+                }
+                _ => unreachable!(),
+            }
+            e.observe_external_surrounding_text(Some(other));
+            e.observe_visible_postcondition();
+            let mut denied = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let (_, result) = zbus::block_on(e.manual_toggle_active_text_target_with_disposition(
+                &mut EngineOutput::test(&mut denied),
+            ))
+            .unwrap();
+            assert!(
+                matches!(
+                    result,
+                    crate::window_interaction::ExecutionReceipt::Rejected
+                ),
+                "{case}"
+            );
+            assert!(denied.surrounding_deletes.is_empty() && denied.committed_texts.is_empty());
+            assert!(
+                e.committed_tail
+                    .pending_visible_postcondition
+                    .as_ref()
+                    .and_then(|d| d.kde_correction_return.as_ref())
+                    .is_some_and(|r| r.kde_repeat.is_none()),
+                "{case}"
+            );
+            e.observe_external_surrounding_text(Some(expected));
+            e.observe_visible_postcondition();
+            assert!(
+                e.shared.lock().unwrap().pending_auto_undo.is_none(),
+                "{case}"
+            );
+            continue;
+        }
+        let mut actual = expected;
+        match case {
+            "changed" => actual.text = format!("все {}", inverse.to_text()),
+            "selection" => actual.anchor_pos -= 1,
+            "lease" => e.client_context.runtime_owner_lease_identity += 1,
+            "field" => identity.field = "/adjacent".try_into().unwrap(),
+            _ => {}
+        }
+        let valid = matches!(case, "first" | "prefix" | "backspace");
+        assert_eq!(
+            e.confirm_firefox_spelling_field(&identity, actual),
+            valid,
+            "{case}"
+        );
+        assert_eq!(e.stock_boundary_inverse_is_current(), valid, "{case}");
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let mut emitter = EngineOutput::test(&mut output);
+        if case == "backspace" {
+            assert!(
+                zbus::block_on(e.undo_ime_autocorrect_on_backspace(&mut emitter))
+                    .unwrap()
+                    .is_none()
+            );
+        } else if valid {
+            let returned = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+            assert_eq!(
+                zbus::block_on(e.undo_last_ime_autocorrect(&mut emitter)).unwrap(),
+                Some(true)
+            );
+            assert_eq!(e.committed_tail.buffer, before);
+            assert_eq!(output.surrounding_deletes, vec![(-12, 12)]);
+            assert_eq!(output.committed_texts, vec![forward.to_text()]);
+            // No real Firefox pin is available here. The successful manual
+            // dispatch still must not create another positive training event.
+            let dispatch = e
+                .committed_tail
+                .pending_visible_postcondition
+                .as_mut()
+                .unwrap();
+            assert!(dispatch.feedback.is_none());
+            assert!(dispatch.kde_correction_return.is_none());
+            // With a pin on that same result a third gesture may consume
+            // precisely the inverse of the one sealed forward action.
+            dispatch.feedback = Some(PendingSystemOutcomeFeedback::from_winner(
+                VisibleTailSource::ImeCommittedTail,
+                &forward.clone().with_committed_boundary_space().unwrap(),
+            ));
+            e.stage_kde_return_with_origin(returned, |engine, _| {
+                engine.pin_firefox_return(identity.clone())
+            });
+            e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(before, n, n)));
+            e.observe_visible_postcondition();
+            assert!(e.stock_boundary_inverse_is_current());
+            let mut third = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            assert_eq!(
+                zbus::block_on(e.undo_last_ime_autocorrect(&mut EngineOutput::test(&mut third)))
+                    .unwrap(),
+                Some(true)
+            );
+            assert_eq!(third.surrounding_deletes, vec![(-12, 12)]);
+            assert_eq!(third.committed_texts, vec![inverse.to_text()]);
+            assert_eq!(
+                e.committed_tail.buffer,
+                format!("{prefix}{}", inverse.to_text())
+            );
+            continue;
+        }
+        assert!(output.surrounding_deletes.is_empty() && output.committed_texts.is_empty());
+        assert!(e.shared.lock().unwrap().pending_auto_undo.is_none());
     }
 }
 
