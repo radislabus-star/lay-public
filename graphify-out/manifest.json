@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797713842.0,
-    "ast_hash": "6faa80643f59dca1b3a415e03268c065",
+    "mtime": 1797714817.0,
+    "ast_hash": "12fc40488b238998df315bf78fd6db7a",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797714783.0,
-    "ast_hash": "10abcfb00623cb3231e7a71ec5d539bd",
+    "mtime": 1797715680.0,
+    "ast_hash": "bacabb64daaec0cea5eea608321cdd77",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -6635,8 +6635,8 @@
     "semantic_hash": ""
   },
   "tests/test_firefox_double_shift_probe.py": {
-    "mtime": 1797629353.8697865,
-    "ast_hash": "04f643e666024865499b575208b7182e",
+    "mtime": 1797715667.0,
+    "ast_hash": "65b1546b82e4d086f480cdcc05b30555",
     "semantic_hash": ""
   },
   "tech_debt/139-account-for-owned-preedit-in-private-client.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797714783.0,
-    "ast_hash": "7d5110b5128eb7ea30756a4d4bd1c4fa",
+    "mtime": 1797715680.0,
+    "ast_hash": "93564a0bd401f7b87fc5d23c7fe13a51",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797713452.0,
-    "ast_hash": "01a1ad2b34b56902002d89976de310a8",
+    "mtime": 1797714797.0,
+    "ast_hash": "1620ba39f8198835cb67e0e5d4a6ec61",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797679664.0,
-    "ast_hash": "95117ee0c75339f94e74129772eb18b5",
+    "mtime": 1797715667.0,
+    "ast_hash": "a4112d394739f2644244350e1956e954",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {

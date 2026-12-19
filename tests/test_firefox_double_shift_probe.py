@@ -59,6 +59,11 @@ class FirefoxDoubleShiftProbeTests(unittest.TestCase):
         rows = self.worksheet("--full", "--browser", "Firefox", "--browser", "Chrome",
                               "--target", "KWrite")
         self.assertEqual(len(rows), (2 * (3 * 10 + 1) + 1) * 32)
+        positions = [r for r in rows if r["case"] == "SPC01"]
+        self.assertEqual(len(positions), 2 * (3 * 10 + 1) + 1)
+        for word in ("ghbdtn", "дфн", "max", "ult", "tot", "rfr"):
+            self.assertIn(word, positions[0]["action"])
+        self.assertIn("the tot", positions[0]["expected"])
         for browser in ("Firefox", "Chrome"):
             draft = [r for r in rows if r["target"] == browser and r["field"] == "whatsapp-web-draft"]
             self.assertEqual(len(draft), 32)
