@@ -241,10 +241,18 @@ fn gui_socket(gui: u32) -> Option<PathBuf> {
     Some(socket)
 }
 
-fn observe(gui: u32, old: &str, until: Instant, final_read: bool) -> Option<Line> {
+fn observe(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Option<Line> {
     let socket = gui_socket(gui)?;
-    let pane = read_pane(&socket, until)?;
+    // The second read must address the original row, never a new active
+    // pane. Recheck the focused pane and cursor after reading that row.
+    let pane = match pinned {
+        Some(line) => line.pane.clone(),
+        None => read_pane(&socket, until)?,
+    };
     let shell = foreground_bash(gui, &pane.tty)?;
+    if pinned.is_some_and(|line| line.shell != shell) {
+        return None;
+    }
     let y = pane.y.to_string();
     let data = cli(
         &socket,
@@ -261,7 +269,7 @@ fn observe(gui: u32, old: &str, until: Instant, final_read: bool) -> Option<Line
     )?;
     let row = std::str::from_utf8(&data).ok()?.strip_suffix('\n')?;
     if !row_matches(row, pane.x, old)
-        || (final_read && read_pane(&socket, until)? != pane)
+        || (pinned.is_some() && read_pane(&socket, until)? != pane)
         || foreground_bash(gui, &pane.tty)? != shell
     {
         return None;
@@ -285,8 +293,13 @@ fn window(until: Instant) -> super::NativeResult<Option<FocusedWindow>> {
         return Err("app_id");
     }
     let focus = FocusedWindow::from_info(current.identity, &current.info).ok_or("identity")?;
-    let class = plasma_desktop::terminal_class(focus.pid, Some(0)).ok_or("exe")?;
-    if !plasma_desktop::terminal_focused(focus.pid, class) || Instant::now() >= until {
+    let has_focus = if std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
+        plasma_desktop::focused_xwayland_wezterm() == Some(focus.pid)
+    } else {
+        let class = plasma_desktop::terminal_class(focus.pid, Some(0)).ok_or("exe")?;
+        plasma_desktop::terminal_focused(focus.pid, class)
+    };
+    if !has_focus || Instant::now() >= until {
         return Err("focus");
     }
     Ok(Some(focus))
@@ -299,6 +312,10 @@ pub(in crate::window_interaction) struct ManualLine {
     epoch: u64,
     line: Line,
     until: Instant,
+}
+
+fn xim_session(session: Option<&str>, x_display: bool, wayland_display: bool) -> bool {
+    session == Some("x11") || (session == Some("wayland") && x_display && wayland_display)
 }
 
 impl LayIbusEngine {
@@ -325,7 +342,11 @@ impl LayIbusEngine {
             && !self.exact_replay_quarantine_active()
             && !self.exact_replay_tail_change_quarantined
             && !self.committed_tail.buffer.is_empty()
-            && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && xim_session(
+                std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+                std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()),
+                std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()),
+            )
             && self
                 .shared
                 .lock()
@@ -344,12 +365,12 @@ impl LayIbusEngine {
         if !self.manual_xim_profile() {
             return true;
         }
+        let until = Instant::now() + OBSERVATION_BUDGET;
         // A pending mutating key invalidates the bridge even while the
         // ordinary context token is still live. Never delegate on that loss.
         let Some(token) = self.manual_xim_token() else {
             return false;
         };
-        let until = Instant::now() + OBSERVATION_BUDGET;
         let old = suffix(&self.committed_tail.buffer).map(str::to_owned);
         let epoch = self.committed_tail.epoch;
         let result = super::bounded(
@@ -358,7 +379,7 @@ impl LayIbusEngine {
                 let Some(desktop) = window(until)? else {
                     return Ok(None);
                 };
-                let line = observe(desktop.pid, old.as_deref().ok_or("suffix")?, until, false)
+                let line = observe(desktop.pid, old.as_deref().ok_or("suffix")?, until, None)
                     .ok_or("row")?;
                 Ok(Some((desktop, line)))
             }),
@@ -413,6 +434,7 @@ impl LayIbusEngine {
             return None;
         }
         let desktop = p.desktop.clone();
+        let pinned = p.line.clone();
         let actual = super::bounded(
             until,
             blocking::unblock(move || {
@@ -420,15 +442,27 @@ impl LayIbusEngine {
                 if !native_window_continues(&desktop, &start) {
                     return Err("window");
                 }
-                let line = observe(desktop.pid, &old, until, true).ok_or("row")?;
+                let line = observe(desktop.pid, &old, until, Some(&pinned)).ok_or("row")?;
                 if !native_window_continues(&start, &window(until)?.ok_or("window")?) {
                     return Err("window");
                 }
                 Ok(line)
             }),
         )
-        .await
-        .ok()?;
-        (actual == p.line && self.manual_terminal_line_is_current()).then_some(prefix)
+        .await;
+        match actual {
+            Ok(line) if line == p.line && self.manual_terminal_line_is_current() => Some(prefix),
+            result => {
+                let reason = match result {
+                    _ if Instant::now() >= until => "deadline",
+                    Err(reason) => reason,
+                    _ => "changed",
+                };
+                crate::trace::record(format!(
+                    r#"{{"kind":"ibus_manual_terminal","stage":"final_rejected","reason":"{reason}"}}"#
+                ));
+                None
+            }
+        }
     }
 }

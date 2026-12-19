@@ -1,3 +1,13 @@
+## 2026-12-19 · TD-217 · WezTerm repeat observation
+
+Plasma X11 XRDP, WezTerm 20261218. TAB01, TAB02 и DS05 с первым и обратным жестом 0/3 → 3/3 в двух сеансах. Проверены текст, направление и реальная следующая буква. В 20240203 3/3 при подключении XIM. Отдельно один запуск без XIM и VIS01 остаются в TD-175.
+Next TD-218. Private GNOME duplicate request changed both names but retained an engine process. See td218/first-ibus.log. No installation or release.
+
+## 2026-12-19 · TD-216 · WezTerm XWayland and manual line verification
+
+Приватная KVM на Mini, Plasma Wayland, XWayland WezTerm 20261218 и Bash. TAB01/02 0/2 → 2/2 и DS05 1/1 в отдельном запуске. Подтверждены 6 жестов, включая обратные, фактическое поле и следующая буква. С задержкой файловой системы гостя возможен отказ по сроку. Холодный запуск 20240203 без XIM остаётся в TD-175.
+TD-217 shares this patch. Next TD-218, reproduced two simultaneous engines after duplicate startup.
+
 ## 2026-12-19 · TD-215 · Firefox third Shift pair
 
 В частном Firefox Plasma XRDP после «ghbdtn » три Double Shift с паузами по 800 мс и следующая буква проходят в 4/4 полях вместо 0/4. На обычной скорости 12/12 Firefox и 6/6 Chrome. Первый жест в другом сценарии на 320 мс остаётся в TD-226. [Данные](../docs/development/td121-core-experiments.md#2026-12-19--td-215--firefox-third-shift-pair).

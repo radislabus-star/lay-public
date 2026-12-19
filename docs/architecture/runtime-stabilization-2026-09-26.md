@@ -4842,3 +4842,24 @@ Preflight [2026-12-19-firefox-known-layout-return.json](decisions/2026-12-19-fir
 
 Verified the delayed triple gesture in four private Firefox fields only, 0/4 to 4/4. Preserved the original source age and per-transfer expiry. Both existing bound and absent sender snapshots covered under the current word owner. No change to general text authority or installed processes. First gesture at a separate stress tempo still refused once, TD-226.
 Evidence in `/home/ubu/.cache/lay/development/td215-20261219`. See the TD-215 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-216 · base 08af9976
+
+A private guest KWin Wayland desktop with a separate kernel keyboard and XWayland WezTerm delivered the Tab completion. The daemon detected the gesture, the manual bridge delegated status 2 to its empty word buffer. Both manual_xim_profile and terminal_class exclude Wayland even for a verified X11 client. In boot11 the actual line was проверить я. In base12 the second word also remained unchanged. Do not equate missing XIM on the older client with this failure.
+Limit the extra capability to the existing manual WezTerm observer when the active KDE window uses XWayland. Require the exact executable, X11 active window, input focus, WM class and XRes server PID in addition to the existing KWin and single-pane Bash observation. Preserve X11 behavior, the existing begin/end verification and expiry. No generic Wayland terminal capability, no alternative writer, no GNOME, installation, presentation, key handling, terminal configuration or service changes.
+First capture in isolated KVM using the actual shipped test input driver. Negative executable, purpose and session checks. Active-word, targeted WezTerm, canon, generated graph, field diff and affected lane. Compare immediate text and language probe with before, verify both directions in the guest and the existing Plasma X11 terminal control. Preserve live input and distinguish virtual from physical.
+Preflight [2026-12-19-xwayland-terminal-keyboard.json](decisions/2026-12-19-xwayland-terminal-keyboard.json). Evidence /home/ubu/.cache/lay/development/td216-20261219.
+
+## 2026-12-19 · TD-216 review and TD-217 preflight
+
+TD-216 A reached IME on the KVM guest, manual status 0. Review 6/10 found that looking up XWayland before the bridge could delegate on loss. Discard that probe. Establish the exact same admission token before any await. Ask KWin first, distinguish an unrelated window from a failed XRes check of WezTerm and revalidate the token for a foreign field. TD-217 shares the same first rejected operation. In 217ab the newer client took 61 to 77 ms for five CLI queries, excluding KWin, against a total 80 ms. The stable took 29 to 33 ms. Check the same single local pane and foreground shell. Re-read only the pinned row for the second digest under the same verified focus and foreground Bash. Take the final cursor and pane snapshot after that read. Do not select a new row on changed metadata. Keep the two full row digests, exact authority and final postcondition checks, 80 ms budget, no retry and no second writer. Identify late rejection stages without text. Same three KDE Rust files and controls. See docs/architecture/decisions/2026-12-19-xwayland-terminal-keyboard.json and /home/ubu/.cache/lay/development/td216-20261219.
+
+## 2026-12-19 · TD-216 · WezTerm XWayland and manual line verification
+
+A proven XWayland WezTerm field can use the existing XIM manual line reader without granting general Wayland permission. Private KVM, real KWin/XWayland, guest test keyboard, 6/6 in b8 and b9. Earlier deadline failures and client-side XIM absence retained. No change to public installation, shared terminal routing or general authority.
+Evidence in `/home/ubu/.cache/lay/development/td216-20261219`. See the TD-216 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-217 · WezTerm repeat observation
+
+Scoped reread of the same pane, post-read cursor and content verification. The nightly X11 XRDP gesture scenarios went 0/3 to 3/3 twice. The injected changed cursor rejected before a manual write. Separate visual and cold-start defects retained.
+Evidence in `/home/ubu/.cache/lay/development/td217-20261219`. See the TD-217 entry in docs/development/td121-core-experiments.md.

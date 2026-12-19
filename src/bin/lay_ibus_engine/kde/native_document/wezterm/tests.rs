@@ -135,10 +135,25 @@ fn xim_changed_left_context_cursor_or_shell_revokes_the_prior_line() {
     let mut other = line.clone();
     other.shell.1 += 1;
     assert!(other != line);
+    let mut other = line.clone();
+    other.pane.id += 1;
+    assert!(other != line);
+    let mut other = line.clone();
+    other.pane.y += 1;
+    assert!(other != line);
+    let mut other = line.clone();
+    other.pane.tty = "/dev/pts/7".to_owned();
+    assert!(other != line);
 }
 
 #[test]
 fn xim_manual_bridge_requires_the_same_live_admission_during_desktop_lookup() {
+    assert!(xim_session(Some("x11"), true, false));
+    assert!(xim_session(Some("wayland"), true, true));
+    assert!(!xim_session(Some("wayland"), false, true));
+    assert!(!xim_session(Some("wayland"), true, false));
+    assert!(!xim_session(None, true, true));
+    assert!(!xim_session(Some("tty"), true, true));
     let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
     let token = engine.live_context_token().unwrap();
     assert!(engine.manual_xim_token().is_none());

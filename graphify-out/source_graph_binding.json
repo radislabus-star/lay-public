@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "de7274a57ce2d398436fa9962689cce022744878a53edf23e49bded0edbcb312",
-  "manifest_fingerprint": "1d6c5709cfb1725717ad27c74c43ef68a156c13038ad51d25a76ec766d34ca17",
+  "graph_fingerprint": "3f2e4ca668cc395e6f407953a9971f4b424f556e68eb5d460ace509bde6434b5",
+  "manifest_fingerprint": "ba4b2559396ed95889c45d612fb1324177f742e18125f3c5b3007cea1b9dff96",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -254,11 +254,11 @@
     "src/bin/lay_ibus_engine/kde/native_document/observer.rs": "3009f5f68bd064829176ecb93c6a0ff6bfc8ce87921086c7c909943b2e1988b3",
     "src/bin/lay_ibus_engine/kde/native_document/preparation.rs": "7374f7e27d7fefb9f838c118f11a8056430ca7cceb02b4e5fb11a5d82cc3b01b",
     "src/bin/lay_ibus_engine/kde/native_document/tests.rs": "f6e3ad25f14116771bc0eec337506b3aa4111c4c56eb5e9c9da184ce49887c33",
-    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs": "e8fbaf78ab472a16e395c78156ec05590fccb48963e232a977a3feed7f91adc1",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs": "fe2cf4c6b53142dd142c6082c92ac0df5a94243c2ceb245a6a26ed3548a1ddb7",
     "src/bin/lay_ibus_engine/kde/native_document/wezterm/presentation.rs": "0054eee2bee1279c1487623db08d62234550c101be0fdfa5af032eb31ae8c659",
-    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs": "b9ae4535678ecdafbfc7011e4af54f4f7c2e9924ed2321e3b7021f2bab92d656",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs": "87aea49a4d528b116bd8c735f4b7e4024203eea4533e568f241b9629c4b9910f",
     "src/bin/lay_ibus_engine/kde/native_erasure.rs": "f77618b273295d3506367aac22e716d7a103c15ba0e4bea85de136ae2a1c40bf",
-    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs": "6f8797b363b54564483b82cb8fd4e311e416bb0439c2f92abf6cb4193ee237b3",
+    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs": "d0d68dfa82232601c073fc56474d61097f08634cfcc77c3da39beaaf7768407d",
     "src/bin/lay_ibus_engine/kde/terminal.rs": "e01d69951e1dbed36e3997f1e8ed4d028bff23e2188f22275184a2e5072ae2a9",
     "src/bin/lay_ibus_engine/kde/terminal/geometry.rs": "d0681854856fdf28f4b0ae294e0f408b12ee1e27debdcfa15b908b76fbcf3a3e",
     "src/bin/lay_ibus_engine/kde/terminal/native_mode_tests.rs": "79a8c11ed8da25842d06f6d1973d77108804b8afdad7d666d291c243bd6cb67b",

@@ -38,6 +38,14 @@ pub(super) fn terminal_class(pid: u32, purpose: Option<u32>) -> Option<&'static 
     verified_class(exe.to_str()?, purpose)
 }
 
+// Only the manual XIM reader calls this on Plasma Wayland. The X server
+// must identify the focused active window. A Wayland PID alone cannot.
+pub(super) fn focused_xwayland_wezterm() -> Option<u32> {
+    let pid = focused_pid(Some(WEZTERM))?;
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    (verified_class(exe.to_str()?, 0) == Some(WEZTERM)).then_some(pid)
+}
+
 pub(super) fn terminal_focused(pid: u32, class: &[u8]) -> bool {
     focused_pid(Some(class)) == Some(pid)
 }
@@ -156,6 +164,8 @@ mod tests {
             );
         }
         assert!(verified_class("/tmp/ptyxis", VTE).is_none());
+        assert!(verified_class("/tmp/wezterm-gui", 0).is_none());
+        assert!(verified_class("/usr/bin/wezterm", 0).is_none());
         assert!(verified_class("/usr/bin/konsole", VTE).is_none());
         assert!(vte_proxy(17, 17, WindowClass::INPUT_ONLY, (1, 1)));
         assert!(!vte_proxy(18, 17, WindowClass::INPUT_ONLY, (1, 1)));

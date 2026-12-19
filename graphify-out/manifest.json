@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797662945.0,
-    "ast_hash": "c37d45c6a58a6bd28d1653b51fa1498e",
+    "mtime": 1797664944.0,
+    "ast_hash": "62f13241d1c4764ccbf68392d8b0c0cf",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797662284.0,
-    "ast_hash": "70ab55e5554b32bbd9618d06f284a462",
+    "mtime": 1797664338.0,
+    "ast_hash": "39f4c8fdc08d7ccea3a4d9f35f660a26",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797662297.0,
-    "ast_hash": "92dfc7149242057195ec1ea6370e98e7",
+    "mtime": 1797665832.0,
+    "ast_hash": "a82b1f3cac510168538dfb8a8a9ffadd",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797662297.0,
-    "ast_hash": "c507ce1a106d3dff5f6c826a6d7943c1",
+    "mtime": 1797665832.0,
+    "ast_hash": "6fec653d0f05523b1e1f8482a1815949",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797662284.0,
-    "ast_hash": "109571ae2f5d5e84b0ac3645dd0f3b4b",
+    "mtime": 1797664338.0,
+    "ast_hash": "2f8ccb2a3e7c746e747d7f40baadb34f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797662297.0,
-    "ast_hash": "6271ded83207bdad8aaebc8c0d824f0b",
+    "mtime": 1797664776.0,
+    "ast_hash": "ab69ffdb2ac1592717763ab62f899036",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10745,8 +10745,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/plasma_desktop.rs": {
-    "mtime": 1797629353.810234,
-    "ast_hash": "c0db11c1acd79d78a177fbc874eda8c4",
+    "mtime": 1797664863.0,
+    "ast_hash": "c27de8cc78178ad0f7567a050edb4b9b",
     "semantic_hash": ""
   },
   "tests/test_xrdp_install.py": {
@@ -11015,13 +11015,13 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs": {
-    "mtime": 1797645544.0,
-    "ast_hash": "0483c5374878d5b812e0ba85930ca13c",
+    "mtime": 1797665851.0,
+    "ast_hash": "b2ccf79034e3e9f75d16a899dc19a044",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs": {
-    "mtime": 1797646586.0,
-    "ast_hash": "579d8cc5bdc1de562a411c3c2e49fd2e",
+    "mtime": 1797665863.0,
+    "ast_hash": "844f54c5f0ce5292eac4e66f83c23a6d",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-16-pending-space-release.json": {
@@ -11322,6 +11322,11 @@
   "docs/architecture/decisions/2026-12-19-firefox-known-layout-return.json": {
     "mtime": 1797662297.0,
     "ast_hash": "7dbec3e99ba350b1eade0a19dbaea61e",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-xwayland-terminal-keyboard.json": {
+    "mtime": 1797665832.0,
+    "ast_hash": "4e02e7cc924165f3cd073cfb9b27b86e",
     "semantic_hash": ""
   }
 }

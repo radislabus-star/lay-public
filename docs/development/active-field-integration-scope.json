@@ -1,11 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "a52cd791d58237670d15672b2a5f8894f417f762",
+  "base": "08af99769b63ef94dc82d78e0bbd8be33e7e37fb",
   "components": [
     "kde-common"
   ],
-  "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-known-layout-return.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-19-xwayland-terminal-keyboard.json"
 }
