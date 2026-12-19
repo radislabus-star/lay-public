@@ -1,3 +1,28 @@
+## 2026-12-19 · TD-174 · Firefox DS05
+
+Branch codex/session-recovery-172-20261215 base 6231939a
+Implementation 6231939a on 91a46c67. Stable 1.0.173. No push or install.
+Mini engine 4a6371521368587972c2607336b96eec6a1b12a9e2edeaf07f05e6b6836b8d44.
+Plasma X11 XRDP. Firefox 5/6 → 6/6 without fragments and 6/6 with
+fragments, Chrome 2/6 → 2/6 (first gesture, TD-214). Separate 12/12
+timing sample, 5 confirmed reset-specific reads. DS04 controls 2/2.
+Steps, validated.json and hash receipts ~/.cache/lay/development/td174-20261219/.
+Source 3721 fresh, 14 active-word, review 6/10 then 9/10. No physical proof.
+Next TD-175 through TD-182 in order, then remaining TDs including new
+TD-213 (locator), TD-214 and TD-215 (third gesture after delegation).
+Debug warmup failure in Plasma also recorded against TD-203.
+
+Map @6231939a TD-174, DS05. A pre-dispatch pin, no extra writer.
+src/bin/lay_ibus_engine/kde/native_document.rs kde_observe_closed_manual_word
+→ kde/correction_return.rs pin_projection_source / stage_firefox_projection_repeat
+→ window_interaction/observation.rs authenticated transfer + transfer_start
+→ kde/firefox/spelling_return.rs read_firefox_projection_return
+→ kde/native_document/bus.rs read_same_document (identity before text)
+→ tail_memory.rs acknowledge_owned_space_tail → original undo verifier.
+The 700 ms transfer window belongs to the individual dispatch, the 30 s
+undo lifetime to the first correction. Keep UnknownStart. Do not equate
+KnownStart status 3 with a successful return through the reset branch.
+
 ## 2026-12-19 · TD-173 · Firefox DS04
 
 Branch codex/session-recovery-172-20261215 base b3809b64
