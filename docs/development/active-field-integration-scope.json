@@ -1,9 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "02833900c3914e87d531e98b87d93118f0686a3d",
+  "base": "8260249ed972139fcfed4fa24251c4027b4f841c",
   "components": [
-    "kde-common"
+    "tooling"
   ],
-  "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json"
+  "shared_paths": [
+    "scripts/l2-package-contract.sh",
+    "scripts/resolve-l2-package.sh",
+    "scripts/test-install-release-binaries.sh",
+    "install.sh",
+    "tests/test_auto_update.py"
+  ],
+  "decision": "docs/architecture/decisions/2026-12-19-install-productive-pair.json"
 }

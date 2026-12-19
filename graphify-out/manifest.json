@@ -50,8 +50,8 @@
     "semantic_hash": "5275471b604b12b7e282a3bde6476734"
   },
   "install.sh": {
-    "mtime": 1797629353.782323,
-    "ast_hash": "20f2c8bcd7fb39b3b7015a91af36be95",
+    "mtime": 1797683445.0,
+    "ast_hash": "f4638b9546fbe7be66227eeb86638891",
     "semantic_hash": ""
   },
   "scripts/bump-lay-version.sh": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797682425.0,
-    "ast_hash": "588dead79fd2dfbca0d0fc11863b6bc8",
+    "mtime": 1797683174.0,
+    "ast_hash": "b07173faf8b877a7578a23940c00ec58",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4000,18 +4000,18 @@
     "semantic_hash": ""
   },
   "scripts/l2-package-contract.sh": {
-    "mtime": 1797629353.7893229,
-    "ast_hash": "cb28ff8f0241ce8c38a67ce3ab198d1d",
+    "mtime": 1797683270.0,
+    "ast_hash": "a22eb032ea326c7179246d430020d537",
     "semantic_hash": ""
   },
   "scripts/resolve-l2-package.sh": {
-    "mtime": 1797629353.7925458,
-    "ast_hash": "61e891a06f66dee1c6dfcad22ad78263",
+    "mtime": 1797683445.0,
+    "ast_hash": "aa933c59d7bed29736af13094d480cf0",
     "semantic_hash": ""
   },
   "scripts/test-install-release-binaries.sh": {
-    "mtime": 1797629353.793796,
-    "ast_hash": "e7d9f7f11e309e607b8882f34403b698",
+    "mtime": 1797683605.0,
+    "ast_hash": "c3dff0caba51b9a23e15d35c5c9e925b",
     "semantic_hash": ""
   },
   "src/bin/lay_nanda_wave_train/l3_online/selector.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797682235.0,
-    "ast_hash": "8ea8662474a3f339bd9c8309f8f2630b",
+    "mtime": 1797683150.0,
+    "ast_hash": "9e0e661fb874aaf869f32bf7add2ceff",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797683138.0,
-    "ast_hash": "3a81228ea464f2db995d9f6db6d21afd",
+    "mtime": 1797683717.0,
+    "ast_hash": "2c8845a3726aabb17f9ba670c3aa7078",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797683138.0,
-    "ast_hash": "28cda181bed7f9f3dcc91b45481f634b",
+    "mtime": 1797683717.0,
+    "ast_hash": "d0ab445687b4fe765b513655189d6258",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7580,8 +7580,8 @@
     "semantic_hash": ""
   },
   "tests/test_auto_update.py": {
-    "mtime": 1797629353.8697865,
-    "ast_hash": "f97abb7aba811267c5050e2a9313d077",
+    "mtime": 1797683567.0,
+    "ast_hash": "d40ddc80b8d1aed2138e9bb5d8660f1b",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-stable-auto-update.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797682235.0,
-    "ast_hash": "58597111466fc2286f581eec9974fa1f",
+    "mtime": 1797683150.0,
+    "ast_hash": "3b90f0c6b7ce1f147bcbabd52d065467",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797682313.0,
-    "ast_hash": "2d0f939d2a9277e7baac8bd725a1fa2e",
+    "mtime": 1797683566.0,
+    "ast_hash": "b79c15002ec4a7d62cf2a9c3df9a4125",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11372,6 +11372,11 @@
   "docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json": {
     "mtime": 1797682313.0,
     "ast_hash": "d2ccb5fad18c2e799076ae360dd9982b",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-install-productive-pair.json": {
+    "mtime": 1797683566.0,
+    "ast_hash": "8c7f5667466aa5cc6f6f4a135613ba55",
     "semantic_hash": ""
   }
 }

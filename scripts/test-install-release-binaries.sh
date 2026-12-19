@@ -2,6 +2,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+unset LAY_L2_PRODUCTIVE_V1_PACKAGE LAY_L11_MODEL_DIR LAY_L11_RECEIPT
+# shellcheck source=l2-package-contract.sh
+source "$ROOT/scripts/l2-package-contract.sh"
+jq -e --arg model "$LAY_PRODUCTIVE_V90_NAME" --arg main "$LAY_PRODUCTIVE_V90" \
+    --arg sidecar "$LAY_RECOVERY_V90" --arg lex "$LAY_LEXICAL_V9" '
+    .files | INDEX(.role) |
+    def pin: (.bytes|tostring) + ":" + .sha256;
+    .productive_v90.relative_path == ("l2/" + $model) and
+    .productive_sidecar.relative_path == ("l2/" + ($model|rtrimstr(".p2m")) + ".p2r") and
+    (.productive_v90|pin) == $main and (.productive_sidecar|pin) == $sidecar and
+    (.l11_package|pin) == $lex' "$ROOT/tests/fixtures/td007-package-set-v1.json" >/dev/null
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -103,11 +114,69 @@ resource_failure() {
     test "$(cat "$home/libexec/lay-input-access")" = previous &&
         test ! -e "$home/libexec/input-access/scripts/setup-input-access.sh"
 }
+echo "== unpaired or mismatched named V90 must stop before any release write =="
+productive_mismatch() {
+    local home="$TMP/productive" base="${LAY_PRODUCTIVE_V90_NAME%.p2m}" suffix
+    mkdir -p "$home/models" "$home/libexec"
+    printf previous >"$home/libexec/lay"
+    cp "$FIXTURE" "$home/models/$PACKAGE_NAME"
+    truncate -s "${LAY_RECOVERY_V90%:*}" "$home/models/$base.p2r" || return 1
+    for suffix in p2r p2m; do
+        # Only the recovery file, then a pair with the right sizes but wrong hashes.
+        if [[ $suffix == p2m ]]; then
+            truncate -s "${LAY_PRODUCTIVE_V90%:*}" "$home/models/$base.p2m" || return 1
+        fi
+        if run_install "$home" >"$TMP/pair.log" 2>&1; then return 1; fi
+        grep -q 'V90' "$TMP/pair.log" && test "$(cat "$home/libexec/lay")" = previous &&
+            test ! -e "$home/models/$SIDECAR_NAME" || return 1
+    done
+}
 faults=0
-for fault in offline_link destination_collision resource_failure; do
+for fault in offline_link destination_collision resource_failure productive_mismatch; do
     if "$fault"; then echo "$fault PASS"; else echo "$fault FAIL" >&2; faults=1; fi
 done
 test "$faults" = 0
+
+# Substitute only the pins in a private script copy. Neither the installer
+# nor its tests need to fetch large optional packages or modify a real profile.
+(
+    export HOME="$TMP/paired-v90" LAY_L2_OFFLINE=1 LAY_L2_PACKAGE_SOURCE="$FIXTURE"
+    export LAY_L2_PACKAGE_BYTES="$FIXTURE_BYTES" LAY_L2_PACKAGE_SHA256="$FIXTURE_SHA256"
+    export LAY_L2_MODEL_DIR="$HOME/models" LAY_L11_RECEIPT="$HOME/receipt"
+    mkdir -p "$HOME/scripts" "$LAY_L2_MODEL_DIR"
+    cp "$ROOT/scripts/"{resolve-l2-package,l2-package-contract}.sh "$HOME/scripts/"
+    pin="$FIXTURE_BYTES:$FIXTURE_SHA256"
+    printf 'LAY_PRODUCTIVE_V90=%s\nLAY_RECOVERY_V90=%s\nLAY_LEXICAL_V9=%s\n' \
+        "$pin" "$pin" "$pin" >>"$HOME/scripts/l2-package-contract.sh"
+    model="$LAY_L2_MODEL_DIR/$LAY_PRODUCTIVE_V90_NAME"
+    sidecar="${model%.p2m}.p2r"
+    cp "$FIXTURE" "$model"
+    resolve() { bash "$HOME/scripts/resolve-l2-package.sh" >"$HOME/out" 2>"$HOME/err"; }
+    refused() {
+        if resolve; then echo "accepted invalid $1" >&2; exit 1; fi
+        grep -q 'V90' "$HOME/err"
+    }
+    refused missing-recovery
+    jq -n --arg name "$FIXTURE" --arg sha "${FIXTURE_SHA256^^}" --argjson n "$FIXTURE_BYTES" \
+        '{schema:"lay.l11.installed-package.v1",format:"V9",installed_artifact:$name,
+          artifact_sha256:$sha,artifact_bytes:$n}' >"$HOME/good"
+    cp "$HOME/good" "$LAY_L11_RECEIPT"
+    truncate -s "$FIXTURE_BYTES" "$sidecar"
+    refused wrong-recovery
+    cp "$FIXTURE" "$sidecar"
+    resolve
+    test "$(cat "$HOME/out")" = "$FIXTURE"
+    jq '.artifact_bytes |= tostring' "$HOME/good" >"$LAY_L11_RECEIPT"
+    refused string-size
+    # A filtering parser would silently skip the first document and accept the second.
+    { echo '{}'; cat "$HOME/good"; } >"$LAY_L11_RECEIPT"
+    refused multiple-receipts
+    # Change only the V9 artifact, leaving the V90 pair intact.
+    jq --arg file "$HOME/lexical" '.installed_artifact=$file' "$HOME/good" >"$LAY_L11_RECEIPT"
+    truncate -s "$FIXTURE_BYTES" "$HOME/lexical"
+    refused changed-lexical
+    echo "V90 recovery and V9 identity PASS"
+)
 
 echo "== failure on the second diagnostic resource restores earlier files =="
 home="$TMP/partial"

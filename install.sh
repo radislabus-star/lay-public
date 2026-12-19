@@ -203,15 +203,15 @@ fi
 fi
 
 echo ""
+echo "=== canonical L2 model ==="
+LAY_L2_PACKAGE_SOURCE="$(scripts/resolve-l2-package.sh)"
+export LAY_L2_PACKAGE_SOURCE
+
 mkdir -p "$HOME/.config/systemd/user"
 cp "$DIR/systemd/lay-auto-update.service" "$HOME/.config/systemd/user/"
 cp "$DIR/systemd/lay-auto-update.timer" "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 # Preserve the user's choice. Only the menu's explicit action enables the timer.
-
-echo "=== canonical L2 model ==="
-LAY_L2_PACKAGE_SOURCE="$(scripts/resolve-l2-package.sh)"
-export LAY_L2_PACKAGE_SOURCE
 
 echo ""
 scripts/build-release-binaries.sh

@@ -20,9 +20,9 @@ package_matches_contract() {
     local actual_bytes actual_sha256
     [[ -f "$path" ]] || return 1
     actual_bytes="$(stat -Lc %s -- "$path")"
-    [[ "$actual_bytes" == "$EXPECTED_BYTES" ]] || return 1
+    [[ "$actual_bytes" == "${2:-$EXPECTED_BYTES}" ]] || return 1
     actual_sha256="$(sha256sum -- "$path" | awk '{print $1}')"
-    [[ "$actual_sha256" == "$EXPECTED_SHA256" ]]
+    [[ "$actual_sha256" == "${3:-$EXPECTED_SHA256}" ]]
 }
 
 describe_mismatch() {
@@ -35,6 +35,37 @@ describe_mismatch() {
     printf 'actual   bytes=%s sha256=%s\n' "$actual_bytes" "${actual_sha256:-unreadable}" >&2
 }
 
+verify_optional_generation() {
+    local model="${LAY_L2_PRODUCTIVE_V1_PACKAGE-$PACKAGE_DIR/$LAY_PRODUCTIVE_V90_NAME}"
+    local recovery="${model%.p2m}.p2r" receipt artifact
+    # Separately named research packages have their own admission contract.
+    [[ "${model##*/}" == "$LAY_PRODUCTIVE_V90_NAME" ]] || return 0
+    if [[ ! -v LAY_L2_PRODUCTIVE_V1_PACKAGE && ! -e "$model" && ! -L "$model" &&
+          ! -e "$recovery" && ! -L "$recovery" ]]; then
+        return 0
+    fi
+    if ! package_matches_contract "$model" "${LAY_PRODUCTIVE_V90%:*}" "${LAY_PRODUCTIVE_V90#*:}" ||
+       ! package_matches_contract "$recovery" "${LAY_RECOVERY_V90%:*}" "${LAY_RECOVERY_V90#*:}"; then
+        printf 'Lay: восстановите оба файла модели V90 из одного проверенного комплекта: %s, %s.\n' \
+            "$model" "$recovery" >&2
+        return 1
+    fi
+    # Only check identity here. Runtime admission and proof validation stay in L1.1.
+    receipt="${LAY_L11_RECEIPT-${LAY_L11_MODEL_DIR-$HOME/.local/share/lay/nanda_wave/l1.1}/active.installed.json}"
+    [[ -v LAY_L11_RECEIPT || -e "$receipt" || -L "$receipt" ]] || return 0
+    if [[ ! -f "$receipt" ]] ||
+       ! artifact="$(jq -ser --argjson bytes "${LAY_LEXICAL_V9%:*}" --arg sha "${LAY_LEXICAL_V9#*:}" '
+           select(length == 1) | .[0] |
+           select(.schema == "lay.l11.installed-package.v1" and (.format | startswith("V9"))
+                  and .artifact_bytes == $bytes and (.artifact_sha256 | ascii_downcase) == $sha)
+           | .installed_artifact | select(startswith("/"))' -- "$receipt")" ||
+       ! package_matches_contract "$artifact" "${LAY_LEXICAL_V9%:*}" "${LAY_LEXICAL_V9#*:}"; then
+        printf 'Lay: для модели V90 проверьте пакет L1.1 V9 и его запись %s.\n' "$receipt" >&2
+        return 1
+    fi
+}
+
+verify_optional_generation
 for candidate in "$PACKAGE_SOURCE" "$INSTALLED_PATH" "$CACHE_PATH"; do
     if package_matches_contract "$candidate"; then
         printf 'canonical L2 package verified: %s\n' "$candidate" >&2

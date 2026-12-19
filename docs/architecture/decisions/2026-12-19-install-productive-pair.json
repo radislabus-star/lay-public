@@ -1,0 +1,40 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "8260249ed972139fcfed4fa24251c4027b4f841c",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-install-productive-pair.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "scripts/l2-package-contract.sh",
+    "scripts/resolve-l2-package.sh",
+    "scripts/test-install-release-binaries.sh",
+    "install.sh",
+    "tests/test_auto_update.py"
+  ],
+  "reason": "TD-223, installer only. On Mini the installed files named V90 under the canonical location actually contain a different generation. With the same admitted V9 and binary the fixed sample was 11/18 compared with 16/18 for the matched V90 pair. The existing resolver authenticates V13 but can accept stale optional files before staging. This is a package identity fault upstream of scoring. There is no publication source for automatic repair of these two files.",
+  "decision": "Check the optional canonical V90 files together by exact length and SHA-256 before V13 resolution, including offline/cache hits. Compare the associated V9 artifact and receipt identity when present. Keep V13-only and separately named experimental packages independent. Tie pins to the existing TD-007 manifest by test. A mismatch fails visibly before a write, with the old installation intact. No changes to candidate retention, ranking, verifier, learning, delivery, service admission, live systems or reload. Streaming hashes on install only, bounded memory, no per-key CPU, allocation, cache or deadline change. A separate process can still change files later. The resolver grants no runtime trust, the current runtime validation remains final. An operator must restore a coherent set before retrying. Update the release pins with the package proof if generation changes. Revert this preflight, pins and tests together if the optional configuration cannot be safely distinguished. TD-223 installer preflight after review. The outer install.sh --update currently copies two unit files and reloads the user manager before model resolution. Move the unchanged resolver call ahead of those copies. No change to package setup, unit content, service behavior or desktop control. The risk is a partial update if resolution fails. A private checkout fixture with no units or service manager must reject the wrong pair before touching the destination. The same guard in install-release-binaries.sh remains necessary at staging. No changes to running services or language models. TD-223 update-order contract. The existing public test fixes the old order reload then resolve. Change that one order assertion to match the preflight requirement and add an independent rejection case checking both original unit payloads and the full command sequence using the same private fixture. All succeeding phases, their count, learning and session assertions stay in place.",
+  "alternatives": [
+    "A warning would allow a known wrong generation to pass a successful installation.",
+    "Automatically moving or downloading user models would change installed semantics without verified replacement assets."
+  ],
+  "verification": "Compare six private resolver fixtures before/after, including current bytes, half and mixed pairs, invalid receipt, matched pair and no pair. Exercise pre-staging refusal on a populated destination and run the changed-file and architecture checks. No field dependency or runtime installation.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td223-20261219-9swVgQku"
+  }
+}

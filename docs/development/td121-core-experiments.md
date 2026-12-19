@@ -7727,3 +7727,45 @@ These are private client checks only. Evidence and engine hashes in
 /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/../refresh-<actor>-tray.log.
 For TD-223 a separate private dry run accepted all six input sets including
 the four known mismatches. See td222/red223.log on the same worker.
+
+## 2026-12-19 · install-productive-pair · preflight 8260249e
+
+TD-223, installer only. On Mini the installed files named V90 under the canonical location actually contain a different generation. With the same admitted V9 and binary the fixed sample was 11/18 compared with 16/18 for the matched V90 pair. The existing resolver authenticates V13 but can accept stale optional files before staging. This is a package identity fault upstream of scoring. There is no publication source for automatic repair of these two files.
+
+Check the optional canonical V90 files together by exact length and SHA-256 before V13 resolution, including offline/cache hits. Compare the associated V9 artifact and receipt identity when present. Keep V13-only and separately named experimental packages independent. Tie pins to the existing TD-007 manifest by test. A mismatch fails visibly before a write, with the old installation intact. No changes to candidate retention, ranking, verifier, learning, delivery, service admission, live systems or reload. Streaming hashes on install only, bounded memory, no per-key CPU, allocation, cache or deadline change. A separate process can still change files later. The resolver grants no runtime trust, the current runtime validation remains final. An operator must restore a coherent set before retrying. Update the release pins with the package proof if generation changes. Revert this preflight, pins and tests together if the optional configuration cannot be safely distinguished.
+
+Compare six private resolver fixtures before/after, including current bytes, half and mixed pairs, invalid receipt, matched pair and no pair. Exercise pre-staging refusal on a populated destination and run the changed-file and architecture checks. No field dependency or runtime installation. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-install-productive-pair.json`.
+
+TD-223 installer preflight after review. The outer install.sh --update currently copies two unit files and reloads the user manager before model resolution. Move the unchanged resolver call ahead of those copies. No change to package setup, unit content, service behavior or desktop control. The risk is a partial update if resolution fails. A private checkout fixture with no units or service manager must reject the wrong pair before touching the destination. The same guard in install-release-binaries.sh remains necessary at staging. No changes to running services or language models.
+
+TD-223 update-order contract. The existing public test fixes the old order reload then resolve. Change that one order assertion to match the preflight requirement and add an independent rejection case checking both original unit payloads and the full command sequence using the same private fixture. All succeeding phases, their count, learning and session assertions stay in place.
+
+### TD-223 · production model identity at installation
+
+Map @8260249e install.sh → scripts/resolve-l2-package.sh → scripts/l2-package-contract.sh → scripts/install-release-binaries.sh
+The installer kept V13's cache and offline contracts. Six private on-disk
+fixtures were accepted before this change. After it, only V13 alone and
+the coherent optional generation passed. The stale Mini copy, a mixed
+pair, an incomplete pair and a false lexical receipt all failed. Six extra
+controls included a changed V9 binary, dangling receipt, default discovery,
+explicit path, optional absence and a differently named experiment.
+The real Mini model directory was read only. No deployment, runtime
+admission, scoring change, or new quality claim. The earlier 11/18 and
+16/18 scores belong to the separate comparison on 7153be7c.
+
+An installer test first demonstrated productive_mismatch on the old resolver.
+Review 8/10 then 9/10 found uppercase hashes, an ill-typed byte count,
+multiple JSON values and the early unit copy. Tests now check all of these
+including an invalid document preceding an otherwise valid receipt.
+The first public run on the new ordering found the former reload-before-resolve
+expectation. The updated 18-test suite includes proof of preserved timer and
+service contents and no reload on refusal. On a first installation system
+prerequisites still precede model resolution. A failed preflight requires
+a verified replacement package, never automatic deletion of learned data.
+
+Both scripts/test-install-release-binaries.sh and scripts/test-public-issues.sh
+passed on Mini. The verification scope for this installer change was the
+shell and Python entrypoints and their tests. The Rust suite and any
+physical release checks are separate. Receipts in
+/home/ubu/.cache/lay/development/td223-20261219-9swVgQku/evidence and /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td223.
+The original red223.log and diagnose223 on the worker are in td222.

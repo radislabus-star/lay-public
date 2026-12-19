@@ -95,7 +95,7 @@ class UpdateInstallTests(unittest.TestCase):
     def test_update_reuses_install_owners_without_initial_setup_or_learning_cleanup(self):
         result = self.install()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["reload", "resolve", "build", "transition", "lexical", "context", "binaries", "session-services"],
+        self.assertEqual(["resolve", "reload", "build", "transition", "lexical", "context", "binaries", "session-services"],
                          (self.home / "calls").read_text().splitlines())
         self.assertFalse((self.home / "forbidden").exists())
         self.assertFalse((self.home / ".local/share/ibus").exists())
@@ -107,6 +107,20 @@ class UpdateInstallTests(unittest.TestCase):
         self.assertEqual((ROOT / "update.sh").read_bytes(), owner.read_bytes())
         self.assertEqual('repair', (self.home / "verified").read_text())
         self.assertTrue((self.home / ".config/systemd/user/lay-auto-update.timer").exists())
+
+    def test_model_mismatch_preserves_timer_and_service_before_reload(self):
+        units = self.home / ".config/systemd/user"
+        units.mkdir(parents=True, exist_ok=True)
+        paths = [units / ("lay-auto-update." + ext) for ext in ("timer", "service")]
+        for path in paths:
+            path.write_text("previous " + path.name)
+        self.shell(self.source / "scripts/resolve-l2-package.sh",
+                   'echo resolve >> "$HOME/calls"; exit 55')
+        result = self.install()
+        self.assertEqual(55, result.returncode, result.stderr)
+        self.assertEqual(["resolve"], (self.home / "calls").read_text().splitlines())
+        for path in paths:
+            self.assertEqual("previous " + path.name, path.read_text())
 
     def test_directory_at_menu_command_refuses_install_before_replacing_binaries(self):
         destination = self.bin / "lay-update"
