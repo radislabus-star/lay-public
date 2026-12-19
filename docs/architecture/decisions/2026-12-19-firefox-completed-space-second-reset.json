@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "12e98a5f9dcd3ed2b07e29091dc8785dac4e882d",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-completed-space-second-reset.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "reason": "TD-227 follow-up and TD-219, isolated KDE X11 XRDP Firefox. Baseline 12e98a5f. td227-delay-b219more row 7. A completed replay armed on time. Firefox supplied an interim snapshot of length 8. The next Reset in the same tail epoch, roughly a second after completion, rejected the 16-character field. The next manual request was denied. A length alone does not establish exact text. In observation.rs arm_context_reset_rereceipt constructs delivered_space only from a live lease. presentation.rs kde_observed_delayed_space admits one previous deletion, but no replacement progress between completed replay and full observation. First isolate these transitions with the existing IBus harness. Separate absent replay provenance and first-activation failures.",
+  "decision": "Keep the existing inert record of on-time completed delivery through one authenticated intervening progress observation and its subsequent Reset only for the same verified source, recipient, untouched prefix, field epoch and ordinary KDE Firefox client. Check the original immutable observation and deadline as well as the complete unselected field with its terminal caret before confirmation. Do not revive a key lease or admit a suffix. Only the current Reset and the existing owner and verifier can confirm. No new detector, mutation, layout change, GNOME handler, polling, installation, application setting or clock extension. A foreign prefix, unrelated progress, repeated observation or lost authority must still deny. If disproved remove the narrow carry and classification, retain the evidence.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Use the existing delayed_full_boundary regression against the unchanged source before a production edit. Test exact, foreign, incomplete, unpaired, non-Firefox, prior negative and repeated callback controls. Active-word 14/14 on the isolated worker already passed. Run targeted tests, canon, all affected tests, current wire actors and normal, private, fullscreen Firefox protocol. Compare stable iframe and dual activation controls. A broad source pass does not prove a specific native callback order. Release gates remain separate.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td227next-20261219-223RSO3s"
+  }
+}

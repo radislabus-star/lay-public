@@ -38,11 +38,18 @@ pub(crate) struct ContextResetRereceiptCandidate {
     published_preedit: Option<PublishedPreeditWitness>,
 }
 
+/// Completion in the original window and later observation by the client
+/// are independent facts. A Reset may already carry the source replay.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) struct CompletedSpaceObservation {
+    pub(crate) deadline: Instant,
+    pub(crate) original_revision: u64,
+    observed: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingContextResetRereceipt {
-    // Original completion deadline and revision of this Reset. The Firefox
-    // adapter must prove any intervening echo independently of armed_revision.
-    pub(crate) delivered_space: Option<(Instant, u64)>,
+    pub(crate) delivered_space: Option<CompletedSpaceObservation>,
     completed_replay: Option<crate::protocol::ExactManualToggleSuppression>,
     confirmed_native_replay_reset_ack: Option<ConfirmedNativeReplayResetAck>,
     native_mutation_reset_evidence: Option<NativeMutationResetEvidence>,
@@ -4165,17 +4172,21 @@ impl LayIbusEngine {
                 .layout_gesture
                 .pending_manual_refresh_at
                 .is_some_and(|queued| queued.elapsed() <= std::time::Duration::from_millis(700));
-        let delivered_space_deadline = if candidate.completed_replay.is_none()
-            && candidate.token_text.ends_with(' ')
-            && !stock_whole_field
-        {
-            self.kde_completed_space_deadline(&candidate.token_text)
+        let delivered_space = if candidate.token_text.ends_with(' ') && !stock_whole_field {
+            self.kde_completed_space_deadline(
+                &candidate.token_text,
+                candidate.completed_replay.as_ref(),
+            )
+            .map(|deadline| CompletedSpaceObservation {
+                deadline,
+                original_revision: candidate.armed_revision,
+                observed: false,
+            })
         } else {
             None
         };
         self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
-            delivered_space: delivered_space_deadline
-                .map(|deadline| (deadline, candidate.armed_revision)),
+            delivered_space,
             completed_replay: candidate.completed_replay,
             confirmed_native_replay_reset_ack: None,
             native_mutation_reset_evidence: erasure_seed,
@@ -4254,10 +4265,11 @@ impl LayIbusEngine {
         scope: &crate::protocol::ExactManualToggleSuppression,
     ) -> bool {
         self.context_reset_rereceipt.as_ref().is_some_and(|p| {
-            p.delivered_space.is_some_and(|(deadline, revision)| {
-                deadline == scope.expires_at
-                    && (revision == p.armed_revision
-                        || revision.checked_add(1) == Some(p.armed_revision))
+            p.delivered_space.is_some_and(|delivery| {
+                delivery.observed
+                    && delivery.deadline == scope.expires_at
+                    && (delivery.original_revision == p.armed_revision
+                        || delivery.original_revision.checked_add(1) == Some(p.armed_revision))
             }) && p.completed_replay.as_ref() == Some(scope)
                 && !p.confirmed
                 && p.tail_epoch == self.committed_tail.epoch
@@ -4498,7 +4510,10 @@ impl LayIbusEngine {
                 return;
             };
             if let Some(pending) = self.context_reset_rereceipt.as_mut() {
-                pending.completed_replay = Some(scope);
+                if let Some(delivery) = pending.delivered_space.as_mut() {
+                    delivery.observed = true;
+                    pending.completed_replay = Some(scope);
+                }
             }
         }
         self.acknowledge_owned_space_boundary();

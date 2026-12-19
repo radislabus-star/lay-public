@@ -10,7 +10,11 @@ use std::time::Instant;
 impl LayIbusEngine {
     // A native replay may finish while Firefox withholds its first complete
     // field until another key arrives. Remember only an on-time completion.
-    pub(crate) fn kde_completed_space_deadline(&self, token: &str) -> Option<Instant> {
+    pub(crate) fn kde_completed_space_deadline(
+        &self,
+        token: &str,
+        carried: Option<&crate::protocol::ExactManualToggleSuppression>,
+    ) -> Option<Instant> {
         if !self.stock_pair_client()
             || self.layout_gesture.pending_manual_toggle
             || self.committed_tail.pending_visible_postcondition.is_some()
@@ -19,6 +23,7 @@ impl LayIbusEngine {
         }
         let scope = self.exact_replay_reset_provenance(true)?;
         (scope.replacement == token
+            && carried.is_none_or(|prior| prior == &scope)
             && scope.held_boundary.is_none()
             && scope.native_press_count
                 == scope.original_suffix.chars().count() + token.chars().count())
@@ -29,10 +34,10 @@ impl LayIbusEngine {
         let Some(pending) = self.context_reset_rereceipt.as_ref() else {
             return false;
         };
-        let Some((deadline, _)) = pending.delivered_space else {
+        let Some(delivery) = pending.delivered_space else {
             return false;
         };
-        if Instant::now() <= deadline
+        if Instant::now() <= delivery.deadline
             || pending.confirmed
             || pending.tail_epoch != self.committed_tail.epoch
             || self.layout_gesture.pending_manual_toggle
@@ -75,7 +80,8 @@ impl LayIbusEngine {
             return None;
         };
         let snapshot = self.client_context.surrounding_text_snapshot.as_ref()?;
-        let (deadline, original_revision) = p.delivered_space?;
+        let delivery = p.delivered_space?;
+        let original_revision = delivery.original_revision;
         if original_revision != previous_revision {
             // Firefox can first show exactly the deletion of the old
             // closing Space. No other observation may move this boundary.
@@ -96,7 +102,7 @@ impl LayIbusEngine {
             }
         }
         if local != shared
-            || deadline != local.expires_at
+            || delivery.deadline != local.expires_at
             || p.token_text != local.replacement
             || snapshot
                 .text

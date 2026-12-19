@@ -8300,3 +8300,51 @@ Receipts native/{summary,cadence,rapid}-fire219.json, field rows, manifests
 and td191-fire219.txt under the same evidence directory. Chrome was out of
 this Firefox-only change. No physical keyboard, live profile, GNOME, C10
 or publication claim. Keep the two original diagnostic denominators separate.
+
+## 2026-12-19 · firefox-completed-space-second-reset · preflight 12e98a5f
+
+TD-227 follow-up and TD-219, isolated KDE X11 XRDP Firefox. Baseline 12e98a5f. td227-delay-b219more row 7. A completed replay armed on time. Firefox supplied an interim snapshot of length 8. The next Reset in the same tail epoch, roughly a second after completion, rejected the 16-character field. The next manual request was denied. A length alone does not establish exact text. In observation.rs arm_context_reset_rereceipt constructs delivered_space only from a live lease. presentation.rs kde_observed_delayed_space admits one previous deletion, but no replacement progress between completed replay and full observation. First isolate these transitions with the existing IBus harness. Separate absent replay provenance and first-activation failures.
+
+Keep the existing inert record of on-time completed delivery through one authenticated intervening progress observation and its subsequent Reset only for the same verified source, recipient, untouched prefix, field epoch and ordinary KDE Firefox client. Check the original immutable observation and deadline as well as the complete unselected field with its terminal caret before confirmation. Do not revive a key lease or admit a suffix. Only the current Reset and the existing owner and verifier can confirm. No new detector, mutation, layout change, GNOME handler, polling, installation, application setting or clock extension. A foreign prefix, unrelated progress, repeated observation or lost authority must still deny. If disproved remove the narrow carry and classification, retain the evidence.
+
+Use the existing delayed_full_boundary regression against the unchanged source before a production edit. Test exact, foreign, incomplete, unpaired, non-Firefox, prior negative and repeated callback controls. Active-word 14/14 on the isolated worker already passed. Run targeted tests, canon, all affected tests, current wire actors and normal, private, fullscreen Firefox protocol. Compare stable iframe and dual activation controls. A broad source pass does not prove a specific native callback order. Release gates remain separate. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-firefox-completed-space-second-reset.json`.
+
+TD-227 follow-up @12e98a5f. The private PILOT-SSI capture corrects the
+timing assumption. In refresh-td227-delay-b219more-tray.log, engine 35,
+2241 Reset at 1797700306.437572, 2243 “привет g” 8/8 at .440130, 2247 Reset
+at .446257, 2249 “привет ghjdthrf” with NBSP and 16/16 at 1797700307.445719.
+Both callbacks were armed on time. The almost one second gap precedes
+the final field. red.log and red_pair.log simulated an expired second
+Reset. Keep denying that order. on_time_reset.log passes if the only
+transition is a replacement prefix and another timely Reset. The missing
+step is the earlier erased second word. Combining both existing fixtures
+in red_combined.log reproduces the failure. Both timely Resets have a
+paired completed replay, so the former delivered_space condition skips
+its deadline at both. No need to transfer or restore an expired lease.
+
+Record an on-time deadline for the same paired completed replay as well
+as for ordinary Reset. Distinguish the already attached replay from the
+actual late client confirmation explicitly. Only matched XRDP Firefox
+and the complete, unchanged actual prefix, replacement, final NBSP, caret,
+source and epoch may confirm. Old negative tests, missing client and
+unpaired, selected, expired Reset or mismatched prefix must stay closed.
+No change to the shared tail executor or layout, no renewal of an input
+deadline. The rollback is limited to the deadline classification and
+confirmation marker, retaining the new test and earlier guard.
+
+TD-227 confirm.log · red_combined.log denied the correct late result
+after an inert erasure and a preattached source. Now the two timely
+Resets keep exactly the same deadline. A separate observation bit only
+becomes true on the verified Firefox full-field callback. Matched result
+yields the same existing typed disposition without a local write. An
+expired second Reset, unverified client, lost pair, foreign prefix and
+selection do not authorize a change. The input lease stays expired.
+Targeted harness passed, broader checks pending.
+
+## TD-219 and TD-227 · second Reset after intermediate replacement
+
+On the isolated Mini Plasma X11 XRDP worker with Firefox, the 1.0.173 control 3a9ff5d25ef3 produced 4/8 with two delays. The previous failure in td227-delay-b219more row 7 involved the early disappearance of the second word, an on-time Reset after one replacement character and a late complete 16-character field. Replaying a late Reset alone must fail. An on-time Reset without that earlier disappearance already worked. The combined sequence failed in red_combined.log. The lost transition was arming the immutable completed Space observation alongside the carried replay. Only a matching Firefox observation can mark it observed. This does not renew the input lease. Both copies consume their source on confirmation.
+
+The initial source checks were 14/14 active-word, 8/8 focused and 3727 fresh passes. Review 9/10. After review, one more case of the existing test verifies both consumed copies and a subsequent Reset with the same field. An initial assertion referenced a private member, corrected to use the observable suppression copies and delivery state. All eight focused tests passed again in spent2.log. No subsequent production edit.
+
+Candidate 87bbe291a9e2. Delay 8/8, wire 2/2, rich 6/6, DS05 controls 12/12, paired correction 4/4. The captured early erasures during the replacement at one, three and eight characters followed by the full field all passed. Private and fullscreen iframe ordinary and rapid-five controls 16/16, also 16/16 on stable. This does not rule out an intermittent failure in the larger matrix. Separate TD-226 double activation 2/4 on both builds. In the candidate the request pairs 57/58 and 111/112 ended in passive admission, then bridge rejection. The single-request controls both completed. Diagnostic total 50 PASS, 2 FAIL. The evidence and verifier are in /home/ubu/.cache/lay/development/td227next-20261219-223RSO3s/native, including audit-a227next.json and callbacks-a227next.json. Source logs and hashes in /home/ubu/.cache/lay/development/td227next-20261219-223RSO3s/evidence. No change to execution authority, installed services or user windows.

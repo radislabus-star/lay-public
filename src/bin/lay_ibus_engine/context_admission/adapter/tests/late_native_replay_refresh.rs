@@ -377,6 +377,7 @@ async fn delayed_full_boundary(case: &str) {
         assert!(e.context_reset_rereceipt.is_some());
         if case.starts_with("prior_") {
             let text = match case {
+                "prior_target_reset" => "привет ф",
                 "prior_prefix" => "привез abc",
                 "prior_short" => "привет ab",
                 _ => "привет abc",
@@ -393,6 +394,31 @@ async fn delayed_full_boundary(case: &str) {
                 e.observe_external_surrounding_text_for_owned_erasure(Some(prior), false);
                 assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
             }
+        }
+        if case == "prior_target_reset" {
+            let p = e
+                .context_reset_rereceipt
+                .as_ref()
+                .expect("unconfirmed after prefix");
+            let previous = p.delivered_space;
+            let old_token = p.predecessor_token.clone();
+            let revision = p.armed_revision;
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+            assert!(Instant::now() < deadline);
+            assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            let next = e
+                .context_reset_rereceipt
+                .as_ref()
+                .expect("same word after second reset");
+            assert_eq!(next.predecessor_token, old_token);
+            assert_eq!(next.armed_revision, revision);
+            assert_eq!(
+                previous.unwrap().original_revision.checked_add(1),
+                Some(revision)
+            );
+            let delivery = next.delivered_space.unwrap();
+            assert_eq!(delivery.original_revision, revision);
+            assert_eq!(delivery.deadline, deadline);
         }
         if case != "quick" {
             async_io::Timer::at(deadline + Duration::from_millis(1)).await;
@@ -437,7 +463,10 @@ async fn delayed_full_boundary(case: &str) {
     );
     assert_eq!(
         e.context_reset_rereceipt_exact_manual_handoff_allowed(),
-        matches!(case, "quick" | "late" | "prior_delete"),
+        matches!(
+            case,
+            "quick" | "late" | "prior_delete" | "prior_target_reset"
+        ),
         "{case}"
     );
     if matches!(case, "late" | "prior_delete") {
@@ -513,7 +542,7 @@ async fn inherited_erased_separator(case: &str) {
     let retained = matches!(
         case,
         "same" | "early" | "changed" | "before_space" | "other_prefix" | "before_then_full"
-    );
+    ) || case.starts_with("delayed_");
     // Spend the ordinary suffix candidate. Only the exact authenticated
     // replay can survive, and only until a new Reset after the final key.
     assert!(e.context_reset_rereceipt.is_none(), "{case}");
@@ -557,23 +586,113 @@ async fn inherited_erased_separator(case: &str) {
         firefox_completed_replay_space_callback(&mut h, &mut e, &mut serial, state).await;
     }
     assert!(e.native_replay_processed(epoch, &path, true));
+    // Firefox reports the first replacement letter, then sends a new
+    // Reset on time. Its next full field may arrive after expiry.
+    let late = case.starts_with("delayed_");
+    let deadline = Instant::now() + Duration::from_millis(95);
+    if late {
+        use crate::protocol::AutocorrectSuppression::ExactReplay;
+        let Some(ExactReplay(scope)) = e.committed_tail.autocorrect_suppression.as_mut() else {
+            panic!("no scope")
+        };
+        scope.expires_at = deadline;
+        e.shared.lock().unwrap().autocorrect_suppression = Some(ExactReplay(scope.clone()));
+    }
     firefox_replay_reset(&mut h, &mut e, &mut serial).await;
     assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
-    let text = if case == "changed" {
-        "привет фир\u{a0}"
-    } else {
-        "привет фис\u{a0}"
+    if late {
+        assert_eq!(
+            e.context_reset_rereceipt
+                .as_ref()
+                .unwrap()
+                .delivered_space
+                .unwrap()
+                .deadline,
+            deadline
+        );
+        e.observe_external_surrounding_text_for_owned_erasure(
+            Some(SurroundingTextSnapshot::new("привет ф".into(), 8, 8)),
+            true,
+        );
+        assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+        if case != "delayed_expired_reset" {
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+            assert_eq!(
+                e.context_reset_rereceipt
+                    .as_ref()
+                    .unwrap()
+                    .delivered_space
+                    .unwrap()
+                    .deadline,
+                deadline
+            );
+        }
+        assert!(Instant::now() < deadline);
+        async_io::Timer::at(deadline + Duration::from_millis(1)).await;
+        if case == "delayed_expired_reset" {
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+        }
+        if case == "delayed_lost" {
+            e.shared.lock().unwrap().autocorrect_suppression = None;
+        }
+        assert!(!e.native_replay_processed(epoch, &path, true));
+        assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    }
+    let text = match case {
+        "changed" => "привет фир\u{a0}",
+        "delayed_foreign" => "привез фис\u{a0}",
+        _ => "привет фис\u{a0}",
     };
+    let anchor = if case == "delayed_selection" { 0 } else { 11 };
     e.observe_external_surrounding_text_for_owned_erasure(
-        Some(SurroundingTextSnapshot::new(text.into(), 11, 11)),
-        true,
+        Some(SurroundingTextSnapshot::new(text.into(), 11, anchor)),
+        case != "delayed_other_client",
     );
+    let accepted = if late {
+        matches!(case, "delayed_progress" | "delayed_spent")
+    } else {
+        case != "changed"
+    };
     assert_eq!(
         e.context_reset_rereceipt_exact_manual_handoff_allowed(),
-        case != "changed"
+        accepted,
+        "{case}"
     );
+    if late {
+        assert!(!e.native_replay_processed(epoch, &path, true));
+        assert!(!e.exact_manual_toggle_handoff_is_live());
+    }
     cycle09_assert_no_local_text_effect(&mut h).await;
-    if case != "changed" {
+    if late && accepted {
+        use crate::protocol::AutocorrectSuppression::ExactReplay;
+        for copy in [
+            e.committed_tail.autocorrect_suppression.clone(),
+            e.shared.lock().unwrap().autocorrect_suppression.clone(),
+        ] {
+            assert!(matches!(copy, Some(ExactReplay(scope)) if scope.source_token.is_none()));
+        }
+        if case == "delayed_spent" {
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+            e.observe_external_surrounding_text_for_owned_erasure(
+                Some(SurroundingTextSnapshot::new(text.into(), 11, 11)),
+                true,
+            );
+            assert!(!e.native_replay_processed(epoch, &path, true));
+            assert!(e
+                .context_reset_rereceipt
+                .as_ref()
+                .is_none_or(|pending| { pending.delivered_space.is_none() }));
+            for copy in [
+                e.committed_tail.autocorrect_suppression.clone(),
+                e.shared.lock().unwrap().autocorrect_suppression.clone(),
+            ] {
+                assert!(!matches!(copy, Some(ExactReplay(scope)) if scope.source_token.is_some()));
+            }
+            cycle09_assert_no_local_text_effect(&mut h).await;
+            return;
+        }
+    }
+    if accepted {
         let (_, disposition, _) = cycle09_manual_toggle_with_effects(&mut h, e).await;
         assert_eq!(disposition, Ok((3, false)));
     }
@@ -585,6 +704,13 @@ fn completed_native_replay_prior_receipt_refreshes_same_manual_gesture_without_e
         "same",
         "other_prefix",
         "before_then_full",
+        "delayed_progress",
+        "delayed_spent",
+        "delayed_other_client",
+        "delayed_foreign",
+        "delayed_lost",
+        "delayed_selection",
+        "delayed_expired_reset",
         "before_space",
         "early",
         "changed",
@@ -615,6 +741,7 @@ fn completed_native_replay_prior_receipt_refreshes_same_manual_gesture_without_e
         "prior_selection",
         "prior_twice",
         "prior_delete",
+        "prior_target_reset",
     ] {
         zbus::block_on(bounded(delayed_full_boundary(case)));
     }

@@ -1,6 +1,6 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "b65c0567e1545321493adf76ca11497b23c4c148",
+  "base": "12e98a5f9dcd3ed2b07e29091dc8785dac4e882d",
   "components": [
     "kde-common"
   ],
@@ -8,5 +8,5 @@
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
     "src/bin/lay_ibus_engine/window_interaction/observation.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-rereceipt.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-completed-space-second-reset.json"
 }
