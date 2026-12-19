@@ -5,6 +5,91 @@ use crate::engine::SystemOutcomeKind;
 use lay::text_edit::VisibleTailSource;
 
 impl LayIbusEngine {
+    /// Chrome reports no surrounding text on the new engine after a Space
+    /// projection. Only a fresh whole-field sample may witness its separator.
+    /// A stale layout inverse must never fall back to ordinary space reflow.
+    pub(super) fn chrome_closed_projection(
+        &self,
+    ) -> Result<Option<crate::protocol::PendingImeAutoUndo>, ()> {
+        let shared = self.shared.lock().map_err(|_| ())?;
+        let Some(undo) = shared.pending_auto_undo.as_ref().filter(|u| {
+            u.transition == lay::typing_cpu::ObservedSystemTransition::LayoutProjection
+        }) else {
+            return Ok(None);
+        };
+        if !self.owns_shared_context_state(&shared)
+            || shared.active_path.as_deref() != Some(self.path.as_str())
+            || shared.handoff_tail_epoch != self.committed_tail.epoch
+            || shared.handoff_tail_buffer != self.committed_tail.buffer
+            || shared.pending_auto_undo_retry.is_some()
+            || shared.autocorrect_suppression.is_some()
+            || crate::tail_memory::pending_ime_auto_undo_invalid_reason(self, undo).is_some()
+            || undo.kde_projection.is_some()
+            || undo.kde_repeat.is_some()
+            || undo.atomic_submission_proven
+            || undo.boundary_forward_action.is_some()
+            || undo.recorded_boundary_precondition.is_some()
+            || undo.replacement != undo.visible_tail
+        {
+            return Err(());
+        }
+        let undo = undo.clone();
+        // The quarantine check also reads shared state.
+        drop(shared);
+        let original = undo.original.strip_suffix(' ').ok_or(())?;
+        let result = undo.replacement.strip_suffix([' ', '\u{a0}']).ok_or(())?;
+        let ru = self.layout_gesture.layout_is_ru;
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
+            || self.client_context.surrounding_text_supported
+            || self.client_context.surrounding_text_callback_observed
+            || self.client_context.exact_surrounding_refresh_available
+            || self.content_is_sensitive()
+            || self.uses_native_terminal_input()
+            || self.atomic.active
+            || self.atomic.speculation
+            || self.context_handoff_sealed
+            || !self.context_word_is_known()
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || original.is_empty()
+            || original.contains(char::is_whitespace)
+            || original == result
+            || self.live_context_token().is_none()
+            || lay::keyboard::preferred_layout_for_text(original, ru) == ru
+            || lay::keyboard::preferred_layout_for_text(result, !ru) != ru
+            || lay::dict::convert(original, lay::dict::detect_direction(original)) != result
+        {
+            return Err(());
+        }
+        Ok(Some(undo))
+    }
+
+    pub(super) fn chrome_projection_continues(
+        &self,
+        record: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        matches!(self.chrome_closed_projection(), Ok(Some(current))
+            if current.recorded_at == record.recorded_at && current.original == record.original)
+    }
+
+    pub(super) fn acknowledge_chrome_projection_separator(
+        &mut self,
+        record: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        let Some(actual) = self.client_context.surrounding_text_snapshot.clone() else {
+            return false;
+        };
+        let Some(word) = record.original.strip_suffix(' ') else {
+            return false;
+        };
+        self.native_document_is_current()
+            && Self::chrome_inverse_matches_field(&actual, record)
+            && self
+                .install_projected_space_presentation(&actual.text, word, &record.replacement)
+                .is_ok()
+    }
+
     /// With no IBus callback, a spelling receipt can only be joined to
     /// the first complete result observed for the same owned word.
     pub(super) fn chrome_spelling_dispatch(&self) -> Option<crate::protocol::PendingImeAutoUndo> {
@@ -51,13 +136,18 @@ impl LayIbusEngine {
         Some(undo)
     }
 
-    pub(super) fn chrome_spelling_matches_field(
+    pub(super) fn chrome_inverse_matches_field(
         observed: &SurroundingTextSnapshot,
         undo: &crate::protocol::PendingImeAutoUndo,
     ) -> bool {
+        let Some(body) = observed.text.strip_suffix([' ', '\u{a0}']) else {
+            return false;
+        };
+        // A retry after observing NBSP must see that same literal result.
         !observed.has_selection()
             && observed.cursor_pos as usize == observed.text.chars().count()
-            && observed.text.strip_suffix([' ', '\u{a0}']) == undo.replacement.strip_suffix(' ')
+            && (observed.text == undo.replacement
+                || undo.replacement.strip_suffix(' ') == Some(body))
     }
 
     pub(super) fn acknowledge_chrome_spelling(
@@ -77,7 +167,7 @@ impl LayIbusEngine {
             return false;
         };
         if !self.native_document_is_current()
-            || !Self::chrome_spelling_matches_field(&observed, undo)
+            || !Self::chrome_inverse_matches_field(&observed, undo)
             || self
                 .chrome_spelling_dispatch()
                 .is_none_or(|current| current.recorded_at != undo.recorded_at)

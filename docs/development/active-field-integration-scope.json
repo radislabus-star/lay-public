@@ -1,11 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "46b4c6567e1e208b11c53e3cfd8ebf66daa14602",
+  "base": "5c2a16cb8951b13583fd708dd1f1bf472d427dd7",
   "components": [
-    "tooling"
+    "kde-chrome",
+    "kde-common"
   ],
   "shared_paths": [
-    "scripts/lay-work.py"
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-active-task-register-links.json"
+  "decision": "docs/architecture/decisions/2026-12-19-chrome-closed-layout-observation.json"
 }

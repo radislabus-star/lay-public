@@ -1,3 +1,8 @@
+## 2026-12-19 · TD-214 · Chrome closed layout result
+
+В частном Plasma X11 XRDP после ghbdtn и пробела Chrome без фрагментов улучшился с 2/6 до 6/6. С фрагментами 6/6, контроль Firefox 6/6. Повторный Double Shift, раздельные пробы раскладки, Tab и пустое поле проверены на d584e29d.
+Next TD-215. Before the fix a952154f on the delayed Firefox sequence 0/4. The default control series remains 6/6 on d584e29d.
+
 ## 2026-12-19 · TD-213 · Read linked task IDs
 
 Поиск всех 58 действующих номеров и их указателей проверен на Mini. TD-160, TD-161 и TD-162 со ссылками снова открываются. Архив, соседние номера и упоминания в описании исключены.

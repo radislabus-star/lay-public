@@ -715,11 +715,16 @@ impl LayIbusEngine {
                     .is_some_and(|r| r.can_reobserve_chrome(self));
             (undo.is_some(), spelling, repeat)
         };
-        if (pending || inverse) && !spelling {
-            return true;
-        }
+        let projection = if (pending || inverse) && !spelling {
+            let Ok(Some(record)) = self.chrome_closed_projection() else {
+                return true;
+            };
+            Some(record)
+        } else {
+            None
+        };
         if !self.committed_tail.buffer.ends_with(' ')
-            && !(repeat && self.committed_tail.buffer.ends_with('\u{a0}'))
+            && !((repeat || projection.is_some()) && self.committed_tail.buffer.ends_with('\u{a0}'))
         {
             return !spelling;
         }
@@ -742,6 +747,13 @@ impl LayIbusEngine {
             return false;
         };
         observation.binding.closed_manual = true;
+        if let Some(record) = projection.as_ref() {
+            if !Self::chrome_inverse_matches_field(&observation.snapshot, record)
+                || !self.chrome_projection_continues(record)
+            {
+                return false;
+            }
+        }
         if !super::desktop::kde::native_window_continues(
             &start,
             &observation.binding.identity.desktop,
@@ -752,6 +764,9 @@ impl LayIbusEngine {
         observer::arm(self, output).await;
         let acquired = self.native_manual_word_is_current()
             && (!spelling || self.owned_spelling_inverse().is_some())
+            && projection
+                .as_ref()
+                .is_none_or(|record| self.chrome_projection_continues(record))
             && self
                 .client_context
                 .native_document_binding
@@ -1036,7 +1051,7 @@ impl LayIbusEngine {
         {
             let Some(undo) = self
                 .chrome_spelling_dispatch()
-                .filter(|undo| Self::chrome_spelling_matches_field(&observation.snapshot, undo))
+                .filter(|undo| Self::chrome_inverse_matches_field(&observation.snapshot, undo))
             else {
                 return false;
             };
@@ -1047,6 +1062,19 @@ impl LayIbusEngine {
         let closed_request = observation.binding.closed_manual
             && self.client_context.native_document_binding.is_none()
             && self.committed_tail.pending_visible_postcondition.is_none();
+        let projection = if closed_request {
+            match self.chrome_closed_projection() {
+                Ok(Some(record))
+                    if Self::chrome_inverse_matches_field(&observation.snapshot, &record) =>
+                {
+                    Some(record)
+                }
+                Ok(None) => None,
+                _ => return false,
+            }
+        } else {
+            None
+        };
         let reflow = closed_request
             && client_observation::closed_space_reflow(
                 &observation.snapshot,
@@ -1088,7 +1116,12 @@ impl LayIbusEngine {
             self.client_context.surrounding_text_snapshot = None;
             return false;
         }
-        if reflow && !self.acknowledge_native_closing_space() {
+        let separator_confirmed = !reflow
+            || match projection {
+                Some(record) => self.acknowledge_chrome_projection_separator(&record),
+                None => self.acknowledge_native_closing_space(),
+            };
+        if !separator_confirmed {
             self.client_context.native_document_binding = None;
             self.client_context.surrounding_text_snapshot = None;
             crate::trace::record(

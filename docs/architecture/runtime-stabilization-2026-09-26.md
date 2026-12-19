@@ -4818,3 +4818,15 @@ Preflight [2026-12-19-active-task-register-links.json](decisions/2026-12-19-acti
 
 Active register lookup now accepts the two used first-cell formats. All 58 IDs checked. Test execution, production and evidence authority are unchanged.
 Evidence in `/home/ubu/.cache/lay/development/td213-20261219`. See the TD-213 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-214 · base 5c2a16cb
+
+Four first gestures on Chrome after a layout projection on Space are refused with no_proven_delete_backend. The same real fields can supply a closed-word observation. Chrome reports IBus capability 9 and the receiving engine retains a pending LayoutProjection, while observe_xrdp_closed_word allows only spelling inverses and plain words.
+For an explicit ManualToggleV3 on KDE X11 XRDP only, let the existing reader witness one exact pending recorded layout projection on a known word in the entire focused Chrome field. Require the current token, shared owner, epoch, original/result identities, caret, no selection, single accepted boundary and current binding. Reuse the existing presentation owner for one NBSP if needed. No new transport, mutation, layout change, authority, GNOME, terminal or Firefox changes.
+Red source regression and private XRDP failure, stale and foreign negative controls, literal and NBSP fields, own projection vs spelling, active-word and changed gates. Run private Chrome DS05 both settings, actual visible text, repeated gestures, decoder and position, Firefox and Tab controls.
+Preflight [2026-12-19-chrome-closed-layout-observation.json](decisions/2026-12-19-chrome-closed-layout-observation.json). Evidence /home/ubu/.cache/lay/development/td214-20261219.
+
+## 2026-12-19 · TD-214 · Chrome closed layout result
+
+KDE XRDP Chrome only, read the matching whole-field projection under the current owner. Preserve the recorded operation and original lifetime across NBSP presentation. No new mutation, desktop or field authority. Mini 18/18 in final isolated sample.
+Evidence in `/home/ubu/.cache/lay/development/td214-20261219`. See the TD-214 entry in docs/development/td121-core-experiments.md.

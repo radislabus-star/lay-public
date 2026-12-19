@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "5c2a16cb8951b13583fd708dd1f1bf472d427dd7",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-chrome-closed-layout-observation.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/kde/chrome/presentation.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "Four first gestures on Chrome after a layout projection on Space are refused with no_proven_delete_backend. The same real fields can supply a closed-word observation. Chrome reports IBus capability 9 and the receiving engine retains a pending LayoutProjection, while observe_xrdp_closed_word allows only spelling inverses and plain words.",
+  "decision": "For an explicit ManualToggleV3 on KDE X11 XRDP only, let the existing reader witness one exact pending recorded layout projection on a known word in the entire focused Chrome field. Require the current token, shared owner, epoch, original/result identities, caret, no selection, single accepted boundary and current binding. Reuse the existing presentation owner for one NBSP if needed. No new transport, mutation, layout change, authority, GNOME, terminal or Firefox changes.",
+  "alternatives": [
+    "Blind deletion or daemon reconstruction has no current editable-field proof.",
+    "Treating a layout projection as spelling loses the true correction type and may change decoding."
+  ],
+  "verification": "Red source regression and private XRDP failure, stale and foreign negative controls, literal and NBSP fields, own projection vs spelling, active-word and changed gates. Run private Chrome DS05 both settings, actual visible text, repeated gestures, decoder and position, Firefox and Tab controls.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td214-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td214",
+    "before": "TD-174 private b-c-off logs, first RPC status 2 in 4 fields, no native observation. Check the latest retained full engine as baseline."
+  }
+}

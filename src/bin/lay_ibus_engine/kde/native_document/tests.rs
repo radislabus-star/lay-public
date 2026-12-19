@@ -2176,6 +2176,104 @@ fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
 }
 
 #[test]
+fn chrome_projected_return_preserves_the_receiving_engines_record() {
+    use crate::context_admission::WordCompleteness;
+    use lay::typing_cpu::ObservedSystemTransition;
+    for (field, caret, anchor, case) in [
+        ("привет\u{a0}", 7, 7, "nbsp"),
+        ("привет ", 7, 7, "literal"),
+        ("x привет ", 9, 9, "prefix"),
+        ("привет ", 7, 4, "selection"),
+        ("привет x", 7, 7, "right_text"),
+        ("привет  ", 8, 8, "two"),
+        ("привет\u{a0}", 7, 7, "foreign"),
+        ("привет ", 7, 7, "epoch"),
+        ("привет ", 7, 7, "atomic"),
+        ("привет ", 7, 7, "expired"),
+        ("привет ", 7, 7, "unrelated"),
+        ("привет ", 7, 7, "unknown"),
+        ("привет ", 7, 7, "mode"),
+        ("hello ", 6, 6, "reverse"),
+    ] {
+        let reverse = case == "reverse";
+        let component = if reverse { "lay-ime-us" } else { "lay-ime-ru" };
+        let replacement = if reverse { "hello " } else { "привет " };
+        let (mut e, binding) = observed_native_engine_with_component(
+            if case == "unknown" {
+                WordCompleteness::UnknownStart
+            } else {
+                WordCompleteness::KnownStart
+            },
+            component,
+        );
+        e.set_client_capabilities(9);
+        e.client_context.native_document_binding = None;
+        e.client_context.surrounding_text_snapshot = None;
+        e.layout_gesture.layout_is_ru = !reverse && case != "mode";
+        e.committed_tail.buffer = replacement.into();
+        let original = match case {
+            "unrelated" => "different ",
+            "reverse" => "руддщ ",
+            _ => "ghbdtn ",
+        };
+        e.remember_pending_ime_auto_undo(
+            original.into(),
+            replacement.into(),
+            ObservedSystemTransition::LayoutProjection,
+        );
+        let recorded_at = {
+            let mut s = e.shared.lock().unwrap();
+            s.handoff_tail_buffer = e.committed_tail.buffer.clone();
+            s.handoff_tail_epoch = e.committed_tail.epoch + u64::from(case == "epoch");
+            if case == "foreign" {
+                s.active_path = Some("/other".into());
+            }
+            let undo = s.pending_auto_undo.as_mut().unwrap();
+            if case == "expired" {
+                undo.recorded_at -= Duration::from_secs(60);
+            }
+            undo.atomic_submission_proven = case == "atomic";
+            undo.recorded_at
+        };
+        let mut binding = binding.for_result(&e);
+        binding.closed_manual = true;
+        let snapshot = SurroundingTextSnapshot::new(field.into(), caret, anchor);
+        let installed = e.install_native_document(Observation {
+            binding: binding.clone(),
+            snapshot: snapshot.clone(),
+        });
+        let accepted = matches!(case, "literal" | "nbsp" | "reverse");
+        assert_eq!(installed, accepted, "{case}");
+        if case == "nbsp" {
+            // Same state as an observer subscription that timed out after installation.
+            let epoch = e.committed_tail.epoch;
+            e.client_context.native_document_binding = None;
+            e.client_context.surrounding_text_snapshot = None;
+            for text in ["привет ", "другой\u{a0}", "привет"] {
+                let end = text.chars().count() as u32;
+                assert!(!e.install_native_document(Observation {
+                    binding: binding.clone(),
+                    snapshot: SurroundingTextSnapshot::new(text.into(), end, end)
+                }));
+            }
+            assert!(e.install_native_document(Observation { binding, snapshot }));
+            assert_eq!(epoch, e.committed_tail.epoch);
+        }
+        let s = e.shared.lock().unwrap();
+        let undo = s.pending_auto_undo.as_ref().unwrap();
+        assert_eq!(undo.original, original);
+        assert_eq!(undo.recorded_at, recorded_at);
+        assert_eq!(
+            undo.replacement,
+            if accepted { field } else { replacement },
+            "{case}"
+        );
+        assert_eq!(undo.visible_tail, undo.replacement, "{case}");
+        assert_eq!(e.committed_tail.buffer, undo.replacement, "{case}");
+    }
+}
+
+#[test]
 fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() {
     use crate::context_admission::WordCompleteness;
     use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};

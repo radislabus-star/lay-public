@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3688,
+    "correctness": 3689,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 518,
-    "target": 3263
+    "target": 3264
   },
   "package_fixtures": [
     {
@@ -25170,6 +25170,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::tests::chrome_closed_manual_selection_during_own_mode_change_is_inert",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::tests::chrome_projected_return_preserves_the_receiving_engines_record",
       "target": "bin:lay-ibus-engine"
     },
     {

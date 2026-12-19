@@ -7295,3 +7295,20 @@ Preflight [2026-12-19-active-task-register-links.json](../architecture/decisions
 Before the change all three linked IDs were unknown (old-ab.log) and the regression selected an obsolete plain archive row (old.log). After the change every register row and section count matched the task and index operations (58/58, final-ab.py, final-ab.log). All five workflow tests passed including malformed links, prefixes and archive controls (final.log). Full changed gate 3,724 fresh on Mini (b-changed.log). Independent review 10/10.
 
 Receipts in `/home/ubu/.cache/lay/development/td213-20261219`. The user sessions, installed bytes and published version were left untouched.
+
+## 2026-12-19 · TD-214 · base 5c2a16cb
+
+Four first gestures on Chrome after a layout projection on Space are refused with no_proven_delete_backend. The same real fields can supply a closed-word observation. Chrome reports IBus capability 9 and the receiving engine retains a pending LayoutProjection, while observe_xrdp_closed_word allows only spelling inverses and plain words.
+For an explicit ManualToggleV3 on KDE X11 XRDP only, let the existing reader witness one exact pending recorded layout projection on a known word in the entire focused Chrome field. Require the current token, shared owner, epoch, original/result identities, caret, no selection, single accepted boundary and current binding. Reuse the existing presentation owner for one NBSP if needed. No new transport, mutation, layout change, authority, GNOME, terminal or Firefox changes.
+Red source regression and private XRDP failure, stale and foreign negative controls, literal and NBSP fields, own projection vs spelling, active-word and changed gates. Run private Chrome DS05 both settings, actual visible text, repeated gestures, decoder and position, Firefox and Tab controls.
+Preflight [2026-12-19-chrome-closed-layout-observation.json](../architecture/decisions/2026-12-19-chrome-closed-layout-observation.json). Evidence /home/ubu/.cache/lay/development/td214-20261219.
+
+## 2026-12-19 · TD-214 · Chrome closed layout result
+
+Before (baseline-verified.json, 8134a8d8), all four first inverses returned no_proven_delete_backend and delegated (status 2). On factory activation Chrome offered capability 9 and no surrounding callback. The closed-word observer skipped the pending layout projection. A new receiver test failed against the original code because NBSP was retained in the tail only. The first implementation re-locked shared state during the quarantine check (green.log, stopped the single test). Moved it outside the lock before any native trial. In both dev trials all six Chrome cases passed (draft-verified.json). The observer requires a current known owner and exact recorded one-word conversion. It validates the whole field, unselected final caret and current native identity, then uses install_projected_space_presentation for NBSP. The existing verifier and edit executor are unchanged.
+
+First optimized engine a952154f 18/18 (first-verified.json). Review 8/10 → 10/10. Reproduced the timeout aftermath in the receiving engine test (retry-red.log). After losing the observer binding, allow the same exact NBSP. Formerly accepted NBSP cannot change to ASCII, a different word or an omitted separator. This test simulates the state after the timeout, not the timeout itself. Final 4/4 chrome_, active-word 14/14 and 3,725 changed checks (3,260 fresh, 465 reused, d-changed.log).
+
+Optimized IME d584e29d in isolated Plasma X11 XRDP, actual input, field, caret, decoder probes and modes verified. Four DS05 fields (plain, rich, textarea, iframe-rich), DS01 and TAB01. Chrome off and on 6/6 each, Firefox off 6/6. DS05 median / p95 in ms across 12 shifts per run 55.33 / 56.12, 52.50 / 56.85, 41.40 / 117.82. Raw log references, SHA and steps in final-verified.json. Not a complete browser matrix. Identical-text cross-field movement before observation not exercised. Delayed third Firefox shift remains TD-215.
+
+Receipts in `/home/ubu/.cache/lay/development/td214-20261219`. The user sessions, installed bytes and published version were left untouched.

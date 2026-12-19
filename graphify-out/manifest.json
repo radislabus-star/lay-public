@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797658887.0,
-    "ast_hash": "f9e17c8b7b0eecc9141e7864c5fd5f9f",
+    "mtime": 1797660683.0,
+    "ast_hash": "89975dfee403350a553aacf6db628546",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797659463.0,
-    "ast_hash": "581e1020898aac30f4fe0f73966d6e9a",
+    "mtime": 1797660136.0,
+    "ast_hash": "d15dd45b9f45123c485b56d5b0df3f14",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1797652834.0,
-    "ast_hash": "5fab061e17240745d00454d2c78fb27e",
+    "mtime": 1797661517.0,
+    "ast_hash": "d37687b8bc38a1e71e8a128fce539f9f",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1797652834.0,
-    "ast_hash": "254cc6a75990b287e6c21e73ab134222",
+    "mtime": 1797661517.0,
+    "ast_hash": "423f66b89ca97fb1fd2c43fd1a3ade8a",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797659475.0,
-    "ast_hash": "bc8c03ca7cd815dd866ecc99e6767335",
+    "mtime": 1797660153.0,
+    "ast_hash": "89971d4b73d1d84c7974f509b6c0a3f3",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797659475.0,
-    "ast_hash": "ce1823883b4647d0489d156a25e4790a",
+    "mtime": 1797660153.0,
+    "ast_hash": "dbdeaedd8a803418d2189c57e930cfd6",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797659463.0,
-    "ast_hash": "4e4b337677b6002781b28a5a3bdd396a",
+    "mtime": 1797660136.0,
+    "ast_hash": "a15b32aa5d9aaddec13f931c8855b0c7",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8195,8 +8195,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document.rs": {
-    "mtime": 1797642476.0,
-    "ast_hash": "edca7cea01fdc50735573de1c5c04f06",
+    "mtime": 1797661541.0,
+    "ast_hash": "bac238ce44d0143b2890ccfec9157439",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
@@ -8205,8 +8205,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
-    "mtime": 1797642636.0,
-    "ast_hash": "7aa022a59656e5dc18469aff205aa9a6",
+    "mtime": 1797661517.0,
+    "ast_hash": "7dfc5a6ef6e2fd0925c8dfae98dd24c1",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-native-text-notification.json": {
@@ -9050,8 +9050,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/chrome/presentation.rs": {
-    "mtime": 1797629353.809186,
-    "ast_hash": "1acc5b72686b9d9f552870f25fb19be2",
+    "mtime": 1797661544.0,
+    "ast_hash": "4e6b0fcea57e2ed6a843c5d97a34ffd0",
     "semantic_hash": ""
   },
   "tech_debt/evidence/release-1.0.107-updater.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797659475.0,
-    "ast_hash": "c040b75df72495f0cb5ce5d7cfbda77a",
+    "mtime": 1797660230.0,
+    "ast_hash": "a353fae6becbb24e3c5cdf8d864ede53",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11312,6 +11312,11 @@
   "docs/architecture/decisions/2026-12-19-active-task-register-links.json": {
     "mtime": 1797659475.0,
     "ast_hash": "f3601731bf1deae987dc8b4bab7e05e9",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-chrome-closed-layout-observation.json": {
+    "mtime": 1797660230.0,
+    "ast_hash": "24056fb02fbee5ed2a77e3d0dd7c6f9f",
     "semantic_hash": ""
   }
 }
