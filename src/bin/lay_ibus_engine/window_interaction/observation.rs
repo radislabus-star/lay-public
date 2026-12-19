@@ -6999,7 +6999,7 @@ impl WindowInteraction {
                             .is_some_and(|(owner, _, _, _)| token.matches_owner(owner))
                 });
                 if let Some(current) = post_reset_token.as_ref() {
-                    engine.record_kde_projection_reset(current);
+                    engine.record_kde_autocorrection_reset(current);
                     if let Some(effect) =
                         engine.client_context.managed_commit_snapshot_floor.as_mut()
                     {
@@ -7570,6 +7570,7 @@ impl LayIbusEngine {
                 &pending.expected_suffix,
             ),
         };
+        self.observe_pair_result(&pending, observed == SurroundingSnapshotMatch::Exact);
         let status = if matches!(
             observed,
             SurroundingSnapshotMatch::Exact | SurroundingSnapshotMatch::TrailingBoundaryElided

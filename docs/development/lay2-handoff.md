@@ -1,3 +1,14 @@
+## 2026-12-19 · TD-186–193 · private Mini
+
+Base 64de13a6. Firefox first recorded pair inverse fixed after an empty
+Reset. Distinct failures TD-224 redo and TD-225 unchanged prefix. Keep
+the original Chrome failure at Space in TD-186. See td121-core-experiments.md
+and ~/.cache/lay/development/td186-20261219. TD-191 journal writable
+control confirmed a real Firefox failure. TD-193 active KWin identity
+passed, manual gesture did not. No installation or release.
+Next inspect deferred TD-194–200 under their original constraints,
+then fix TD-203/204 and TD-212/213 before later numbered findings.
+
 ## 2026-12-19 · TD-183–185 and initial TD-186–192 evidence
 
 Base 7153be7c, IME 31e66ae3, private Mini. TD-183 candidate retained

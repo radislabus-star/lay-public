@@ -1,4 +1,4 @@
-//! Confirmed single-word corrections and transferred layout inverses in KDE.
+//! Confirmed corrections and transferred layout inverses in KDE.
 use crate::engine::LayIbusEngine;
 use crate::protocol::PendingImeAutoUndo;
 use lay::desktop::LayoutBackend;
@@ -829,3 +829,6 @@ mod tests {
         }
     }
 }
+
+#[path = "firefox/boundary_return.rs"]
+pub(crate) mod boundary_return;

@@ -100,6 +100,13 @@ impl LayIbusEngine {
         transition: lay::typing_cpu::ObservedSystemTransition,
         boundary_forward_action: Option<lay::text_edit::EditAction>,
     ) {
+        let kde_pair = boundary_forward_action.as_ref().and_then(|_| {
+            crate::kde::correction_return::boundary_return::PairReceipt::capture(
+                self,
+                &original,
+                &replacement,
+            )
+        });
         let kde_projection = if transition
             == lay::typing_cpu::ObservedSystemTransition::LayoutProjection
         {
@@ -116,6 +123,7 @@ impl LayIbusEngine {
             && !original.trim().is_empty()
             && !replacement.trim().is_empty())
         .then_some(PendingImeAutoUndo {
+            kde_pair,
             kde_projection,
             kde_repeat: None,
             original,
@@ -157,7 +165,7 @@ impl LayIbusEngine {
         );
     }
 
-    pub(crate) fn record_kde_projection_reset(
+    pub(crate) fn record_kde_autocorrection_reset(
         &self,
         current: &crate::context_admission::AdmissionToken,
     ) {
@@ -171,6 +179,11 @@ impl LayIbusEngine {
             return;
         }
         if let Some(undo) = shared.pending_auto_undo.as_mut() {
+            undo.kde_pair = undo.kde_pair.take().and_then(|mut proof| {
+                proof
+                    .matched_reset(current, self.committed_tail.epoch)
+                    .then_some(proof)
+            });
             undo.kde_projection = undo.kde_projection.take().and_then(|mut proof| {
                 (proof.revoke_if_transferred()
                     || proof.matched_reset(current, self.committed_tail.epoch))
@@ -3070,7 +3083,7 @@ fn pending_ime_auto_undo_snapshot_match(
     }
 }
 
-fn pending_ime_auto_undo_invalid_reason(
+pub(crate) fn pending_ime_auto_undo_invalid_reason(
     engine: &LayIbusEngine,
     pending: &PendingImeAutoUndo,
 ) -> Option<&'static str> {

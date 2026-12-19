@@ -1512,3 +1512,18 @@ fn opt_in_backspace_uses_the_recorded_boundary_pair_inverse() {
         assert_eq!(engine.committed_tail.buffer, "должн ыбыть ");
     }
 }
+
+pub(crate) fn sealed_pair_for_reset() -> lay::text_edit::EditAction {
+    let mut e = engine(
+        IBUS_CAP_SURROUNDING_TEXT | IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH,
+        "должн ыбыть",
+    );
+    let mut out = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    install(&e);
+    assert!(press(&mut e, &mut out, KEY_SPACE).unwrap());
+    let undo = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
+    undo.boundary_forward_action.unwrap()
+}

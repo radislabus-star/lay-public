@@ -13,13 +13,13 @@
     "project": []
   },
   "counts": {
-    "correctness": 3687,
+    "correctness": 3688,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 517,
+    "process": 518,
     "target": 3263
   },
   "package_fixtures": [
@@ -1104,6 +1104,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::kde_firefox_owned_erasure_echo_requires_the_successful_local_effect",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result",
       "target": "bin:lay-ibus-engine"
     },
     {

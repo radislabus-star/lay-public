@@ -2505,3 +2505,109 @@ fn kde_firefox_interleaved_prefix_preserves_unicode_anchor_and_rejects_changed_g
         }
     }
 }
+
+#[test]
+fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result() {
+    use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
+    use lay::text_edit::VisibleTailSource;
+    let name = concat!(
+        module_path!(),
+        "::",
+        stringify!(kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result)
+    );
+    let name = name.split_once("::").unwrap().1;
+    if !crate::space_boundary_pair_tests::isolated_case(name) {
+        return;
+    }
+    let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+    for variant in [
+        "exact",
+        "no_reset",
+        "again",
+        "gnome",
+        "different",
+        "early",
+        "selected",
+        "revision",
+        "focus",
+        "lease",
+        "stale",
+        "new_epoch",
+        "missing",
+    ] {
+        zbus::block_on(bounded(async {
+            let (h, e) = compose_owned_word_with_initial_snapshot(None, 41).await;
+            let (mut h, mut e) = commit_owned_space(h, e).await;
+            e.config.layout_backend = if variant == "gnome" { "gnome" } else { "kde" }.into();
+            let text = forward.to_text();
+            let cursor = text.chars().count() as u32;
+            e.committed_tail.buffer = text.into();
+            assert!(e.publish_tail_handoff());
+            e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                std::time::Instant::now(),
+                Some(PendingSystemOutcomeFeedback {
+                    original: forward.from_text().into(),
+                    replacement: text.into(),
+                    source: VisibleTailSource::ImeCommittedTail,
+                    kind: SystemOutcomeKind::Correction,
+                }),
+                None,
+                crate::engine::SurroundingTextSnapshot::new(text.into(), cursor, cursor),
+            );
+            e.remember_pending_ime_boundary_undo(forward.clone());
+            assert!(!e.stock_boundary_inverse_is_current());
+            if variant != "no_reset" {
+                actual_reset(&mut h, &mut e, 177001, false).await;
+            }
+            if variant == "again" {
+                actual_reset(&mut h, &mut e, 177002, false).await;
+            }
+            assert!(!e.stock_boundary_inverse_is_current());
+            if variant == "missing" {
+                e.committed_tail.pending_visible_postcondition = None;
+            }
+            cycle09_surrounding_receipt(&mut h, &mut e, "", 0, 0).await;
+            if matches!(variant, "different" | "early" | "selected") {
+                let s = if variant == "different" {
+                    "должны быть!"
+                } else {
+                    text
+                };
+                let c = cursor - u32::from(variant == "early");
+                let a = if variant == "selected" { 0 } else { c };
+                cycle09_surrounding_receipt(&mut h, &mut e, s, c, a).await;
+                assert!(!e.stock_boundary_inverse_is_current());
+            }
+            cycle09_surrounding_receipt(&mut h, &mut e, text, cursor, cursor).await;
+            match variant {
+                "revision" => e.client_context.surrounding_observation_revision += 1,
+                "focus" => e.client_context.focus_serial += 1,
+                "lease" => e.client_context.runtime_owner_lease_identity += 1,
+                "new_epoch" => {
+                    assert!(e.publish_tail_handoff());
+                }
+                "stale" => {
+                    e.shared
+                        .lock()
+                        .unwrap()
+                        .pending_auto_undo
+                        .as_mut()
+                        .unwrap()
+                        .recorded_at -= std::time::Duration::from_secs(31)
+                }
+                _ => (),
+            }
+            assert_eq!(
+                e.stock_boundary_inverse_is_current(),
+                variant == "exact",
+                "{variant}"
+            );
+            if variant == "exact" {
+                assert!(!e.context_word_is_known());
+                let undo = e.take_pending_ime_auto_undo().unwrap();
+                assert_eq!(undo.original, "должн ыбыть ");
+                assert!(!e.stock_boundary_inverse_is_current());
+            }
+        }));
+    }
+}

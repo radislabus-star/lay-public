@@ -7089,3 +7089,113 @@ Cyrillic and Latin prefix. No candidate and the domain-shape guard in
 word_recognizer/technical.rs matches. Firefox handles the leading
 apostrophe and internal semicolon, Chrome neither. Neither converted
 the semicolon-leading example. Both retained the English controls.
+
+## 2026-12-19 · TD-186 · base 64de13a6
+
+Authorized field integration for TD-186 on Plasma X11 XRDP Firefox. An applied two-word correction produces a confirmed exact result after Reset, but the post-Reset token remains UnknownStart and the first manual command is denied. Chrome's earlier rejection is outside this change.
+Use one optional receipt on the existing sealed pair undo, authenticated before dispatch settles. Match a single reset under the same activation, then require the exact result, current token, tail, caret, revision, owner and existing focused Firefox check. A receipt can only reach the previously recorded inverse via the existing verifier and executor. It never grants a word start, arms a new edit or changes selection, Space, Backspace, focus, layout, terminals, GNOME, model scoring or physical delivery. No new timer or text cache. Remove the receipt and its dispatch checks together if an old inverse or wrong target can pass.
+Test the stored pair and negative controls under actual reset admission. Private Mini Firefox SPC03 first and later positions and controls for DS04, DS05, Tab and held Shift. Verify isolation of Chrome and compare the ordinary active-word lane. Keep failed observations. Do not count untested repeats, managed extensions or live sessions as accepted.
+Preflight [2026-12-19-firefox-recorded-pair-reset.json](../architecture/decisions/2026-12-19-firefox-recorded-pair-reset.json). Evidence /home/ubu/.cache/lay/development/td186-20261219.
+
+
+Mini surface controls confirmed that waiting 520 ms after the
+separator did not recover either first-stage failure. In an empty
+Firefox field, a managed pair correction published the exact final
+12 characters, then the first request was refused before dispatch.
+The focused actual-reset test failed on the exact variant before the
+change, then passed all 13 variants. Validate against fresh browser
+sessions without altering the real session or classifier. Receipt
+traces contain only phase names. Expected to affect the first gesture
+after Reset. The original boundary action has one legal inverse. The
+repeat test is retained as a distinct control and a refusal is still
+reported. No claim for subsequent re-application.
+
+### TD-186 B · private Firefox, first inverse and repeated request
+
+Baseline 64de13a6. Source 3724 fresh / 0 reused, private release 5a3f2650.
+In two clean single-case fields and both end-to-end Firefox cases, the
+first inverse restored both inputs exactly, including the terminal space
+and Russian decoder. Three traces crossed reset_bound and observed.
+The fourth dispatched without Reset. All four failed at redo, so the two
+complete browser series remain 7/11 Firefox and 3/9 Chrome including
+DS04 controls. Chrome's original six SPC03 refusals occurred at Space.
+Evidence in ~/.cache/lay/development/td186-20261219/repair-verified.json.
+Review 8/10. The reducer test alone cannot prove bridge admission, hence
+the live gesture with verified PID and result. For C bind dispatch_bound
+only AFTER obtaining a live token to avoid a misleading positive event.
+No change to the stored token, output, dispatch or proof. Check the same
+two failed controls and the first inverse with and without a text prefix.
+
+### TD-186 C · Plasma X11 XRDP
+
+Private IME 8134a8d8c3682ae168bc41404ca7994ba40e381fe8aacd250d168ba99e639114.
+Independent final review 10/10 scoped to first inverse. Removed the
+premature dispatch_bound event. Guarded active-word, architecture, field
+scope and 3724 fresh / 0 reused source checks passed. C kept B's
+admission and used the exact same sealed action and executor.
+Map @ 64de13a6
+src/bin/lay_ibus_engine/tail_memory.rs -> remember the sealed boundary action
+src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs -> capture and matched_reset
+src/bin/lay_ibus_engine/window_interaction/observation.rs -> observe_pair_result
+src/bin/lay_ibus_engine/window_interaction/authority.rs -> exact inverse opportunity
+src/bin/lay_ibus_engine/shift.rs -> require live Firefox XRDP projection client
+src/bin/lay_ibus_engine/committed_tail.rs -> plan_recorded_boundary_inverse
+src/bin/lay_ibus_engine/kde/correction_return.rs -> stage_kde_return_with_origin excludes pairs
+
+In Firefox the 11 primary rows were 7 pass / 4 fail, in Chrome 9 rows
+3 / 6. This includes the DS04 one-word controls which passed in both.
+Both single cases and the last two combined SPC03 rows reached the
+exact original spelling on undo and failed the repeat. Recheck of the
+first inverse only in 4 separate Firefox fields gave 3 pass / 1 fail,
+including a failure after an existing prefix (TD-225). The 7 verified
+undo latencies including primary rows had median 42.54 ms, maximum
+42.83 ms. DS05 and held Shift passed, including lowercase after release.
+The target ерка was absent in all 3 Tab rows (blocked). The actual
+suffix ерить was pinned separately and the expected проверить, both
+directions for TAB01 and TAB02, and TAB03 passed 3/3. No reassignment
+of the original blocked rows. The helper for the extra private trials
+validated text, caret and decoder. No visual acceptance is claimed.
+Receipts under ~/.cache/lay/development/td186-20261219. red.log,
+a-focused.log, c-{active,canon,graph,scope,changed,native}.log,
+repair-verified.json, repairc-verified.json, cross-verified.json.
+No service, installed file, global session or release was changed.
+
+### TD-187–193 · separate observations on 19 December
+
+All paths below are under ~/.cache/lay/development/td186-20261219.
+No release, installed bits or real user learning. Extra controls use
+private profiles. A fresh comparison is necessary for profile changes.
+
+* TD-187–189. Model source compared to 7153be7c. scenes, pins,
+  results.sha and extra.log describe 22 offline probes and their trace
+  digests. This is diagnostic, outside the fixed audit. In the initial
+  trace omitbind.trace under ../td183-20261219/, настройки already leads
+  (1.257, L3 neutral, no directional certificate). Two new contexts
+  containing that exact earlier word yielded настройки. The query
+  проверь настроки abstained. With two omissions услать outranks
+  усилить (1.227 vs 0.922). Neither has directional support. Repeating
+  усилить earlier did not give authority for услть. Do not lower
+  a common threshold. In technical token trials, the dot guard holds
+  for terminal components of length two to four, drk.xtybt converted
+  to включение. Four technical controls were preserved.
+* TD-191. cross-verified.json and episodes-verified.json used the
+  old read-only model directory. They cannot certify persistence.
+  191-write-sandbox.sh links only the immutable models from a fresh
+  writable private parent on tmpfs. With that change countable-verified.json
+  and write-counts show one general event, no restoration IDs in Firefox.
+  The original spelling survived each Backspace edit three times, but
+  the fourth occurrence changed. Reset followed each client Backspace.
+  In Chrome the second occurrence stayed unchanged so a second refusal
+  could not be collected and the full sequence is not established.
+  The neighbor control after the fourth restoration was not reached.
+* TD-192. contrast-verified.json includes three fresh Chrome sessions,
+  one for each punctuation pattern. All failed on both the first input
+  and the second attempt after clearing. All six neighboring checks
+  passed. Ctrl+A alone does not explain the difference vs Firefox.
+* TD-193. On the Mini private nested KWin Wayland desktop actor.py
+  checked window and widget focus before and after each reading. probe.rs
+  used the actual checked-in focus observer. Five PID/title matches and
+  stable A → B → A identity (result, origins.sha, log.sha, td193-focus1.log).
+  The full manual gesture did not work. The native GTK B field had ф
+  before and after the pair, A showed п on return. No held keys.
+  No acceptance on a physical compositor or real keyboard.

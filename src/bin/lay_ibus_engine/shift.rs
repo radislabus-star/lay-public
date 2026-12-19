@@ -116,7 +116,8 @@ impl LayIbusEngine {
             origin.is_manual() && !self.context_word_is_known() && !owned_preedit_at_entry;
         let inverse_only = unknown_manual
             && (self.reset_projection_inverse_is_current()
-                || self.stock_spelling_repeat_is_current());
+                || self.stock_spelling_repeat_is_current()
+                || self.stock_boundary_inverse_is_current());
         if inverse_only && !self.kde_firefox_xrdp_projection_client() {
             return Ok((None, ExecutionReceipt::Rejected));
         }

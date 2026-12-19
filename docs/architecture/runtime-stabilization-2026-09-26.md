@@ -4746,3 +4746,19 @@ lexical binary did not account for the difference. Compare by hash,
 not by filename. The native substitution and boundary failures remained.
 See [comparison](../development/td121-core-experiments.md#td-183-td-186-and-td-223--isolated-productive-package-comparison).
 No runtime authority or installed model changed.
+
+## 2026-12-19 · TD-186 · base 64de13a6
+
+Authorized field integration for TD-186 on Plasma X11 XRDP Firefox. An applied two-word correction produces a confirmed exact result after Reset, but the post-Reset token remains UnknownStart and the first manual command is denied. Chrome's earlier rejection is outside this change.
+Use one optional receipt on the existing sealed pair undo, authenticated before dispatch settles. Match a single reset under the same activation, then require the exact result, current token, tail, caret, revision, owner and existing focused Firefox check. A receipt can only reach the previously recorded inverse via the existing verifier and executor. It never grants a word start, arms a new edit or changes selection, Space, Backspace, focus, layout, terminals, GNOME, model scoring or physical delivery. No new timer or text cache. Remove the receipt and its dispatch checks together if an old inverse or wrong target can pass.
+Test the stored pair and negative controls under actual reset admission. Private Mini Firefox SPC03 first and later positions and controls for DS04, DS05, Tab and held Shift. Verify isolation of Chrome and compare the ordinary active-word lane. Keep failed observations. Do not count untested repeats, managed extensions or live sessions as accepted.
+Preflight [2026-12-19-firefox-recorded-pair-reset.json](decisions/2026-12-19-firefox-recorded-pair-reset.json). Evidence /home/ubu/.cache/lay/development/td186-20261219.
+
+### TD-186 · 19 December 2026 · scoped paired inverse
+
+KDE Firefox can consult the one recorded pair inverse across a matched
+Reset with an exact final snapshot. Neither KnownStart nor cross-field
+or forward authority is granted. No new writer. Mini private results
+and baseline are in [TD-186 C](../development/td121-core-experiments.md#td-186-c--plasma-x11-xrdp).
+A repeat after undo is a separate failure, TD-224. Chrome refuses the
+original replacement earlier. No change to a working install.

@@ -953,7 +953,8 @@ impl LayImeBridge {
                 || engine.native_cursor_manual_source_is_current()
                 || reset_snapshot_pending
                 || engine.reset_projection_inverse_is_current()
-                || engine.stock_spelling_repeat_is_current());
+                || engine.stock_spelling_repeat_is_current()
+                || engine.stock_boundary_inverse_is_current());
         let bridge_token_live = self.bridge_token_is_live(&engine, token.as_ref());
         let acquire_fresh_manual_source = bridge_token_live
             && !manual_toggle_allowed

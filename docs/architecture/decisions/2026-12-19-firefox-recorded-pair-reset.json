@@ -1,0 +1,52 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "64de13a6b0112ad095dcef74998dfc318cb7d555",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-recorded-pair-reset.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "Authorized field integration for TD-186 on Plasma X11 XRDP Firefox. An applied two-word correction produces a confirmed exact result after Reset, but the post-Reset token remains UnknownStart and the first manual command is denied. Chrome's earlier rejection is outside this change.",
+  "decision": "Use one optional receipt on the existing sealed pair undo, authenticated before dispatch settles. Match a single reset under the same activation, then require the exact result, current token, tail, caret, revision, owner and existing focused Firefox check. A receipt can only reach the previously recorded inverse via the existing verifier and executor. It never grants a word start, arms a new edit or changes selection, Space, Backspace, focus, layout, terminals, GNOME, model scoring or physical delivery. No new timer or text cache. Remove the receipt and its dispatch checks together if an old inverse or wrong target can pass.",
+  "alternatives": [
+    "Making the entire post-Reset word known would authorize unrelated commands.",
+    "A new retyping or delivery path bypasses the existing sealed pair and risks missing or duplicate characters.",
+    "Relaxing the single-word projection rule conflates an automatic boundary edit with a keyboard layout inverse."
+  ],
+  "verification": "Test the stored pair and negative controls under actual reset admission. Private Mini Firefox SPC03 first and later positions and controls for DS04, DS05, Tab and held Shift. Verify isolation of Chrome and compare the ordinary active-word lane. Keep failed observations. Do not count untested repeats, managed extensions or live sessions as accepted.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td186-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td186",
+    "before": "TD-183 surface-verified.json and coherent-verified.json. Chrome verifier refusal precedes the Firefox defect."
+  }
+}

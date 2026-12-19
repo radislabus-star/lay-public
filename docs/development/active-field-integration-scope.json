@@ -1,13 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "d439d603007b63a909533c6f8b22352e71d4bdb2",
+  "base": "64de13a6b0112ad095dcef74998dfc318cb7d555",
   "components": [
-    "kde-common",
-    "tooling"
+    "kde-common"
   ],
   "shared_paths": [
-    "scripts/compat/lay-gtk4-kde-xrdp",
-    "scripts/compat/README.md"
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-gtk4-entry-xrdp-process.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-recorded-pair-reset.json"
 }
