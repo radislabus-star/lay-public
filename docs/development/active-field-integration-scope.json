@@ -1,13 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "5c2a16cb8951b13583fd708dd1f1bf472d427dd7",
+  "base": "a52cd791d58237670d15672b2a5f8894f417f762",
   "components": [
-    "kde-chrome",
     "kde-common"
   ],
   "shared_paths": [
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-chrome-closed-layout-observation.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-known-layout-return.json"
 }

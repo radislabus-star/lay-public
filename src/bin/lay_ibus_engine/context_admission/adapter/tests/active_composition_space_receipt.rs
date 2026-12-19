@@ -1717,6 +1717,11 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
     use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
     use lay::{text_edit::VisibleTailSource, typing_cpu::ObservedSystemTransition};
     for variant in [
+        "known_bound",
+        "known_returned_stock",
+        "returned_reset",
+        "returned_stock",
+        "known_ascii",
         "rebound",
         "reset_after_bind",
         "nbsp",
@@ -1753,7 +1758,15 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 ObservedSystemTransition::LayoutProjection,
             );
             bounded(complete_absent_manual_dispatch(&mut h.peer)).await;
-            let known = matches!(variant, "nbsp" | "rebound" | "reset_after_bind");
+            let known = matches!(
+                variant,
+                "known_bound"
+                    | "known_ascii"
+                    | "known_returned_stock"
+                    | "nbsp"
+                    | "rebound"
+                    | "reset_after_bind"
+            );
             if !known {
                 actual_reset(&mut h, &mut e, 170_000, true).await;
                 if variant == "again" {
@@ -1780,7 +1793,12 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 cycle09_surrounding_receipt(&mut h, &mut receiver, "xyz ", 4, 4).await;
             }
             let (field, cursor, anchor) = match variant {
-                "ascii" => ("abc ", 4, 4),
+                "ascii"
+                | "known_bound"
+                | "known_ascii"
+                | "known_returned_stock"
+                | "returned_reset"
+                | "returned_stock" => ("abc ", 4, 4),
                 "selection" => ("abc\u{a0}", 4, 0),
                 "prefix" => ("x abc\u{a0}", 6, 6),
                 _ => ("abc\u{a0}", 4, 4),
@@ -1788,7 +1806,10 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
             cycle09_surrounding_receipt(&mut h, &mut receiver, field, cursor, anchor).await;
             assert_eq!(
                 receiver.reset_projection_inverse_is_current(),
-                matches!(variant, "reset" | "ascii"),
+                matches!(
+                    variant,
+                    "reset" | "ascii" | "returned_reset" | "returned_stock"
+                ),
                 "{variant}"
             );
             let accepted = known || variant == "reset";
@@ -1801,7 +1822,26 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 assert_eq!(undo.original, "фис ");
                 assert_eq!(undo.replacement, expected, "{variant}");
             }
-            if variant == "ascii" {
+            if matches!(
+                variant,
+                "ascii"
+                    | "known_bound"
+                    | "known_ascii"
+                    | "known_returned_stock"
+                    | "returned_reset"
+                    | "returned_stock"
+            ) {
+                if variant == "known_ascii" {
+                    // A committed composition can leave no sender-side projection receipt.
+                    receiver
+                        .shared
+                        .lock()
+                        .unwrap()
+                        .pending_auto_undo
+                        .as_mut()
+                        .unwrap()
+                        .kde_projection = None;
+                }
                 // Firefox did not report the same-width US result before the next
                 // factory transfer. A second gesture needs this very field again.
                 receiver.stage_test_projection_repeat();
@@ -1816,14 +1856,17 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 )
                 .await;
                 next.config.layout_backend = "kde".into();
-                assert!(!next.context_word_is_known());
+                assert_eq!(next.context_word_is_known(), known);
                 assert!(!next.reset_projection_inverse_is_current());
                 assert!(
                     next.shared.lock().unwrap().pending_auto_undo.is_some(),
                     "lost repeat after authenticated handoff"
                 );
-                next.check_test_projection_repeat(false);
+                next.check_test_projection_repeat(false, known);
                 next.stage_test_projection_repeat();
+                if variant == "returned_reset" {
+                    actual_reset(&mut h, &mut next, 170_090, true).await;
+                }
                 let mut third = cycle09_factory_handoff(
                     &mut h,
                     next,
@@ -1834,7 +1877,13 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 )
                 .await;
                 third.config.layout_backend = "kde".into();
-                third.check_test_projection_repeat(true);
+                if matches!(
+                    variant,
+                    "returned_reset" | "returned_stock" | "known_returned_stock"
+                ) {
+                    cycle09_surrounding_receipt(&mut h, &mut third, "abc ", 4, 4).await;
+                }
+                third.check_test_projection_repeat(true, known);
                 return;
             }
             if variant == "reset_after_bind" || variant == "rebound" {

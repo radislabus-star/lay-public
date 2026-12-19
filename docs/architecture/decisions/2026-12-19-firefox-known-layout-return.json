@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "a52cd791d58237670d15672b2a5f8894f417f762",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-known-layout-return.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "In all four paused DS05 fields on a952154f the first handoff has KnownStart and a complete stock IBus snapshot, but no sender-side projection receipt. First Shift returns the recorded word. Second falls through to daemon exact replay, its first Backspace loses word start and the third request is refused with context_authority. TD-174 covers only the Reset case.",
+  "decision": "Pin the already recorded single-word inverse to a fully observed KnownStart Firefox field before dispatch. Reuse its existing projection repeat slot, verified handoff, maximum age and exact field reread. Preserve the Reset-only entry and do not infer KnownStart, extend a deadline, accept suffixes, change Shift routing or add an edit backend. Only Firefox on Plasma X11 XRDP may enter the added observation path.",
+  "alternatives": [
+    "Using post-replay text alone to restore a lost start would admit unrelated edits.",
+    "Delaying expiry of replay provenance would silently change every client."
+  ],
+  "verification": "Red and green transfer test for the stock receiving case, stale/wrong field and replay controls. Native 800 ms pause across three gestures in four editors. Compare ordinary DS05 and control gestures in both browsers, active-word and source gates.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td215-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td215",
+    "before": "Private td174-215base-f-off (a952154f). First RPC 1, second 3, third context_authority on all fields. Receiver has a full 7-character stock result and a known word before the first gesture."
+  }
+}

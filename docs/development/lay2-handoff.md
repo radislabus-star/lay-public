@@ -1,3 +1,8 @@
+## 2026-12-19 · TD-215 · Firefox third Shift pair
+
+В частном Firefox Plasma XRDP после «ghbdtn » три Double Shift с паузами по 800 мс и следующая буква проходят в 4/4 полях вместо 0/4. На обычной скорости 12/12 Firefox и 6/6 Chrome. Первый жест в другом сценарии на 320 мс остаётся в TD-226. [Данные](../docs/development/td121-core-experiments.md#2026-12-19--td-215--firefox-third-shift-pair).
+Next TD-216, private KWin XWayland WezTerm with a real guest input device. Then TD-217 onward. No release or installation.
+
 ## 2026-12-19 · TD-214 · Chrome closed layout result
 
 В частном Plasma X11 XRDP после ghbdtn и пробела Chrome без фрагментов улучшился с 2/6 до 6/6. С фрагментами 6/6, контроль Firefox 6/6. Повторный Double Shift, раздельные пробы раскладки, Tab и пустое поле проверены на d584e29d.

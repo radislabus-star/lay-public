@@ -164,6 +164,11 @@ impl LayIbusEngine {
     ) -> bool {
         if !self.stock_return_document()
             || !self.firefox_projection_read_allowed(&record)
+            || self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| s != &actual)
             || !identity.continues_from(origin)
             || actual.has_selection()
             || actual.cursor_pos as usize != actual.text.chars().count()
@@ -182,7 +187,10 @@ impl LayIbusEngine {
             record.replacement.clone_from(&actual.text);
             record.visible_tail.clone_from(&actual.text);
         }
-        self.observe_document_snapshot(Some(actual));
+        // An identical stock callback already advanced the bound revision.
+        if self.client_context.surrounding_text_snapshot.is_none() {
+            self.observe_document_snapshot(Some(actual));
+        }
         self.confirm_firefox_projection_repeat(record)
     }
 

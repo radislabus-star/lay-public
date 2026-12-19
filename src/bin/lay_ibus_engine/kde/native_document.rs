@@ -651,7 +651,6 @@ impl LayIbusEngine {
     ) -> bool {
         if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
             && self.client_context.surrounding_text_supported
-            && !self.context_word_is_known()
             && !self.committed_tail.buffer.is_empty()
         {
             if let Some((record, origin)) = self.take_firefox_projection_repeat() {

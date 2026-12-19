@@ -4830,3 +4830,15 @@ Preflight [2026-12-19-chrome-closed-layout-observation.json](decisions/2026-12-1
 
 KDE XRDP Chrome only, read the matching whole-field projection under the current owner. Preserve the recorded operation and original lifetime across NBSP presentation. No new mutation, desktop or field authority. Mini 18/18 in final isolated sample.
 Evidence in `/home/ubu/.cache/lay/development/td214-20261219`. See the TD-214 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-215 · base a52cd791
+
+In all four paused DS05 fields on a952154f the first handoff has KnownStart and a complete stock IBus snapshot, but no sender-side projection receipt. First Shift returns the recorded word. Second falls through to daemon exact replay, its first Backspace loses word start and the third request is refused with context_authority. TD-174 covers only the Reset case.
+Pin the already recorded single-word inverse to a fully observed KnownStart Firefox field before dispatch. Reuse its existing projection repeat slot, verified handoff, maximum age and exact field reread. Preserve the Reset-only entry and do not infer KnownStart, extend a deadline, accept suffixes, change Shift routing or add an edit backend. Only Firefox on Plasma X11 XRDP may enter the added observation path.
+Red and green transfer test for the stock receiving case, stale/wrong field and replay controls. Native 800 ms pause across three gestures in four editors. Compare ordinary DS05 and control gestures in both browsers, active-word and source gates.
+Preflight [2026-12-19-firefox-known-layout-return.json](decisions/2026-12-19-firefox-known-layout-return.json). Evidence /home/ubu/.cache/lay/development/td215-20261219.
+
+## 2026-12-19 · TD-215 · Firefox third Shift pair
+
+Verified the delayed triple gesture in four private Firefox fields only, 0/4 to 4/4. Preserved the original source age and per-transfer expiry. Both existing bound and absent sender snapshots covered under the current word owner. No change to general text authority or installed processes. First gesture at a separate stress tempo still refused once, TD-226.
+Evidence in `/home/ubu/.cache/lay/development/td215-20261219`. See the TD-215 entry in docs/development/td121-core-experiments.md.

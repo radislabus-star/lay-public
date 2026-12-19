@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797660683.0,
-    "ast_hash": "89975dfee403350a553aacf6db628546",
+    "mtime": 1797662945.0,
+    "ast_hash": "c37d45c6a58a6bd28d1653b51fa1498e",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797660136.0,
-    "ast_hash": "d15dd45b9f45123c485b56d5b0df3f14",
+    "mtime": 1797662284.0,
+    "ast_hash": "70ab55e5554b32bbd9618d06f284a462",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797660153.0,
-    "ast_hash": "89971d4b73d1d84c7974f509b6c0a3f3",
+    "mtime": 1797662297.0,
+    "ast_hash": "92dfc7149242057195ec1ea6370e98e7",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797660153.0,
-    "ast_hash": "dbdeaedd8a803418d2189c57e930cfd6",
+    "mtime": 1797662297.0,
+    "ast_hash": "c507ce1a106d3dff5f6c826a6d7943c1",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7450,8 +7450,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs": {
-    "mtime": 1797652942.0,
-    "ast_hash": "69a0f09509a3cffd8fa17af3dc2aeb42",
+    "mtime": 1797663838.0,
+    "ast_hash": "d72e1e1847c32377be15fb568bd0d0bd",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-revoked-native-acquisition-retirement.json": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797660136.0,
-    "ast_hash": "a15b32aa5d9aaddec13f931c8855b0c7",
+    "mtime": 1797662284.0,
+    "ast_hash": "109571ae2f5d5e84b0ac3645dd0f3b4b",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8195,8 +8195,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document.rs": {
-    "mtime": 1797661541.0,
-    "ast_hash": "bac238ce44d0143b2890ccfec9157439",
+    "mtime": 1797662384.0,
+    "ast_hash": "c78ff1df267578f7421393abd1d39e67",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
@@ -8205,8 +8205,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
-    "mtime": 1797661517.0,
-    "ast_hash": "7dfc5a6ef6e2fd0925c8dfae98dd24c1",
+    "mtime": 1797662866.0,
+    "ast_hash": "ce91f6eab0ba6fae5c9c3756e763c616",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-native-text-notification.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797660230.0,
-    "ast_hash": "a353fae6becbb24e3c5cdf8d864ede53",
+    "mtime": 1797662297.0,
+    "ast_hash": "6271ded83207bdad8aaebc8c0d824f0b",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10730,8 +10730,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/correction_return.rs": {
-    "mtime": 1797652940.0,
-    "ast_hash": "b8acbe8c8eab4b4f92eac8ffc57ae4a5",
+    "mtime": 1797662866.0,
+    "ast_hash": "0b25e860494f206e4ad10d00715263a3",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/empty_layout.rs": {
@@ -11245,8 +11245,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs": {
-    "mtime": 1797642636.0,
-    "ast_hash": "2425d4961a203468bb245fc7c8e96fc0",
+    "mtime": 1797662866.0,
+    "ast_hash": "47e9bbd28bdb4a1af8855bfa35747a25",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-firefox-layout-return.json": {
@@ -11317,6 +11317,11 @@
   "docs/architecture/decisions/2026-12-19-chrome-closed-layout-observation.json": {
     "mtime": 1797660230.0,
     "ast_hash": "24056fb02fbee5ed2a77e3d0dd7c6f9f",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-firefox-known-layout-return.json": {
+    "mtime": 1797662297.0,
+    "ast_hash": "7dbec3e99ba350b1eade0a19dbaea61e",
     "semantic_hash": ""
   }
 }

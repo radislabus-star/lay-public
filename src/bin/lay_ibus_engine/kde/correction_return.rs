@@ -295,14 +295,55 @@ impl FieldReceipt {
 }
 
 impl LayIbusEngine {
-    // A client Reset before the first factory transfer left the word
-    // UnknownStart. The exact inverse may travel through the next transfer
-    // but remains inert until a fresh read of the same Firefox field.
+    // A completed composition may have no sender-side field snapshot.
+    // A known receiver can pin the already recorded projection only after
+    // stock IBus has reported its entire result. Never recreate a lost
+    // Reset proof, or infer an original from the observed text.
+    fn known_projection_source(&self) -> Option<PendingImeAutoUndo> {
+        let state = self.shared.lock().ok()?;
+        let record = state.pending_auto_undo.as_ref()?;
+        if record.transition != ObservedSystemTransition::LayoutProjection
+            || record.kde_projection.is_some()
+            || record.kde_repeat.is_some()
+            || state.pending_auto_undo_retry.is_some()
+            || state.autocorrect_suppression.is_some()
+            || !self.owns_shared_context_state(&state)
+            || state.handoff_tail_epoch != self.committed_tail.epoch
+            || state.handoff_tail_buffer != record.visible_tail
+            || crate::tail_memory::pending_ime_auto_undo_invalid_reason(self, record).is_some()
+        {
+            return None;
+        }
+        let original = record.original.strip_suffix(' ')?;
+        let result = record.replacement.strip_suffix([' ', '\u{a0}'])?;
+        if original.is_empty()
+            || original.contains(char::is_whitespace)
+            || original == result
+            || lay::dict::convert(original, lay::dict::detect_direction(original)) != result
+        {
+            return None;
+        }
+        Some(record.clone())
+    }
+
+    // Pin before dispatch. The inverse remains inert across the next
+    // transfer until the same field reports the exact full result.
     pub(crate) fn pin_projection_source(
         &self,
         origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
     ) {
-        let Some(record) = self.transferred_kde_inverse(true) else {
+        let known = self.context_word_is_known();
+        if known && !self.config.auto_switch_layout {
+            return;
+        }
+        let record = self.transferred_kde_inverse(!known).or_else(|| {
+            if known {
+                self.known_projection_source()
+            } else {
+                None
+            }
+        });
+        let Some(record) = record else {
             return;
         };
         if record.kde_repeat.is_some() || !self.stock_projection_inverse_visible(&record) {
@@ -311,10 +352,17 @@ impl LayIbusEngine {
         let Some(origin) = origin(self, &record) else {
             return;
         };
+        if self.live_context_token().as_ref() != Some(&origin.token)
+            || self.layout_gesture.layout_generation != origin.layout
+        {
+            return;
+        }
         let Ok(mut state) = self.shared.lock() else {
             return;
         };
         if !self.owns_shared_context_state(&state)
+            || state.pending_auto_undo_retry.is_some()
+            || state.autocorrect_suppression.is_some()
             || state.handoff_tail_epoch != self.committed_tail.epoch
             || state.handoff_tail_buffer != record.visible_tail
         {
@@ -323,16 +371,34 @@ impl LayIbusEngine {
         let Some(pending) = state.pending_auto_undo.as_mut() else {
             return;
         };
-        let Some(proof) = pending.kde_projection.as_deref_mut() else {
-            return;
-        };
-        if pending.recorded_at == record.recorded_at
-            && pending.original == record.original
-            && pending.replacement == record.replacement
-            && proof.token == origin.token
-            && proof.current(self, true)
+        if pending.recorded_at != record.recorded_at
+            || pending.original != record.original
+            || pending.replacement != record.replacement
+            || pending.visible_tail != record.visible_tail
+            || pending.transition != record.transition
+            || pending.kde_projection.is_some() != record.kde_projection.is_some()
+            || pending.recorded_boundary_precondition.is_some()
+            || pending.boundary_forward_action.is_some()
+            || pending.atomic_submission_proven
+            || pending.kde_repeat.is_some()
+            || crate::tail_memory::pending_ime_auto_undo_invalid_reason(self, pending).is_some()
         {
-            proof.firefox_field = Some(Box::new(origin.field));
+            return;
+        }
+        if known && pending.kde_projection.is_none() {
+            pending.kde_projection = Some(Box::new(ProjectionReceipt {
+                token: origin.token,
+                epoch: self.committed_tail.epoch,
+                reset: false,
+                target: ProjectionTarget::Bound(
+                    self.client_context.surrounding_observation_revision,
+                ),
+                firefox_field: Some(Box::new(origin.field)),
+            }));
+        } else if let Some(proof) = pending.kde_projection.as_deref_mut() {
+            if proof.reset != known && proof.token == origin.token && proof.current(self, !known) {
+                proof.firefox_field = Some(Box::new(origin.field));
+            }
         }
     }
 
@@ -346,10 +412,10 @@ impl LayIbusEngine {
         let Some(expected) = dispatch.expected_external_snapshot.as_ref() else {
             return;
         };
-        if !proof.reset
+        // The returning record must keep the original word completeness.
+        if proof.reset == self.context_word_is_known()
             || !matches!(proof.target, ProjectionTarget::Bound(_))
             || self.config.active_layout_backend() != LayoutBackend::Kde
-            || self.context_word_is_known()
             || self.atomic.active
             || self.content_is_sensitive()
             || record.recorded_boundary_precondition.is_some()
@@ -445,27 +511,37 @@ impl LayIbusEngine {
         };
         self.config.active_layout_backend() == LayoutBackend::Kde
             && self.config.trigger == "double-lshift"
-            && !self.context_word_is_known()
-            && proof.reset
+            && proof.reset != self.context_word_is_known()
+            && (proof.reset || self.config.auto_switch_layout)
+            && proof.firefox_field.is_some()
             && proof.epoch == self.committed_tail.epoch
             && self.live_context_token().as_ref() == Some(&proof.token)
-            && self
-                .client_context
-                .surrounding_observation_revision
-                .checked_add(1)
-                .is_some_and(|n| proof.target == ProjectionTarget::Bound(n))
-            && self.client_context.surrounding_text_snapshot.is_none()
+            && match self.client_context.surrounding_text_snapshot.as_ref() {
+                None => self
+                    .client_context
+                    .surrounding_observation_revision
+                    .checked_add(1)
+                    .is_some_and(|n| proof.target == ProjectionTarget::Bound(n)),
+                Some(observed) => {
+                    proof.current(self, false)
+                        && self.client_context.surrounding_text_callback_observed
+                        && !observed.has_selection()
+                        && observed.cursor_pos as usize == observed.text.chars().count()
+                        && (observed.text == record.replacement
+                            || observed.text.strip_suffix('\u{a0}').is_some_and(|word| {
+                                record.replacement.strip_suffix(' ') == Some(word)
+                            }))
+                }
+            }
             && self.committed_tail.pending_visible_postcondition.is_none()
             && self.committed_tail.buffer == record.replacement
             && record.recorded_at.elapsed() <= crate::tail_memory::IME_AUTO_UNDO_MAX_AGE
     }
 
     pub(crate) fn confirm_firefox_projection_repeat(&self, mut record: PendingImeAutoUndo) -> bool {
-        if !record
-            .kde_projection
-            .as_ref()
-            .is_some_and(|proof| proof.current(self, true))
-            || !self.stock_projection_inverse_visible(&record)
+        if !record.kde_projection.as_ref().is_some_and(|proof| {
+            proof.reset != self.context_word_is_known() && proof.current(self, false)
+        }) || !self.stock_projection_inverse_visible(&record)
         {
             return false;
         }
@@ -491,7 +567,8 @@ impl LayIbusEngine {
             }
             state.pending_auto_undo = Some(record);
         }
-        self.reset_projection_inverse_is_current()
+        self.transferred_kde_inverse(!self.context_word_is_known())
+            .is_some_and(|undo| self.stock_projection_inverse_visible(&undo))
     }
 
     /// Preserve the first correction's expiry across every turn. Document

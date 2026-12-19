@@ -4714,8 +4714,11 @@ fn native_document_deadline_drops_unsettled_transport_without_retry() {
 }
 
 impl LayIbusEngine {
-    pub(crate) fn check_test_projection_repeat(&mut self, final_turn: bool) {
-        let (mut record, identity) = self.take_firefox_projection_repeat().unwrap();
+    pub(crate) fn check_test_projection_repeat(&mut self, final_turn: bool, known: bool) {
+        let had_stock = self.client_context.surrounding_text_callback_observed;
+        let (mut record, identity) = self
+            .take_firefox_projection_repeat()
+            .expect("pending projection after transfer");
         record.recorded_at -= Duration::from_secs(1);
         assert!(
             self.firefox_projection_read_allowed(&record),
@@ -4724,6 +4727,22 @@ impl LayIbusEngine {
         let mut stale = record.clone();
         stale.recorded_at -= Duration::from_secs(31);
         assert!(!self.firefox_projection_read_allowed(&stale));
+        if known {
+            self.config.auto_switch_layout = false;
+            assert!(!self.firefox_projection_read_allowed(&record));
+            self.config.auto_switch_layout = true;
+        }
+        if had_stock {
+            let previous = self.client_context.surrounding_text_snapshot.take();
+            self.client_context.surrounding_text_snapshot =
+                Some(SurroundingTextSnapshot::new("xyz ".into(), 4, 4));
+            assert!(!self.firefox_projection_read_allowed(&record));
+            self.client_context.surrounding_text_snapshot = previous;
+            let rev = self.client_context.surrounding_observation_revision;
+            self.client_context.surrounding_observation_revision += 1;
+            assert!(!self.firefox_projection_read_allowed(&record));
+            self.client_context.surrounding_observation_revision = rev;
+        }
         let text = if final_turn {
             record.replacement.clone()
         } else {
@@ -4754,9 +4773,13 @@ impl LayIbusEngine {
             ));
         }
         assert!(self.confirm_projection_field(record, &identity, &identity, snapshot));
-        assert!(self.reset_projection_inverse_is_current());
-        assert!(!self.context_word_is_known());
-        assert!(!self.client_context.surrounding_text_callback_observed);
+        assert_eq!(self.reset_projection_inverse_is_current(), !known);
+        assert!(self.transferred_kde_inverse(false).is_some());
+        assert_eq!(self.context_word_is_known(), known);
+        assert_eq!(
+            self.client_context.surrounding_text_callback_observed,
+            had_stock
+        );
         if !final_turn {
             assert_eq!(self.committed_tail.buffer, "фис\u{a0}");
         }
