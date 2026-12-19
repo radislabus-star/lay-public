@@ -2343,7 +2343,7 @@ impl LayIbusEngine {
                                         if proof.revoke_if_transferred() {
                                             return Some(proof);
                                         }
-                                        if undo.recorded_at.elapsed()
+                                        if proof.transfer_start(undo.recorded_at).elapsed()
                                             > std::time::Duration::from_millis(700)
                                         {
                                             return None;

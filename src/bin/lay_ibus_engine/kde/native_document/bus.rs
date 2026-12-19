@@ -419,6 +419,20 @@ pub(super) async fn focused_document_identity(
     Ok(identity)
 }
 
+/// A repeat is pinned to one accessible. Compare before GetText. The
+/// snapshot reader rechecks focus, selection and privacy after the read.
+pub(super) async fn read_same_document(
+    desktop: FocusedWindow,
+    expected: &NativeFieldIdentity,
+) -> NativeResult<(NativeFieldIdentity, NativeSnapshot)> {
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    if !identity.continues_from(expected) {
+        return Err("native_field_changed");
+    }
+    let actual = snapshot(&connection, &identity, false).await?;
+    Ok((identity, actual))
+}
+
 pub(super) async fn read_focused(
     desktop: FocusedWindow,
     with_hint_geometry: bool,

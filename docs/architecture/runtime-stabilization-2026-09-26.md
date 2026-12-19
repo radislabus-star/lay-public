@@ -4625,3 +4625,58 @@ No cross-field race was injected into the live desktop. No GNOME, Wayland,
 physical keyboard, installed-client or general browser qualification.
 The change adds a verified observation for an existing inverse. No new
 delivery or mutation authority. No release or installation.
+
+## 2026-12-19 · TD-174 · Firefox DS05 on Plasma X11
+
+Mini baseline ca15e019 from 91a46c67. The original P58 actor early27f.py
+used the same isolated launcher and input device. With fragments disabled
+in the copied profile, five of six Firefox checks passed. In textarea the
+first manual undo restored the exact seven characters, without a selection.
+The second gesture was refused with a live token and UnknownStart. The
+earlier Reset after Space and the two factory transfers distinguish this
+case from TD-173. The enabled control passed 6/6. Chrome off passed 2/6 and
+failed before undo in all four DS05 cases (TD-214). The historical report
+format does not pair WITNESS lines. Inspect their row numbers and the field
+verdict separately. Receipts on Mini under session-recovery-171-q03VFoUP/1724
+in refresh-td174{red,-base-f-on,-base-c-off}-tray.log and tools-1219/td174.
+
+The existing transfer regression failed at the lost repeat in red.log.
+In green2.log the receiver rejected a different accessible, text, cursor
+and selection, accepted the same whole field once and stayed UnknownStart.
+This is source evidence. No new writer or generic text admission.
+
+TD-174 A review found four gaps. A sent the inverse before pinning the
+identity, read before checking the pinned accessible, applied the 700 ms
+handoff budget to human input and depended on a new IBus notification.
+The private release-profile A (18a2df18) passed five of six cases, missing
+the return in iframe-rich. A second diagnostic compared both rendered
+separators with AT-SPI and found TD-215, a distinct third-gesture issue
+after KnownStart delegation. Debug startup belongs to TD-203.
+
+TD-174 B captures the accessible before dispatch. It uses the dispatched
+instant only for binding the Firefox return and keeps the original 30 s
+lifetime. No callback is invented. A new explicit gesture reads only the
+pinned focused document within the same deadline. A changed identity,
+caret, selection, text, revision, owner, lease or epoch prevents reuse.
+The existing tail owner checks the one trailing U+0020 displayed as U+00A0.
+No layout, verifier, writer, or non-KDE rule changed. Mini evidence in
+tools-1219/td174 plus /home/ubu/.cache/lay/development/td174-20261219
+includes pause-red.log, pause-green.log, nbsp-green.log and b-changed.log.
+
+B optimized engine 4a637152 on Mini. Firefox off 6/6, on 6/6, Chrome off
+2/6 as before. In the separate 12-case Firefox timing sample (four fields
+at 90, 220 and 320 ms between typing and the Space preparation), verified all
+12 pairs, caret 7, no selection, one separator and final decoder я.
+Second-gesture latency as sampled by the actor had median 75.82 ms,
+nearest-rank p95 123.58 ms. These are sample timings, not a latency gate.
+Numbered WITNESS lines directly confirm the Firefox return in rows 5,
+7, 9 and 11. The global trace also brackets the confirmation at row 10
+between two callback clocks inside its own interval (textarea). We cannot
+attribute other successes to the new branch. No browser race was forced.
+TD-173 f002 and f102 passed again with actual Firefox AT-SPI returns.
+Source reviews 6/10 then 9/10. No installed, physical, GNOME or Wayland
+claim. No publication. Review and raw data references are preserved under
+/home/ubu/.cache/lay/development/td174-20261219/ with validated.json,
+td174-b-c-off.verified.json, validate.py, steps, b/built.sha256 and review.md.
+On Mini see refresh-td174-b-{f-off,f-on,c-off,stress-f-off}-tray.log
+under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724.

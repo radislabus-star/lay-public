@@ -1,0 +1,48 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "91a46c67514332ddee4a4f9655e15d897a1c3698",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-layout-return.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "reason": "TD-174. Private X11 XRDP Firefox textarea after a layout correction and Reset. The first inverse is current. The next factory owner receives UnknownStart, no surrounding text and refuses the second gesture. Other editors did not reset.",
+  "decision": "User requested TD-174 as an integration repair. Restrict changes to the existing KDE Firefox return adapter and its projection receipt. Preserve UnknownStart. Only a verified whole-field reset inverse can stage its opposite in the existing undo slot. An unconfirmed entry cannot pass ordinary consumption. On the next explicit gesture require the authenticated transfer, original expiry, same focused accessible, exact whole text, caret and no selection. Invalidate disagreement. Reuse the current inverse, verifier, layout and writer. No general admission changes, new delivery, learning, daemon, installation, Chrome or GNOME changes. Revert this TD as a unit if a control regresses. Before touching the shared file, permit only pub(super) visibility for owns_shared_context_state in tail_memory.rs so KDE can reuse the original owner check. Preserve its body and all established callers. Do not copy the guard. Review A amendment before the second pass. Keep the existing 700 ms transfer window. In window_interaction/observation.rs only select its start from the projection receipt, using the existing dispatch instant on an authenticated Firefox return and the original timestamp in every earlier case. Expose the existing IME_AUTO_UNDO_MAX_AGE constant to sibling code, without changing its value or refreshing the original age. Pin the field in the KDE explicit-gesture reader before the first inverse. Compare the unique focused identity in kde/native_document/bus.rs before reading its text. Carry it only through the same verified return so a third gesture need not invent an IBus notification.",
+  "alternatives": [
+    "Inferring success from a dispatch cannot prove the actual field.",
+    "Restoring KnownStart from a Reset would also permit unrelated edits."
+  ],
+  "verification": "Exercise existing reset transfer with positive and refusal cases. Compare Firefox textarea and three rich fields with fragments on and off, Tab and empty mode, and compare Chrome first-gesture failures separately. Verify active word and affected checks.",
+  "not_tested": "No installed changes or physical keyboard. Isolated Mini sessions only.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td174-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td174",
+    "before": "refresh-td174red-tray.log, WITNESS 2, callback Reset, same field, transferred unknown_start, first RPC status 1, second context_authority. Chrome TD-214 is separate."
+  }
+}

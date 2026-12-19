@@ -6695,3 +6695,75 @@ repeats used IBus. Both preserved the observed separator and Russian
 decoder. Chrome's eight retained native observations. No unhandled RPC
 or missing result in this 16-case sample. The four active-word control
 series used no spelling read. TD-174 covers a different transition.
+
+### 2026-12-19 · TD-174 · DS05 preflight
+
+Clean base 91a46c67514332ddee4a4f9655e15d897a1c3698, private Plasma X11
+XRDP Firefox. User requested the next integration repairs in TD order.
+P58 s58a0 stopped at shift2 in textarea after an exact US return.
+Test whether the spelling-only observation also covers a layout return
+with no surrounding-text callback. Compare the same historic actor with
+fragments disabled and enabled. Prior report on Mini tools-1219/td174/p58.json
+preserves the unknown trace warning. Pin configuration, actor and binaries.
+Mini tools-1219/td173/b, ca15e019, active-word 14/14. Installed engines
+999fdbf6 on Mini and 15a48601 locally are outside the experiment.
+Initial boundary is this log, register, handoff and owning runtime document,
+private reproduction only. Preserve all runtime, activation, acceptance,
+configuration and write paths. Revert experimental launch by discarding
+its isolated session. Declare a separate exact source seam before a fix.
+
+On ca15e019 WITNESS 2 in refresh-td174red-tray.log reproduces the P58
+failure. Space, Reset, empty callback, new RU owner with unknown start,
+exact result, successful first inverse, new US owner with unknown start,
+no SetSurroundingText, second RPC refused. In the rich field no initial
+Reset occurs and the owner stays KnownStart. With fragments on 6/6 in
+refresh-td174-base-f-on-tray.log. Chrome off fails earlier (TD-214).
+Lay-diagnose preserves the original verdict but reports UNKNOWN_TRACE_ROWS
+for this earlier actor. The numbered WITNESS payloads and native/DOM state
+were examined independently. ADR 2026-12-19-firefox-layout-return specifies
+the KDE boundary before editing source. Reuse the exact transfer once
+and reject stale or missing confirmation. No grant of KnownStart.
+
+TD-174 red.log fails at lost repeat after authenticated handoff.
+First compile found private access to owns_shared_context_state.
+Shared preflight extension before editing tail_memory.rs: only make that
+same predicate visible to sibling modules. No semantic change or alternate
+test for shared ownership. Audit that diff independently.
+
+TD-174 A at 91a46c67. active-word 14/14, architecture, a-changed.log
+3721 fresh PASS. Debug a331a9aa never reached input in two private sessions,
+L2 missed the 5 s startup window (TD-203, see refresh-td174-{a,a2}-f-off).
+Source review 6/10. Before B declare the existing projection-only check
+at window_interaction/observation.rs and the same age constant in tail_memory.
+Keep the 700 ms bind window relative to this particular dispatch and the
+original 30 s undo lifetime. Pin Firefox before dispatch, refuse another
+accessible before text reads in kde/native_document/bus.rs and retain
+the proven identity after native confirmation. Positive controls must
+cover a pause and continued repeats. No edits to Shift, writers, verifiers,
+canonical guards, GNOME, application launchers or installed processes.
+
+A optimized 18a2df18 in refresh-td174-ao-f-off-tray.log passed 5/6.
+Here the Reset and ineligible repeat occurred in iframe-rich, not textarea.
+With a pause before each gesture, the browser's own text and AT-SPI agree
+on one U+00A0 in all three rich clients and one U+0020 in textarea. All
+four third gestures followed known-start daemon delegation (TD-215).
+pause-red.log rejects after 1 second. pause-green.log proves the delayed
+transfer and the third gesture through the reset-specific branch only.
+Reuse acknowledge_owned_space_tail(actual, None) for a single verified
+final NBSP. Never treat another whitespace, prefix or selection as equal.
+
+B checked on Mini. b-active.log 14/14, b-canon.log, b-graph.log and
+b-scope.log passed. b-changed.log check-alobokua passed 3721 fresh
+with no reuse. Source review 9/10 after four findings on A. The native
+engine from b-native.log is 4a6371521368587972c2607336b96eec6a1b12a9e2edeaf07f05e6b6836b8d44.
+Six clean rows in td174-b-f-off included no reset-specific return. Keep
+the separate predeclared four fields at 220, 90 and 320 ms plus a pause
+before the second gesture in textarea and iframe, preserving every
+result. Do not equate an ordinary known-start success with the reset branch.
+
+TD-174 B accepted for the isolated Firefox two-gesture scope. Validated
+12/12 additional pairs on four fields, 5 confirmed reset-specific reads,
+2/2 former DS04 failures, ordinary Firefox controls 12/12. Chrome 2/6
+unchanged (TD-214). TD-215, TD-203 and other desktops remain separate.
+Receipts in /home/ubu/.cache/lay/development/td174-20261219/validated.json
+and td174-b-c-off.verified.json. No installed change or general approval.

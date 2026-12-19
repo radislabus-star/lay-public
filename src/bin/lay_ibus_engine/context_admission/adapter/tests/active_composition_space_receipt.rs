@@ -1801,6 +1801,42 @@ fn kde_projected_inverse_tracks_only_first_exact_field_after_transfer() {
                 assert_eq!(undo.original, "фис ");
                 assert_eq!(undo.replacement, expected, "{variant}");
             }
+            if variant == "ascii" {
+                // Firefox did not report the same-width US result before the next
+                // factory transfer. A second gesture needs this very field again.
+                receiver.stage_test_projection_repeat();
+                assert!(!receiver.reset_projection_inverse_is_current());
+                let mut next = cycle09_factory_handoff(
+                    &mut h,
+                    receiver,
+                    170_080,
+                    "/test/repeat_projection",
+                    None,
+                    "lay-ime-us",
+                )
+                .await;
+                next.config.layout_backend = "kde".into();
+                assert!(!next.context_word_is_known());
+                assert!(!next.reset_projection_inverse_is_current());
+                assert!(
+                    next.shared.lock().unwrap().pending_auto_undo.is_some(),
+                    "lost repeat after authenticated handoff"
+                );
+                next.check_test_projection_repeat(false);
+                next.stage_test_projection_repeat();
+                let mut third = cycle09_factory_handoff(
+                    &mut h,
+                    next,
+                    170_100,
+                    "/test/third_projection",
+                    None,
+                    "lay-ime-ru",
+                )
+                .await;
+                third.config.layout_backend = "kde".into();
+                third.check_test_projection_repeat(true);
+                return;
+            }
             if variant == "reset_after_bind" || variant == "rebound" {
                 assert!(receiver.transferred_kde_inverse(false).is_some());
                 if variant == "reset_after_bind" {

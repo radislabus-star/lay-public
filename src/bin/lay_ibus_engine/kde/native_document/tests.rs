@@ -4614,3 +4614,86 @@ fn native_document_deadline_drops_unsettled_transport_without_retry() {
     assert_eq!(result, Err("native_deadline"));
     assert_eq!(drops.get(), 1);
 }
+
+impl LayIbusEngine {
+    pub(crate) fn check_test_projection_repeat(&mut self, final_turn: bool) {
+        let (mut record, identity) = self.take_firefox_projection_repeat().unwrap();
+        record.recorded_at -= Duration::from_secs(1);
+        assert!(
+            self.firefox_projection_read_allowed(&record),
+            "valid after the transfer window"
+        );
+        let mut stale = record.clone();
+        stale.recorded_at -= Duration::from_secs(31);
+        assert!(!self.firefox_projection_read_allowed(&stale));
+        let text = if final_turn {
+            record.replacement.clone()
+        } else {
+            format!("{}\u{a0}", record.replacement.strip_suffix(' ').unwrap())
+        };
+        let snapshot = SurroundingTextSnapshot::new(text, 4, 4);
+        let mut other = (*identity).clone();
+        other.field = "/adjacent".try_into().unwrap();
+        assert!(!self.confirm_projection_field(
+            record.clone(),
+            &identity,
+            &other,
+            snapshot.clone()
+        ));
+        for (text, cursor, anchor) in [
+            (record.replacement.as_str(), 3, 3),
+            (record.replacement.as_str(), 4, 0),
+            (record.original.as_str(), 4, 4),
+            ("фис\t", 4, 4),
+            ("фис \u{a0}", 5, 5),
+            ("xфис ", 5, 5),
+        ] {
+            assert!(!self.confirm_projection_field(
+                record.clone(),
+                &identity,
+                &identity,
+                SurroundingTextSnapshot::new(text.into(), cursor, anchor)
+            ));
+        }
+        assert!(self.confirm_projection_field(record, &identity, &identity, snapshot));
+        assert!(self.reset_projection_inverse_is_current());
+        assert!(!self.context_word_is_known());
+        assert!(!self.client_context.surrounding_text_callback_observed);
+        if !final_turn {
+            assert_eq!(self.committed_tail.buffer, "фис\u{a0}");
+        }
+        if final_turn {
+            let next = self.take_pending_ime_auto_undo().unwrap();
+            assert_eq!(
+                (next.original.as_str(), next.replacement.as_str()),
+                ("фис ", "abc ")
+            );
+            assert!(next.kde_repeat.is_some());
+            assert!(self.take_pending_ime_auto_undo().is_none());
+        }
+    }
+    pub(crate) fn stage_test_projection_repeat(&mut self) {
+        let (_, binding) = observed_native_engine_with_completeness(
+            crate::context_admission::WordCompleteness::UnknownStart,
+        );
+        self.pin_projection_source(|e, r| {
+            assert!(r.kde_repeat.is_none());
+            e.pin_firefox_return(binding.identity)
+        });
+        let mut record = self.take_pending_ime_auto_undo().unwrap();
+        record.recorded_at -= Duration::from_secs(2);
+        let token = self.live_context_token().unwrap();
+        let mut engine = self.begin_context_bridge_output(Some(&token));
+        engine.committed_tail.buffer.clone_from(&record.original);
+        engine.client_context.surrounding_text_snapshot = None;
+        assert!(engine.publish_tail_handoff());
+        engine.arm_exact_visible_postcondition_from_surrounding_dispatch(
+            Instant::now(),
+            None,
+            None,
+            SurroundingTextSnapshot::new(record.original.clone(), 4, 4),
+        );
+        engine.stage_kde_return_with_origin(record, |_, _| panic!("late field lookup"));
+        engine.complete();
+    }
+}

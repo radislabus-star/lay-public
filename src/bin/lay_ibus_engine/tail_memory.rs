@@ -37,7 +37,7 @@ pub(crate) fn take_native_restoration_feedback() -> Vec<(String, String)> {
     NATIVE_RESTORATION_FEEDBACK.with(|feedback| std::mem::take(&mut *feedback.borrow_mut()))
 }
 
-const IME_AUTO_UNDO_MAX_AGE: Duration = Duration::from_secs(30);
+pub(super) const IME_AUTO_UNDO_MAX_AGE: Duration = Duration::from_secs(30);
 const IME_AUTO_UNDO_RETRY_MAX_AGE: Duration = Duration::from_secs(5);
 const IME_LAYOUT_HANDOFF_MAX_AGE: Duration = Duration::from_millis(700);
 
@@ -63,7 +63,7 @@ pub(super) enum ExactReplayPress {
 }
 
 impl LayIbusEngine {
-    fn owns_shared_context_state(&self, state: &SharedState) -> bool {
+    pub(super) fn owns_shared_context_state(&self, state: &SharedState) -> bool {
         !self.context_admission_required
             || state.active_path.as_deref() == Some(self.path.as_str())
                 && match self.context_owner.as_ref() {

@@ -12,10 +12,9 @@ use lay::text_edit::VisibleTailSource;
 use std::time::Instant;
 
 impl LayIbusEngine {
-    fn stock_spelling_document(&self) -> bool {
+    fn stock_return_document(&self) -> bool {
         let c = &self.client_context;
         c.surrounding_text_supported
-            && c.surrounding_text_callback_observed
             && !c.exact_surrounding_refresh_available
             && c.native_document_binding.is_none()
             && !self.context_handoff_sealed
@@ -34,7 +33,8 @@ impl LayIbusEngine {
     ) -> Option<Box<FirefoxReturn>> {
         if record.original.chars().count() != record.replacement.chars().count()
             || self.config.trigger != "double-lshift"
-            || !self.stock_spelling_document()
+            || !self.client_context.surrounding_text_callback_observed
+            || !self.stock_return_document()
             || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
             || std::env::var_os("XRDP_SESSION").is_none_or(|id| id.is_empty())
         {
@@ -79,7 +79,8 @@ impl LayIbusEngine {
             .as_ref()?
             .unobserved_firefox_return(self)?;
         let expected = pending.expected_external_snapshot.as_ref()?;
-        if !self.stock_spelling_document()
+        if !self.client_context.surrounding_text_callback_observed
+            || !self.stock_return_document()
             || pending.snapshot.source != VisibleTailSource::ImeCommittedTail
             || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
             || pending.dispatched_epoch != self.committed_tail.epoch
@@ -111,24 +112,85 @@ impl LayIbusEngine {
         }
     }
 
-    pub(super) async fn read_firefox_spelling_return(
-        &mut self,
-        origin: NativeFieldIdentity,
-    ) -> bool {
+    async fn read_return_document(
+        origin: &NativeFieldIdentity,
+    ) -> super::NativeResult<(NativeFieldIdentity, SurroundingTextSnapshot)> {
         let deadline = Instant::now() + OBSERVATION_BUDGET;
-        let read = bounded(deadline, async {
+        bounded(deadline, async {
             let start = kde::observe_focused_window_until(deadline)?;
             if !kde::native_window_continues(&origin.desktop, &start) {
                 return Err("changed_window");
             }
-            let (_, identity, field) = Box::pin(bus::read_focused(start.clone(), false)).await?;
+            let (identity, field) =
+                Box::pin(bus::read_same_document(start.clone(), origin)).await?;
             let end = kde::observe_focused_window_until(deadline)?;
             if !kde::native_window_continues(&start, &end) {
                 return Err("changed_window");
             }
             Ok((identity, field.snapshot))
         })
-        .await;
+        .await
+    }
+
+    pub(super) async fn read_firefox_projection_return(
+        &mut self,
+        record: PendingImeAutoUndo,
+        origin: NativeFieldIdentity,
+    ) -> bool {
+        if !self.stock_return_document() || !self.firefox_projection_read_allowed(&record) {
+            crate::trace::record(r#"{"kind":"ibus_firefox_layout_return","stage":"ineligible"}"#);
+            return false;
+        }
+        let result = Self::read_return_document(&origin)
+            .await
+            .and_then(|(identity, actual)| {
+                self.confirm_projection_field(record, &origin, &identity, actual)
+                    .then_some(())
+                    .ok_or("unconfirmed_field")
+            });
+        crate::trace::record(format!(
+            r#"{{"kind":"ibus_firefox_layout_return","stage":"{}"}}"#,
+            result.err().unwrap_or("confirmed")
+        ));
+        result.is_ok()
+    }
+
+    pub(super) fn confirm_projection_field(
+        &mut self,
+        mut record: PendingImeAutoUndo,
+        origin: &NativeFieldIdentity,
+        identity: &NativeFieldIdentity,
+        actual: SurroundingTextSnapshot,
+    ) -> bool {
+        if !self.stock_return_document()
+            || !self.firefox_projection_read_allowed(&record)
+            || !identity.continues_from(origin)
+            || actual.has_selection()
+            || actual.cursor_pos as usize != actual.text.chars().count()
+        {
+            return false;
+        }
+        if actual.text != record.replacement {
+            // The common owner validates a single trailing ASCII space
+            // rendered as NBSP, preserving the field, epoch and whole word.
+            if self
+                .acknowledge_owned_space_tail(&actual.text, None)
+                .is_err()
+            {
+                return false;
+            }
+            record.replacement.clone_from(&actual.text);
+            record.visible_tail.clone_from(&actual.text);
+        }
+        self.observe_document_snapshot(Some(actual));
+        self.confirm_firefox_projection_repeat(record)
+    }
+
+    pub(super) async fn read_firefox_spelling_return(
+        &mut self,
+        origin: NativeFieldIdentity,
+    ) -> bool {
+        let read = Self::read_return_document(&origin).await;
         if read.is_err() {
             self.retire_firefox_repeat();
         }

@@ -1,13 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "fd4b53d4ecb871de9e2c66c92636565524824d1a",
+  "base": "91a46c67514332ddee4a4f9655e15d897a1c3698",
   "components": [
-    "tooling",
     "kde-common"
   ],
   "shared_paths": [
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-spelling-return.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-layout-return.json"
 }

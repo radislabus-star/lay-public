@@ -649,6 +649,16 @@ impl LayIbusEngine {
         &mut self,
         output: &crate::output::EngineOutput<'_, '_>,
     ) -> bool {
+        if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            && self.client_context.surrounding_text_supported
+            && !self.context_word_is_known()
+            && !self.committed_tail.buffer.is_empty()
+        {
+            if let Some((record, origin)) = self.take_firefox_projection_repeat() {
+                return Box::pin(self.read_firefox_projection_return(record, *origin)).await;
+            }
+            self.pin_projection_source(Self::firefox_spelling_origin);
+        }
         if let Some(origin) = self.pending_firefox_field().cloned() {
             return Box::pin(self.read_firefox_spelling_return(origin)).await;
         }

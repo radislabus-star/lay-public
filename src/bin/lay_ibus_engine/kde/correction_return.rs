@@ -13,11 +13,13 @@ pub(crate) struct ProjectionReceipt {
     epoch: u64,
     reset: bool,
     target: ProjectionTarget,
+    firefox_field: Option<Box<crate::window_interaction::NativeFieldIdentity>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ProjectionTarget {
     Awaiting,
+    Returning(std::time::Instant),
     Bound(u64),
     Revoked,
 }
@@ -71,6 +73,7 @@ impl ProjectionReceipt {
             epoch: dispatch.dispatched_epoch,
             reset: false,
             target: ProjectionTarget::Awaiting,
+            firefox_field: None,
         }))
     }
 
@@ -121,7 +124,19 @@ impl ProjectionReceipt {
     }
 
     pub(crate) fn transferred(&self) -> bool {
-        self.target != ProjectionTarget::Awaiting
+        matches!(
+            self.target,
+            ProjectionTarget::Bound(_) | ProjectionTarget::Revoked
+        )
+    }
+
+    // Only the transfer is timed from its own dispatch. The original undo
+    // timestamp still bounds every use, including a long series of returns.
+    pub(crate) fn transfer_start(&self, original: std::time::Instant) -> std::time::Instant {
+        match self.target {
+            ProjectionTarget::Returning(dispatched) => dispatched,
+            _ => original,
+        }
     }
 
     // Losing an already restricted receipt must not make the original
@@ -171,6 +186,8 @@ pub(crate) struct FieldReceipt {
 enum FieldSource {
     Terminal(TerminalField),
     Surrounding(Option<Box<FirefoxReturn>>),
+    // A transfer can carry this identity, never an editable snapshot.
+    PendingProjection,
     Chrome(Box<crate::window_interaction::NativeFieldIdentity>),
 }
 
@@ -259,6 +276,7 @@ impl FieldReceipt {
         }
         let revision = engine.client_context.surrounding_observation_revision;
         match &self.source {
+            FieldSource::PendingProjection => false,
             FieldSource::Terminal(field) => {
                 self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
@@ -277,6 +295,205 @@ impl FieldReceipt {
 }
 
 impl LayIbusEngine {
+    // A client Reset before the first factory transfer left the word
+    // UnknownStart. The exact inverse may travel through the next transfer
+    // but remains inert until a fresh read of the same Firefox field.
+    pub(crate) fn pin_projection_source(
+        &self,
+        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+    ) {
+        let Some(record) = self.transferred_kde_inverse(true) else {
+            return;
+        };
+        if record.kde_repeat.is_some() || !self.stock_projection_inverse_visible(&record) {
+            return;
+        }
+        let Some(origin) = origin(self, &record) else {
+            return;
+        };
+        let Ok(mut state) = self.shared.lock() else {
+            return;
+        };
+        if !self.owns_shared_context_state(&state)
+            || state.handoff_tail_epoch != self.committed_tail.epoch
+            || state.handoff_tail_buffer != record.visible_tail
+        {
+            return;
+        }
+        let Some(pending) = state.pending_auto_undo.as_mut() else {
+            return;
+        };
+        let Some(proof) = pending.kde_projection.as_deref_mut() else {
+            return;
+        };
+        if pending.recorded_at == record.recorded_at
+            && pending.original == record.original
+            && pending.replacement == record.replacement
+            && proof.token == origin.token
+            && proof.current(self, true)
+        {
+            proof.firefox_field = Some(Box::new(origin.field));
+        }
+    }
+
+    fn stage_firefox_projection_repeat(&self, mut record: PendingImeAutoUndo) {
+        let Some(proof) = record.kde_projection.as_deref() else {
+            return;
+        };
+        let Some(dispatch) = self.committed_tail.pending_visible_postcondition.as_ref() else {
+            return;
+        };
+        let Some(expected) = dispatch.expected_external_snapshot.as_ref() else {
+            return;
+        };
+        if !proof.reset
+            || !matches!(proof.target, ProjectionTarget::Bound(_))
+            || self.config.active_layout_backend() != LayoutBackend::Kde
+            || self.context_word_is_known()
+            || self.atomic.active
+            || self.content_is_sensitive()
+            || record.recorded_boundary_precondition.is_some()
+            || record.boundary_forward_action.is_some()
+            || record.atomic_submission_proven
+            || record.visible_tail != record.replacement
+            || dispatch.snapshot.source != lay::text_edit::VisibleTailSource::ImeCommittedTail
+            || dispatch.snapshot.focus_id.as_deref() != Some(&self.path)
+            || dispatch.dispatched_epoch != self.committed_tail.epoch
+            || dispatch.feedback.is_some()
+            || dispatch.space_boundary_commit.is_some()
+            || dispatch.native_document.is_some()
+            || dispatch.layout_sync_text.is_some()
+            || dispatch.expected_suffix != record.original
+            || expected.text != record.original
+            || expected.has_selection()
+            || expected.cursor_pos as usize != expected.text.chars().count()
+            || self.committed_tail.buffer != record.original
+        {
+            return;
+        }
+        // The source is captured before sending any text. Never look up
+        // a new origin from the window that happens to be active afterwards.
+        if proof.firefox_field.is_none() || self.live_context_token().as_ref() != Some(&proof.token)
+        {
+            return;
+        }
+        let Ok(mut shared) = self.shared.lock() else {
+            return;
+        };
+        if !self.owns_shared_context_state(&shared)
+            || shared.handoff_tail_epoch != dispatch.dispatched_epoch
+            || shared.handoff_tail_buffer != expected.text
+            || shared.pending_auto_undo.is_some()
+            || shared.pending_auto_undo_retry.is_some()
+            || shared.autocorrect_suppression.is_some()
+        {
+            return;
+        }
+        std::mem::swap(&mut record.original, &mut record.replacement);
+        // Keep the emitted separator for the next dispatch. Firefox can
+        // render that one slot as NBSP again on the new observation.
+        if record.original.ends_with('\u{a0}') {
+            record.original.pop();
+            record.original.push(' ');
+        }
+        record.visible_tail.clone_from(&record.replacement);
+        let Some(proof) = record.kde_projection.as_deref_mut() else {
+            return;
+        };
+        proof.epoch = dispatch.dispatched_epoch;
+        proof.target = ProjectionTarget::Returning(dispatch.dispatched_at);
+        record.kde_repeat = Some(FieldReceipt {
+            focus: self.client_context.focus_serial,
+            lease: self.client_context.runtime_owner_lease_identity,
+            epoch: dispatch.dispatched_epoch,
+            revision: self.client_context.surrounding_observation_revision,
+            source: FieldSource::PendingProjection,
+        });
+        shared.pending_auto_undo = Some(record);
+    }
+
+    pub(crate) fn take_firefox_projection_repeat(
+        &self,
+    ) -> Option<(
+        PendingImeAutoUndo,
+        Box<crate::window_interaction::NativeFieldIdentity>,
+    )> {
+        let mut state = self.shared.lock().ok()?;
+        if !self.owns_shared_context_state(&state) {
+            return None;
+        }
+        let receipt = state.pending_auto_undo.as_ref()?.kde_repeat.as_ref()?;
+        if !matches!(receipt.source, FieldSource::PendingProjection) {
+            return None;
+        }
+        let record = state.pending_auto_undo.take()?;
+        let field = record.kde_projection.as_ref()?.firefox_field.clone()?;
+        if state.handoff_tail_epoch != self.committed_tail.epoch
+            || state.handoff_tail_buffer != self.committed_tail.buffer
+            || state.pending_auto_undo_retry.is_some()
+            || state.autocorrect_suppression.is_some()
+            || record.visible_tail != self.committed_tail.buffer
+        {
+            return None;
+        }
+        Some((record, field))
+    }
+
+    pub(crate) fn firefox_projection_read_allowed(&self, record: &PendingImeAutoUndo) -> bool {
+        let Some(proof) = record.kde_projection.as_deref() else {
+            return false;
+        };
+        self.config.active_layout_backend() == LayoutBackend::Kde
+            && self.config.trigger == "double-lshift"
+            && !self.context_word_is_known()
+            && proof.reset
+            && proof.epoch == self.committed_tail.epoch
+            && self.live_context_token().as_ref() == Some(&proof.token)
+            && self
+                .client_context
+                .surrounding_observation_revision
+                .checked_add(1)
+                .is_some_and(|n| proof.target == ProjectionTarget::Bound(n))
+            && self.client_context.surrounding_text_snapshot.is_none()
+            && self.committed_tail.pending_visible_postcondition.is_none()
+            && self.committed_tail.buffer == record.replacement
+            && record.recorded_at.elapsed() <= crate::tail_memory::IME_AUTO_UNDO_MAX_AGE
+    }
+
+    pub(crate) fn confirm_firefox_projection_repeat(&self, mut record: PendingImeAutoUndo) -> bool {
+        if !record
+            .kde_projection
+            .as_ref()
+            .is_some_and(|proof| proof.current(self, true))
+            || !self.stock_projection_inverse_visible(&record)
+        {
+            return false;
+        }
+        record.kde_repeat = Some(FieldReceipt {
+            focus: self.client_context.focus_serial,
+            lease: self.client_context.runtime_owner_lease_identity,
+            epoch: self.committed_tail.epoch,
+            revision: self.client_context.surrounding_observation_revision,
+            source: FieldSource::Surrounding(None),
+        });
+        {
+            let Ok(mut state) = self.shared.lock() else {
+                return false;
+            };
+            if !self.owns_shared_context_state(&state)
+                || state.pending_auto_undo.is_some()
+                || state.pending_auto_undo_retry.is_some()
+                || state.autocorrect_suppression.is_some()
+                || state.handoff_tail_epoch != self.committed_tail.epoch
+                || state.handoff_tail_buffer != record.visible_tail
+            {
+                return false;
+            }
+            state.pending_auto_undo = Some(record);
+        }
+        self.reset_projection_inverse_is_current()
+    }
+
     /// Preserve the first correction's expiry across every turn. Document
     /// clients still need a separate exact post-edit observation.
     pub(crate) fn stage_kde_correction_return(&mut self, record: PendingImeAutoUndo) {
@@ -288,6 +505,10 @@ impl LayIbusEngine {
         mut record: PendingImeAutoUndo,
         origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
     ) {
+        if record.transition == ObservedSystemTransition::LayoutProjection {
+            self.stage_firefox_projection_repeat(record);
+            return;
+        }
         if self.config.active_layout_backend() != LayoutBackend::Kde
             || self.atomic.active
             || record.transition != ObservedSystemTransition::Correction
