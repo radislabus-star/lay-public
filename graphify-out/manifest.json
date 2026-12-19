@@ -900,7 +900,7 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/managed.rs": {
-    "mtime": 1797629353.810323,
+    "mtime": 1797649617.910689,
     "ast_hash": "2870c9c5fe489eb1cbaf600ef892654e",
     "semantic_hash": ""
   },
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797645683.0,
-    "ast_hash": "0d899b4db8de14574946ac256b418e4d",
+    "mtime": 1797650319.0,
+    "ast_hash": "dbdabce1f7013149bdc89da6f2a4702f",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797644866.0,
-    "ast_hash": "941dab52c29152fbb942f1209f049e8d",
+    "mtime": 1797651112.0,
+    "ast_hash": "9f644e3b63aa7db9bd97ab568dd45f1c",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5785,8 +5785,8 @@
     "semantic_hash": ""
   },
   "scripts/compat/README.md": {
-    "mtime": 1797629353.783874,
-    "ast_hash": "b204c8d39649fc35346460ad381d1323",
+    "mtime": 1797650968.0,
+    "ast_hash": "91731ba952e5f2118107fe660ac2baed",
     "semantic_hash": ""
   },
   "tech_debt/evidence/td121-r5-final-native-analysis-2026-09-14.md": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797645503.0,
-    "ast_hash": "b191a133c3cd990e9086137aabdc0d7c",
+    "mtime": 1797651112.0,
+    "ast_hash": "e0f4c6dc48fd90d8b47be252366028a9",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797645503.0,
-    "ast_hash": "3963e9564b5b53335ba83075f103206a",
+    "mtime": 1797651112.0,
+    "ast_hash": "ee6bf50d686eed7fe85a10a170ce1ef1",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797643803.0,
-    "ast_hash": "a8bb55c745c7bf58288d13204c618923",
+    "mtime": 1797651112.0,
+    "ast_hash": "daf6fe1874b5999cf74e58e53f996a12",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8200,7 +8200,7 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
-    "mtime": 1797642498.0,
+    "mtime": 1797649617.910689,
     "ast_hash": "109f0d7575a983bc7c61f1b5599bee88",
     "semantic_hash": ""
   },
@@ -8220,7 +8220,7 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": {
-    "mtime": 1797629353.810234,
+    "mtime": 1797649617.910689,
     "ast_hash": "c2929e198272415d2659279d5bcb0b63",
     "semantic_hash": ""
   },
@@ -8655,8 +8655,8 @@
     "semantic_hash": ""
   },
   "tech_debt/wezterm-native-preedit-followup-2026-10-26.md": {
-    "mtime": 1797645933.0,
-    "ast_hash": "eb58672f9a9abef3bceae03f21b246ee",
+    "mtime": 1797647564.0,
+    "ast_hash": "3bf78b491417e29bf7b8a655507886cd",
     "semantic_hash": ""
   },
   "tech_debt/evidence/release-1.0.101-native.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797646110.0,
-    "ast_hash": "968aabbaf43a4346faeb5e09996699ca",
+    "mtime": 1797650202.0,
+    "ast_hash": "da129c619eefc45882361791f9b5340d",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9135,7 +9135,7 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/chrome/observation.rs": {
-    "mtime": 1797629353.8091252,
+    "mtime": 1797649617.910689,
     "ast_hash": "04e752cc719429f0f49f03370adfbfc3",
     "semantic_hash": ""
   },
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797646102.0,
-    "ast_hash": "af27fc3bd413b1a82acb73d5eee443cf",
+    "mtime": 1797650968.0,
+    "ast_hash": "8f53c4de3ee60bd485a963a2e719d332",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {
@@ -11262,6 +11262,26 @@
   "src/bin/lay_ibus_engine/kde/native_document/wezterm/presentation.rs": {
     "mtime": 1797646586.0,
     "ast_hash": "e621e84bcf136ac2ce2d635a297ebf28",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-chrome-search-owned-prefix.json": {
+    "mtime": 1797649724.0,
+    "ast_hash": "97bf300fd445aebb25f2c285a3c43e13",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-gtk4-entry-xrdp-process.json": {
+    "mtime": 1797650196.0,
+    "ast_hash": "905e780c2c8ee378b763360a5da93be1",
+    "semantic_hash": ""
+  },
+  "scripts/compat/lay-gtk4-kde-xrdp": {
+    "mtime": 1797650248.0,
+    "ast_hash": "2ce23cba527df51ef2e0cf6e0e31a39c",
+    "semantic_hash": ""
+  },
+  "tests/test_gtk4_xrdp_adapter.py": {
+    "mtime": 1797650968.0,
+    "ast_hash": "0e8016b0760bf18e1b34e5b22d69fc8a",
     "semantic_hash": ""
   }
 }

@@ -1,3 +1,16 @@
+## 2026-12-19 · TD-180–182 Mini controls and TD-183 follow-up
+
+See td121-core-experiments.md sections TD-180 and TD-182 recipient
+qualification, TD-181 process control. Evidence in td181-20261219.
+Keep the stock XRDP environment and the explicit GTK 4 process separate.
+The new launcher addresses Backspace. It cannot grant an unverified
+XRDP recipient. KWrite and Kate 12/12. GTK4 DS01 in GNOME Text Editor
+works when measured before Space and with reliable Backspace. TD-222
+tracks Zenity empty switching. No installed files or services touched.
+Next TD-183. Compare the first autocorrection on each fresh profile
+and a repeated action after a manual return. Earlier raw DS04 trials
+share feedback inside a single process.
+
 ## 2026-12-19 · TD-177 rejected, TD-178 verified, TD-179 partial
 
 Preserve 31e66ae3. Do not ship 1411325a. Space failures documented

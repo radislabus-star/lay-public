@@ -4713,3 +4713,26 @@ Chrome HTML search despite 14/14 on the Tab matrix. Restored source
 authority. [Evidence, controls and excluded clients](../development/td121-core-experiments.md#td-177-decision).
 TD-178 six verified field scenarios, TD-179 draft clients still open.
 Independent observations tracked in TD-219, TD-220 and TD-221.
+
+## 2026-12-19 · TD-181 · base d439d603
+
+TD-181. Plasma X11 XRDP. An inherited IBUS_ENABLE_SYNC_MODE=0 reproduces the lost Backspace after accepted completion in GTK 4. Lay returns the unmodified key. GtkEntry sees the press and release but has no corresponding change. Removing only the override in the new process works. Zenity and GNOME Text Editor independently exhibit the same refusal.
+Provide an explicitly invoked GTK 4 compatibility launcher on Plasma X11 XRDP with GTK IBus, like the existing isolated Ptyxis entry. Remove only the forced zero for the requested executable. Preserve the environment of the desktop and parent, input handlers, installer, verifier, GNOME session and application settings. Document inheritance and separate the empty-field decoder check from subsequent Space.
+Test environment, argv, exit status, rejected launch contexts and paths. Compare native GtkEntry, Zenity and GNOME Text Editor with the same inherited environment and the adapter. Keep physical checks on the Mini private session. Track post-Tab manual refusal separately and never turn a missing setup into a pass.
+Preflight [2026-12-19-gtk4-entry-xrdp-process.json](decisions/2026-12-19-gtk4-entry-xrdp-process.json). Evidence /home/ubu/.cache/lay/development/td181-20261219.
+
+### TD-180 and TD-182 · recipient and decoder controls
+
+[Plasma recipient qualification](../development/td121-core-experiments.md#td-180-and-td-182-recipient-qualification).
+No native delivery change. KWrite and Kate passed twelve controls.
+Neither GTK delivery target received the controlled frame. In GNOME
+Text Editor a Space after the correct Z triggered another operation.
+The separate decoder control keeps its own result.
+
+### TD-181 · explicit Plasma XRDP process environment
+
+[Receipts and limits](../development/td121-core-experiments.md#td-181-process-control).
+The default GTK IBus choice restored accepted-word Backspace in all
+nine isolated TAB03 controls. New opt-in launcher only. No change to
+other running applications, the session, the daemon or IME ownership.
+The remaining GNOME Text Editor and Zenity failures are distinct.

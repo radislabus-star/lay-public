@@ -1,15 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "5e662211a3da0bfce073caef4b4e24c638a109ea",
+  "base": "d439d603007b63a909533c6f8b22352e71d4bdb2",
   "components": [
-    "kde-common"
+    "kde-common",
+    "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/hint_view.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
-    "tech_debt/wezterm-native-preedit-followup-2026-10-26.md",
-    "tests/manual/window_checklist.md"
+    "scripts/compat/lay-gtk4-kde-xrdp",
+    "scripts/compat/README.md"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-wezterm-xim-suffix.json"
+  "decision": "docs/architecture/decisions/2026-12-19-gtk4-entry-xrdp-process.json"
 }

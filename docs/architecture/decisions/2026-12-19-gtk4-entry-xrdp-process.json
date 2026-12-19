@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "d439d603007b63a909533c6f8b22352e71d4bdb2",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-gtk4-entry-xrdp-process.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "scripts/compat/lay-gtk4-kde-xrdp",
+    "scripts/compat/README.md",
+    "tests/test_gtk4_xrdp_adapter.py",
+    "tests/manual/window_checklist.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-181. Plasma X11 XRDP. An inherited IBUS_ENABLE_SYNC_MODE=0 reproduces the lost Backspace after accepted completion in GTK 4. Lay returns the unmodified key. GtkEntry sees the press and release but has no corresponding change. Removing only the override in the new process works. Zenity and GNOME Text Editor independently exhibit the same refusal.",
+  "decision": "Provide an explicitly invoked GTK 4 compatibility launcher on Plasma X11 XRDP with GTK IBus, like the existing isolated Ptyxis entry. Remove only the forced zero for the requested executable. Preserve the environment of the desktop and parent, input handlers, installer, verifier, GNOME session and application settings. Document inheritance and separate the empty-field decoder check from subsequent Space.",
+  "alternatives": [
+    "Changing the XRDP session environment would change unrelated applications.",
+    "Handling the same Backspace a second time could delete two characters on clients with correct key handling.",
+    "A delay did not repair the missing GTK text change."
+  ],
+  "verification": "Test environment, argv, exit status, rejected launch contexts and paths. Compare native GtkEntry, Zenity and GNOME Text Editor with the same inherited environment and the adapter. Keep physical checks on the Mini private session. Track post-Tab manual refusal separately and never turn a missing setup into a pass.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td181-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td181",
+    "before": "tools-1219/seq/{env,key,entry,focus,cursor,timing,inherited}-verified.json and td177-20261219/base-verified.json. Both actual startwm and the isolated startwm fixture force 0. No user login change."
+  }
+}

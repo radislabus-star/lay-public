@@ -6886,3 +6886,91 @@ four Tab cases. Firefox failed second-word rich Tab at the second
 gesture, see TD-219. A passed all sixteen. No evidence of a change
 to Firefox, no credentials used, no personal drafts opened and no
 acceptance for either actual WhatsApp client.
+
+## 2026-12-19 · TD-181 · base d439d603
+
+TD-181. Plasma X11 XRDP. An inherited IBUS_ENABLE_SYNC_MODE=0 reproduces the lost Backspace after accepted completion in GTK 4. Lay returns the unmodified key. GtkEntry sees the press and release but has no corresponding change. Removing only the override in the new process works. Zenity and GNOME Text Editor independently exhibit the same refusal.
+Provide an explicitly invoked GTK 4 compatibility launcher on Plasma X11 XRDP with GTK IBus, like the existing isolated Ptyxis entry. Remove only the forced zero for the requested executable. Preserve the environment of the desktop and parent, input handlers, installer, verifier, GNOME session and application settings. Document inheritance and separate the empty-field decoder check from subsequent Space.
+Test environment, argv, exit status, rejected launch contexts and paths. Compare native GtkEntry, Zenity and GNOME Text Editor with the same inherited environment and the adapter. Keep physical checks on the Mini private session. Track post-Tab manual refusal separately and never turn a missing setup into a pass.
+Preflight [2026-12-19-gtk4-entry-xrdp-process.json](../architecture/decisions/2026-12-19-gtk4-entry-xrdp-process.json). Evidence /home/ubu/.cache/lay/development/td181-20261219.
+
+## TD-180 and TD-182 recipient qualification
+
+31e66ae3 on private Plasma X11 XRDP. Receipts under
+~/.cache/lay/development/td181-20261219 and tools-1219/seq on Mini.
+Base matrix in td177-20261219/base-verified.json, diagnostics in
+{transport,focus,cursor,key}-verified.json. The two Python widgets
+passed empty switching and accepted Tab. All four manual first steps
+failed. In td180-gd-fixed and td180-qd-fixed the daemon emitted
+kde_xrdp_unverified_window before any erase, with no pending events.
+Target::acquire in lay_daemon/kde/xrdp_browser.rs admits the two
+verified Qt editors, not arbitrary scripts.
+
+The original controlled delivery protocol froze the core keyboard with
+two digits queued. The plain GTK 4 control ignored the client frame
+on its focused child and on its owner. The document stayed at 1, then
+123 and 1235. GNOME Text Editor showed the same result at the top
+window, in addition to xm24x at the child. In Qt 6 the document changed
+to “hi ”, then “hi 23” and “hi 235”. Three initial fixture startup
+errors referred to an uninitialized snapshots dictionary. Fixed the
+fixture and used the new labels gwr, gownr and qwr only.
+
+KWrite and Kate with the existing allowlist each passed 6/6 in
+td180-realk-cursor and td180-reala-cursor, including both post-Tab
+gestures at both positions, the decoder, Backspace, Shift and Space.
+Do not add an interpreter identity to the permitted recipients or
+accept a GTK frame that was never received. No change to native_input,
+the master, verifier, signal handling or application attributes.
+GTK and unspecialized Qt replay remain pending verified destinations.
+
+The DS01 observer in real27x used Z and then Space. The td182-stamp-focus
+rows both observed RU → US at 250 ms, the decoder saw z (keyval 122)
+and Space emitted active_composition_applied, converting it back to я.
+A Right arrow still navigates inside preedit, so observing the document
+after Right is inconclusive. Instead record the field, layout, Z and
+screen before a bare Ctrl commits existing preedit. Both switches and
+removal then pass with client default and explicit sync in
+td182-normalctrl-key and td182-syncctrl-key. This correction to the
+diagnostic leaves the original failure after Tab untouched. The stock
+session's inherited value 0 causes a separate Backspace failure on the
+very first probe in td182-inherited-inherited. The other five rows there
+are setup blocks. Never combine these different environments.
+
+## TD-181 process control
+
+Baseline d439d603 kept the 31e66ae3 IME from TD-175. Confirmed the
+same setting in the actual Mini startwm and the isolated XRDP profile.
+Both export IBUS_ENABLE_SYNC_MODE=0. On GtkEntry the window received
+Backspace 65288 press and release. The IME returned false, updated its
+tail from 10 to 9, and GTK never emitted the text change. Waiting
+another 400 ms did not help. No key synthesis or extra deletion.
+Raw, sync and process measurements are in {key,timing,env,entry,
+inherited,focus,adapter}-verified.json under the TD-181 directory.
+Original event rows in refresh-td181-{rawkeys,synckeys}-key-tray.log
+on Mini. The earlier gtk4 run confirms only 0/5 on the forced async
+process. Unsetting only the variable passed 2/2, changing PYTHONPATH
+alone passed 0/2. With the override Zenity also lost the first
+Backspace and blocked its next reset. Earlier successful tests had
+silently selected a different environment.
+
+On the new explicit launcher checked the executable and /proc environment
+for actual children and the unchanged parent. GtkEntry passed all five
+TAB03 attempts plus DS01. Zenity passed 3/3 TAB03, held Shift and
+Space, refused empty switching in both earlier controls and this run
+(TD-222). GNOME Text Editor --standalone passed both DS01 directions,
+TAB03, held Shift and Space. Its two post-Tab manual commands still
+lack an accepted recipient. No claim for an existing window or menu.
+The three verdicts are 6/6, 5/6 and 4/6 across the selected scenarios.
+A previous standalone test without the launcher using explicit sync
+also passed five TAB03 cases. Artifacts under tools-1219/seq and
+~/.cache/lay/development/td181-20261219. No binaries replaced.
+
+
+Independent review scored the adapter 9/10. Kept SPC01 and TAB03 as
+separate assertions, specified process reuse and added a negative
+control with an executable relative path. The five adapter tests
+passed, including the two adjacent Ptyxis checks. Active-word 14/14
+and changed suite 3,723/3,723 passed. Rechecked the affected Python
+tests, architecture graph, field scope and canon after review.
+Final receipts are gtk-{adapter,graph,scope,canon}-final.log in the
+TD-181 evidence directory. No change to a running service.

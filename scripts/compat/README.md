@@ -1,3 +1,26 @@
+# GTK 4 entries on Plasma X11 over XRDP
+
+If Backspace leaves the last character in the field after Tab, check
+`printenv IBUS_ENABLE_SYNC_MODE` in the shell that will start the
+application. This reports the shell setting. A session that forces `0` can lose
+the original Backspace after GTK hands it to IBus. To start a new
+process with the module default, run one of these from the checkout.
+
+```sh
+scripts/compat/lay-gtk4-kde-xrdp /usr/bin/zenity --entry
+scripts/compat/lay-gtk4-kde-xrdp /usr/bin/gnome-text-editor --standalone
+```
+
+Use the application's absolute path. Single-instance applications
+can pass a request to an existing process. Request a separate instance
+if available. Existing windows keep their environment. The launcher
+removes just the value `0` for the process
+it starts and its children. The desktop and other applications keep
+their own settings. For Ptyxis use the separate launcher below, which
+restores the shell environment. This workaround concerns GTK key
+handling. Double Shift on text already committed by Tab still needs
+a verified destination for replay.
+
 # Ptyxis on Plasma X11 with XRDP
 
 Use `scripts/compat/lay-ptyxis-kde-xrdp` to open a separate Ptyxis

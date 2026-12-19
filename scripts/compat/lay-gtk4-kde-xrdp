@@ -1,0 +1,27 @@
+#!/bin/sh
+# A running GTK process has already initialized its input module.
+set -eu
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:KDE:*) ;;
+    *) echo "This GTK 4 launcher requires Plasma." >&2; exit 1 ;;
+esac
+if [ "${XDG_SESSION_TYPE:-}" != x11 ] || [ -z "${DISPLAY:-}" ] ||
+    [ -z "${XRDP_SESSION:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ] ||
+    [ "${GTK_IM_MODULE:-}" != ibus ]; then
+    echo "This GTK 4 launcher requires X11 over XRDP with GTK IBus." >&2
+    exit 1
+fi
+
+case "${1:-}" in
+    /*) ;;
+    *) echo "Usage: lay-gtk4-kde-xrdp /absolute/path/to/application [arguments...]" >&2; exit 2 ;;
+esac
+if [ ! -f "$1" ] || [ ! -x "$1" ]; then
+    echo "The application is not executable." >&2
+    exit 2
+fi
+# Restore the module's normal choice only when the session forced async.
+if [ "${IBUS_ENABLE_SYNC_MODE:-}" = 0 ]; then
+    unset IBUS_ENABLE_SYNC_MODE
+fi
+exec "$@"
