@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797667550.0,
-    "ast_hash": "056fba8948f9e447e050b1a1e2c5a55f",
+    "mtime": 1797670261.0,
+    "ast_hash": "19f38c749283125dfc86bd9fb08942ca",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797667213.0,
-    "ast_hash": "64f41d95ab90dbee3b1cce8fbea37dcc",
+    "mtime": 1797669244.0,
+    "ast_hash": "1962d2a9dc04f94158624fc5367533d8",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797667404.0,
-    "ast_hash": "ef79219b9d1b97ae2142ee4d9f062cfb",
+    "mtime": 1797669388.0,
+    "ast_hash": "5bf47b2efcac9362e9295288c138526b",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797668280.0,
-    "ast_hash": "23817f99829a628d005192fe47c2c406",
+    "mtime": 1797671094.0,
+    "ast_hash": "df742fe2fa121b0e391687fa8c041d86",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797667213.0,
-    "ast_hash": "004a3ff8cd8fb4c3e4896305e5d1e363",
+    "mtime": 1797669244.0,
+    "ast_hash": "0adb8ae664a17f3bf236f020fcadf55f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797667441.0,
-    "ast_hash": "f1873af8b786b680db4a201818f1bb38",
+    "mtime": 1797669388.0,
+    "ast_hash": "b998bdaa9154c8afe8c2014f28825720",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9265,8 +9265,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs": {
-    "mtime": 1797629353.8095345,
-    "ast_hash": "a0b3deba048783bac9fd0b75b48e2ba1",
+    "mtime": 1797669442.0,
+    "ast_hash": "1b13be9a3a6e5ef5b075c98b2e649904",
     "semantic_hash": ""
   },
   "docs/development/kde-firefox-owned-erasure-echo-map-2026-10-29.md": {
@@ -9485,8 +9485,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs": {
-    "mtime": 1797629353.8095345,
-    "ast_hash": "97fd30f031c3e3a50cf8c1ca193145be",
+    "mtime": 1797671105.0,
+    "ast_hash": "a8ca542ee5981887be3fe519f132e3cc",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-29-kde-firefox-closed-pacing-after-boundary-proof.json": {
@@ -11337,6 +11337,11 @@
   "tests/support/isolated_bus.rs": {
     "mtime": 1797667441.0,
     "ast_hash": "2b9a29a9def02e316853cef18453d3ef",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-firefox-rich-second-word-tab-replay.json": {
+    "mtime": 1797669388.0,
+    "ast_hash": "d1557cd884bd183ec82b5ff05456ffaa",
     "semantic_hash": ""
   }
 }

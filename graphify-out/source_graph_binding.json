@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "094912ec6f3880049e97bee267f65d647d66687a81c17dbbdd5e798a78d97f11",
-  "manifest_fingerprint": "57568f03eaf491df00729db4b0dff51737058e2ab79af1a5acd180939c1a690d",
+  "graph_fingerprint": "acd0d9dd8006dfc4ece9669e22169130785face184f838796a2f4a488684eca1",
+  "manifest_fingerprint": "ffb53cbb49e1be80c8b3ac7ba50d038ff27bedd2c8fc799d6b6e775b9090f7b1",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -239,8 +239,8 @@
     "src/bin/lay_ibus_engine/kde/empty_layout.rs": "148cdde43dec921e206945af9d919f3fbdcf24c3c447cd04b0b642a334829a9a",
     "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs": "d60fbbd16b0c069088a762ab24a097c72aa55665e74c1fd519c53671a2e776b0",
     "src/bin/lay_ibus_engine/kde/firefox/hint_geometry.rs": "368fd8175eb7fe01caf0260cadc1ecbdd420dbda3618b9602d1a525641440e37",
-    "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs": "674f9a146f48b8452d3e89b2a5ef8fe9f718a249e896b0e155f4770d7c7686cf",
-    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs": "84cc717b477dace4be740a1ef7cbaecdbe25f9e469e6a5ffb16d3daf8703afae",
+    "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs": "ef30f76007ede785c2d49abee7887d7e0a11484e6c0843f0929c28b6397c2b02",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs": "4350e3449da71a47ad1a430837fe7230d114a94a18e1e4372cf55c5f4dd39624",
     "src/bin/lay_ibus_engine/kde/firefox/presentation.rs": "e0333a5f24006fa8fdd4c5f9a82f37e46a9ccfc10c9fa775935b851ba18c8905",
     "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs": "5cdf219913fa0738c9e08529910a737f49db79d49e37e202d4b6d4ee7e7298f7",
     "src/bin/lay_ibus_engine/kde/layout_sync.rs": "ffba2269aa4bf3104aa923211fbe14b0df91265df77f88cf8bbb5ad3b4bd433f",

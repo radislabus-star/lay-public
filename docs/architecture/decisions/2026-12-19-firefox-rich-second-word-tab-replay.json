@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "81629da8722c206f747dd4398c3f2916d78f7017",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-rich-second-word-tab-replay.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "On 31e66ae3 and 6c802fb77509 XRDP Firefox rich editors a confirmed Tab was inverted to Latin, then a late erased separator at 7/7 arrived after 2 or 8 replacement presses. The stock progress check only accounts for one. The following Reset has no predecessor and the second Double Shift is refused. No older receipt can change the text or create a word.",
+  "decision": "In the existing KDE Firefox observer only, allow the same exact, still inert reflowed separator while an authenticated replacement prefix is strictly in progress. Require paired scope, exact expected buffer, press count, focus and expiry, shrinking source, no selection and the adjacent Reset. Keep full result checks, final caret, shared authority, delivery, apps and desktop settings unchanged. Roll back both scoped files if a contradictory observation survives.",
+  "alternatives": [
+    "Never normalize the final field or its previous words.",
+    "A timeout change does not fix a rejected observation."
+  ],
+  "verification": "Detect the old denial with 2 and last letter callbacks. Check the original one, wrong closing separator and foreign scope, selection, cursor, client, expiry, lost progress and shared mismatch. Active word, changed sources and both browser rich controls. Distinguish callback ordering under live input from deterministic negative tests and do not claim every real race observed.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td219-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td219",
+    "before": "td219-rich-prefix219 row 5 and td179-firefox-base row 4"
+  }
+}

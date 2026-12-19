@@ -153,6 +153,9 @@ impl LayIbusEngine {
                 && (current.cursor_pos as usize > prefix.chars().count() || exchanged_at_origin)
                 && (current.cursor_pos as usize).saturating_add(1) < current.text.chars().count()
         });
+        let replacement_presses = scope
+            .native_press_count
+            .saturating_sub(scope.original_suffix.chars().count());
         !old.is_empty()
             && old.len() < scope.original_suffix.len()
             && scope.original_suffix.starts_with(old)
@@ -163,10 +166,11 @@ impl LayIbusEngine {
                 || self.exact_replay_reset_provenance(true).as_ref() == Some(scope))
             && self.exact_replay_scope_pair().0.as_ref() == Some(scope)
             && (self.native_replay_processed(scope.epoch, &scope.path, scope.target_layout_is_ru)
-                // A reflowed separator can arrive after just the first
-                // replacement press. Keep the same paired scope inert.
+                // Firefox can coalesce the erasure until several replacement
+                // presses have arrived. Only the exact in-flight sequence may
+                // wait for a fresh result. Completion uses the check above.
                 || (erased
-                    && scope.native_press_count == scope.original_suffix.chars().count() + 1
+                    && (1..scope.replacement.chars().count()).contains(&replacement_presses)
                     && self.committed_tail.epoch.wrapping_sub(scope.epoch) as usize
                         == scope.native_press_count
                     && Instant::now() <= scope.expires_at

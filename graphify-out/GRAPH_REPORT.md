@@ -1,16 +1,16 @@
 # Graph Report - work  (2026-12-19)
 
 ## Corpus Check
-- 2154 files · ~3,799,264 words
+- 2155 files · ~3,800,727 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 30591 nodes · 76952 edges · 1238 communities (1048 shown, 190 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 5569 edges (avg confidence: 0.8)
+- 30600 nodes · 76963 edges · 1230 communities (1032 shown, 198 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 5570 edges (avg confidence: 0.8)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bb98ca80`
+- Built from commit: `81629da8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -445,7 +445,6 @@
 - print_json
 - String
 - .default
-- keyboard_io.rs
 - README.md
 - TextTransitionRejection
 - .iter
@@ -600,7 +599,6 @@
 - evaluate_cases
 - runtime_warmup_plan
 - Poor-input authority repair, 2026-09-11
-- .partition_frontier
 - install-l3-context-delta.sh
 - ImeManualToggleOutcome
 - dict_tests.rs
@@ -619,7 +617,6 @@
 - TD-121 — final engine wiring handoff
 - keyboard_io.rs
 - cache.rs
-- keyboard_io.rs
 - 22. Formal Identifiability Gate
 - .manual_toggle_active_text_target_with_disposition
 - core_tests.rs
@@ -1057,7 +1054,6 @@
 - text_edit_gate_contract.rs
 - KDE Firefox: a delayed echo after erasing the last local preedit character
 - fragment-layout-release-progress-2026-10-30.md
-- source_gate
 - KDE Firefox: distinguish only the unaccepted hint suffix
 - TD-143 — Ручной возврат слова в нативном терминале
 - kde_owned_preedit.rs
@@ -1118,13 +1114,13 @@
 - 2026-10-13: проверка повторов и первый O-R2 source verdict
 - PunctuationClass
 - 4. Exact Identity Contract
-- TD-137 — Изоляция test feedback и retirement небезопасной live-очистки
+- terminal.rs
 - verify_with_retry
 - Потеря буквы при повторном переключении в семействе окон, как у WeChat
 - Slice 8B V9 Measured A/B/C Result, 2026-08-24
 - decode_ascii_tail
-- Все задачи tech_debt: план, отчёты и публикация
-- Независимый final plan review — pass 2, 2026-10-09
+- executor_contract.rs
+- TD-120: admission analysis and selected ordinary-word lifecycle contract
 - Supervised sentence online delta closure, 2026-08-10
 - issue-81-selection-clipboard-2026-11-21.md
 - TD-129 — независимое implementation review, pass 1
@@ -1143,53 +1139,47 @@
 - User continuation: Firefox, frequent words and terminal commands
 - CanonicalFieldCacheDisposition
 - 3. Problem Boundary And Current Defect
-- Sep8 physical rejection and opt-in diagnostic repair (superseded)
+- TD-153 — establish material readiness in the overlapping-release fixture
 - TD-129 — независимое implementation review, pass 1
 - 2026-10-22T10:51:05.807040+00:00 — restored source green; actual-word ordering candidate under review
 - idle_engine
 - O-R2 supplemental full1101: fixture FIFO failure retained
 - 2026-10-22T10:51:05.807040+00:00 — restored source green; actual-word ordering candidate under review
-- property_name.rs
+- XrdpTests
 - remote_x11_vnc_smoke.py
 - Следующий шаг
-- 2. Current State And Proof Boundary
+- User continuation: Firefox, frequent words and terminal commands
 - Peer
 - without_whitespace
 - Этап 4: после починки Reset выявлена конкуренция с физическим вводом
 - 2026-12-14 — KDE native acquisition interleaved with a bridge read
-- TD-123 revised signal-domain result2026-09-08
+- byte_exact_lane
 - Local Outcome Corpus
 - Sentence multiview field and portable delta proof, 2026-08-01
-- .pending_desktop_in_another_login
+- TD-120 / TD-121: независимое ревью спецификаций, pass 1
 - Online State
 - TD-129 — независимое implementation review, pass 1
-- Proof boundary and promotion
+- Findings
 - 2026-12-19 · TD-186 · base 64de13a6
 - .process_atomic_key_event_with_context_tail
 - source_gate
-- Lay — очередь технического долга, 2026-10-17
+- print_json
 - td121_owned_legacy_word_with_closing_space_reset
-- interface_name.rs
+- ExactV13Generation
 - TD-160 — Ordinary typed text and an inline suggestion in every client
 - TD-124 — Воспроизводимый короткий цикл сопровождения
-- word_buffer_tests.rs
+- 2026-12-19 · TD-219 · base 81629da8
 - User criterion and verified baseline
 - field-integration-isolation-2026-10-28.md
-- typed_optional_code_matches
-- TD-121 — deployed IBus private transport baseline
-- choose_best_with_gap
-- publication_only
-- NoneType
-- input_gate_space_contract.rs
-- TD-151 — preserve the prepared Space frame across a matched Reset
 - CanonicalFieldCacheDisposition
+- 2. Current State And Proof Boundary
+- TD-123 revised signal-domain result2026-09-08
+- NoneType
 - test_native_diagnostics_suite.py
 - AtomKeyHasher
-- InlineHintProjection
 - LayImpl
 - xrdp_desktop.sh
 - 2026-12-19 · TD-186 · base 64de13a6
-- main
 - Probe
 - TD-143 — Ручной возврат слова в нативном терминале
 - NoneType
@@ -1200,8 +1190,6 @@
 - xrdp_focus.sh script
 - lay-gtk4-kde-xrdp
 - 2026-12-19 · TD-218 · base bb98ca80
-- 2. Current State And Proof Boundary
-- TD-123 revised signal-domain result2026-09-08
 - member_name.rs
 - remote_x11_vnc_smoke.py
 - compiler_is_deterministic_and_reopens_a_deep_valid_mmap_package
@@ -1245,11 +1233,11 @@
 - 3-file cycle: `src/text_edit/action.rs -> src/text_edit/gate.rs -> src/text_edit/transition.rs -> src/text_edit/action.rs`
 - 3-file cycle: `src/text_edit.rs -> src/text_edit/action.rs -> src/text_edit/gate.rs -> src/text_edit.rs`
 - 3-file cycle: `src/candidate_explanation.rs -> src/language_action.rs -> src/correction_core.rs -> src/candidate_explanation.rs`
-- 3-file cycle: `src/bin/lay_ibus_engine/atomic.rs -> src/bin/lay_ibus_engine/context_admission.rs -> src/bin/lay_ibus_engine/context_admission/adapter.rs -> src/bin/lay_ibus_engine/atomic.rs`
 - 3-file cycle: `src/bin/lay_ibus_engine/atomic.rs -> src/bin/lay_ibus_engine/context_admission.rs -> src/bin/lay_ibus_engine/context_admission/rendezvous.rs -> src/bin/lay_ibus_engine/atomic.rs`
+- 3-file cycle: `src/bin/lay_ibus_engine/atomic.rs -> src/bin/lay_ibus_engine/context_admission.rs -> src/bin/lay_ibus_engine/context_admission/adapter.rs -> src/bin/lay_ibus_engine/atomic.rs`
 - 4-file cycle: `src/text_edit.rs -> src/text_edit/transition.rs -> src/text_edit/action.rs -> src/text_edit/gate.rs -> src/text_edit.rs`
 
-## Communities (1238 total, 190 thin omitted)
+## Communities (1230 total, 198 thin omitted)
 
 ### Community 0 - "learning_loop.rs"
 Cohesion: 0.01
@@ -1257,51 +1245,51 @@ Nodes (167): 2026-10-18 15:48:32 UTC — complete KDE matrix D running, 2026-10-
 
 ### Community 1 - "default_typing_assist_pipeline"
 Cohesion: 0.02
-Nodes (109): Comparative results, Complement aspect from the observed left context, Final selection comparison, First step — reuse immutable work inside reconstruction, Producer guard rejected on the fixed corpus, Second step — selection, TD-123 — Single internal omissions and readiness at Space, Lay 1.0.74 TD-125 release evidence (+101 more)
+Nodes (96): Current installed/published1.0.89, Historical1.0.88 release gate, Preserved historical receipts, Public issue pass — 2026-10-16, Lay 1.0.89, Lay 1.0.92, Lay 1.0.95 — разделение сред и исправления KDE, Изменения (+88 more)
 
 ### Community 2 - "decode_typing_assist_tail"
 Cohesion: 0.06
-Nodes (58): activation_equal(), activation_field_mismatches(), bucket_position_coherence_upper(), build_atom_descriptors(), ClassMetrics, complete_forward_posting_batch_matches_scalar_access(), elapsed_us(), EpochSearchMetrics (+50 more)
+Nodes (60): activation_equal(), activation_field_mismatches(), add_relation(), bucket_position_coherence_upper(), build_atom_descriptors(), ClassMetrics, complete_forward_posting_batch_matches_scalar_access(), elapsed_us() (+52 more)
 
 ### Community 3 - "lay_nanda_wave_eval.rs"
-Cohesion: 0.06
-Nodes (110): TypedContourBirthEnumerationV1, boundary_enumeration(), boundary_reserve_is_two_surfaces_and_overflow_is_whole_field(), bounded_common_exact_view_preserves_raw_identity_without_proof_authority(), build_relation_partition_proof(), candidate(), canonical_anchor_contour_enumeration(), certified_exact_peak_enumeration() (+102 more)
+Cohesion: 0.05
+Nodes (114): TypedContourBirthEnumerationV1, boundary_birth(), boundary_enumeration(), boundary_reserve_is_two_surfaces_and_overflow_is_whole_field(), bounded_common_exact_view_preserves_raw_identity_without_proof_authority(), build_relation_partition_proof(), candidate(), canonical_anchor_contour_enumeration() (+106 more)
 
 ### Community 4 - "static_models.rs"
-Cohesion: 0.07
-Nodes (53): Counter, assertion_class(), digest(), EvidenceError, load_bundle(), ValueError, Validate and summarize native actor/controller/verification receipts., Qualify a saved assertion by its recorded clock margin, preserving verdicts. (+45 more)
+Cohesion: 0.06
+Nodes (64): Counter, assertion_class(), digest(), EvidenceError, load_bundle(), ValueError, Validate and summarize native actor/controller/verification receipts., Qualify a saved assertion by its recorded clock margin, preserving verdicts. (+56 more)
 
 ### Community 5 - "UnifiedCorrectionCandidate"
-Cohesion: 0.03
-Nodes (113): LayConfig, Vec, apply_auto_replace_policy(), normalize_typing_assist_pipeline(), Vec, rule_allowed_by_safety(), sort_typing_assist_pipeline(), typing_assist_pipeline_for_auto_replace() (+105 more)
+Cohesion: 0.08
+Nodes (50): apply_typing_assist_to_tail(), decode_fixture_field(), first_fixture_row(), fixture_cases(), fixture_cols(), fixture_lines(), fixture_row_by_id(), fixture_rows() (+42 more)
 
 ### Community 6 - "Lay L1-L4 Runtime Architecture"
 Cohesion: 0.05
-Nodes (109): enumerate_typed_boundary_births_from_packages(), enumerate_typed_contour_births_with_l11(), ProductiveEvaluationTelemetryV1, b_to_s0_mechanism(), BoundedRecoveryTotalsV1, build_groundings(), candidate_is_target(), case_targets_and_frozen_entry() (+101 more)
+Nodes (103): enumerate_typed_boundary_births_from_packages(), ProductiveEvaluationTelemetryV1, b_to_s0_mechanism(), BoundedRecoveryTotalsV1, build_groundings(), candidate_is_target(), case_targets_and_frozen_entry(), CaseResultV1 (+95 more)
 
 ### Community 7 - "tests.rs"
-Cohesion: 0.06
-Nodes (44): ActiveBindingV1, BindingCandidateFrontierV1, ColdBindingDerivationDiagnosticsV1, ColdLemmaBindingV1, ColdLemmaSourceV1, decode_anchor(), dense_execution_lane_clears_only_classes_touched_by_the_previous_source(), dense_paradigm_flags_preserve_independent_sorted_memberships() (+36 more)
+Cohesion: 0.08
+Nodes (28): ColdBindingDerivationDiagnosticsV1, ColdLemmaBindingV1, ColdLemmaSourceV1, decode_anchor(), decode_prepared_section(), DenseParadigmFlagsV1, ExposedFormConstraintsV1, ExposedSlotConstraintsV1 (+20 more)
 
 ### Community 8 - "tray_support.js"
-Cohesion: 0.13
-Nodes (33): LayIndicator, _uid, app, settingsId(), applyInputChannel(), autoUpdateControl(), FORCE_KEY_OPTIONS, fullRestart() (+25 more)
+Cohesion: 0.19
+Nodes (21): LayIndicator, _uid, applyInputChannel(), autoUpdateControl(), fullRestart(), importImeHintStyle(), loadConfig(), normalizeBoundedInteger() (+13 more)
 
 ### Community 9 - "canonical_l2_recent.rs"
-Cohesion: 0.06
-Nodes (51): active_typing_assist_words(), should_try_ime_text_backend(), apply_prepared_typing_assist_after_space(), apply_typing_assist_correction(), defer_complex_edit(), DecoderEditPlan, should_defer_immediate_typing_edit(), ImeTypingReplacementContext (+43 more)
+Cohesion: 0.05
+Nodes (59): enter_autocorrect_candidate(), handle_enter_autocorrect(), DecoderEditPlan, Option, Vec, VirtualDevice, WordBuffer, focused_ime_engine_handles_typing() (+51 more)
 
 ### Community 10 - "text_edit_tests.rs"
 Cohesion: 0.08
 Nodes (85): axis_schema_rejects_implicit_or_unused_dictionary_values(), classified_lemma_sort_key(), ClassifiedTransitionReaderV1, ClassifiedTransitionV1, count_wire_records(), crc32(), decode_binding(), decode_classified() (+77 more)
 
 ### Community 11 - "gate_candidate_with_source"
-Cohesion: 0.03
-Nodes (101): InputGateCandidateScoreTrace, InputGateScoreboard, candidate_source_label(), decision_label(), Self, CandidateAuthorityEvidence, CandidateAuthorityLaneIdentityV1, CandidateEvidence (+93 more)
+Cohesion: 0.06
+Nodes (42): candidate_source_label(), gate_action_label(), CandidateAuthorityEvidence, CandidateAuthorityLaneIdentityV1, CandidateEvidence, CanonicalL2PartitionMembershipV1, correction_candidate_merges_producer_aliases_without_extra_votes(), correction_gate_runtime_stats() (+34 more)
 
 ### Community 12 - "eval_two_word_models.py"
-Cohesion: 0.05
-Nodes (59): JoinedMessages, ActivationOutcome, AdapterConfig, AdapterError, AdapterState, before_deadline(), classify_profile(), context_admission_trace_disposition() (+51 more)
+Cohesion: 0.06
+Nodes (44): Join, JoinedMessages, Poll, AdapterConfig, AdapterState, classify_profile(), context_admission_trace_disposition(), ContextAdmissionObserver (+36 more)
 
 ### Community 13 - "lexicon.rs"
 Cohesion: 0.02
@@ -1309,15 +1297,15 @@ Nodes (111): 2026-10-17 — PR53 explicit replan for hot readout fixtures, 2026-
 
 ### Community 14 - "PhaseReadout"
 Cohesion: 0.04
-Nodes (57): set_original_status_for_test(), AuthorityCertificateCoreV1, AuthorityCertificateV1, BoundedTargetSetV1, CanonicalL1AnchorKindV1, CanonicalL1AnchorProofV1, CohortAbstainReasonV1, CohortVerdictV1 (+49 more)
+Nodes (57): common_correction_target_evidence(), set_original_status_for_test(), AuthorityCertificateCoreV1, AuthorityCertificateV1, BoundedTargetSetV1, CanonicalL1AnchorKindV1, CanonicalL1AnchorProofV1, CohortAbstainReasonV1 (+49 more)
 
 ### Community 15 - "LlmWaveMemory"
-Cohesion: 0.09
-Nodes (31): EventListener, pending_literal_completion_rejects_foreign_header_receipt_and_duplicate(), HeaderKey, IngressStamp, OwnerGeneration, callback_deadline(), CallbackRecord, CallbackRecord<P> (+23 more)
+Cohesion: 0.10
+Nodes (30): EventListener, HeaderKey, IngressStamp, OwnerGeneration, callback_deadline(), CallbackRecord, CallbackRecord<P>, CallbackStampStore (+22 more)
 
 ### Community 16 - "WordCandidate"
 Cohesion: 0.05
-Nodes (171): Cycle09Receiver, compose_closed_word_erasure(), kde_firefox_closed_word_erasure_echo_preserves_direct_exact_receipts(), kde_firefox_closed_word_erasure_echo_refuses_changed_or_interrupted_receipts(), kde_firefox_closed_word_erasure_echo_requires_final_actual_receipt(), kde_firefox_owned_append_caret_echo_requires_final_actual_receipt(), td159_active_composition_space_receipt_rejects_expired_epoch_and_owner(), observed_manual_target() (+163 more)
+Nodes (178): Cycle09Receiver, kde_firefox_owned_append_caret_echo_requires_final_actual_receipt(), observed_manual_target(), Instant, LayIbusEngine, td159_exact_manual_observation_alone_cannot_create_manual_lease(), td159_exact_manual_observation_changed_or_revoked_lease_cannot_revive(), td159_exact_manual_observation_order_preserves_current_lease() (+170 more)
 
 ### Community 17 - "word_reader.rs"
 Cohesion: 0.06
@@ -1328,16 +1316,16 @@ Cohesion: 0.06
 Nodes (72): Args, clean_path(), digest(), GateReceiptV1, HostReceiptV1, intent(), journal_path(), LatencySummaryV1 (+64 more)
 
 ### Community 19 - "fixture_rows"
-Cohesion: 0.05
-Nodes (90): RecentActionGateTrace, Vec, RecentActionRecord, record_recent_action(), Instant, Option, LayoutReplayMemory, manual_toggle_gate_trace() (+82 more)
+Cohesion: 0.03
+Nodes (128): actions_path(), CandidateBeforeApplyRecord, compact_action_log(), correction_source_name(), DirtyTaskRecord, EditPlanRecord, gate_action_name(), home_relative_path() (+120 more)
 
 ### Community 20 - "LexicalPhaseMemory"
-Cohesion: 0.07
-Nodes (44): text_field_context_keeps_unfinished_words_separate_inside_same_window(), text_field_context_prunes_old_saved_slots(), text_field_context_separates_fields_without_window_identity(), window_input_state_keeps_separate_word_buffers(), push_text_as_layout(), backspace_autorepeat_deletes_one_known_event_without_release_effects(), backspace_release_does_not_delete_or_reset_buffer_state(), clear_on_next_typing_vetoes_raw_pop_but_keeps_manual_target_learning() (+36 more)
+Cohesion: 0.05
+Nodes (73): text_field_context_keeps_unfinished_words_separate_inside_same_window(), text_field_context_prunes_old_saved_slots(), text_field_context_separates_fields_without_window_identity(), window_input_state_keeps_separate_word_buffers(), push_text_as_layout(), text_replacement_from_fixture(), typed_buffer_from_semicolon_fixture(), backspace_autorepeat_deletes_one_known_event_without_release_effects() (+65 more)
 
 ### Community 21 - "TypingErrorClass"
 Cohesion: 0.06
-Nodes (70): profile_encoded_bytes(), bank_support(), candidate_l2_signature(), candidate_l2_signature_for_schema(), candidate_semantic_relation_weight(), candidate_token_hash(), canonical_relation_scene_wave(), canonical_scene_wave() (+62 more)
+Nodes (69): bank_support(), candidate_l2_signature(), candidate_l2_signature_for_schema(), candidate_semantic_relation_weight(), candidate_token_hash(), canonical_relation_scene_wave(), canonical_scene_wave(), canonical_scene_wave_scaled() (+61 more)
 
 ### Community 22 - "candidate_sources.rs"
 Cohesion: 0.10
@@ -1345,7 +1333,7 @@ Nodes (39): baseline_rank_tuple(), candidate_is_viable(), candidate_quality_read
 
 ### Community 23 - "l3.rs"
 Cohesion: 0.05
-Nodes (92): four_cells_emit_per_symbol(), index_in_token(), Vec, run_l1(), run_l1_with_options(), correction_l2_word_candidates(), ime_l2_word_candidates(), run_l2() (+84 more)
+Nodes (95): four_cells_emit_per_symbol(), index_in_token(), Vec, run_l1(), run_l1_with_options(), correction_l2_word_candidates(), ime_l2_word_candidates(), run_l2() (+87 more)
 
 ### Community 25 - "config_runtime.rs"
 Cohesion: 0.05
@@ -1353,43 +1341,43 @@ Nodes (78): fixed_boundary_case_passes(), timing_distribution(), admit_l3_contex
 
 ### Community 26 - "fixture_rows"
 Cohesion: 0.08
-Nodes (54): ActiveConnectionGuard, Args, bind_socket(), Command, dispatch_request(), handle_client(), handle_request(), health_report() (+46 more)
+Nodes (55): ActiveConnectionGuard, Args, bind_socket(), Command, dispatch_request(), handle_client(), handle_request(), health_report() (+47 more)
 
 ### Community 27 - "surface_motif_memory"
-Cohesion: 0.15
-Nodes (26): cli(), erase(), finished(), foreground_bash(), gui_socket(), LayIbusEngine, Line, ManualLine (+18 more)
+Cohesion: 0.07
+Nodes (46): Async, OwnedFd, cli(), erase(), finished(), foreground_bash(), gui_socket(), LayIbusEngine (+38 more)
 
 ### Community 28 - "fuzzy_known_word_candidates"
 Cohesion: 0.06
-Nodes (44): Emit, IntoIter, ManualToggleReplay, Replay, Device, AsRawFd, AttributeSet, Box (+36 more)
+Nodes (46): Emit, IntoIter, ManualToggleReplay, Replay, Device, AsRawFd, AttributeSet, Box (+38 more)
 
 ### Community 29 - "typing_assist_deferred.rs"
-Cohesion: 0.06
-Nodes (71): is_common_en_technical_word(), apply_l2_weight(), candidate_support(), correction_l2_peak_candidates(), agree_adjective_like_tail(), clean_ru_token(), grammar_agreement_candidates(), has_russian_verb_tail() (+63 more)
+Cohesion: 0.07
+Nodes (60): is_common_en_technical_word(), apply_l2_weight(), candidate_support(), correction_l2_peak_candidates(), hot_layout_candidate(), hot_layout_candidate_with_noisy_projection(), ime_l2_boundary_candidates(), ime_l2_boundary_candidates_uncached() (+52 more)
 
 ### Community 30 - "tests.rs"
 Cohesion: 0.05
-Nodes (122): default_typing_assist_pipeline(), LayConfig, Default, Self, decide_text_correction(), resolve_text_correction(), adjacent_transposition_cannot_rewrite_l2_known_word_without_state_proof(), adjacent_transposition_keeps_already_known_word() (+114 more)
+Nodes (120): default_typing_assist_pipeline(), decide_text_correction(), resolve_text_correction(), adjacent_transposition_cannot_rewrite_l2_known_word_without_state_proof(), adjacent_transposition_keeps_already_known_word(), ambiguous_field_retains_single_step_repair_without_guessing(), ambiguous_long_l2_surface_drift_from_live_log_is_suggestion_only(), attested_clean_verb_forms_are_preserved_in_first_and_later_positions() (+112 more)
 
 ### Community 31 - "read_entries"
-Cohesion: 0.06
-Nodes (82): assess_exact_witness(), anchor_replay(), assert_projection_stays_empty(), bounded_partition_after_raw_overflow_still_requires_the_current_frame(), candidate(), canonical_index(), current_generation(), empty_productive_runtime() (+74 more)
+Cohesion: 0.04
+Nodes (54): LexicalAuthorityConfigIdentityV1, LexicalAuthorityCoordinatesV1, LexicalAuthorityFrameV1, LayConfig, Option, Self, String, Vec (+46 more)
 
 ### Community 32 - "ContextPhasePackage"
 Cohesion: 0.05
-Nodes (136): activation_focus_metadata_refuses_missing_revoked_and_evicted_observations(), platform_timing_wait_preserves_first_literal_through_activation(), assert_exact_literal_delivery(), assert_standard_dispatcher_ping_reply(), bootstrap_harness(), bootstrap_harness_with_config(), bootstrap_harness_with_profile_and_budget(), bridge_fence_activation_timeout_keeps_the_activation_fence() (+128 more)
+Nodes (143): activation_focus_metadata_refuses_missing_revoked_and_evicted_observations(), platform_timing_wait_preserves_first_literal_through_activation(), assert_exact_literal_delivery(), assert_standard_dispatcher_ping_reply(), bootstrap_harness(), bootstrap_harness_with_config(), bootstrap_harness_with_profile_and_budget(), bridge_fence_activation_timeout_keeps_the_activation_fence() (+135 more)
 
 ### Community 33 - "hot_field.rs"
 Cohesion: 0.04
 Nodes (62): ProbeJob, ProbeReceipt, BoundedFrequencySketch, ClusterUpdate, CompetitionCalibrationCase, CompetitionCalibrationReservoir, delta_projection_base_is_frozen_and_not_reemitted(), execute_l2_probe() (+54 more)
 
 ### Community 34 - "TextReplacement"
-Cohesion: 0.04
-Nodes (68): target_layout_for_replacement(), continuation_layout_after_completed_tail(), original_event_char(), physical_layout_projection_is_exact_and_reversible(), Option, mixed_visual_latin_word_target_layout(), Option, same_key_latin_cyrillic_homoglyph() (+60 more)
+Cohesion: 0.03
+Nodes (101): continuation_layout_after_completed_tail(), facade_exposes_candidate_scoring(), facade_exposes_decoder_contract(), facade_exposes_minimal_text_replacement(), facade_exposes_physical_keyboard_mapping(), facade_exposes_replay_layout_decision(), facade_exposes_text_to_uinput_runs(), facade_exposes_word_buffer() (+93 more)
 
 ### Community 35 - "verifier.rs"
-Cohesion: 0.08
-Nodes (45): base_contours(), BaseContourKindV1, BaseContourV1, contour_alphabet(), contour_derivation_ref(), digest128(), DiscoveryBucket, elapsed_us() (+37 more)
+Cohesion: 0.05
+Nodes (79): boundary_derivation_ref(), BoundaryEnumerationStateV1, CompositeBoundaryGroundingV1, digest128(), enumerate_merge(), enumerate_splits(), enumerate_typed_boundary_births(), exact_part() (+71 more)
 
 ### Community 36 - "ManualTriggerEventContext"
 Cohesion: 0.10
@@ -1400,48 +1388,48 @@ Cohesion: 0.13
 Nodes (29): apply_auto_replace(), apply_auto_replace_with_visual_b(), apply_manual_replay_auto_replace(), builtin_replacement_rules(), has_cyrillic_text(), has_phrase_context(), is_ascii_word_token(), is_known_ascii_context_word() (+21 more)
 
 ### Community 38 - "candidate_gate.rs"
-Cohesion: 0.03
-Nodes (134): OnceCell, gate_action_name(), gate_action_label(), CandidateOrigin, boundary_signature(), CandidateExplanation, edit_shape(), explain_candidate() (+126 more)
+Cohesion: 0.05
+Nodes (97): CandidateOrigin, boundary_signature(), CandidateExplanation, edit_shape(), explain_candidate(), explanation_prefers_boundary_preservation_over_shortcut_loss(), is_soft_punctuation(), lcs_len() (+89 more)
 
 ### Community 39 - "l2_wave_peak.rs"
-Cohesion: 0.03
-Nodes (98): enter_autocorrect_candidate_keeps_normal_english_word(), enter_autocorrect_candidate_rejects_multiword_scope(), enter_autocorrect_candidate_rejects_plain_layout_word_guess(), ascii_hyphen_token_keycodes(), assert_smart_pair(), key_event(), key_event_with_shift(), key_events() (+90 more)
+Cohesion: 0.29
+Nodes (11): expected_correction_action(), manual_decision_case(), String, Vec, single_word_wrong_layout_replay_target_is_opposite_layout(), smart_decision_converts_mixed_layout_neighbor_only(), smart_decision_repairs_brand_plus_letter_inside_larger_tail(), smart_decision_replays_protected_ascii_span_as_manual_toggle() (+3 more)
 
 ### Community 40 - "LayIbusEngine"
 Cohesion: 0.07
-Nodes (9): ActivationGeneration, AdmissionStatus, AdmissionToken, ContextAdmissionReducer<P>, ObservedReplayBoundary, RequestGeneration, P, SettledWordState (+1 more)
+Nodes (33): ActivationGeneration, ActivationGrant, BootstrapIdentity, AdmissionStatus, ContextAdmissionReducer, ContextAdmissionReducer<P>, ContextRequest, EngineProfile (+25 more)
 
 ### Community 41 - "data_lines"
 Cohesion: 0.07
-Nodes (68): CachedLexicalCandidates, LexicalReadoutCache, boundary_readout_cache_hit_rejects_generation_turnover(), boundary_readout_cache_is_lru_bounded_and_generation_scoped(), boundary_readout_cache_key_binds_context_token_case_and_limit(), boundary_readout_cache_reuses_positive_and_empty_material(), BoundaryReadoutCacheEntry, cached_boundary_candidates() (+60 more)
+Nodes (66): CachedLexicalCandidates, LexicalReadoutCache, boundary_readout_cache_hit_rejects_generation_turnover(), boundary_readout_cache_is_lru_bounded_and_generation_scoped(), boundary_readout_cache_key_binds_context_token_case_and_limit(), boundary_readout_cache_reuses_positive_and_empty_material(), BoundaryReadoutCacheEntry, cached_boundary_candidates() (+58 more)
 
 ### Community 42 - "safe_extra_letter_candidates"
 Cohesion: 0.09
-Nodes (48): ActivationKey, activation_histogram(), activation_key(), align8(), atom_channel_from_id(), atom_channels(), AtomCover, build_atom_cover() (+40 more)
+Nodes (50): ActivationKey, activation_for_state(), activation_histogram(), activation_key(), align8(), atom_channel_from_id(), atom_channels(), AtomCover (+42 more)
 
 ### Community 43 - "RecentActionGateTrace"
-Cohesion: 0.07
-Nodes (75): boundary_shift_source_keeps_tail_pair_eligible(), boundary_shift_transition_candidate(), canonical_l2_field_keeps_nonleader_neighbor_regressions_unselected(), canonical_l2_field_preserves_surface_parity_when_local_readout_abstains(), compatible_composite_typo_shape(), composite_russian_typo_candidate(), current_word_rule_candidate(), delayed_context_candidates() (+67 more)
+Cohesion: 0.08
+Nodes (67): boundary_shift_source_keeps_tail_pair_eligible(), boundary_shift_transition_candidate(), canonical_l2_field_keeps_nonleader_neighbor_regressions_unselected(), canonical_l2_field_preserves_surface_parity_when_local_readout_abstains(), compatible_composite_typo_shape(), composite_russian_typo_candidate(), current_word_rule_candidate(), delayed_context_candidates() (+59 more)
 
 ### Community 44 - "correction_core.rs"
-Cohesion: 0.07
-Nodes (69): SurfaceGeometryWorkspace, scoped_context_evidence_key(), ambiguous_neighbor_backoff_keeps_competing_slots_visible(), apply_edge_transform(), apply_edge_transform_prepared(), canonical_source(), collect_context_training(), collect_wanted_form_features() (+61 more)
+Cohesion: 0.06
+Nodes (70): SurfaceGeometryWorkspace, scoped_context_evidence_key(), ambiguous_neighbor_backoff_keeps_competing_slots_visible(), apply_edge_transform(), apply_edge_transform_prepared(), canonical_source(), collect_context_training(), collect_wanted_form_features() (+62 more)
 
 ### Community 45 - "gnome_dbus.rs"
 Cohesion: 0.08
 Nodes (89): adjusted_confidence(), ascii_layout_target_has_authority(), best_context_candidate(), boundary_operator_coherence(), boundary_split_competition_pressure(), boundary_split_lattice_pressure(), boundary_split_masks_repeated_letter_repair(), boundary_split_should_yield_to_current_token_repair() (+81 more)
 
 ### Community 46 - "lay_debug_actions.rs"
-Cohesion: 0.06
-Nodes (91): AblationRow, applied_source_for_trace(), arg_value(), arg_values(), build_live_llmwave_memory(), candidate_output_for_original(), candidate_short(), case_changes_only_last_token() (+83 more)
+Cohesion: 0.07
+Nodes (86): applied_source_for_trace(), arg_value(), arg_values(), build_live_llmwave_memory(), candidate_output_for_original(), candidate_short(), case_changes_only_last_token(), collect_json_string_fields() (+78 more)
 
 ### Community 47 - "decide_scoped_tail_correction"
-Cohesion: 0.06
-Nodes (86): MorphologySlotEvidence, admitted_ascii_projection(), admitted_contextual_short_layout_surface(), admitted_mixed_layout_surface(), admitted_physical_layout_surface(), append_exact_morphology_evidence(), append_productive_surface_candidates(), apply_standalone_l2_field() (+78 more)
+Cohesion: 0.07
+Nodes (84): MorphologySlotEvidence, admitted_ascii_projection(), admitted_contextual_short_layout_surface(), admitted_mixed_layout_surface(), admitted_physical_layout_surface(), append_exact_morphology_evidence(), append_productive_surface_candidates(), apply_standalone_l2_field() (+76 more)
 
 ### Community 48 - ".commit_active_composition_with_suffix"
 Cohesion: 0.06
-Nodes (12): advance_suppression_revision(), committed_tail_range_keeps_separator_outside_token(), exact_manual_toggle_handoff_preserves_tail_and_epoch_for_target_engine(), exact_manual_toggle_suppression_requires_and_consumes_the_exact_handoff(), ExactReplayPress, last_tail_token_range(), LayIbusEngine, pending_ime_auto_undo_invalid_reason() (+4 more)
+Nodes (14): advance_suppression_revision(), exact_manual_toggle_handoff_preserves_tail_and_epoch_for_target_engine(), last_tail_token(), last_tail_token_range(), LayIbusEngine, pending_ime_auto_undo_invalid_reason(), pending_ime_auto_undo_snapshot_match(), record_detached_ime_auto_undo_lifecycle() (+6 more)
 
 ### Community 49 - "correct_wrong_layout_ascii_word"
 Cohesion: 0.07
@@ -1449,51 +1437,51 @@ Nodes (62): candidate_has_live_authority(), canonical_live_scene_bytes(), Canoni
 
 ### Community 50 - "TailContext"
 Cohesion: 0.07
-Nodes (38): extra_letter_rule_defers_to_missing_letter_candidates(), looks_like_present_or_reflexive_verb(), correct_missing_letter(), has_common_missing_letter_candidate(), missing_letter_candidate_exists(), MissingLetterAuthority, propose_missing_letter_candidate(), Item (+30 more)
+Nodes (38): extra_letter_rule_defers_to_missing_letter_candidates(), correct_missing_letter(), has_common_missing_letter_candidate(), missing_letter_candidate_exists(), MissingLetterAuthority, propose_missing_letter_candidate(), Item, Iterator (+30 more)
 
 ### Community 51 - "prefs.js"
 Cohesion: 0.08
-Nodes (57): canonical_spool_decoder_roundtrips_every_typed_event_kind(), CanonicalEventInputV1, CanonicalEventInputV1<'a>, checked_u32(), ContextContradictionEventV1, ContextOccurrenceEventV1, crc32_parts(), decode_canonical_event() (+49 more)
+Nodes (54): canonical_spool_decoder_roundtrips_every_typed_event_kind(), CanonicalEventInputV1, CanonicalEventInputV1<'a>, checked_u32(), ContextContradictionEventV1, ContextOccurrenceEventV1, crc32_parts(), decode_canonical_event() (+46 more)
 
 ### Community 52 - "candidate_quality.rs"
 Cohesion: 0.07
-Nodes (47): accepted_events(), accepted_fix_events_mark_positive_result_and_source(), accepted_layout_projection_uses_the_runtime_operator_identity(), automatic_apply_is_censored_and_has_no_causal_episode(), changed_target_indexes(), common_prefix_chars(), completion_edit_geometry_is_linked(), completion_edit_geometry_is_linked_with_identity() (+39 more)
+Nodes (49): accepted_events(), accepted_fix_events_mark_positive_result_and_source(), accepted_layout_projection_uses_the_runtime_operator_identity(), automatic_apply_is_censored_and_has_no_causal_episode(), changed_target_indexes(), common_prefix_chars(), completion_edit_geometry_is_linked(), completion_edit_geometry_is_linked_with_identity() (+41 more)
 
 ### Community 53 - "lexical_surface_atoms.rs"
-Cohesion: 0.05
-Nodes (81): activation_equal(), activation_from_relations(), candidates_equal(), coupling_strength(), ImplicitCandidate, ImplicitForwardRelation, is_keyboard_channel(), position_coherence() (+73 more)
+Cohesion: 0.08
+Nodes (53): activation_equal(), activation_from_relations(), candidates_equal(), coupling_strength(), ImplicitCandidate, ImplicitForwardRelation, is_keyboard_channel(), position_coherence() (+45 more)
 
 ### Community 54 - "trace.rs"
 Cohesion: 0.11
 Nodes (30): Client, bounded(), F, actual_ipc_does_not_run_the_legacy_path_after_a_script_failure(), actual_ipc_failed_cleanup_blocks_new_load_and_wrong_sender_refuses(), actual_ipc_query_loads_calls_authenticated_ingress_and_unloads(), actual_ipc_reads_the_modern_kwin_script_object(), actual_ipc_replacing_service_owner_changes_window_identity() (+22 more)
 
 ### Community 55 - "surface.rs"
-Cohesion: 0.11
-Nodes (47): emit_backspaces(), emit_backspaces_for_text_replace(), emit_backspaces_for_text_replace_fast(), emit_closed_frame(), emit_closed_key_chord(), emit_closed_key_chord_with(), emit_key_taps(), emit_key_taps_fast() (+39 more)
+Cohesion: 0.10
+Nodes (50): make_virtual_keyboard(), Result, VirtualDevice, emit_backspaces(), emit_backspaces_for_text_replace(), emit_backspaces_for_text_replace_fast(), emit_closed_frame(), emit_closed_key_chord() (+42 more)
 
 ### Community 56 - "compiler.rs"
-Cohesion: 0.15
-Nodes (35): J, assign_best_terminals(), bounded_postings_put_stronger_corpus_support_first(), compile_centers(), compile_decoder(), compile_words(), compile_words_with_training(), compiler_emits_valid_stringless_artifact() (+27 more)
+Cohesion: 0.17
+Nodes (33): J, assign_best_terminals(), bounded_postings_put_stronger_corpus_support_first(), compile_centers(), compile_decoder(), compile_words(), compile_words_with_training(), compiler_emits_valid_stringless_artifact() (+25 more)
 
 ### Community 57 - "lay"
-Cohesion: 0.08
-Nodes (53): ambiguous_layout_candidates(), ascii_technical_score(), candidate_map(), CandidateScore, Case, changed_token_count(), choose_layout_rules(), choose_oracle() (+45 more)
+Cohesion: 0.11
+Nodes (35): ambiguous_layout_candidates(), candidate_map(), CandidateScore, Case, changed_token_count(), choose_layout_rules(), choose_oracle(), ConsensusArbiter (+27 more)
 
 ### Community 58 - "tail_memory.rs"
 Cohesion: 0.06
 Nodes (27): EngineOutput, ascii_layout_symbol_continues_token(), candidate_index_for_target(), completion_token_is_letters_only(), fast_token_boundary(), is_ascii_layout_token_char(), is_hard_precognition_boundary(), is_ime_candidate_russian_word() (+19 more)
 
 ### Community 59 - "run_scenario"
-Cohesion: 0.18
-Nodes (11): Join, Poll, join_ordered_streams(), next_ordered_message(), A, B, Message, Option (+3 more)
+Cohesion: 0.08
+Nodes (26): LayConfig, Vec, apply_auto_replace_policy(), normalize_typing_assist_pipeline(), Vec, rule_allowed_by_safety(), sort_typing_assist_pipeline(), typing_assist_pipeline_for_auto_replace() (+18 more)
 
 ### Community 60 - "completed_word.rs"
-Cohesion: 0.13
-Nodes (17): current_word_is_known(), l1_surface_signal_detects_mixed_script_before_l2(), l1_surface_signal_preserves_current_event_shape(), L1ScriptProfile, L1SurfaceSignal, l2_backed_inflection_cannot_drift_to_unknown_surface(), latent_state_detects_context_tainted_candidate(), latent_state_separates_context_from_current_word() (+9 more)
+Cohesion: 0.08
+Nodes (28): producer_allows_authority_evaluation(), EvaluatedTransitionInput, L1TransitionSignal, L2TransitionSignal, L3TransitionSignal, L4SignedTransitionSignal, Self, String (+20 more)
 
 ### Community 61 - "decode_completed_tail"
-Cohesion: 0.09
-Nodes (35): authority_terminal(), edit_position_buckets(), first_loss_boundary(), FrequencyEntry, FrequencyProfile, is_single_adjacent_transposition(), is_single_non_adjacent_transposition(), is_subsequence() (+27 more)
+Cohesion: 0.08
+Nodes (37): authority_terminal(), edit_position_buckets(), first_loss_boundary(), FrequencyEntry, FrequencyProfile, is_single_adjacent_transposition(), is_single_non_adjacent_transposition(), is_subsequence() (+29 more)
 
 ### Community 62 - "status.rs"
 Cohesion: 0.09
@@ -1501,83 +1489,83 @@ Nodes (68): action_error_class(), action_uses_layout_transition(), candidate_int
 
 ### Community 63 - "llm_tests.rs"
 Cohesion: 0.08
-Nodes (65): is_ru_short_function_word(), is_ru_short_preposition(), is_ru_short_pronoun(), glued_part_fixes(), glued_phrase_part_candidates(), push_glued_phrase_part_candidate(), Item, Iterator (+57 more)
+Nodes (66): is_ru_short_function_word(), is_ru_short_preposition(), is_ru_short_pronoun(), glued_part_fixes(), glued_phrase_part_candidates(), push_glued_phrase_part_candidate(), Item, Iterator (+58 more)
 
 ### Community 64 - "TypingCandidateFamily"
-Cohesion: 0.13
-Nodes (57): AxisPool, FlatTrieSections, actual_trie_segments_repack_existing_operation_references(), admit_compacted_trie_segments(), append_phase_bank(), append_pool_entry(), append_program(), build_axis_pool() (+49 more)
+Cohesion: 0.12
+Nodes (59): AxisPool, FlatTrieSections, actual_trie_segments_repack_existing_operation_references(), admit_compacted_trie_segments(), append_phase_bank(), append_pool_entry(), append_program(), build_axis_pool() (+51 more)
 
 ### Community 65 - "text_to_key_events"
 Cohesion: 0.06
-Nodes (34): daemon_auto_backend_uses_field_snapshot_only(), daemon_uinput_backend_can_use_full_reference_authority(), decode_authority(), decode_route(), encode_authority(), encode_route(), exact_surface_and_reconstructed_form_are_distinct_readouts(), hot_word_readout_does_not_need_full_dictionary_for_common_words() (+26 more)
+Nodes (35): daemon_auto_backend_uses_field_snapshot_only(), daemon_uinput_backend_can_use_full_reference_authority(), decode_authority(), decode_route(), encode_authority(), encode_route(), exact_surface_and_reconstructed_form_are_distinct_readouts(), hot_word_readout_does_not_need_full_dictionary_for_common_words() (+27 more)
 
 ### Community 66 - "PendingTypingAssist"
-Cohesion: 0.03
-Nodes (121): ascii_to_russian_layout_candidate(), ascii_to_russian_layout_candidate_inner(), AsciiToRussianLayoutCandidate, exact_ascii_to_russian_layout_candidate(), exact_known_projection_is_not_moved_to_a_morphological_neighbour(), exact_lexical_and_morphological_projections_are_stable(), Option, String (+113 more)
+Cohesion: 0.05
+Nodes (75): ascii_to_russian_layout_candidate(), ascii_to_russian_layout_candidate_inner(), AsciiToRussianLayoutCandidate, exact_ascii_to_russian_layout_candidate(), exact_known_projection_is_not_moved_to_a_morphological_neighbour(), exact_lexical_and_morphological_projections_are_stable(), Option, String (+67 more)
 
 ### Community 67 - "manual_toggle.rs"
 Cohesion: 0.10
 Nodes (59): adjacent_transposition(), build_lay_self_teacher_l3_report(), candidate_ladder(), candidate_matches_target(), candidate_order_is_stable(), candidate_snapshot(), clean_phrases(), clean_vocabulary() (+51 more)
 
 ### Community 68 - "settings.js"
-Cohesion: 0.11
-Nodes (19): Kernel, DlaTraversalKernel, edge_slice(), enumerate_lane_with_kernel(), MinimalDafsaBuilder, PackedEdge, PackedState, read_u32() (+11 more)
+Cohesion: 0.10
+Nodes (21): BuilderState, compile_exact_sidecar_file(), compile_sidecar(), edge_slice(), encode_sidecar(), ExactV13Generation, MinimalDafsaBuilder, PackedDafsa (+13 more)
 
 ### Community 69 - "String"
-Cohesion: 0.08
-Nodes (24): closed_space_reflow(), closed_word_matches(), possible_search_echo(), NativeResult, String, verified_search_line(), LayIbusEngine, ClientContextState (+16 more)
+Cohesion: 0.09
+Nodes (21): closed_space_reflow(), closed_word_matches(), possible_search_echo(), NativeResult, String, verified_search_line(), LayIbusEngine, ClientContextState (+13 more)
 
 ### Community 70 - "desktop_probe.rs"
-Cohesion: 0.10
-Nodes (60): is_ru_live_protected_word(), is_user_protected_word(), damerau_levenshtein(), add_phase_birth_delta(), annotate_typed_damage_support(), apply_learned_transition_pressure(), candidate(), form_attractor_has_authority() (+52 more)
+Cohesion: 0.11
+Nodes (58): is_user_protected_word(), damerau_levenshtein(), add_phase_birth_delta(), annotate_typed_damage_support(), apply_learned_transition_pressure(), candidate(), form_attractor_has_authority(), form_attractor_word_candidates() (+50 more)
 
 ### Community 71 - "DaemonLoopState"
-Cohesion: 0.09
-Nodes (38): boundary_derivation_ref(), BoundaryEnumerationStateV1, CompositeBoundaryGroundingV1, digest128(), enumerate_merge(), enumerate_splits(), enumerate_typed_boundary_births(), exact_part() (+30 more)
+Cohesion: 0.11
+Nodes (26): readout_trace_terminal(), Option, ObservedAtom, LexicalGrokkingMemory, Arc, BTreeMap, BTreeSet, Option (+18 more)
 
 ### Community 72 - "TypingAssistRuleConfig"
-Cohesion: 0.08
-Nodes (9): LexicalAuthorityConfigIdentityV1, LexicalAuthorityCoordinatesV1, LexicalAuthorityFrameV1, LayConfig, Option, Self, String, Vec (+1 more)
+Cohesion: 0.12
+Nodes (30): apply_usage_event_to_cache(), cached_usage_hot_state(), cached_usage_prior_snapshot(), ensure_usage_cache_initialized(), ingest_usage_hot_state_if_stale(), publish_usage_refresh(), refresh_usage_prior_for_live_worker(), Arc (+22 more)
 
 ### Community 73 - "TypingRuleContext"
 Cohesion: 0.07
-Nodes (63): admission_truth_table_uses_verifier_latent_invariants_and_signed_l4_memory(), admit(), bound_lexical_advisory_fixture(), candidate(), clean_one_edit_recurrence_cannot_issue_a_mutation_receipt(), closed_exact_taxonomy_is_exhaustive_and_fail_closed(), complete_context_competitors_and_clean_sources_keep_consumer_authority_closed(), event() (+55 more)
+Nodes (65): TransitionAdmission, admission_truth_table_uses_verifier_latent_invariants_and_signed_l4_memory(), admit(), admit_with_l4_signal(), bound_lexical_advisory_fixture(), candidate(), clean_one_edit_recurrence_cannot_issue_a_mutation_receipt(), closed_exact_taxonomy_is_exhaustive_and_fail_closed() (+57 more)
 
 ### Community 74 - "mixed_script_repair.rs"
-Cohesion: 0.08
-Nodes (44): CompletionEditTrace, add_rejected_fix_sources(), add_rejected_word_state(), add_state_authority_repel(), add_transition_counts(), causal_feedback_summary(), compact_usage_counts_for_persist(), context_ngram_keys() (+36 more)
+Cohesion: 0.12
+Nodes (18): LayIbusEngine, Option, Result, AutocorrectSuppression, CurrentWordSuppression, ExactReplayBoundaryHold, PendingImeAutoUndo, PendingImeAutoUndoRetry (+10 more)
 
 ### Community 75 - "WaveOptions"
 Cohesion: 0.05
-Nodes (63): decode_fixture_field(), first_fixture_row(), fixture_data_lines(), fixture_lines(), fixture_lines_from_str(), fixture_path(), fixture_row_by_id(), fixture_rows() (+55 more)
+Nodes (60): decode_fixture_field(), first_fixture_row(), fixture_data_lines(), fixture_lines(), fixture_lines_from_str(), fixture_path(), fixture_row_by_id(), fixture_rows() (+52 more)
 
 ### Community 76 - "replay_layout_decision"
-Cohesion: 0.06
-Nodes (70): FixedHeldoutCase, bounded_projection(), build_objectives(), candidate_evidence(), clean_terminal_ids(), configured_workers(), diagnose_l1_typed_basin_quality_class(), direct_v9_support_matches_rebuild() (+62 more)
+Cohesion: 0.07
+Nodes (63): FixedHeldoutCase, support_report(), bounded_projection(), build_objectives(), candidate_evidence(), clean_terminal_ids(), configured_workers(), diagnose_l1_typed_basin_quality_class() (+55 more)
 
 ### Community 77 - "input_gate.rs"
-Cohesion: 0.11
-Nodes (24): handle_force_layout_hotkey(), Option, VirtualDevice, WordBuffer, prepare_uinput_output(), VirtualDevice, ForceLayoutHotkeyContext, ForceLayoutHotkeys (+16 more)
+Cohesion: 0.10
+Nodes (27): ForceLayoutHotkeyContext, ForceLayoutHotkeys, Arc, Duration, Instant, KeyCode, LayConfig, Mutex (+19 more)
 
 ### Community 78 - "format.rs"
-Cohesion: 0.04
-Nodes (107): Instant, InputFrameIdentity, PendingSpaceBoundaryCommit, PendingSpaceBoundarySelection, arm_boundary_completion(), contextual_exact_prefetch_scopes_physical_edit_to_observed_token(), contextual_full_prefetch_scopes_physical_edit_to_observed_token(), current_full_no_apply_is_terminal_and_consumed_once() (+99 more)
+Cohesion: 0.05
+Nodes (104): InputFrameIdentity, arm_boundary_completion(), contextual_exact_prefetch_scopes_physical_edit_to_observed_token(), contextual_full_prefetch_scopes_physical_edit_to_observed_token(), current_full_no_apply_is_terminal_and_consumed_once(), current_full_no_apply_suppresses_prepared_exact_lease(), DesiredWork, evaluate_full() (+96 more)
 
 ### Community 79 - "mod.rs"
 Cohesion: 0.06
-Nodes (47): active_path_preserve_handoff_is_shared_between_engine_objects(), backspace_turns_tab_completion_into_an_edit_trajectory(), close_committed_tail_field_clears_shared_tail_and_preserve_window(), committed_space_keeps_next_word_separated_in_tail_memory(), early_stale_postcondition_waits_for_committed_surrounding_text(), emit_native_restoration_origin(), empty_focus_reset_does_not_overwrite_preserved_shared_tail(), exact_postcommit_reset_keeps_one_pending_receipt_until_final_snapshot() (+39 more)
+Nodes (46): active_path_preserve_handoff_is_shared_between_engine_objects(), backspace_turns_tab_completion_into_an_edit_trajectory(), close_committed_tail_field_clears_shared_tail_and_preserve_window(), committed_space_keeps_next_word_separated_in_tail_memory(), committed_tail_range_keeps_separator_outside_token(), early_stale_postcondition_waits_for_committed_surrounding_text(), emit_native_restoration_origin(), empty_focus_reset_does_not_overwrite_preserved_shared_tail() (+38 more)
 
 ### Community 80 - "layout_controller.rs"
 Cohesion: 0.06
-Nodes (63): accumulate_binding_support(), calibrate_from_evidence(), compile_competition_edges(), compile_context_modes(), compile_l2_package(), compile_lemma_centers(), compile_neighbor_couplings(), compile_slot_centers() (+55 more)
+Nodes (57): accumulate_binding_support(), calibrate_from_evidence(), compile_competition_edges(), compile_context_modes(), compile_l2_package(), compile_lemma_centers(), compile_neighbor_couplings(), compile_slot_centers() (+49 more)
 
 ### Community 81 - "is_cyrillic_word"
 Cohesion: 0.03
-Nodes (74): DeferredTypingAssistContext, Arc, Device, Instant, Mutex, Option, VirtualDevice, WordBuffer (+66 more)
+Nodes (76): DeferredTypingAssistContext, Arc, Device, Instant, Mutex, Option, VirtualDevice, WordBuffer (+68 more)
 
 ### Community 82 - "DaemonTextContext"
-Cohesion: 0.13
-Nodes (36): capture_exact_focused_window_identity(), deadline_remaining(), focused_window_haystack(), focused_window_identity_from_json(), focused_window_json_is_ignored(), focused_window_state(), FocusedWindowState, idle_wait_timeout() (+28 more)
+Cohesion: 0.05
+Nodes (77): alt_shift_target_layout(), apply_focus_state(), late_permissions_epoch_cancels_both_force_layout_keys_before_release(), late_permissions_epoch_cancels_idle_word_and_gesture_intent_without_losing_held_keys(), listen_pointer(), overlapping_kde_poll_keeps_word_gesture_and_shared_epoch_but_service_loss_invalidates(), Arc, AtomicU64 (+69 more)
 
 ### Community 83 - "runtime.rs"
 Cohesion: 0.17
@@ -1585,7 +1573,7 @@ Nodes (34): anchor_recovery_support_audit(), AnchorRecoveryDefinitionV1, AnchorR
 
 ### Community 84 - "typing_replacements.rs"
 Cohesion: 0.07
-Nodes (73): active_composition_gate_text(), active_composition_gate_text_preserves_committed_prefix_for_decision_only(), active_english_layout_preserves_known_ascii_token_from_layout_projection(), assert_exact_ru_layout_replacement(), assert_exact_us_layout_replacement(), assert_frameless_abstains(), assert_replacement(), bound_lexical_frame() (+65 more)
+Nodes (72): active_composition_gate_text_preserves_committed_prefix_for_decision_only(), active_english_layout_preserves_known_ascii_token_from_layout_projection(), assert_exact_ru_layout_replacement(), assert_exact_us_layout_replacement(), assert_frameless_abstains(), assert_replacement(), AutocorrectNoApplyStage, bound_lexical_frame() (+64 more)
 
 ### Community 85 - "signal.rs"
 Cohesion: 0.09
@@ -1600,32 +1588,32 @@ Cohesion: 0.08
 Nodes (50): PrecognitionInput, cached_precognition_candidates(), cached_projection_cannot_omit_applicable_semantic_source(), cached_projection_preserves_shared_order_and_declined_targets(), completion_input(), current_pending_readout(), elapsed_us(), LayIbusEngine (+42 more)
 
 ### Community 88 - "journal_record.rs"
-Cohesion: 0.08
-Nodes (43): CandidateRankOriginV1, absorb_shared_recovered_identities(), base_surface_projection_allows_new_nodes_but_rejects_old_identity_loss(), base_surface_projection_preserved_v1(), BindingSlotFrontierV1, bounded_frontier_matches_eager_sort_for_every_input_permutation(), coalesce_surface_projection_v1(), cross_lane_order() (+35 more)
+Cohesion: 0.09
+Nodes (41): absorb_shared_recovered_identities(), base_surface_projection_allows_new_nodes_but_rejects_old_identity_loss(), base_surface_projection_preserved_v1(), BindingCandidateFrontierV1, BindingSlotFrontierV1, bounded_frontier_matches_eager_sort_for_every_input_permutation(), coalesce_surface_projection_v1(), cross_lane_order() (+33 more)
 
 ### Community 89 - "String"
-Cohesion: 0.14
-Nodes (10): PendingSystemOutcomeFeedback, VisibleTailSource, ConfirmedNativeReplayResetAck, ContextResetRereceiptCandidate, NativeMutationResetEvidence, PublishedPreeditWitness, Instant, Option (+2 more)
+Cohesion: 0.09
+Nodes (6): ConfirmedNativeReplayResetAck, ContextResetRereceiptCandidate, LayIbusEngine, ManagedWordStartWitness, OwnedPreeditErasureEcho, Option
 
 ### Community 90 - "state.rs"
-Cohesion: 0.15
-Nodes (40): is_known_non_russian_to_english_layout_candidate(), is_common_ru_word(), is_ru_one_letter_function_word(), surface_motif_known_surface(), surface_motif_strict_known_surface(), boundary_fuzzy_candidates(), boundary_replacement_beats_known_whole(), boundary_replacement_for_word() (+32 more)
+Cohesion: 0.11
+Nodes (51): is_known_non_russian_to_english_layout_candidate(), is_common_ru_word(), is_ru_live_protected_word(), is_ru_one_letter_function_word(), agree_adjective_like_tail(), clean_ru_token(), grammar_agreement_candidates(), has_russian_verb_tail() (+43 more)
 
 ### Community 91 - "compiler.rs"
 Cohesion: 0.08
 Nodes (26): 2026-10-08 — Confirmed Chromium composition ordering failure and bounded repair, 2026-10-08 — Final source, installed candidate, physical limits and cleanup, 2026-10-08 — Retain the current pair calculation across ordinary Space, 2026-10-08 — User acceptance for publication; first-word issue remains open, Actual physical matrix, failed promotion and rollback, Authorization and existing mechanism, b7 source release and first installed QA attempt, Bounded implementation decision (+18 more)
 
 ### Community 92 - "ShiftState"
-Cohesion: 0.06
-Nodes (44): RecordedBoundaryPrecondition, automatic_correction_cannot_claim_boundary_elision(), chromium_style_engine_without_delete_capability_rejects_bridge_preflight(), committed_tail_external_observation(), committed_tail_replace_state_sync_clears_stale_preedit_suffix(), CommittedTailExternalObservation, CommittedTailReplaceRequest, daemon_bridge_request_is_not_confused_with_ime_sources() (+36 more)
+Cohesion: 0.11
+Nodes (22): automatic_correction_cannot_claim_boundary_elision(), chromium_style_engine_without_delete_capability_rejects_bridge_preflight(), committed_tail_replace_state_sync_clears_stale_preedit_suffix(), duplicate_replace_gate_allows_same_edit_for_new_original_tail(), duplicate_replace_gate_expires_quickly(), duplicate_replace_gate_skips_same_recent_visible_result(), empty_surrounding_text_is_optional_for_ime_owned_manual_toggle(), empty_surrounding_text_still_guards_daemon_bridge_edits() (+14 more)
 
 ### Community 93 - "typing_candidate_tests.rs"
-Cohesion: 0.05
-Nodes (27): LoadedPackageIdentity, MappedFile, PackageBytes, PackageBytesInner, Arc, Box, c_void, Debug (+19 more)
+Cohesion: 0.09
+Nodes (10): LoadedPackageIdentity, Cow, L2FieldPackage, Option, Path, Result, Self, String (+2 more)
 
 ### Community 94 - "ForceLayoutHotkeyContext"
-Cohesion: 0.11
-Nodes (45): align8(), aligned_pool(), axis_label(), checked_package_roundtrip_preserves_header_and_sections(), crc32(), decode_and_validate(), deep_reader_accepts_a_fully_attributed_semantic_package(), deep_reader_rejects_a_terminal_decoder_reference_to_no_pool_entry() (+37 more)
+Cohesion: 0.10
+Nodes (47): replace_fixed(), T, align8(), aligned_pool(), axis_label(), checked_package_roundtrip_preserves_header_and_sections(), crc32(), decode_and_validate() (+39 more)
 
 ### Community 95 - "UsageEvent"
 Cohesion: 0.09
@@ -1637,95 +1625,95 @@ Nodes (25): WaveDecision, run_l3(), run_l3_with_options(), applies_boundary_cand
 
 ### Community 97 - "transition.rs"
 Cohesion: 0.06
-Nodes (28): config(), engine(), envelope(), LayIbusEngine, physical_double_shift_owner_legacy_observation_has_no_cleanup_or_word_effect(), physical_double_shift_owner_legacy_route_is_observation_only(), prepare_atomic_space(), AtomicCapability (+20 more)
+Nodes (27): config(), engine(), envelope(), LayIbusEngine, physical_double_shift_owner_legacy_observation_has_no_cleanup_or_word_effect(), physical_double_shift_owner_legacy_route_is_observation_only(), prepare_atomic_space(), AtomicCapability (+19 more)
 
 ### Community 98 - "log"
 Cohesion: 0.07
-Nodes (21): band_candidate_lemmas(), CompactLemmaWaveIndexView, find_atom_key(), hamming_masks(), LemmaWaveIndex, LemmaWaveMatch, LemmaWaveRange, LemmaWaveReadIndex (+13 more)
+Nodes (7): CompactLemmaWaveIndexView, LemmaWaveIndex, LemmaWaveRange, Option, Range, RuntimeLemmaWaveIndex, validate_read_index()
 
 ### Community 99 - "String"
 Cohesion: 0.10
 Nodes (43): align8(), AnchorRecoveryHeaderV1, AnchorRecoveryPackageViewV1, AnchorRecoveryPathV1, AnchorRecoveryPostingRecordV1, AnchorRecoveryProgramKeyV1, append_aligned(), append_program() (+35 more)
 
 ### Community 100 - "lay_nanda_dataset.rs"
-Cohesion: 0.14
-Nodes (30): String, stale_surrounding(), stale_tail(), verify_visible_text_transition(), boundary_elision_never_authorizes_an_automatic_correction(), candidate(), decide_text_transition(), ime_auto_undo_preserves_a_client_elided_trailing_boundary() (+22 more)
+Cohesion: 0.07
+Nodes (42): From, Option, Self, TransitionAudit, TransitionProof, String, stale_surrounding(), stale_tail() (+34 more)
 
 ### Community 101 - "correction_bayes.rs"
 Cohesion: 0.09
 Nodes (51): capture_exact_v13_sidecar_admission(), capture_installed_recovery_fingerprints(), current_ibus_engine(), exact_v13_file_identity(), exact_v13_read_receipt(), exact_v13_receipt_bytes_are_text(), exact_v13_sidecar_sources_unchanged(), global_ibus_unchanged() (+43 more)
 
 ### Community 102 - "lay-kde-tray.py"
-Cohesion: 0.15
-Nodes (34): Protocol, legacy_key_at(), assert_input_mode_update(), assert_literal_commit(), atomic_callback(), AtomicDriver, AtomicDriver<'a>, bounded() (+26 more)
+Cohesion: 0.09
+Nodes (53): c09_post_install_mode_refuses_revoked_or_mismatched_owner(), c09_post_install_mode_transport_failure_preserves_authority_and_pending(), default_activation_survives_delayed_marker(), residual_atomic_unsubmitted_input_revokes_an_already_observed_prefix(), residual_first_word_manual_admission_is_terminal_only_and_revoked_with_context(), residual_first_word_observation_waits_for_atomic_submission_receipt(), residual_first_word_suffix_tracks_unicode_backspace_and_rejects_retained_prefix_after_gap(), residual_legacy_enter_backspace_revokes_beyond_the_observed_mirror() (+45 more)
 
 ### Community 103 - "l4_active_disambiguation.rs"
 Cohesion: 0.09
-Nodes (68): data_lines(), Item, Iterator, ascii_words_from_iter(), common_en_guard_prefixes(), common_en_technical_words(), common_ru_words(), common_ru_words_iter() (+60 more)
+Nodes (65): ascii_words_from_iter(), common_en_guard_prefixes(), common_en_technical_words(), common_ru_words(), common_ru_words_iter(), common_ru_words_ordered(), extend_common_ru_words(), extend_ru_technical_loanwords() (+57 more)
 
 ### Community 104 - "runtime_flags.rs"
 Cohesion: 0.14
 Nodes (53): align8(), AxisEntryKindV1, checked_range(), CheckedAxisPoolV1, CheckedAxisPoolV1<'a>, CheckedPoolV1, CheckedPoolV1<'a>, claim_typed_range() (+45 more)
 
 ### Community 105 - "apply_prepared_typing_assist_after_space"
-Cohesion: 0.06
-Nodes (62): does_not_glue_long_latin_tail_to_russian_word(), hybrid_keeps_domain_and_converts_neighbor_word(), hybrid_keeps_mixed_case_ascii_brand_and_converts_neighbor_letter(), hybrid_keeps_valid_russian_phrase_without_partial_single_letter_flip(), glued_phrase_defers_to_whole_word_typo_candidate(), keeps_normal_two_word_boundaries(), merges_accidental_split_word_but_keeps_normal_pair(), moves_next_word_prefix_back_when_phrase_score_is_confident() (+54 more)
+Cohesion: 0.07
+Nodes (60): does_not_glue_long_latin_tail_to_russian_word(), hybrid_keeps_domain_and_converts_neighbor_word(), hybrid_keeps_mixed_case_ascii_brand_and_converts_neighbor_letter(), hybrid_keeps_valid_russian_phrase_without_partial_single_letter_flip(), glued_phrase_defers_to_whole_word_typo_candidate(), keeps_normal_two_word_boundaries(), merges_accidental_split_word_but_keeps_normal_pair(), moves_next_word_prefix_back_when_phrase_score_is_confident() (+52 more)
 
 ### Community 106 - "CandidateOrigin"
 Cohesion: 0.11
-Nodes (48): append_raw_context(), AxisApplicabilityDocumentV1, AxisLabelDocumentV1, AxisSchemaDocumentV1, build_grounded_scene(), canonical_field(), context_replay_separates_train_contradiction_and_read_only_proof_events(), crc32() (+40 more)
+Nodes (49): append_raw_context(), AxisApplicabilityDocumentV1, AxisLabelDocumentV1, AxisSchemaDocumentV1, build_grounded_scene(), canonical_field(), context_replay_separates_train_contradiction_and_read_only_proof_events(), crc32() (+41 more)
 
 ### Community 107 - "structural_relation.rs"
-Cohesion: 0.03
-Nodes (178): CorrectionSourceRole, Vec, TypingErrorEvent, UnifiedCorrectionCandidate, predicted_state_id(), L4SignedMemorySignal, L4SurfaceStatus, score_to_milli() (+170 more)
+Cohesion: 0.05
+Nodes (123): CorrectionSourceRole, String, TypingErrorEvent, UnifiedCorrectionCandidate, predicted_state_id(), score_to_milli(), admit_evaluated_hidden_transition(), ambiguous_l2_surface_repair_requires_context() (+115 more)
 
 ### Community 108 - "What You Must Do When Invoked"
-Cohesion: 0.12
-Nodes (16): cursor_geometry_expires_on_focus_change_and_rejects_invalid_rectangles(), HintCursorGeometry, HintViewBus, HintViewFrame, LayIbusEngine, Arc, Connection, Mutex (+8 more)
+Cohesion: 0.13
+Nodes (15): cursor_geometry_expires_on_focus_change_and_rejects_invalid_rectangles(), HintViewBus, HintViewFrame, LayIbusEngine, Arc, Connection, Mutex, Option (+7 more)
 
 ### Community 109 - "assert_hyphen_case_keeps_undo"
-Cohesion: 0.11
-Nodes (36): actions_path(), CandidateBeforeApplyRecord, compact_action_log(), correction_source_name(), DirtyTaskRecord, EditPlanRecord, home_relative_path(), input_gate_outcome_name() (+28 more)
+Cohesion: 0.09
+Nodes (54): InputGateCandidateScoreTrace, InputGateScoreboard, correction_boundary_preserves_frame_presence_and_identity(), correction_request_from_input_gate(), decide_closed_exact_input_gate_observed(), decide_input_gate(), decide_input_gate_observed(), decide_input_gate_observed_with_exact() (+46 more)
 
 ### Community 110 - "LayIbusEngine"
 Cohesion: 0.10
 Nodes (39): DirectionalHeldoutRows, ClassMetrics, collect_directional_heldout_rows(), damage_hash(), directional_example(), directional_slots_are_distinguishable(), DirectionalHeldoutGate, DirectionalHeldoutRow (+31 more)
 
 ### Community 111 - "pattern_wave.rs"
-Cohesion: 0.11
-Nodes (13): LanguageActionProof, From, Option, Self, TransitionAudit, TransitionOperator, TransitionProof, automatic_decision_pair_is_valid() (+5 more)
+Cohesion: 0.08
+Nodes (47): authority_lane_allows_apply(), AuthorityLaneBatch<'a>, CandidateDecisionBatch, closed_exact_candidate_is_verified(), compare_candidate_decision_order(), DecisionEvidenceMode, elapsed_us(), evaluate_closed_exact() (+39 more)
 
 ### Community 112 - "layout_niri.rs"
-Cohesion: 0.13
-Nodes (32): append_reverted_system_apply_learning_log(), append_user_correction_learning_log(), append_correction_learning_log_to_path(), append_learning_entry_to_path(), append_learning_log_to_path(), append_reverted_system_apply_learning_log_to_path(), append_user_correction_learning_log_to_path(), compact_learning_log_if_needed() (+24 more)
+Cohesion: 0.19
+Nodes (36): anchor_replay(), assert_projection_stays_empty(), bounded_partition_after_raw_overflow_still_requires_the_current_frame(), candidate(), canonical_index(), current_generation(), empty_productive_runtime(), event() (+28 more)
 
 ### Community 113 - "llm_backend.rs"
-Cohesion: 0.07
-Nodes (40): Row, BandedLevenshteinRow, BuilderEdge, BuilderState, compile_exact_sidecar_file(), compile_sidecar(), dla_builder_scratch_bytes(), DlaBuildFailure (+32 more)
+Cohesion: 0.08
+Nodes (45): Kernel, Row, BandedLevenshteinRow, BuilderEdge, dla_builder_scratch_bytes(), DlaBuildFailure, elapsed_us(), enumerate_dla_lane() (+37 more)
 
 ### Community 114 - "hot.rs"
 Cohesion: 0.09
-Nodes (39): RejectedStateEvidence, add_hot_context_counts(), add_hot_state_authority_repel(), add_hot_transition_counts(), context_ngram_ids(), context_ngram_prior_from_hot(), parse_context_word_key(), parse_transition_key() (+31 more)
+Nodes (38): RejectedStateEvidence, add_hot_context_counts(), add_hot_state_authority_repel(), add_hot_transition_counts(), context_ngram_ids(), context_ngram_prior_from_hot(), parse_context_word_key(), parse_transition_key() (+30 more)
 
 ### Community 115 - "ime_hit_rate.rs"
-Cohesion: 0.08
-Nodes (69): ascii_layout_prefix_can_be_letter(), correct_contextual_fuzzy_pair(), Option, String, center_memory_recovers_typical_dirty_surfaces(), fuzzy_known_word_candidates(), String, Vec (+61 more)
+Cohesion: 0.16
+Nodes (48): ascii_layout_prefix_can_be_letter(), rule(), apply_contextual_ru_conjunction_i(), apply_contextual_ru_preposition_v(), apply_duplicate_layout_prefix(), apply_fast_layout_en_to_ru(), apply_layout_en_to_ru(), apply_layout_en_to_ru_experimental() (+40 more)
 
 ### Community 116 - "technical.rs"
 Cohesion: 0.05
-Nodes (49): HotAuthority, has_known_cyrillic_hyphen_fragment(), is_cyrillic_hyphenated_word_for_layout(), is_known_cyrillic_hyphenated_word(), is_plain_cyrillic_technical_source(), is_plausible_cyrillic_hyphenated_word(), is_russian_hyphen_particle(), is_vowel_bearing_cyrillic_hyphen_token() (+41 more)
+Nodes (47): has_known_cyrillic_hyphen_fragment(), is_cyrillic_hyphenated_word_for_layout(), is_known_cyrillic_hyphenated_word(), is_plausible_cyrillic_hyphenated_word(), is_russian_hyphen_particle(), empty_word_set(), is_known_cyrillic_hyphen_part(), is_known_short_accusative_a_form() (+39 more)
 
 ### Community 117 - "journal.rs"
-Cohesion: 0.10
-Nodes (3): ManagedWordStartWitness, OwnedPreeditErasureEcho, Self
+Cohesion: 0.14
+Nodes (7): PendingSystemOutcomeFeedback, VisibleTailSource, ContextActivationObservation, Instant, Self, String, VisibleTailSource
 
 ### Community 118 - "typing_memory.rs"
-Cohesion: 0.08
-Nodes (39): events_for_ascii(), manual_decoder_does_not_apply_visual_b_auto_replace_to_replay(), manual_decoder_keeps_replay_as_explicit_user_command(), manual_decoder_uses_smart_tail_for_mixed_two_words(), Vec, typing_assist_context_decoder_keeps_edit_to_last_tail(), typing_assist_decoder_reemits_committed_space_boundary(), assert_convert_fixture() (+31 more)
+Cohesion: 0.05
+Nodes (56): events_for_ascii(), manual_decoder_does_not_apply_visual_b_auto_replace_to_replay(), manual_decoder_keeps_replay_as_explicit_user_command(), manual_decoder_uses_smart_tail_for_mixed_two_words(), Vec, typing_assist_context_decoder_keeps_edit_to_last_tail(), typing_assist_decoder_reemits_committed_space_boundary(), assert_convert_fixture() (+48 more)
 
 ### Community 119 - "canonical_l1_l2.rs"
-Cohesion: 0.16
-Nodes (18): plan_input_gate_edit(), plan_space_boundary_edit(), canonical_known_right_form_cannot_supply_a_moved_prefix(), clean_right_words_and_unsupported_transfers_never_become_boundary_edits(), competing_or_suggested_shift_stays_in_the_shared_lattice(), config(), current_word_scope_cannot_apply_last_pair_from_read_only_context(), decide() (+10 more)
+Cohesion: 0.06
+Nodes (33): ActivationOutcome, AdapterError, before_deadline(), ContextAdmissionAdapter, FactoryCallback, FenceKind, KeyCallback, KeyCallbackObservation (+25 more)
 
 ### Community 120 - "focus_guard.rs"
 Cohesion: 0.10
@@ -1733,19 +1721,19 @@ Nodes (46): append_left_exact(), append_morphology_role(), append_neighbor_role_
 
 ### Community 121 - "ManualCorrectionOutputContext"
 Cohesion: 0.04
-Nodes (104): BirthAtom, RefCell, ComplexBasisWave, Default, apply_pairwise_field(), apply_restoration_dominance_certificate(), contains_cycle(), direction_coherence() (+96 more)
+Nodes (98): BirthAtom, RefCell, ambiguity_shell_extends_the_tied_basin_without_granting_authority(), ambiguity_veto(), anti_evidence_cannot_collapse_an_objective_tied_basin(), anti_veto_preserves_the_full_certified_basin(), authority_evidence_is_consistent(), bounded_evidence() (+90 more)
 
 ### Community 122 - "cyrillic.rs"
 Cohesion: 0.09
 Nodes (55): candidate_state_tag(), canonical_member_cmp(), canonicalize_blockers(), cohort_digest(), complete(), completeness_bytes(), component_root(), conflict_component_count() (+47 more)
 
 ### Community 123 - "NANDA Lexical Attractor Model"
-Cohesion: 0.14
-Nodes (47): canonical_runtime_package(), center_count(), checksum64(), compact_center_roundtrip_preserves_runtime_coherence(), Cursor, decode_package(), empty_v2_package_roundtrips_and_detects_corruption(), encode_package() (+39 more)
+Cohesion: 0.13
+Nodes (50): canonical_runtime_package(), center_count(), checksum64(), compact_center_roundtrip_preserves_runtime_coherence(), Cursor, decode_package(), empty_v2_package_roundtrips_and_detects_corruption(), encode_package() (+42 more)
 
 ### Community 124 - "CellTraceRecord"
-Cohesion: 0.21
-Nodes (13): ascii_context_can_host_layout_tail(), contextual_tail_allowed_by_previous_token(), LayoutSignal, previous_token_allows_layout_tail(), should_enable_ascii_to_ru_layout(), ContextToken<'a>, has_recent_russian_context_before_last(), is_ascii_technical_context_token() (+5 more)
+Cohesion: 0.11
+Nodes (26): ascii_context_can_host_layout_tail(), ascii_letter_count(), clean_ascii_to_ru_layout_candidate(), contextual_ascii_to_ru_layout_candidate(), converted_layout_word_lower(), has_layout_punctuation_signal(), has_leading_layout_punctuation_signal(), has_trailing_layout_punctuation_signal() (+18 more)
 
 ### Community 125 - "explain_typing_assist_with_pipeline"
 Cohesion: 0.11
@@ -1756,8 +1744,8 @@ Cohesion: 0.04
 Nodes (54): Additional C03 physical/setup evidence 2026-10-04T10:02:45.851519+00:00, Backspace/Tab six-browser-field final-effect closure — 2026-10-04, Bound C09 native and terminal physical matrix, C03 candidate installed and raw-command physical result — 2026-10-04T09:50:20.929980+00:00, C03 fresh GNOME/manual and browser negative proof 2026-10-04T10:15:48.892466+00:00, C06 observed-start append proof imported; NOT_INSTALLED — 2026-10-04T10:17:23.595665+00:00, C09 explicit fixture sequence imported before combined freeze — 2026-10-04, C09 focused proof failure and bounded fixture replanning — 2026-10-04 (+46 more)
 
 ### Community 127 - "l4_goal_state.rs"
-Cohesion: 0.06
-Nodes (106): admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion(), admitted_terminal_with_stock_caps_passes_letters_without_document_preedit(), stock_delayed_surrounding_callback_transfers_literal_only_with_live_admission(), stock_ready_literal_preedit_preserves_exact_and_observed_text_contracts(), stock_ready_without_snapshot_keeps_new_letters_in_owned_preedit_only(), bootstrap_harness_with_profiles_and_budget(), c09_post_install_mode_transport_failure_preserves_authority_and_pending(), managed_no_surrounding_command_retires_mirror_before_fresh_owned_word_toggle() (+98 more)
+Cohesion: 0.08
+Nodes (85): bootstrap_harness_with_profiles_and_budget(), Duration, Vec, armed_exact_replay(), assert_native_first_word_correction(), browser_managed_exact_snapshots_autocorrect_after_admission_loss(), completed_exact_replay_retires_before_ordinary_managed_input(), completed_expired_exact_replay_cannot_consume_the_next_ordinary_key() (+77 more)
 
 ### Community 128 - "Wave Transition CPU Plan"
 Cohesion: 0.04
@@ -1772,8 +1760,8 @@ Cohesion: 0.10
 Nodes (45): capture_installed_recovery_fingerprints(), current_ibus_engine(), global_ibus_unchanged(), install_file_atomic(), installed_recovery_projection_unchanged(), installed_recovery_trees_unchanged(), is_supported_lay_engine(), l11_binary_hash_matches() (+37 more)
 
 ### Community 131 - "previous_token_allows_layout_tail"
-Cohesion: 0.08
-Nodes (45): merge_pair_bank(), incompatible_mode_never_blurs_a_full_bank(), phase_vector(), update_bounded_cluster(), magnitude_overlap(), max_magnitude_overlap(), max_random_center_coherence(), phase_margin_micro_for_centers() (+37 more)
+Cohesion: 0.07
+Nodes (54): merge_pair_bank(), incompatible_mode_never_blurs_a_full_bank(), phase_vector(), update_bounded_cluster(), magnitude_overlap(), max_magnitude_overlap(), max_random_center_coherence(), phase_margin_micro_for_centers() (+46 more)
 
 ### Community 132 - "L1-L4 Intelligence Route"
 Cohesion: 0.10
@@ -1784,8 +1772,8 @@ Cohesion: 0.11
 Nodes (36): append_payload(), as_u32(), checked_section_end(), compact_productive_sidecar_preserves_generation_and_context_evidence(), compact_productive_sidecar_rejects_truncated_sections(), CompactProductiveMorphologyView, decode_header(), encode_index() (+28 more)
 
 ### Community 134 - "LayImeBridge"
-Cohesion: 0.10
-Nodes (39): append_atom_family(), atom_profile_similarity_milli(), atom_weight(), band_probes_cover_every_center_inside_their_exact_hamming_radius(), consensus_code(), damerau_levenshtein_bounded(), damerau_levenshtein_bounded_rows(), damerau_levenshtein_rows() (+31 more)
+Cohesion: 0.12
+Nodes (34): append_atom_family(), atom_profile_similarity_milli(), band_probes_cover_every_center_inside_their_exact_hamming_radius(), damerau_levenshtein_bounded(), damerau_levenshtein_bounded_rows(), damerau_levenshtein_rows(), hash_atom(), keyboard_typed_atoms_are_layout_invariant() (+26 more)
 
 ### Community 135 - "lay_ngram_corpus.rs"
 Cohesion: 0.20
@@ -1797,15 +1785,15 @@ Nodes (4): FakeProcess, load_module(), Path, RuntimeSmokeIsolationTest
 
 ### Community 137 - "x11_layout.rs"
 Cohesion: 0.03
-Nodes (74): 2026-12-19 · TD-174 · Firefox DS05 on Plasma X11, 2026-12-19 · TD-183–185 and TD-223 model evidence, 2026-12-19 · TD-203 · base 4560f6ad, 2026-12-19 · TD-203 · Development engine startup, 2026-12-19 · TD-204 · base c3ec90ae, 2026-12-19 · TD-204 · Private KWin IPC tests, 2026-12-19 · TD-212 · base df2bd703, 2026-12-19 · TD-212 · Test manifest scope (+66 more)
+Nodes (76): 2026-12-19 · TD-174 · Firefox DS05 on Plasma X11, 2026-12-19 · TD-183–185 and TD-223 model evidence, 2026-12-19 · TD-203 · base 4560f6ad, 2026-12-19 · TD-203 · Development engine startup, 2026-12-19 · TD-204 · base c3ec90ae, 2026-12-19 · TD-204 · Private KWin IPC tests, 2026-12-19 · TD-212 · base df2bd703, 2026-12-19 · TD-212 · Test manifest scope (+68 more)
 
 ### Community 138 - "correction_memory_runtime.rs"
-Cohesion: 0.13
-Nodes (35): CandidateValidityShadowV1, complete_namespace_can_reject_only_after_all_geometry_is_accounted(), derive_candidate_validity_shadow(), derive_original_preservation_shadow(), digest128(), frame(), frame_identity_bytes(), incomplete_namespace_remains_born_and_blocks_authority() (+27 more)
+Cohesion: 0.12
+Nodes (37): candidate(), CandidateValidityShadowV1, complete_namespace_can_reject_only_after_all_geometry_is_accounted(), derive_candidate_validity_shadow(), derive_original_preservation_shadow(), digest128(), frame(), frame_identity_bytes() (+29 more)
 
 ### Community 139 - "main.rs"
-Cohesion: 0.11
-Nodes (38): boundary_merge_split_is_verified(), boundary_shift_cannot_change_letters_or_import_context(), boundary_shift_is_verified(), changed_replacement_tokens_have_lexical_mass(), core_words(), EditTransitionInput, EditTransitionProof, exact_layout_projection() (+30 more)
+Cohesion: 0.10
+Nodes (40): LanguageActionProof, TransitionOperator, boundary_merge_split_is_verified(), boundary_shift_cannot_change_letters_or_import_context(), boundary_shift_is_verified(), changed_replacement_tokens_have_lexical_mass(), core_words(), EditTransitionInput (+32 more)
 
 ### Community 140 - "llmwave.rs"
 Cohesion: 0.09
@@ -1816,8 +1804,8 @@ Cohesion: 0.04
 Nodes (55): 2026-09-23 candidate regression and revised gate, 2026-09-23 Firefox intermittent Double Shift: development candidate, 2026-09-23 installed revised Firefox textarea scope, 2026-09-25 Firefox contenteditable zero-width boundary preflight, 2026-09-25 installed WhatsApp replay: next key before exact receipt, 2026-09-25 next-key candidate rejected after live client replay, 2026-09-25 next-key lineage candidate: focused source result, 2026-09-25 requested one-patch rollback for Kitty (+47 more)
 
 ### Community 142 - "l2_candidate_phase.rs"
-Cohesion: 0.06
-Nodes (29): composite_damage_training_has_multiple_disjoint_surfaces(), split_damages(), zero_depth_selects_no_damaged_training_surfaces(), append_only_manifest_adds_centers_and_applies_tombstones_without_rewriting_base(), backward_reconstruction_contains_only_clean_reference_atoms(), complete_posting_ablation_reports_baseline_saturation_without_dropping_links(), compressed_forward_format_preserves_exact_readout(), damaged_evidence_cannot_change_the_primary_crystal() (+21 more)
+Cohesion: 0.05
+Nodes (49): augmentation_pair_hash(), composite_damage_training_has_multiple_disjoint_surfaces(), DamageExample, extend_training_damages(), hybrid_policy_preserves_layout_lane_before_refilling_easy_classes(), push(), push_training_unique(), remove_positions() (+41 more)
 
 ### Community 143 - "text_mutation_monopoly_contract.rs"
 Cohesion: 0.04
@@ -1825,23 +1813,23 @@ Nodes (53): 10. Numeric Gates, 12. Implementation Ownership, 13. Implementation 
 
 ### Community 144 - "Как работает lay"
 Cohesion: 0.10
-Nodes (31): append_atom_family_reused(), AtomAccumulatorV1, AtomLaneConfigV1, AtomTerminalEvidenceV1, batch_geometry_interns_duplicate_terminal_surfaces_per_request(), batch_geometry_is_exactly_equal_to_incremental_geometry(), batch_simhash(), batched_keyboard_emission_matches_scalar_emission() (+23 more)
+Nodes (29): append_atom_family_reused(), AtomAccumulatorV1, AtomLaneConfigV1, AtomTerminalEvidenceV1, batch_geometry_interns_duplicate_terminal_surfaces_per_request(), batch_geometry_is_exactly_equal_to_incremental_geometry(), batch_simhash(), batched_keyboard_emission_matches_scalar_emission() (+21 more)
 
 ### Community 145 - "debug_log.rs"
 Cohesion: 0.11
-Nodes (38): activation_vector_keeps_negative_and_zero_mass_coordinates(), align8(), AtomSummary, build_shard(), BuiltShard, encode_atom_lane(), exact_result_from_activations(), fractional_event_lower_bound() (+30 more)
+Nodes (39): activation_for_state(), activation_vector_keeps_negative_and_zero_mass_coordinates(), align8(), AtomSummary, build_shard(), BuiltShard, encode_atom_lane(), exact_result_from_activations() (+31 more)
 
 ### Community 146 - "TextEditBackend"
 Cohesion: 0.16
 Nodes (33): adjective_iy_classes_follow_hunspell_inflection_flags(), affix_supports_attestation(), affix_witness_budget_is_unique_streamed_and_order_independent(), affix_witness_requires_exact_lemma_flag_condition_strip_and_surface(), apply_hunspell_suffix_rule(), attested_suffix_witnesses(), hunspell_adjective_classes(), hunspell_condition_matches() (+25 more)
 
 ### Community 147 - "apply_text_replacement_pipeline"
-Cohesion: 0.13
-Nodes (15): try_ime_replace_tail(), authorize_backend_edit(), BackendDispatchReceipt, BackendEditAuthorization, ExecutionBackend, only_an_undispatched_receipt_allows_backend_reselection(), From, Into (+7 more)
+Cohesion: 0.08
+Nodes (27): authorize_backend_edit(), AuthorizedEdit, BackendDispatchReceipt, BackendEditAuthorization, ExecutionBackend, only_an_undispatched_receipt_allows_backend_reselection(), From, Into (+19 more)
 
 ### Community 148 - "lay_memory_report.rs"
-Cohesion: 0.07
-Nodes (39): decide_physical_layout_replay(), ordinary_double_shift_is_exact_replay_without_smart_replacement(), CorrectionEngine, Correction, String, correction_to_action(), decode_manual_tail(), manual_decode_result() (+31 more)
+Cohesion: 0.14
+Nodes (19): DecoderEditPlan, Option, Self, String, decode_enter_autocorrect_tail(), decode_typing_assist_current_tail(), DecoderEditPlan, Option (+11 more)
 
 ### Community 149 - "CharNgramModel"
 Cohesion: 0.10
@@ -1852,32 +1840,32 @@ Cohesion: 0.10
 Nodes (42): capture_installed_recovery_fingerprints(), current_ibus_engine(), global_ibus_unchanged(), installed_recovery_projection_unchanged(), installed_recovery_trees_unchanged(), is_supported_lay_engine(), l11_binary_hash_matches(), l11_capture_process() (+34 more)
 
 ### Community 151 - "composition_edit.rs"
-Cohesion: 0.14
-Nodes (22): current_cpu(), ExactGeneration, ExactGenerationIdentity, exercise_generation_reload(), exhaustive_result(), generation_owner_state_machine_is_fail_closed(), GenerationLease, GenerationLease<T> (+14 more)
+Cohesion: 0.12
+Nodes (25): current_cpu(), ExactGeneration, ExactGenerationIdentity, exercise_generation_reload(), exhaustive_result(), generation_owner_state_machine_is_fail_closed(), GenerationLease, GenerationLease<T> (+17 more)
 
 ### Community 152 - "EnterAutocorrectContext"
-Cohesion: 0.15
-Nodes (41): checksum64(), checksum64_update(), Cursor, Cursor<'a>, decode_package(), decoder_surface(), encode_package(), fixture() (+33 more)
+Cohesion: 0.26
+Nodes (19): Cursor<'a>, decode_package(), decoder_surface(), read_calibration(), read_competition_edge(), read_context_mode(), read_form_ref(), read_lemma_center() (+11 more)
 
 ### Community 153 - "syntax_guard.rs"
-Cohesion: 0.06
-Nodes (36): DerefMut, AdmittedSpaceAutocorrect, autocorrect_replacement_has_one_trailing_space(), committed_tail_autocorrect_decision_is_authorized(), committed_tail_toggle_plan_uses_visible_ime_tail_not_old_daemon_buffer(), engine(), focus_reset_cancels_pending_double_shift(), ime_auto_undo_contexts() (+28 more)
+Cohesion: 0.05
+Nodes (37): DerefMut, AdmittedSpaceAutocorrect, autocorrect_replacement_has_one_trailing_space(), committed_tail_autocorrect_decision_is_authorized(), committed_tail_toggle_plan_uses_visible_ime_tail_not_old_daemon_buffer(), engine(), focus_reset_cancels_pending_double_shift(), ime_auto_undo_contexts() (+29 more)
 
 ### Community 154 - "layout_sync.rs"
-Cohesion: 0.17
-Nodes (28): HeldoutReservoir, corpus_words_from_lines(), crystallize_l1_lexical_grokking(), crystallize_l1_lexical_grokking_with_rss_budget(), crystallize_l1_lexical_grokking_with_surface_policy(), export_l1_fixed_latency_surfaces(), merge_heldout_reservoir(), parallel_heldout_preparation_matches_the_sequential_reservoir() (+20 more)
+Cohesion: 0.08
+Nodes (84): HeldoutReservoir, aggregate_restoration(), AmbiguityAuthorityDiagnostic, canonical_heldout(), ClassMetrics, CleanMissDiagnostic, CompositeClassMetrics, CompositeEvaluation (+76 more)
 
 ### Community 155 - ".run"
 Cohesion: 0.11
 Nodes (18): 10. Compact Phase Memory, 11. Candidate-Relative Memory, 12. Whole-Token RU/EN Projection, 13. General Single-Grapheme Projection (`b/и`), 14. Joint Interference, 15. Learning Lifecycle And Package, 16. Causal Proof Matrix, 17. Scoreboard And Promotion Gates (+10 more)
 
 ### Community 156 - "fixture_row_by_id"
-Cohesion: 0.10
-Nodes (27): ambiguity_center_reuses_the_fixed_record_without_changing_its_size(), AmbiguityPhaseCenter64, atom_wave_code_is_exactly_sixteen_bytes(), AtomWaveCode, BasisComponent16, BasisComponent8, put_i16(), put_u16() (+19 more)
+Cohesion: 0.07
+Nodes (48): ambiguity_center_reuses_the_fixed_record_without_changing_its_size(), AmbiguityPhaseCenter64, atom_wave_code_is_exactly_sixteen_bytes(), AtomWaveCode, BasisComponent16, BasisComponent8, ComplexBasisWave, put_i16() (+40 more)
 
 ### Community 157 - "VisibleTailSnapshot"
-Cohesion: 0.07
-Nodes (9): OutcomeProof, LayIbusEngine, ObservationReceipt, AtomicCapability, AtomicEnvelope, AtomicPriorReceipt, AtomicProposal, Result (+1 more)
+Cohesion: 0.10
+Nodes (13): surrounding_snapshot_match(), OutcomeProof, ObservationReceipt, AtomicCapability, AtomicEnvelope, AtomicPriorReceipt, AtomicProposal, Connection (+5 more)
 
 ### Community 158 - "LayImeBridge"
 Cohesion: 0.26
@@ -1885,7 +1873,7 @@ Nodes (29): call_activate_layout(), call_activate_layout_once(), call_current_in
 
 ### Community 159 - "apply_layout_replay"
 Cohesion: 0.15
-Nodes (51): ProductiveCompilerEvidenceV1, TrainedSlotPhaseProfileV1, TrainingCountPriorV1, add_candidate_counts(), add_counts(), aggregate_context_counts(), aggregate_feedback_counts(), append_context_pair() (+43 more)
+Nodes (50): TrainingCountPriorV1, add_candidate_counts(), add_counts(), aggregate_context_counts(), aggregate_feedback_counts(), append_context_pair(), attach_direct_contradiction(), binding_for_surface() (+42 more)
 
 ### Community 160 - "ManualOutputCommon"
 Cohesion: 0.12
@@ -1893,19 +1881,19 @@ Nodes (39): admit_alignment(), AlignmentCandidateV1, apply_transfer_support_gate
 
 ### Community 161 - "map_original_events"
 Cohesion: 0.08
-Nodes (32): transition_changed_token_count(), aligned_changed_tokens_are_layout_projections(), changed_region(), common_suffix_chars(), composite_typo_verifier_rejects_distant_prefix_collapse(), encode(), exact_transition_id(), has_repeated_letter() (+24 more)
+Nodes (31): aligned_changed_tokens_are_layout_projections(), changed_region(), common_suffix_chars(), composite_typo_verifier_rejects_distant_prefix_collapse(), encode(), exact_transition_id(), has_repeated_letter(), last_word() (+23 more)
 
 ### Community 162 - "main.rs"
 Cohesion: 0.10
-Nodes (32): contextual_fuzzy_pairs(), Item, Iterator, derivational_prefixes(), is_derivational_prefix_fragment(), Item, Iterator, borrowed_bank_matches_every_installed_dictionary_token_and_fingerprint() (+24 more)
+Nodes (32): OnceLock, all_contract_lines_pass(), ArchitectureReceipt, receipt(), ReceiptCheck, String, Vec, borrowed_bank_matches_every_installed_dictionary_token_and_fingerprint() (+24 more)
 
 ### Community 163 - ".from_bytes"
-Cohesion: 0.20
-Nodes (27): candidate_relation_id(), context_signal_from_text(), encode_scene(), encode_scene_for_version(), encode_scene_v1(), encode_scene_v2(), encoder_is_candidate_relative_but_application_independent(), evidence_bucket() (+19 more)
+Cohesion: 0.12
+Nodes (33): candidate_relation_id(), context_signal_from_text(), encode_scene(), encode_scene_for_version(), encode_scene_v1(), encode_scene_v2(), encoder_is_candidate_relative_but_application_independent(), evidence_bucket() (+25 more)
 
 ### Community 164 - "apply_layout_replay"
-Cohesion: 0.07
-Nodes (18): handle_pending_auto_undo(), remember_auto_undo(), Instant, Option, VirtualDevice, WordBuffer, Option, WordBuffer (+10 more)
+Cohesion: 0.05
+Nodes (49): handle_pending_auto_undo(), remember_auto_undo(), Instant, Option, VirtualDevice, WordBuffer, append_reverted_system_apply_learning_log(), append_user_correction_learning_log() (+41 more)
 
 ### Community 165 - "state.rs"
 Cohesion: 0.04
@@ -1920,8 +1908,8 @@ Cohesion: 0.11
 Nodes (25): Infallible, choose_token_consensus(), choose_token_consensus_with_chooser(), choose_token_hybrid(), choose_token_hybrid_with_chooser(), Box, F, Option (+17 more)
 
 ### Community 168 - "LayIbusEngine"
-Cohesion: 0.12
-Nodes (27): GlobalAlloc, Layout, AllocationCounts, boundary_punctuation(), CaseMeasurement, CountingAllocator, DisableAllocationCounting, hex() (+19 more)
+Cohesion: 0.08
+Nodes (45): GlobalAlloc, Layout, build_ru_to_us(), build_us_to_ru(), convert(), convert_ru_to_us_if_warm(), convert_us_to_ru_if_warm(), detect_direction() (+37 more)
 
 ### Community 169 - "Linux input correction research"
 Cohesion: 0.15
@@ -1929,35 +1917,35 @@ Nodes (48): add_keep_lines(), add_nanda_seed_cases(), add_phase_transition_surfa
 
 ### Community 170 - "replacement_tests.rs"
 Cohesion: 0.14
-Nodes (38): decode_lemma(), encode_lemma(), finish_reopened_imported_lemma(), flush_imported_lemma(), flush_lemma(), imported_reduce_and_reopen_preserve_sparse_canonical_refs(), ImportedPendingFormV1, PendingFormV1 (+30 more)
+Nodes (37): decode_lemma(), encode_lemma(), finish_reopened_imported_lemma(), flush_imported_lemma(), flush_lemma(), imported_reduce_and_reopen_preserve_sparse_canonical_refs(), ImportedPendingFormV1, PendingFormV1 (+29 more)
 
 ### Community 171 - "lay_daemon.rs"
-Cohesion: 0.15
-Nodes (21): ActiveDecoderLayout, authority_snapshot_fingerprint_fault_matrix_is_fail_closed(), certify_closed_exact_layout(), closed_case_shape(), closed_ru_profile_certifies_known_english_projection_but_not_russian_source(), exact_authority_snapshot_if_warm(), exact_projected_token(), ExactAuthoritySnapshot (+13 more)
+Cohesion: 0.10
+Nodes (23): ActiveDecoderLayout, authority_snapshot_fingerprint_fault_matrix_is_fail_closed(), certify_closed_exact_layout(), closed_case_shape(), closed_ru_profile_certifies_known_english_projection_but_not_russian_source(), exact_authority_snapshot_if_warm(), exact_projected_token(), ExactAuthoritySnapshot (+15 more)
 
 ### Community 172 - "l4_hidden_state.rs"
-Cohesion: 0.06
-Nodes (55): checksum_and_sha256(), checksum_and_sha256_cover_multiple_identity_chunks(), common_prefix_len(), compact_format_rejects_corruption(), compact_format_roundtrips_variant_slots_multi_lemma_and_utf8_exactly(), compact_runtime_remains_backward_compatible_with_v1(), CompactFormatStats, CompactFormRef (+47 more)
+Cohesion: 0.13
+Nodes (42): checksum_and_sha256(), checksum_and_sha256_cover_multiple_identity_chunks(), common_prefix_len(), compact_format_rejects_corruption(), compact_format_roundtrips_variant_slots_multi_lemma_and_utf8_exactly(), compact_runtime_remains_backward_compatible_with_v1(), CompactFormatStats, CompactFormRef (+34 more)
 
 ### Community 173 - "UsageEvent"
 Cohesion: 0.04
 Nodes (47): 10. Rejected Shortcuts, 11. Implementation Decision, 12.1 Critical diagnosis, 12. Measured V80 Estimator Baseline, 13.1 Predeclared acceptance rules, 13. Lossless Indexed Executor Amendment, 14. Full Semantic Authority Proof And Rejection, 15. Pre-Implementation Surface And Lane Theorem (+39 more)
 
 ### Community 174 - "l3_context_metrics.rs"
-Cohesion: 0.12
-Nodes (5): KeyCallback, KeyCallbackObservation, ObservedCallback, Box, EngineOwner
+Cohesion: 0.24
+Nodes (25): has_forbidden_y_spelling(), is_attested_center_backed_russian_form(), is_backed_adjective_form(), is_backed_clean_reference_form(), is_backed_ka_declension_form(), is_backed_possessive_iy_adjective_form(), is_backed_regular_a_ya_noun_form(), is_backed_regular_o_e_noun_form() (+17 more)
 
 ### Community 175 - "TransitionAudit"
 Cohesion: 0.09
 Nodes (33): ExitCode, append_selected_candidate_reasons(), blocked_unsafe_candidate(), candidate_report_counts_sources_and_bayes_records(), CandidateReport, changes_left_context(), is_final_gate_outcome(), is_slow_output() (+25 more)
 
 ### Community 176 - "check-architecture.sh"
-Cohesion: 0.11
-Nodes (18): ArtifactBytes, completion_retains_decoder_only_prefix_without_hot_terminal(), decoder_reconstructs_training_form_absent_from_terminal_graph(), LexicalPhaseStats, MappedFile, reconstruction_lane_survives_field_frontier_cut(), Box, c_void (+10 more)
+Cohesion: 0.07
+Nodes (46): ArtifactBytes, assert_reconstruction_cache_bounds(), completion_retains_decoder_only_prefix_without_hot_terminal(), concurrent_surface_readers_preserve_fields_during_reconstruction_eviction(), decoder_reconstruction_work_is_shared_across_surface_limits(), decoder_reconstructs_training_form_absent_from_terminal_graph(), decoder_recovers_adjacent_transposition_as_typed_operator(), default_artifact_candidates() (+38 more)
 
 ### Community 177 - ".from_bytes"
-Cohesion: 0.24
-Nodes (16): changed_non_last_word(), checked_delete_range(), core_contains_space(), edit_safety(), insertion_connects_preserved_word_sides(), insertion_point_is_inside_word(), plan_preserves_unchanged_right_context(), replacement_plan_has_valid_cursor() (+8 more)
+Cohesion: 0.16
+Nodes (26): apply_replacement_plan_to_text(), checked_cursor(), plan_text_replacement_with_options(), replacement_plan_matches(), Option, String, tail_chars(), try_apply_replacement_plan_to_text() (+18 more)
 
 ### Community 178 - "preedit.rs"
 Cohesion: 0.11
@@ -1965,15 +1953,11 @@ Nodes (45): calibrated_readout(), calibrated_readout_packaged(), calibrated_read
 
 ### Community 179 - "experiment.py"
 Cohesion: 0.07
-Nodes (53): add_usage_event_count(), add_usage_event_counts(), apply_usage_event_to_cache(), ensure_usage_cache_initialized(), keep_jsonl_tail_bytes(), load_persisted_usage_counts(), FnOnce, set_usage_cache_hot_from_counts() (+45 more)
+Nodes (44): add_usage_event_count(), add_usage_event_counts(), compact_usage_counts_for_persist(), keep_jsonl_tail_bytes(), l2_surface_words_by_usage(), load_persisted_usage_counts(), snapshot_from_usage_events_for_tests(), accepted_fix_creates_negative_trace_for_corrected_away_word_only() (+36 more)
 
 ### Community 180 - "UserLearningCorrection"
 Cohesion: 0.14
-Nodes (27): center_resonance(), context_words_before_last(), drift_anti_wave(), foundation_resonance(), known_surface_mass(), L2WavePeakScore, layout_projection_does_not_receive_a_fixed_source_bonus(), layout_resonance() (+19 more)
-
-### Community 181 - "Row"
-Cohesion: 0.12
-Nodes (11): applicability_distinguishes_inapplicable_from_unknown(), FormIdentityV1, IndependentEvidenceSourceKindV1, LemmaParadigmBindingV1, MorphologyApplicabilityMaskV1, MorphologySlotKeyV1, Display, Formatter (+3 more)
+Nodes (28): center_resonance(), context_words_before_last(), drift_anti_wave(), foundation_resonance(), known_surface_mass(), L2CorrectionPeakContext, L2WavePeakScore, layout_projection_does_not_receive_a_fixed_source_bonus() (+20 more)
 
 ### Community 182 - "precognition.rs"
 Cohesion: 0.10
@@ -1988,16 +1972,16 @@ Cohesion: 0.14
 Nodes (42): append_negative_variants(), append_positive_variants(), classify_russian_surfaces(), command_output(), count_classes(), data_lines(), ensure_parent(), inverse_keyboard_table() (+34 more)
 
 ### Community 185 - "L4PhaseWitnessBank"
-Cohesion: 0.23
-Nodes (21): direct_typed_certificates(), direct_typed_oracle(), L1TypedQueryField, phase7a_schedule_cannot_change_terminal_or_metric_bytes(), phase7a_traversal_matches_independent_dense_oracle_exhaustively(), phase7b_operator_witnesses_emit_exact_typed_certificates(), phase7b_schedule_cannot_change_terminal_or_metric_bytes(), phase7b_traversal_matches_independent_dense_oracle_exhaustively() (+13 more)
+Cohesion: 0.08
+Nodes (71): normalize_lexical_surface(), String, DecoderNode, ClassAccumulator, ClassProof, direct_typed_certificates(), direct_typed_oracle(), is_boundary_punctuation() (+63 more)
 
 ### Community 186 - "l4_active_disambiguation.rs"
-Cohesion: 0.11
-Nodes (26): apply_focus_state(), late_permissions_epoch_cancels_both_force_layout_keys_before_release(), late_permissions_epoch_cancels_idle_word_and_gesture_intent_without_losing_held_keys(), listen_pointer(), overlapping_kde_poll_keeps_word_gesture_and_shared_epoch_but_service_loss_invalidates(), Arc, AtomicU64, Device (+18 more)
+Cohesion: 0.16
+Nodes (21): band_candidate_lemmas(), consensus_code(), find_atom_key(), hamming_masks(), lemma_wave_index_keeps_multimodal_exact_variants(), LemmaWaveMatch, LemmaWaveReadIndex, logarithmic_center_budget() (+13 more)
 
 ### Community 187 - ".forward_queued_typing"
-Cohesion: 0.15
-Nodes (30): actual_snapshot(), before_final_space(), committed_texts(), forwarded_keys(), held_replay_boundary_accepts_actual_word_already_observed_before_space(), held_replay_boundary_cancellation_never_commits_from_a_late_matching_word(), held_replay_boundary_caret_contradiction_cancels_before_late_matching_word(), held_replay_boundary_dispatches_once_then_requires_actual_word_for_source() (+22 more)
+Cohesion: 0.14
+Nodes (32): actual_snapshot(), before_final_space(), committed_texts(), forwarded_keys(), held_replay_boundary_accepts_actual_word_already_observed_before_space(), held_replay_boundary_cancellation_never_commits_from_a_late_matching_word(), held_replay_boundary_caret_contradiction_cancels_before_late_matching_word(), held_replay_boundary_dispatches_once_then_requires_actual_word_for_source() (+24 more)
 
 ### Community 188 - "WaveTrace"
 Cohesion: 0.10
@@ -2009,30 +1993,30 @@ Nodes (47): 1.0.73 Firefox actual-text notification route, Activation and Alt ca
 
 ### Community 190 - "balanced_l2_words_by"
 Cohesion: 0.05
-Nodes (58): ProductiveSourceCell, context_mode(), scene_wave(), birth_surfaces(), attach_productive_context_pair_evidence(), CanonicalL1LexicalAnchorV1, CanonicalL2FieldReadout, classify_exact_grounded_geometry() (+50 more)
+Nodes (59): ProductiveSourceCell, scene_wave(), attach_productive_context_pair_evidence(), CanonicalL1LexicalAnchorV1, CanonicalL2FieldReadout, classify_exact_grounded_geometry(), classify_local(), coherence_milli() (+51 more)
 
 ### Community 191 - ".process_pressed_key"
-Cohesion: 0.14
-Nodes (21): exact_replay_preserves_the_observed_prefix_and_autocomplete_tail(), exact_replay_reencodes_one_acknowledged_space_without_normalizing_other_suffixes(), exact_replay_rejects_a_stale_or_misclassified_lease(), exact_replay_rejects_long_batches_before_layout_or_text_mutation(), exact_replay_rejects_non_space_trailing_whitespace_before_layout(), ExactImeCleanupState, ExactImeHandoffCleanup, execute_exact_ime_tail_replay() (+13 more)
+Cohesion: 0.06
+Nodes (47): c_int, Args, handle_force_layout_hotkey(), Option, VirtualDevice, WordBuffer, prepare_uinput_output(), VirtualDevice (+39 more)
 
 ### Community 192 - "Double Shift вместо ручного удаления: локальный помощник раскладки для Linux"
-Cohesion: 0.05
-Nodes (55): cell_emits_top_k_modes(), class_bits(), coherence(), NandaCell32, Option, Self, sparse_mode_index(), SymbolStimulus (+47 more)
+Cohesion: 0.15
+Nodes (23): decode_completed_tail(), DecodedCompletedTail, build_input_gate_decoded_tail(), decode_input_gate_tail(), Option, DecoderEditPlan, Option, Self (+15 more)
 
 ### Community 193 - "Double Shift вместо ручного удаления: локальный помощник раскладки для Linux"
 Cohesion: 0.12
-Nodes (20): alias(), certificate(), conflicting_same_surface_certificates_fail_closed(), exact_candidate(), L2CandidateLattice, lattice(), lattice_with_profile(), ordinary_competitor_count_cannot_evict_retained_exact_candidate() (+12 more)
+Nodes (22): decision_label(), CorrectionResolution, alias(), certificate(), conflicting_same_surface_certificates_fail_closed(), exact_candidate(), L2CandidateLattice, lattice() (+14 more)
 
 ### Community 194 - "check-lay-audit-50.sh"
-Cohesion: 0.05
-Nodes (60): apply_feedback_overlay(), build_feedback_corpus(), compile_context_phase(), compile_context_phase_delta_reader_with_projection_base(), compile_context_phase_reader(), compile_context_phase_reader_with_projection_base(), compile_context_phase_reader_with_surface_field(), compile_context_phase_reader_with_surface_field_and_schema() (+52 more)
+Cohesion: 0.04
+Nodes (62): apply_feedback_overlay(), build_feedback_corpus(), compile_context_phase(), compile_context_phase_delta_reader_with_projection_base(), compile_context_phase_reader(), compile_context_phase_reader_with_projection_base(), compile_context_phase_reader_with_surface_field(), compile_context_phase_reader_with_surface_field_and_schema() (+54 more)
 
 ### Community 195 - "completed_word.rs"
 Cohesion: 0.12
 Nodes (28): BoundaryKindV1, decode_boundary(), decode_punctuation(), directional_scene_key(), empty_scene_is_sixty_zero_cells(), encode_scene_wave(), L2LocalSceneV1, LocalTokenObservationV1 (+20 more)
 
 ### Community 196 - "RuntimeL2Package"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (23): gnome_keeps_accepted_inline_attributes_across_a_kde_round_trip(), parses_ibus_text_surrounding_text(), attribute_geometry(), append_hint_attributes(), empty(), hint(), HintStyle, ibus_attribute() (+15 more)
 
 ### Community 197 - "ime_candidate_readout.rs"
@@ -2045,7 +2029,7 @@ Nodes (37): absolute_path(), acquire_manifest_write_lock(), admit_delta(), admit
 
 ### Community 199 - "String"
 Cohesion: 0.10
-Nodes (23): canonical_geometry_label(), canonical_label(), canonical_language_label(), canonical_layout_label(), char_script_family(), KeyboardGeometryId, LanguageId, LanguageSceneIdentity (+15 more)
+Nodes (22): canonical_geometry_label(), canonical_label(), canonical_language_label(), canonical_layout_label(), char_script_family(), KeyboardGeometryId, LanguageId, LanguageSceneIdentity (+14 more)
 
 ### Community 200 - "DirtyLogPair"
 Cohesion: 0.05
@@ -2057,10 +2041,10 @@ Nodes (29): Capability, err(), Input, is_x11_session(), open(), Output, own_hier
 
 ### Community 202 - "run_runtime_smoke.py"
 Cohesion: 0.04
-Nodes (90): handle_double_shift(), ManualCorrectionDispatchPlan, ManualCorrectionInputIsolation, ManualCorrectionRequest, Device, Option, VirtualDevice, WordBuffer (+82 more)
+Nodes (86): decide_physical_layout_replay(), handle_double_shift(), ordinary_double_shift_is_exact_replay_without_smart_replacement(), ManualCorrectionDispatchPlan, ManualCorrectionInputIsolation, ManualCorrectionRequest, Device, Option (+78 more)
 
 ### Community 203 - "focus_guard.rs"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (36): fitted_evidence_model(), CountEvidenceV1, extract_feature_vector(), feature_order(), FeatureVectorV1, fit_evidence_model(), FittedEvidenceModelV1, fixed_point_polarity_subtracts_only_explicit_negative_features() (+28 more)
 
 ### Community 204 - "PhysicalInputGrab"
@@ -2069,27 +2053,27 @@ Nodes (19): common_prefix_char_len(), confident_boundary_split_pair(), confident
 
 ### Community 205 - "NANDA Wave Architecture"
 Cohesion: 0.08
-Nodes (69): seed(), L1RestorationHostStats, admit_l11_service_artifact(), admitted_proof_verdict(), authoritative_restore_surface(), complete_quality_class(), complete_quality_proof_contract(), default_l11_model_dir() (+61 more)
+Nodes (67): seed(), admit_l11_service_artifact(), admitted_proof_verdict(), authoritative_restore_surface(), complete_quality_class(), complete_quality_proof_contract(), default_l11_model_dir(), default_l11_socket_path() (+59 more)
 
 ### Community 206 - "Форма Хабра"
 Cohesion: 0.05
 Nodes (37): 2026-10-24 Correction of the upper-address-bar interpretation, 2026-10-24 — key-time native Space preparation experiment, 2026-10-24 — key-time trial rejected; retained2100 restored, 2026-10-24 Omnibox notification-arm experiment (source RED pending), 2026-10-24 — release96 source gate and explicit native limits, 2026-10-24 Space producer installed trial and native diagnostic recovery, Active work — 2026-10-24: resolve the remaining36 FAIL, Actual late separator transition and full erasure result — 2026-10-25 (+29 more)
 
 ### Community 207 - "install.sh"
-Cohesion: 0.06
-Nodes (35): 2026-10-21 13:49 UTC — installed candidate, physical failures retained, 2026-10-21 14:02 UTC — terminal observation domain and opaque view, 2026-10-21 14:34 UTC — current-terminal qualification before manual admission, 2026-10-21 15:11 UTC — installed terminal proof; exact-replay activation race, 2026-10-21 19:43 UTC — stock Chrome replay loses its owner mid-erasure, 2026-10-21 21:36 UTC — v36 native replay re-enters owned preedit, 2026-10-21 — current Konsole dispatch and uniform hint background, 2026-10-21 — desktop separation agreement and ordinary Shift diagnosis (+27 more)
+Cohesion: 0.07
+Nodes (27): 2026-10-21 13:49 UTC — installed candidate, physical failures retained, 2026-10-21 14:02 UTC — terminal observation domain and opaque view, 2026-10-21 14:34 UTC — current-terminal qualification before manual admission, 2026-10-21 15:11 UTC — installed terminal proof; exact-replay activation race, 2026-10-21 19:43 UTC — stock Chrome replay loses its owner mid-erasure, 2026-10-21 — current Konsole dispatch and uniform hint background, 2026-10-21 — desktop separation agreement and ordinary Shift diagnosis, 2026-10-22T04:55:30.519513+00:00 — v62 causal settlement identity RED (+19 more)
 
 ### Community 208 - "lay-runtime-control.sh"
-Cohesion: 0.12
-Nodes (39): OptionReading, MorphologySlotIdentity, MorphologySlotIdentityDomain, AgreementOrder, boundary(), bounded_surface(), choose(), is_personal() (+31 more)
+Cohesion: 0.11
+Nodes (42): OptionReading, MorphologySlotIdentity, MorphologySlotIdentityDomain, morphology_slot_identities_for_surface(), Vec, AgreementOrder, boundary(), bounded_surface() (+34 more)
 
 ### Community 209 - "architecture_contract.rs"
-Cohesion: 0.07
-Nodes (57): center_iteration(), center_iteration_order_cannot_change_oracle_bytes(), CenterIteration, dense_oracle(), dense_oracle_with_iteration(), DenseOracleReport, dependencies(), DependencyKind (+49 more)
+Cohesion: 0.08
+Nodes (14): CompactPackageView, Option, CompetitionEdge, FormCenterRef, L2FieldPackage, LemmaCenter, LocalContextMode, MorphBinding (+6 more)
 
 ### Community 210 - "autocorrect_edit_safety"
-Cohesion: 0.11
-Nodes (44): admitted_terminal_late_exact_capability_retains_managed_fallback(), admitted_terminal_late_surrounding_capability_preserves_native_input(), c08_activation_ready_cold_compatibility_reply_preserves_first_letter(), c08_activation_ready_drops_preedit_after_focus_replacement(), c08_activation_ready_drops_preedit_from_replaced_request(), c08_activation_ready_drops_unproven_preedit(), c08_activation_ready_ingress_race_before_install(), c08_activation_ready_ingress_race_with_early_install_attempt() (+36 more)
+Cohesion: 0.09
+Nodes (52): admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion(), admitted_terminal_late_exact_capability_retains_managed_fallback(), admitted_terminal_late_surrounding_capability_preserves_native_input(), admitted_terminal_with_stock_caps_passes_letters_without_document_preedit(), c08_activation_ready_cold_compatibility_reply_preserves_first_letter(), c08_activation_ready_drops_preedit_after_focus_replacement(), c08_activation_ready_drops_preedit_from_replaced_request(), c08_activation_ready_drops_unproven_preedit() (+44 more)
 
 ### Community 211 - "format.rs"
 Cohesion: 0.05
@@ -2104,8 +2088,8 @@ Cohesion: 0.26
 Nodes (20): build_virtual_keyboard(), double_alt(), double_shift(), double_shift_enter(), double_shift_fast(), double_shift_with_hold(), emit_key(), extra_fast_lshift_taps() (+12 more)
 
 ### Community 214 - ".run"
-Cohesion: 0.21
-Nodes (10): BoundInverse, CaseMismatch, InverseCase, RuntimeError, Read-only feedback observation for one private IBus inverse case.  This module n, Missing or contradictory evidence must stop dependent proof cases., Separate real text-key presses from fixture readiness/control events., Check requested geometry as well as the client's clamped projection. (+2 more)
+Cohesion: 0.16
+Nodes (11): TerminalClient, BoundInverse, CaseMismatch, InverseCase, RuntimeError, Read-only feedback observation for one private IBus inverse case.  This module n, Missing or contradictory evidence must stop dependent proof cases., Separate real text-key presses from fixture readiness/control events. (+3 more)
 
 ### Community 215 - "live_field.rs"
 Cohesion: 0.06
@@ -2125,7 +2109,7 @@ Nodes (40): add_live_file(), add_live_learning(), append_live_phase_entries(), a
 
 ### Community 219 - "correct_wrong_layout_ascii_phrase"
 Cohesion: 0.07
-Nodes (8): LiveCompletionCandidate, PhraseForecastCandidate, Option, Result, String, TypingCpuOptions, Vec, TypingCpu
+Nodes (7): PhraseForecastCandidate, Option, Result, String, TypingCpuOptions, Vec, TypingCpu
 
 ### Community 220 - "key_decode.rs"
 Cohesion: 0.05
@@ -2133,11 +2117,11 @@ Nodes (40): 10. Promotion Gates, 11. Build, Deployment, and Rollback, 12. Curren
 
 ### Community 221 - "key_decode.rs"
 Cohesion: 0.07
-Nodes (81): ExactV13LoadResult, OnceLock, ProductiveV1LoadResult, audit_productive_anchor_recovery_v1(), cached_surface_has_imported_binding(), canonical_form_contains_surface(), canonical_l2_status(), clear_productive_runtime_dependents() (+73 more)
+Nodes (79): ExactV13LoadResult, ProductiveV1LoadResult, audit_productive_anchor_recovery_v1(), cached_surface_has_imported_binding(), canonical_form_contains_surface(), canonical_l2_status(), clear_productive_runtime_dependents(), compact_canonical_l2_package() (+71 more)
 
 ### Community 222 - "EditAction"
-Cohesion: 0.09
-Nodes (45): BorrowedFd, ConnectionCredentials, td120_test_atomic_capability(), engine(), envelope(), isolated_p2p_bridge(), isolated_p2p_bridge_configured(), IsolatedBridge (+37 more)
+Cohesion: 0.12
+Nodes (39): td120_test_atomic_capability(), engine(), envelope(), isolated_p2p_bridge(), isolated_p2p_bridge_configured(), IsolatedBridge, legacy_replay_suppression_survives_only_the_live_controlled_layout_handoff(), observed_engine_rpc_client_timeout_does_not_cancel_backend_read() (+31 more)
 
 ### Community 223 - "UserLearningCorrection"
 Cohesion: 0.09
@@ -2145,7 +2129,7 @@ Nodes (75): CompactDepth0Views, as_u32(), atom_bytes(), checksum(), Counts, deco
 
 ### Community 224 - "profile_tests.rs"
 Cohesion: 0.03
-Nodes (56): Cause and minimal repair, Completed native replay: restored repeated Double Shift, Evidence, Limits and retained failures, Double Shift: задержка и проверка оптимизации — 15 октября 2026, Double Shift latency: facts and minimal optimization options, Measured stage localization and bounded candidate, Next bounded experiment (+48 more)
+Nodes (67): Cause and minimal repair, Completed native replay: restored repeated Double Shift, Evidence, Limits and retained failures, Double Shift: задержка и проверка оптимизации — 15 октября 2026, Double Shift latency: facts and minimal optimization options, Measured stage localization and bounded candidate, Next bounded experiment (+59 more)
 
 ### Community 225 - "PhaseRuntime"
 Cohesion: 0.05
@@ -2156,28 +2140,28 @@ Cohesion: 0.05
 Nodes (39): 0. Зафиксировать Baseline, 10. Release Target 1.0.19: process refresh and exact rollback learning, 11. L1.1 -> L2 Generative Morphology Closure, 12. V63 Productive Morphology Decision Point, 13. V64 Surface-Basin Decision Point, 14. V65 Anchor-Recovery Decision Point, 15. V66 Frozen-H and Bounded-Recovery Decision Point, 16.1 Measured result, 2026-08-12 (+31 more)
 
 ### Community 227 - "Optional multi-tap Shift scope"
-Cohesion: 0.15
-Nodes (18): derive_l4_goal_state_trace(), derive_l4_scene_state(), goal_state_trace_with_memory(), is_command_like(), l4_goal_state_reads_corpus_memory_without_applying_text(), l4_scene_suggests_russian_typing_context(), l4_scene_waits_on_short_technical_context(), L4AllowedAction (+10 more)
+Cohesion: 0.13
+Nodes (3): snapshot_exactly_bounds_strict_token_prefix(), snapshot_exactly_bounds_token(), snapshot_has_transient_zero_width_boundary()
 
 ### Community 228 - "format.rs"
-Cohesion: 0.11
-Nodes (55): aggregate_restoration(), AmbiguityAuthorityDiagnostic, canonical_heldout(), ClassMetrics, CleanMissDiagnostic, CompositeClassMetrics, CompositeEvaluation, CompositeMissDiagnostic (+47 more)
+Cohesion: 0.13
+Nodes (15): CandidateEvidenceDiagnostic, ClassQuality, CleanQuality, ImplicitActivationDiagnostic, LossDiagnostic, QualityShard, ratio_at_least(), ratio_strictly_above() (+7 more)
 
 ### Community 229 - "correction_memory_runtime.rs"
-Cohesion: 0.08
-Nodes (63): call_ime_noarg(), call_ping(), can_replace_committed_tail(), cancel_exact_manual_toggle_handoff_v2(), cancel_exact_manual_toggle_suppression_v2(), capture_committed_tail_replay(), capture_delegated_tail_lease(), client_reads_fresh_rpc_and_propagates_backend_error_and_disconnect() (+55 more)
+Cohesion: 0.07
+Nodes (67): await_same_gesture_exact_receipt(), call_ime_noarg(), call_ping(), can_replace_committed_tail(), cancel_exact_manual_toggle_handoff_v2(), cancel_exact_manual_toggle_suppression_v2(), capture_committed_tail_replay(), capture_delegated_tail_lease() (+59 more)
 
 ### Community 230 - "action.rs"
 Cohesion: 0.09
 Nodes (42): buffered_suffix_fingerprint(), DaemonBufferedSuffix, DaemonInputObservation, DaemonMutationLease, DaemonMutationPolicy, DaemonMutationPreflight, DaemonMutationPreflight<'obs, 'buf>, DaemonTextContext (+34 more)
 
 ### Community 231 - "factory.rs"
-Cohesion: 0.22
-Nodes (19): phase7b_queries(), phase7c_queries(), phase7d_certificate_keys(), phase7d_queries(), phase7d_retrieval_lanes(), phase7d_terminal_diagnostic_evidence(), phase7d_terminal_evidence(), Phase7dCertificateEvidence (+11 more)
+Cohesion: 0.12
+Nodes (33): CompletionEditTrace, adjacent_usage_event_is_duplicate(), append_usage_event(), compact_usage_events_if_needed(), compile_usage_feedback_snapshot(), correction_feedback_events_from_jsonl(), correction_feedback_receipts_from_jsonl(), correction_receipt_is_exact_system_revert() (+25 more)
 
 ### Community 232 - "eval.rs"
-Cohesion: 0.15
-Nodes (23): decode_completed_tail(), DecodedCompletedTail, build_input_gate_decoded_tail(), decode_input_gate_tail(), Option, DecoderEditPlan, Option, Self (+15 more)
+Cohesion: 0.21
+Nodes (29): _absolute_path(), build_command(), Dependency, _embedded_directory_args(), _exact_hash(), _exact_keys(), execute(), _fresh_output_path() (+21 more)
 
 ### Community 233 - "Command"
 Cohesion: 0.11
@@ -2196,20 +2180,20 @@ Cohesion: 0.15
 Nodes (27): CrossSceneCompileConfig, Default, CrossSceneCompileReport, collect_observations(), compile_usage_events_path(), compile_usage_events_with_corrections_path(), decode_optional(), decode_required() (+19 more)
 
 ### Community 237 - "add_group"
-Cohesion: 0.11
-Nodes (29): codecs_reject_reserved_unknown_and_partial_records(), decode_records(), DeltaManifestRecordV1, DeltaRecordHeaderRecordV1, encode_records(), EvidencePriorRecordV1, fixed_record_codecs_preserve_normative_widths_and_fields(), FixedRecordV1 (+21 more)
+Cohesion: 0.09
+Nodes (35): codecs_reject_reserved_unknown_and_partial_records(), decode_records(), DeltaManifestRecordV1, DeltaRecordHeaderRecordV1, encode_records(), EvidencePriorRecordV1, expect_width(), fixed_record_codecs_preserve_normative_widths_and_fields() (+27 more)
 
 ### Community 238 - "core_tests.rs"
-Cohesion: 0.09
-Nodes (17): configured_atomic_double_shift_key(), is_accept_completion_with_space_key(), is_key_press(), is_shift_key(), is_text_inert_legacy_release(), has_command_modifier(), has_input_modifier(), has_only_control_modifier() (+9 more)
+Cohesion: 0.15
+Nodes (7): CursorEditOperation, ManualCursorEditReceipt, Option, Self, String, LayIbusEngine, Option
 
 ### Community 239 - "Архитектурный чек-лист lay"
 Cohesion: 0.08
 Nodes (43): classifies_mixed_tail(), classify_token(), ContextToken, keeps_last_context_tokens(), Option, Self, String, Vec (+35 more)
 
 ### Community 240 - "Русские площадки для первой волны"
-Cohesion: 0.05
-Nodes (39): Accepted browser result, 2026-09-23, Affected closure and clean-HEAD harness audit — 2026-09-20, Automatic affected GREEN and architecture state — 2026-09-20, Bounded mechanism and consequence analysis — 2026-09-07, Capability-publication race and ownership retention — 2026-09-20, Chromium owned-preedit acceptance repair — 2026-09-22, Consequence analysis before production code, Controlled RED — 2026-09-20 (+31 more)
+Cohesion: 0.06
+Nodes (33): Accepted browser result, 2026-09-23, Affected closure and clean-HEAD harness audit — 2026-09-20, Automatic affected GREEN and architecture state — 2026-09-20, Capability-publication race and ownership retention — 2026-09-20, Chromium owned-preedit acceptance repair — 2026-09-22, Consequence analysis before production code, Controlled RED — 2026-09-20, Cursor-zero cancellation admission preflight — 2026-09-20 (+25 more)
 
 ### Community 241 - "runtime_warmup_plan"
 Cohesion: 0.05
@@ -2228,20 +2212,20 @@ Cohesion: 0.14
 Nodes (43): main(), assert_runtime(), burst(), capture_chunks(), check(), clear(), cmd(), compact_snapshot() (+35 more)
 
 ### Community 245 - "tray_ui_contract.rs"
-Cohesion: 0.09
-Nodes (47): accept_owned_completion(), assert_observed_owned_space(), commit_owned_space(), compose_and_accept_completion(), compose_and_commit_space(), compose_owned_append_before_caret_echo(), compose_owned_erasure(), compose_owned_word() (+39 more)
+Cohesion: 0.08
+Nodes (56): accept_owned_completion(), assert_observed_owned_space(), commit_owned_space(), compose_and_accept_completion(), compose_and_commit_space(), compose_closed_word_erasure(), compose_owned_append_before_caret_echo(), compose_owned_erasure() (+48 more)
 
 ### Community 246 - "autocorrect_edit_safety"
-Cohesion: 0.14
-Nodes (16): normalize_lexical_surface(), String, L1OverlayMemory, L1RestorationHost, lattice_seed_score(), LatticeSeedRow, memory_seed_rows(), BTreeSet (+8 more)
+Cohesion: 0.15
+Nodes (15): L1OverlayMemory, L1RestorationHost, L1RestorationHostStats, lattice_seed_score(), LatticeSeedRow, memory_seed_rows(), BTreeSet, LexicalGrokkingMemory (+7 more)
 
 ### Community 247 - "choose_token_consensus_with_chooser"
-Cohesion: 0.11
-Nodes (32): assert_reconstruction_cache_bounds(), CachedReconstruction, concurrent_surface_readers_preserve_fields_during_reconstruction_eviction(), decoder_reconstruction_work_is_shared_across_surface_limits(), decoder_recovers_adjacent_transposition_as_typed_operator(), default_artifact_candidates(), default_artifact_path(), default_memory() (+24 more)
+Cohesion: 0.08
+Nodes (22): Lay 1.0.74 TD-125 release evidence, Pre-release evidence inherited from the accepted mechanism, Publication record, Scope, Bounded mechanism and consequence analysis — 2026-09-07, Immediate work, in order, Regression matrix and pitfalls, Required behavior (+14 more)
 
 ### Community 248 - "ManualCorrectionOutputContext"
-Cohesion: 0.19
-Nodes (32): assert_no_edits(), await_barrier(), barrier_checkpoint(), bridge_snapshot(), candidate_pids(), client_snapshot(), current_context_path(), current_engine_name() (+24 more)
+Cohesion: 0.15
+Nodes (37): assert_no_edits(), await_barrier(), barrier_checkpoint(), bridge_snapshot(), candidate_pids(), Client, client_snapshot(), current_context_path() (+29 more)
 
 ### Community 249 - "config_contract.rs"
 Cohesion: 0.23
@@ -2253,19 +2237,19 @@ Nodes (38): append_anchor_atoms(), append_bag_grams(), append_boundary_wave_atom
 
 ### Community 251 - "text_metrics.rs"
 Cohesion: 0.07
-Nodes (49): Arguments, CandidateReadoutRoute, Self, active_typing_safety(), Args, candidate_summary_json(), CandidateRouteArg, compare_candidate_routes() (+41 more)
+Nodes (52): Arguments, resolution_summary_json(), route_name(), CandidateReadoutRoute, Self, active_typing_safety(), Args, candidate_summary_json() (+44 more)
 
 ### Community 252 - "update.sh"
-Cohesion: 0.18
-Nodes (22): arg_value(), candidate_summary_json(), full_user_target(), input_path(), normalized_text(), print_json(), report_json(), resolution_summary_json() (+14 more)
+Cohesion: 0.21
+Nodes (20): arg_value(), candidate_summary_json(), full_user_target(), input_path(), normalized_text(), print_json(), report_json(), resolve_with_route() (+12 more)
 
 ### Community 253 - "Development Notes"
 Cohesion: 0.14
-Nodes (31): authority_proposal(), complete_exact_prefix_reserve_skips_redundant_replacement_readout(), long_surface_completion_needs_grounded_memory(), authorized_l2_single_letter_suffix_reaches_ime_readout(), bounded_readout_preserves_exact_and_corrected_prefix_lanes(), completion(), decision_core_is_the_live_completion_sort_owner(), decision_core_requires_grounding_for_known_prefix_extension() (+23 more)
+Nodes (29): complete_exact_prefix_reserve_skips_redundant_replacement_readout(), authorized_l2_single_letter_suffix_reaches_ime_readout(), bounded_readout_preserves_exact_and_corrected_prefix_lanes(), completion(), decision_core_is_the_live_completion_sort_owner(), decision_core_requires_grounding_for_known_prefix_extension(), ime_projection_preserves_single_core_order_and_deduplicates(), independent_continuation_evidence() (+21 more)
 
 ### Community 254 - "prove_l1_typed_edit_phase"
-Cohesion: 0.14
-Nodes (29): Option, String, TypingCandidate, TypingCandidateDecision, TypingCandidateFamily, TypingCandidateScore, contextual_layout_rule(), experimental_weighted_rule() (+21 more)
+Cohesion: 0.10
+Nodes (39): Option, String, TypingCandidate, TypingCandidateDecision, TypingCandidateFamily, TypingCandidateScore, CandidateEvaluation, evaluate_rule_candidates() (+31 more)
 
 ### Community 255 - "Short posts"
 Cohesion: 0.12
@@ -2273,51 +2257,51 @@ Nodes (29): apply_completed(), ApplyCompletion, cancel(), display_age_is_fresh()
 
 ### Community 256 - "Text Mutation Monopoly Plan"
 Cohesion: 0.12
-Nodes (31): build_status_json(), candidate_stats_json(), CandidateSourceStats, evaluate_deterministic(), l2_surface_memory_json(), l3_context_sample_cases(), l4_state_map_json(), l4_state_map_status_has_contract() (+23 more)
+Nodes (31): build_status_json(), candidate_stats_json(), CandidateSourceStats, l2_surface_memory_json(), l3_context_sample_cases(), l4_state_map_json(), l4_state_map_status_has_contract(), layer_impact_json() (+23 more)
 
 ### Community 257 - "render-publicity-demo.py"
 Cohesion: 0.40
 Nodes (5): FreeTypeFont, Image, draw_frame(), font(), main()
 
 ### Community 258 - "Reconciler"
-Cohesion: 0.09
-Nodes (35): cacheable_word_material_input(), generation_change_discards_old_material(), memoized_bool(), memoized_text(), negative_text_material_is_cached_and_lru_is_bounded(), proposal_and_automatic_substitution_material_have_distinct_keys(), FnOnce, Mutex (+27 more)
+Cohesion: 0.07
+Nodes (52): has_generated_russian_typo_candidate(), has_plausible_russian_typo_candidate(), has_plausible_russian_typo_candidate_uncached(), correct_hard_sign_typo(), correct_hard_sign_typo_uncached(), Option, String, cacheable_word_material_input() (+44 more)
 
 ### Community 259 - "check-gnome-extension-runtime.sh"
 Cohesion: 0.05
-Nodes (95): ascii_lexical_neighbor_cannot_outrank_exact_layout_replacement(), bind_verified_lexical_repair_evidence(), bound_live_l2_material(), cache_only_readout_preserves_complete_gate_and_does_no_work_on_miss(), cached_live_completion_candidates(), cached_live_completion_candidates_for_scene(), clear_last_live_completion_timing(), clear_live_completion_cache() (+87 more)
+Nodes (98): ascii_lexical_neighbor_cannot_outrank_exact_layout_replacement(), authority_proposal(), bind_verified_lexical_repair_evidence(), bound_live_l2_material(), cache_only_readout_preserves_complete_gate_and_does_no_work_on_miss(), cached_live_completion_candidates(), cached_live_completion_candidates_for_scene(), clear_last_live_completion_timing() (+90 more)
 
 ### Community 260 - "candidate_explanation.rs"
-Cohesion: 0.18
-Nodes (32): SourceAnchorV1, apply_arc(), arc_order(), atomic_tokens(), AtomicBuildNodeV1, AtomicTrieTokenV1, can_compact(), compact_action() (+24 more)
+Cohesion: 0.10
+Nodes (53): SourceAnchorV1, advance_arc(), BoundedCandidateV1, candidate_order(), emit_scalar(), form(), resolve_source_offset(), retain_bounded_candidate() (+45 more)
 
 ### Community 261 - "add_group"
-Cohesion: 0.18
+Cohesion: 0.17
 Nodes (34): ambiguity_banks_are_independent_and_reject_false_singletons(), AmbiguityPhaseMemberV1, AmbiguityPhaseSelectionGroupV1, cluster_phase_waves(), deterministic_clustering_rejects_duplicate_empty_modes(), fit_ambiguity_phase_banks(), fit_ranking_phase_bank(), FittedPhaseBankV1 (+26 more)
 
 ### Community 262 - "active_typing_assist_pipeline_for_auto_replace"
-Cohesion: 0.12
-Nodes (29): acquire_update_lock(), cleanup(), elapsed_us(), IncrementalProofReport, IncrementalUpdateReport, invalid_data(), invalid_segment_does_not_publish_or_acknowledge(), Drop (+21 more)
+Cohesion: 0.18
+Nodes (20): acquire_update_lock(), cleanup(), elapsed_us(), IncrementalProofReport, IncrementalUpdateReport, invalid_data(), invalid_segment_does_not_publish_or_acknowledge(), Drop (+12 more)
 
 ### Community 263 - "make_ibus_text"
 Cohesion: 0.17
 Nodes (40): assert_td159_space_pair_actual_unchanged_prefix(), backspace_shortcut_completes_the_existing_layout_contract_once(), backspace_shortcut_default_off_and_modified_keys_keep_ordinary_deletion(), backspace_shortcut_partial_commit_consumes_key_and_retires_authority(), backspace_shortcut_rejects_expired_selection_caret_and_invalid_inverse(), configure_backspace_shortcut(), engine(), install() (+32 more)
 
 ### Community 265 - "attrs.rs"
-Cohesion: 0.09
-Nodes (22): blocked, change, counts, BLOCKED, FAIL, PASS, deferred_selected_text_failures, delivery_routes_changed (+14 more)
+Cohesion: 0.06
+Nodes (35): acceptance, installation_requested, publication_requested, remaining_failures_accepted, selected_text_repair_deferred, update_route, user_accepted, blocked (+27 more)
 
 ### Community 266 - "L3Feedback"
-Cohesion: 0.21
-Nodes (21): advance_arc(), BoundedCandidateV1, candidate_order(), emit_scalar(), form(), resolve_source_offset(), retain_bounded_candidate(), BTreeMap (+13 more)
+Cohesion: 0.18
+Nodes (10): configured_atomic_double_shift_key(), is_accept_completion_with_space_key(), is_key_press(), is_shift_key(), is_text_inert_legacy_release(), has_command_modifier(), has_input_modifier(), has_only_control_modifier() (+2 more)
 
 ### Community 267 - "install-l2-lexical-phase.sh"
 Cohesion: 0.20
 Nodes (28): Read, build_exact_v9_package(), build_fixture(), checksum(), decode(), encode(), is_v9(), load() (+20 more)
 
 ### Community 268 - "layout_kde.rs"
-Cohesion: 0.22
-Nodes (9): BridgeAdmissionError, LayImeBridge, manual_toggle_outcome_from_execution(), Option, Result, String, VisibleTailSource, tail_source_for_authority() (+1 more)
+Cohesion: 0.21
+Nodes (10): ManualToggleAuthority, BridgeAdmissionError, LayImeBridge, manual_toggle_outcome_from_execution(), Option, Result, String, VisibleTailSource (+2 more)
 
 ### Community 269 - "L11SeedSurface"
 Cohesion: 0.10
@@ -2328,8 +2312,8 @@ Cohesion: 0.08
 Nodes (42): activate(), activate_on(), Handoff, Handoff<I>, Io, prepare(), prepare_on(), B (+34 more)
 
 ### Community 271 - "LLMWave Production Contour"
-Cohesion: 0.21
-Nodes (29): _absolute_path(), build_command(), Dependency, _embedded_directory_args(), _exact_hash(), _exact_keys(), execute(), _fresh_output_path() (+21 more)
+Cohesion: 0.08
+Nodes (49): is_cyrillic_letter(), is_plain_cyrillic_technical_source(), is_vowel_bearing_cyrillic_hyphen_token(), correct_ascii_prefix_with_ru_layout_tail(), correct_duplicate_layout_prefix_on_ascii_token(), correct_wrong_layout_ascii_technical_token(), has_clear_ascii_technical_layout_signal(), is_ascii_layout_anchor() (+41 more)
 
 ### Community 272 - "ensure_usage_cache_initialized"
 Cohesion: 0.09
@@ -2348,8 +2332,8 @@ Cohesion: 0.13
 Nodes (28): configure(), main(), configure(), desktop_text(), hint_status(), install_files(), kitty_command_plan(), kitty_command_text() (+20 more)
 
 ### Community 276 - "EntryCapture"
-Cohesion: 0.10
-Nodes (27): deferring_committed_tail_toggle_suppresses_next_boundary_autocorrect(), LayIbusEngine, Future, Option, Result, terminal_committed_tail_double_shift_round_trips_and_preserves_boundary(), terminal_committed_tail_double_shift_uses_one_ime_output_frame(), WordLayoutOrigin (+19 more)
+Cohesion: 0.11
+Nodes (27): Result, String, try_manual_toggle(), active_composition_plan_does_not_append_separator(), committed_tail_plan_does_not_invent_missing_initial_letter(), committed_tail_plan_is_exact_layout_projection(), committed_tail_plan_keeps_internal_layout_symbol_in_the_token(), committed_tail_plan_preserves_separator() (+19 more)
 
 ### Community 277 - "private_file.rs"
 Cohesion: 0.18
@@ -2360,20 +2344,20 @@ Cohesion: 0.16
 Nodes (35): apply_context_recurrence_certificate(), CandidateContextEvidence, competing_one_edit_recurrences_stay_ambiguous(), constructive_interference(), context_certificate_report(), context_evidence(), context_preserving_next_token(), ContextCertificate (+27 more)
 
 ### Community 279 - "desktop_tests.rs"
-Cohesion: 0.10
-Nodes (23): BoundarySlot, encode_boundary_atom(), encode_short_token_identity_atom(), EncodedSurfaceField, encoder_owns_symbols_and_atoms_together(), lower_token_chars(), normalize_surface_token(), FnMut (+15 more)
+Cohesion: 0.09
+Nodes (26): BoundarySlot, encode_boundary_atom(), encode_short_token_identity_atom(), EncodedSurfaceField, encoder_owns_symbols_and_atoms_together(), lower_token_chars(), normalize_surface_token(), FnMut (+18 more)
 
 ### Community 280 - "LayoutBackend"
 Cohesion: 0.17
 Nodes (3): ImeClientConsumerTest, InverseFeedbackCaseTests, Exercise the real driver class without starting its private processes.
 
 ### Community 281 - "graphify reference: add a URL and watch a folder"
-Cohesion: 0.11
-Nodes (37): compile_test_sidecar(), Duration, RuntimeL2Package, search_typed_peaks(), search_typed_peaks_banded_oracle(), search_typed_peaks_full_row(), search_typed_peaks_with_kernel(), search_typed_peaks_with_schedule() (+29 more)
+Cohesion: 0.12
+Nodes (11): applicability_distinguishes_inapplicable_from_unknown(), FormIdentityV1, IndependentEvidenceSourceKindV1, LemmaParadigmBindingV1, MorphologyApplicabilityMaskV1, MorphologySlotKeyV1, Display, Formatter (+3 more)
 
 ### Community 282 - "graphify reference: commit hook and native CLAUDE.md integration"
-Cohesion: 0.14
-Nodes (30): center_contains(), adjective_form_suffixes(), adjective_lemma_endings(), attested_verb_relations(), ka_oblique_suffixes(), parse_verb_form_ending(), possessive_suffixes(), Item (+22 more)
+Cohesion: 0.06
+Nodes (50): data_lines(), Item, Iterator, contextual_fuzzy_pairs(), correct_contextual_fuzzy_pair(), Item, Iterator, Option (+42 more)
 
 ### Community 283 - "graphify reference: incremental update and cluster-only"
 Cohesion: 0.06
@@ -2392,20 +2376,16 @@ Cohesion: 0.12
 Nodes (15): AtomicEffectBuilder, canonicalizes_delete_commit_and_hide(), owned_structure(), PendingPreedit, refuses_forward_or_delete_without_commit(), AtomicProposal, Connection, Default (+7 more)
 
 ### Community 289 - "layout_switch_policy.rs"
-Cohesion: 0.28
-Nodes (15): clean_environment(), ExecutionError, failure_block(), parse_statuses(), partition_selected(), performance_test_succeeded(), PerformanceAssertionError, Path (+7 more)
+Cohesion: 0.14
+Nodes (15): ReverseParityMetrics, candidate_fingerprint(), evaluate_settlement_case(), ExactSettlementResult, fingerprints_equal(), LexicalGrokkingMemory, Result, Self (+7 more)
 
 ### Community 290 - "graphify reference: GitHub clone and cross-repo merge"
-Cohesion: 0.19
-Nodes (10): active_window(), pid(), KeyCode, Option, Result, RustConnection, Self, Target (+2 more)
+Cohesion: 0.09
+Nodes (14): Protocol, active_window(), pid(), KeyCode, Option, Result, RustConnection, Self (+6 more)
 
 ### Community 291 - "graphify reference: transcribe video and audio"
-Cohesion: 0.12
-Nodes (43): build_trace_record(), CellTraceCandidate, CellTraceCell, CellTraceMode, CellTracePattern, CellTraceRecord, decision_kind(), l3_role() (+35 more)
-
-### Community 292 - "Two-word model evaluation"
-Cohesion: 0.04
-Nodes (3): Execute the actual shell/inline Python with only HTTP substituted., Use Git's own archive format. Substitute HTTPS only at the opener., UpdateMenuTests
+Cohesion: 0.06
+Nodes (83): append_trace(), append_trace_nonblocking(), CellScore, CellScoreboard, compact_trace_if_needed(), home_path(), load_recent_traces(), load_scoreboard() (+75 more)
 
 ### Community 293 - "Two-word model evaluation"
 Cohesion: 0.20
@@ -2432,8 +2412,8 @@ Cohesion: 0.19
 Nodes (19): append_detail(), binary_identity(), choose_dialog_command(), ensure_binary(), indent(), main(), prepare_evidence_root(), Path (+11 more)
 
 ### Community 299 - "NANDA Wave / клеточный мозг"
-Cohesion: 0.11
-Nodes (45): competing_operator_consensus_classes_abstain(), context_relation_can_resolve_without_a_word_rule(), hypothesis(), HypothesisClass, independent_operator_consensus_resolves_one_semantic_class(), L4ActiveHypothesis, L4ActiveResolutionStatus, L4ResolutionCertificate (+37 more)
+Cohesion: 0.18
+Nodes (31): competing_operator_consensus_classes_abstain(), context_relation_can_resolve_without_a_word_rule(), hypothesis(), HypothesisClass, independent_operator_consensus_resolves_one_semantic_class(), L4ActiveHypothesis, L4ActiveResolutionStatus, L4ResolutionCertificate (+23 more)
 
 ### Community 300 - "decode_ascii_tail"
 Cohesion: 0.27
@@ -2448,24 +2428,24 @@ Cohesion: 0.11
 Nodes (34): install_exact_lease(), assert_uncapped_legacy_native_space_no_edit(), kde_terminal_enter_after_late_qualification_ends_only_the_committed_line(), kde_terminal_enter_preserves_rejected_text_but_never_replays_a_late_clear_failure(), legacy_engine(), observed_literal_prefix_keeps_desktop_presentation_isolated(), press(), LayIbusEngine (+26 more)
 
 ### Community 303 - "live_log.rs"
-Cohesion: 0.15
-Nodes (32): artifact_map(), known_failures_for_lanes(), main(), PerformanceLaneError, prepare(), Any, BaseException, Namespace (+24 more)
+Cohesion: 0.11
+Nodes (49): main(), Path, run(), select_rows(), artifact_map(), known_failures_for_lanes(), main(), prepare() (+41 more)
 
 ### Community 304 - ".trace_key"
 Cohesion: 0.11
 Nodes (15): current_suffix_style(), geometry_waits_for_actual_text_without_resampling_privacy_or_transport_errors(), is_firefox_process(), LayIbusEngine, read_ready_geometry(), Connection, Instant, NativeResult (+7 more)
 
 ### Community 305 - "Lay menu and settings architecture"
-Cohesion: 0.17
-Nodes (20): dependencies(), digest(), environment(), Evidence, fingerprint(), inputs(), invalidate(), publish() (+12 more)
+Cohesion: 0.19
+Nodes (18): dependencies(), digest(), environment(), Evidence, fingerprint(), inputs(), invalidate(), publish() (+10 more)
 
 ### Community 306 - "AGENTS.md"
 Cohesion: 0.12
 Nodes (7): bundle(), call(), Evidence integrity tests; no input, desktop services or external packages., ReceiptTests, reply(), timing_bundle(), WireTests
 
 ### Community 307 - "extraction-spec.md"
-Cohesion: 0.19
-Nodes (18): default_package_path(), now_millis(), package_stamp(), PackageStamp, pair_readout(), PairReadout, profile_key_for_package(), refresh_if_due() (+10 more)
+Cohesion: 0.16
+Nodes (12): committed_tail_external_observation(), CommittedTailExternalObservation, CommittedTailReplaceRequest, daemon_bridge_request_is_not_confused_with_ime_sources(), exact_layout_return_changes_mode_but_still_requires_the_final_field(), ime_auto_undo_request_keeps_recorded_undo_transition(), ime_manual_toggle_request_keeps_ime_committed_tail_source(), LayoutPostconditionOwner (+4 more)
 
 ### Community 308 - "EnvGuard"
 Cohesion: 0.23
@@ -2477,7 +2457,7 @@ Nodes (26): AuthorityScopeV1, canonical_record_payload(), coefficient_and_calibr
 
 ### Community 310 - "dev-reload.sh"
 Cohesion: 0.05
-Nodes (113): AntiRelation, PhaseMass, accumulate_forward_scores(), AmbiguityCalibrationSamples, anchor_sequence(), anti_relation_order(), AntiSearchStats, atom_couplings() (+105 more)
+Nodes (111): AntiRelation, PhaseMass, accumulate_forward_scores(), AmbiguityCalibrationSamples, anchor_sequence(), anti_relation_order(), AntiSearchStats, atom_couplings() (+103 more)
 
 ### Community 311 - "tproger-pitch-ru.md"
 Cohesion: 0.21
@@ -2485,7 +2465,7 @@ Nodes (15): char_ngrams(), Lang, HashMap, I, Self, String, Vec, is_word_char() (
 
 ### Community 312 - "install-extension.sh"
 Cohesion: 0.06
-Nodes (87): PhaseOperator, PhaseProofReports, anti_center_repels_same_operator_near_miss(), append_lexical_authority_atoms(), append_projection_atoms(), candidate_matches_operator(), causal_phase_atom(), collect_lexical_pair_reports() (+79 more)
+Nodes (86): PhaseOperator, PhaseProofReports, anti_center_repels_same_operator_near_miss(), append_lexical_authority_atoms(), append_projection_atoms(), candidate_matches_operator(), causal_phase_atom(), collect_lexical_pair_reports() (+78 more)
 
 ### Community 313 - "eval.rs"
 Cohesion: 0.20
@@ -2495,45 +2475,53 @@ Nodes (22): committed_tail(), observe_row(), ObservedRow, OracleRow, parse_bool(
 Cohesion: 0.06
 Nodes (31): Additional installed terminal-command acceptance — 2026-10-05, Bounded material control and first full-source failure, Bounded Reset-candidate diagnostic preparation, Completion context pilot before new scoring code, Connected empty-Reset source experiments, Consequences and invariant boundaries before production edits, Contextual completion release preflight — 2026-10-05, Controlled witness and repair — 2026-10-05 (+23 more)
 
+### Community 315 - "time.rs"
+Cohesion: 0.15
+Nodes (15): LayPreferences, app, settingsId(), createSettingsPage(), runStatusCommand(), runtimeStatus(), FORCE_KEY_OPTIONS, INPUT_MODE_OPTIONS (+7 more)
+
 ### Community 316 - "desktop_probe.rs"
 Cohesion: 0.21
 Nodes (20): command_exists(), Result, String, run_command_capture(), detect_auto_backend_hint(), find_qdbus_command(), layout_ids(), layout_index() (+12 more)
 
 ### Community 317 - "canonical_l1_l2.rs"
-Cohesion: 0.24
-Nodes (25): has_forbidden_y_spelling(), is_attested_center_backed_russian_form(), is_backed_adjective_form(), is_backed_clean_reference_form(), is_backed_ka_declension_form(), is_backed_possessive_iy_adjective_form(), is_backed_regular_a_ya_noun_form(), is_backed_regular_o_e_noun_form() (+17 more)
+Cohesion: 0.09
+Nodes (20): Captured failure and first failed transition, Complete source gate and independent review, Consequence analysis before production edit, Minimal implementation and focused proof, Minimal TDD and verification, Options and selected minimum, Published source and matching changed-byte candidate, Stop conditions and deferred scope (+12 more)
 
 ### Community 318 - "correct_contextual_fuzzy_pair"
 Cohesion: 0.14
-Nodes (11): await_same_gesture_exact_receipt(), late_exact_receipt_stays_within_one_physical_gesture(), FnMut, Result, String, try_manual_toggle(), ime_manual_toggle_outcome_keeps_legacy_wire_format_at_the_boundary(), ime_manual_toggle_v3_keeps_delegation_distinct_and_rejects_malformed_status() (+3 more)
+Nodes (8): OnceCell, AdmissionLexicalFacts<'a>, AdmissionLexicalFactSnapshot, AdmissionWordFacts, Option, Self, String, configured_admission_fact_reuse()
 
 ### Community 319 - "correction_tests.rs"
-Cohesion: 0.19
-Nodes (20): kwin_owner(), Observation, Pending, RawWindow, read(), read_with_deadline(), ReadError, rpc() (+12 more)
+Cohesion: 0.25
+Nodes (19): Cleanup, Client, kwin_owner(), Observation, read(), read_with_deadline(), ReadError, rpc() (+11 more)
 
 ### Community 320 - "handle_enter_autocorrect"
 Cohesion: 0.32
 Nodes (19): AnalysisError, analyze(), delayed_fallback_edits(), frame_key(), integer_field(), latency_summary(), load_json(), load_trace() (+11 more)
 
 ### Community 321 - "DecoderNode"
-Cohesion: 0.13
-Nodes (16): Ok, ResponseDispatchNotifier, FragmentLetterRelease, KeyEventReply, LayIbusEngine, ReplyBoundFragment, Instant, LayIbusEngine (+8 more)
+Cohesion: 0.08
+Nodes (21): Ok, ResponseDispatchNotifier, KeyEventReply, LayIbusEngine, ReplyBoundFragment, Instant, LayIbusEngine, Option (+13 more)
 
 ### Community 322 - "x11_layout_tests.rs"
-Cohesion: 0.20
-Nodes (26): count_verified_records(), event(), external_sort_is_bounded_deduplicated_and_input_order_deterministic(), external_sort_uses_canonical_lexical_order_not_length_prefixed_wire_order(), external_sort_verified_spool(), external_sort_verified_spool_with_workers(), ExternalSpoolSortConfigV1, merge_all_runs() (+18 more)
+Cohesion: 0.19
+Nodes (28): TypedEventSpoolManifestV1, TypedEventSpoolShardV1, count_verified_records(), event(), external_sort_is_bounded_deduplicated_and_input_order_deterministic(), external_sort_uses_canonical_lexical_order_not_length_prefixed_wire_order(), external_sort_verified_spool(), external_sort_verified_spool_with_workers() (+20 more)
 
 ### Community 323 - "decode_ascii_tail"
-Cohesion: 0.11
-Nodes (11): ManualToggleAuthority, cancel_exact_manual_toggle_handoff_state(), LayIbusEngine, Self, TextTargetCapabilityFacts, TextTargetDecision, TextTargetDecisionReason, TextTargetEditRoute (+3 more)
+Cohesion: 0.12
+Nodes (10): cancel_exact_manual_toggle_handoff_state(), LayIbusEngine, Self, TextTargetCapabilityFacts, TextTargetDecision, TextTargetDecisionReason, TextTargetEditRoute, WindowInteraction (+2 more)
 
 ### Community 324 - "__init__.py"
 Cohesion: 0.07
-Nodes (41): l2_surface_candidate_cannot_apply_left_context_rewrite(), l2_surface_single_letter_repair_from_dirty_surface_can_apply(), td007_current_l2_missing_letter_without_target_authority_is_suggestion_only(), candidate_admission(), gate_candidate_with_origin(), boundary_shift_tail_pair_full_text_is_eligible(), exact_short_layout_projection_to_known_english_center_is_eligible(), l2_cannot_delete_a_known_inflection_without_context_authority() (+33 more)
+Nodes (43): l2_surface_candidate_cannot_apply_left_context_rewrite(), l2_surface_single_letter_repair_from_dirty_surface_can_apply(), td007_current_l2_missing_letter_without_target_authority_is_suggestion_only(), candidate_admission(), gate_candidate_with_origin(), AdmissionFixture, boundary_shift_tail_pair_full_text_is_eligible(), exact_short_layout_projection_to_known_english_center_is_eligible() (+35 more)
 
 ### Community 325 - "scoped_tail.rs"
 Cohesion: 0.08
 Nodes (6): CargoGuardResourceTests, CombinedReleaseTests, CompletedProcess, Use the real entrypoints, recording each expensive child instead of compiling., ResourceEntrypointContractTests, ResourceGuardTests
+
+### Community 326 - "cases.py"
+Cohesion: 0.21
+Nodes (17): canonical_l1_l2_report_keeps_short_words_visible(), canonical_l1_l2_shadow_report(), canonical_l2_candidate_report(), canonical_l2_candidate_report_with_memory(), canonical_l2_candidates_rank_center_mass(), canonical_l2_candidates_use_surface_distance_as_shadow_signal(), canonical_l2_memory(), CanonicalL1L2Probe (+9 more)
 
 ### Community 327 - "mixed_context.rs"
 Cohesion: 0.30
@@ -2552,8 +2540,8 @@ Cohesion: 0.08
 Nodes (12): LayConfig, apply_l2_phase_shadow(), l2_phase_operation(), default_weights_keep_existing_strength(), lattice_phase_apply_is_independent_from_decision_core_experiment(), layer_weights_are_clamped(), phase_apply_enables_phase_shadow(), Default (+4 more)
 
 ### Community 331 - "typo_families.rs"
-Cohesion: 0.13
-Nodes (20): facade_exposes_candidate_scoring(), candidate_tie_breaks_current(), choose_typing_candidate(), rank_typing_candidates(), I, Option, TypingCandidate, TypingCandidateDecision (+12 more)
+Cohesion: 0.14
+Nodes (19): candidate_tie_breaks_current(), choose_typing_candidate(), rank_typing_candidates(), I, Option, TypingCandidate, TypingCandidateDecision, active_personal_rule_outranks_generic_typo_candidate() (+11 more)
 
 ### Community 332 - "String"
 Cohesion: 0.18
@@ -2568,12 +2556,12 @@ Cohesion: 0.11
 Nodes (18): Actual readiness PASS; full-buffer fixture correction — 2026-09-07, Causal fixture admission — 2026-09-07, Consequences and limits, Current claim boundary, Current preparation: five-case authority-on successor, not executed, Factory and isolation route, First five-case attempt: namespace setup failure, zero cases, Four cases fixed before harness code (+10 more)
 
 ### Community 335 - "Phase Word Recovery Baseline 0.2.241"
-Cohesion: 0.19
-Nodes (24): ArtifactParts, ArcRecord, ArtifactHeader, CenterRecord, DecoderArcRecord, DecoderStateRecord, NodeRecord, read_arc() (+16 more)
+Cohesion: 0.16
+Nodes (25): ArtifactParts, ArcRecord, ArtifactHeader, CenterRecord, DecoderArcRecord, DecoderStateRecord, NodeRecord, put_u16() (+17 more)
 
 ### Community 336 - "Lay L2 Transition Phase Route"
-Cohesion: 0.24
-Nodes (6): expect_width(), MorphOpcodeV1, ProductiveTrieArcRecordV1, RecordInput<'a>, Result, Self
+Cohesion: 0.15
+Nodes (25): active_composition_gate_text(), active_layout_preserves_known_token(), ActiveCompositionAutocorrectDecision, ActiveCompositionAutocorrectRequest, ActiveCompositionAutocorrectTelemetry, ActiveCompositionEvidence, ActiveCompositionGateConfig, ActiveCompositionGateMetadata (+17 more)
 
 ### Community 337 - "install-l2-transition-phase.sh"
 Cohesion: 0.15
@@ -2608,24 +2596,24 @@ Cohesion: 0.07
 Nodes (27): 10. Projection Admission Gates, 11. Stop Conditions, 12. Ownership and Isolation, 13. Decision Tree, 14. Baseline Evidence, 15. Measured Result, 1. Decision, 2. Why This Follows From Phase 8G (+19 more)
 
 ### Community 346 - "manual_toggle.rs"
-Cohesion: 0.17
-Nodes (17): background_request(), direct_request(), kde_ibus_observation_cannot_overwrite_a_newer_completed_direct_request(), kde_space_layout_stack_uses_its_captured_backend_in_both_directions(), request(), ContextAdmissionAdapter, Option, space_layout_stack_completes_stale_ibus_once_in_both_directions() (+9 more)
+Cohesion: 0.14
+Nodes (17): LayoutIntentToken, background_request(), direct_request(), kde_space_layout_stack_uses_its_captured_backend_in_both_directions(), request(), ContextAdmissionAdapter, Option, space_layout_stack_completes_stale_ibus_once_in_both_directions() (+9 more)
 
 ### Community 347 - "convert"
 Cohesion: 0.14
 Nodes (24): adjacent_swap_position(), bucket_position(), CorrectionReceipt, derives_extra_substitution_and_sparse_omission_geometries(), derives_transposition_without_storing_words(), excludes_layout_and_multiword_receipts(), is_single_word(), keeps_only_repeated_generic_missing_geometry() (+16 more)
 
 ### Community 348 - "phase_proof_json"
-Cohesion: 0.12
-Nodes (21): focused_window_until(), observe_focused_window_until(), Instant, Option, Result, continuity_keeps_window_authority_process_and_wire_format_exact(), native_window_continues(), physical_window_equality_is_symmetric_but_receipt_continuity_is_forward() (+13 more)
+Cohesion: 0.17
+Nodes (16): focused_window_until(), observe_focused_window_until(), Instant, Option, Result, continuity_keeps_window_authority_process_and_wire_format_exact(), native_window_continues(), physical_window_equality_is_symmetric_but_receipt_continuity_is_forward() (+8 more)
 
 ### Community 349 - "apply_word_rule"
-Cohesion: 0.22
-Nodes (20): augmentation_pair_hash(), DamageExample, extend_training_damages(), hybrid_policy_preserves_layout_lane_before_refilling_easy_classes(), push(), push_training_unique(), remove_positions(), BTreeMap (+12 more)
+Cohesion: 0.20
+Nodes (19): default_package_path(), now_millis(), package_stamp(), PackageStamp, pair_readout(), PairReadout, profile_key_for_package(), readout() (+11 more)
 
 ### Community 350 - "handle_enter_autocorrect"
 Cohesion: 0.01
-Nodes (179): Display case in every field, Evidence and counts, KDE Firefox hint geometry: retained native acceptance protocol, Preparation and identity, Readiness and safety, 2026-10-29T21:33:59Z — terminal Double Shift fix installed and native proved, 2026-10-29T22:05:07Z — installed terminal fix and Firefox natural suffix, 2026-10-29T23:06:34Z — next task: strict CI observation binding (+171 more)
+Nodes (180): Display case in every field, Evidence and counts, KDE Firefox hint geometry: retained native acceptance protocol, Preparation and identity, Readiness and safety, 2026-10-29T21:33:59Z — terminal Double Shift fix installed and native proved, 2026-10-29T22:05:07Z — installed terminal fix and Firefox natural suffix, 2026-10-29T23:06:34Z — next task: strict CI observation binding (+172 more)
 
 ### Community 351 - "uninstall.sh"
 Cohesion: 0.05
@@ -2640,8 +2628,8 @@ Cohesion: 0.13
 Nodes (13): AntiPostingBlock, AntiPostingCursor, AntiPostingIndex, AtomBlockRange, compact_cursor_preserves_terminal_order_scores_and_skip_counts(), mask_before(), mask_from(), Option (+5 more)
 
 ### Community 354 - "time.rs"
-Cohesion: 0.25
-Nodes (13): main(), build_receipt(), category(), git(), load_contract(), Path, Predeclared source scope, sealed into the existing remote snapshot.  This is an, required() (+5 more)
+Cohesion: 0.16
+Nodes (28): center_iteration(), center_iteration_order_cannot_change_oracle_bytes(), CenterIteration, dense_oracle(), dense_oracle_with_iteration(), DenseOracleReport, dependencies(), DependencyKind (+20 more)
 
 ### Community 355 - "prove_l1_lexical_grokking_with_policy"
 Cohesion: 0.15
@@ -2652,16 +2640,16 @@ Cohesion: 0.10
 Nodes (22): CompiledSurfaceIndices, anchor_sequence_hash(), compile_surface_indices(), compile_surface_indices_impl(), compile_surface_indices_with_decoded_pool(), birth_atoms_per_channel(), birth_posting_budget(), first_touch_profile_word_count() (+14 more)
 
 ### Community 357 - "LayImpl"
-Cohesion: 0.20
-Nodes (20): EnvGuard, Drop, Option, OsString, Path, Self, append_private_text(), atomic_write_replaces_complete_private_file() (+12 more)
+Cohesion: 0.36
+Nodes (14): append_private_text(), atomic_write_replaces_complete_private_file(), create_private_file_new(), ensure_parent(), lock_private_file(), restrict_file_permissions(), File, Path (+6 more)
 
 ### Community 359 - "rebuild-l4-feedback-memory.sh"
 Cohesion: 0.13
 Nodes (17): HierarchyChange, retain(), Result, is_owned_name(), owned_base(), remove(), ReplayMaster, BTreeSet (+9 more)
 
 ### Community 360 - "LayImeBridge"
-Cohesion: 0.20
-Nodes (13): bounded_context_key(), bounded_context_tokens(), context_evidence_keys(), context_evidence_lanes(), ContextEvidenceLane, ContextEvidenceScope, morphology_evidence_can_back_off_to_the_nearest_observed_neighbor(), morphology_evidence_marks_exact_and_neighbor_lanes_independently() (+5 more)
+Cohesion: 0.19
+Nodes (14): bounded_context_key(), bounded_context_tokens(), context_evidence_keys(), context_evidence_lanes(), context_mode(), ContextEvidenceLane, ContextEvidenceScope, morphology_evidence_can_back_off_to_the_nearest_observed_neighbor() (+6 more)
 
 ### Community 361 - "verify_with_retry"
 Cohesion: 0.24
@@ -2673,19 +2661,19 @@ Nodes (21): capability_loss_does_not_demote_current_managed_word(), changed_focu
 
 ### Community 363 - "correction_memory_runtime.rs"
 Cohesion: 0.06
-Nodes (29): Harness, bounded(), different_field_can_restart(), kde_native_marker_waits_only_for_the_intervening_bridge(), native_request(), observed_focus(), pending_native(), Future (+21 more)
+Nodes (40): Harness, bounded(), controlled_material_transfer_case(), establish_known_source(), factory_message(), factory_message_for_profile(), focus_out_id_message(), focus_out_id_message_for() (+32 more)
 
 ### Community 364 - "Result"
-Cohesion: 0.09
-Nodes (33): calibrate_pair_threshold(), calibrate_profile_threshold(), causal_only_compiler_excludes_orphans_and_censored_centers(), compile_observations(), compiled_package_is_already_runtime_canonical(), ConsolidatedScene, contradictory_receipts_form_ambiguity_instead_of_authority(), cyclic_scene_pairs() (+25 more)
+Cohesion: 0.14
+Nodes (24): calibrate_pair_threshold(), calibrate_profile_threshold(), causal_only_compiler_excludes_orphans_and_censored_centers(), compile_observations(), compiled_package_is_already_runtime_canonical(), ConsolidatedScene, contradictory_receipts_form_ambiguity_instead_of_authority(), cyclic_scene_pairs() (+16 more)
 
 ### Community 365 - "resonance_memory.rs"
-Cohesion: 0.12
-Nodes (22): ForwardChild, ClassAccumulator, ClassProof, is_boundary_punctuation(), operator_program_key(), ordered_children(), percentile(), permutation_key() (+14 more)
+Cohesion: 0.11
+Nodes (17): MappedFile, PackageBytes, PackageBytesInner, Arc, Box, c_void, Debug, Drop (+9 more)
 
 ### Community 366 - "prove_l1_typed_edit_phase"
-Cohesion: 0.08
-Nodes (25): 2026-10-22T01:35:23.453310+00:00 — v60a rejected by the existing observed-client guard; v60b narrowed candidate, 2026-10-22T01:41:22.048889+00:00 — v60b source lifecycle clarified, 2026-10-22T01:52:21.977835+00:00 — v60b related source proof and frozen review, 2026-10-22T02:01:44.190595+00:00 — Chrome prefix-only wire rejects another attribute-only proposal, 2026-10-22T02:22:58.218994+00:00 — v60b installed; LibreOffice reverse closed toggle remains FAIL, 2026-10-22T02:39:26.091289+00:00 — causal RED: observed source prefix is lost on engine handoff, 2026-10-22T03:18:04.121006+00:00 — v61 source context retained; release hook rejected; existing refresh under test, 2026-10-22T03:19:27.878934+00:00 — v61 focused GREEN7/7 (+17 more)
+Cohesion: 0.04
+Nodes (45): 2026-10-21 — ordinary stock-client Space first receipt: preflight, 2026-10-21T15:33:20.095711+00:00 — activation fence GREEN and native Qt repaired; browser acceptance open, 2026-10-21T15:44:34.075357+00:00 — fresh browser burst split and bounded review complete, 2026-10-21T15:56:03.767890+00:00 — finite X11 frame experiment, not installed, 2026-10-21T16:18:36Z — native checks reject finite-frame experiment; original daemon restored, 2026-10-21T16:54:11.126138+00:00 — accepted completion exact-Space receipt: causal RED and 257 source GREEN, 2026-10-21T17:09:17.464644+00:00 — actual Firefox fails; initial observation absent, 2026-10-21T17:14:20.969084+00:00 — causal stock-client RED; conditional whole-field postcondition candidate (+37 more)
 
 ### Community 367 - "AtomLaneAccumulatorV1"
 Cohesion: 0.17
@@ -2697,7 +2685,7 @@ Nodes (17): CachedModel, default_ru_cache_path(), explicit_cache_without_source_
 
 ### Community 369 - "packet.rs"
 Cohesion: 0.10
-Nodes (20): apply_authority_to_candidate_lattice(), canonical_text_readout(), has_independent_apply_evidence(), abstain_demotes_all_owned_surface_candidates_not_only_reported_cohort(), abstain_preserves_a_merged_surface_with_eligible_deterministic_evidence(), abstain_preserves_independent_deterministic_typo_and_layout_authority(), canonical_readout_does_not_ground_unproven_fragment_splits(), canonical_readout_reserves_a_strong_short_left_boundary_candidate() (+12 more)
+Nodes (22): apply_authority_to_candidate_lattice(), canonical_text_readout(), has_independent_apply_evidence(), abstain_demotes_all_owned_surface_candidates_not_only_reported_cohort(), abstain_preserves_a_merged_surface_with_eligible_deterministic_evidence(), abstain_preserves_independent_deterministic_typo_and_layout_authority(), canonical_readout_does_not_ground_unproven_fragment_splits(), canonical_readout_reserves_a_strong_short_left_boundary_candidate() (+14 more)
 
 ### Community 370 - "run_command_capture"
 Cohesion: 0.20
@@ -2720,28 +2708,28 @@ Cohesion: 0.16
 Nodes (25): activate_ibus_engine(), activate_layout(), activate_layout_kde(), active_ibus_engine(), command_exists(), command_summary(), expected_test_client(), find_qdbus_command() (+17 more)
 
 ### Community 375 - "TD-001: Repair Architecture And Audit Gates"
-Cohesion: 0.38
-Nodes (15): clear_inputs(), copy_input(), digest(), execute(), guarded_limits(), load_config(), main(), prepare_inputs() (+7 more)
+Cohesion: 0.16
+Nodes (12): ActiveBindingV1, minimum_nonzero_support(), packaged_ambiguity_kind(), PackagedProductiveCandidateV1, PreparedSlotEvaluationV1, ProductiveEvaluationModeV1, ProductiveTargetProbeIdentityV1, ProductiveTargetProbeV1 (+4 more)
 
 ### Community 376 - "eval.rs"
-Cohesion: 0.16
-Nodes (20): ClassMetrics, damage_hash(), eligible_surface(), evaluate_cases(), percent(), proc_status_kib(), ProofCase, ProofShard (+12 more)
+Cohesion: 0.15
+Nodes (21): birth_surfaces(), ClassMetrics, damage_hash(), eligible_surface(), evaluate_cases(), percent(), proc_status_kib(), ProofCase (+13 more)
 
 ### Community 377 - "TextBackendPreference"
 Cohesion: 0.27
 Nodes (20): Args, build_cache(), build_corpus(), check_cache(), check_corpus(), check_model(), Command, load_correction_targets() (+12 more)
 
 ### Community 378 - "preposition.rs"
-Cohesion: 0.04
-Nodes (71): c_int, Args, EnterAutocorrectContext, Arc, Device, Instant, KeyCode, Mutex (+63 more)
+Cohesion: 0.18
+Nodes (8): deferring_committed_tail_toggle_suppresses_next_boundary_autocorrect(), LayIbusEngine, Future, Option, Result, terminal_committed_tail_double_shift_round_trips_and_preserves_boundary(), terminal_committed_tail_double_shift_uses_one_ime_output_frame(), WordLayoutOrigin
 
 ### Community 379 - "CellTraceRecord"
-Cohesion: 0.29
-Nodes (6): Evidence identities, Final repaired union — authoritative current result, Independent review and bounded repair, Mechanism and observation, Small correction and reproducible proof, TD-125 — Authorized-plan execution: actual RED/GREEN
+Cohesion: 0.05
+Nodes (61): apply_l3_feedback(), derive_l3_feedback(), feedback_summary(), FeedbackAdjustment, L3Feedback, looks_like_technical_tail(), String, Vec (+53 more)
 
 ### Community 380 - "gate_candidate_with_source"
-Cohesion: 0.14
-Nodes (13): F1 — P1: TD-130 проверяет переданные строки, но не связывает их с исполняемым case, F2 — P2: путь выполнения нового Python suite пока не определён, F3 — P2: TD-131 пропускает обязательное решение; TD-132 может вынести код из защиты, F4 — P2: обязательный TD-132 имеет предположительный выигрыш при уже чистой границе, F5 — P2: отдельный доказанный cleanup race не отражён как незакрытый долг, F6 — P3: описание текущей очереди содержит небольшую фактическую ошибку, F7 — P3: stage-2 старые scopes нуждаются в current mapping, а не ещё в одной очереди, Findings (+5 more)
+Cohesion: 0.24
+Nodes (17): PerformanceLaneError, RuntimeError, clean_environment(), ExecutionError, failure_block(), parse_statuses(), partition_selected(), performance_test_succeeded() (+9 more)
 
 ### Community 381 - "TD-002: Isolate Live Runtime Smoke Cases"
 Cohesion: 0.14
@@ -2749,7 +2737,7 @@ Nodes (21): BudgetState, checkpoint(), current_rss_bytes(), high_budget_checkpoi
 
 ### Community 382 - "build-l3-context-phase.sh"
 Cohesion: 0.13
-Nodes (26): current_rss_bytes(), duplicate_transition_symbols_are_rejected(), file_sha256(), forward_index_roundtrips_primary_centers_and_collisions(), ForwardDecoderIndex, full_external_package_roundtrips_when_requested(), hash_u32_slice(), index_fingerprint_is_deterministic() (+18 more)
+Nodes (25): current_rss_bytes(), duplicate_transition_symbols_are_rejected(), file_sha256(), forward_index_roundtrips_primary_centers_and_collisions(), ForwardChild, ForwardDecoderIndex, full_external_package_roundtrips_when_requested(), hash_u32_slice() (+17 more)
 
 ### Community 383 - ".from_bytes"
 Cohesion: 0.18
@@ -2760,8 +2748,8 @@ Cohesion: 0.13
 Nodes (24): birth_surfaces(), case_hash(), ClassMetrics, CleanMetrics, coprime_permutation_visits_every_form_once(), eligible_surface(), evaluate_cases(), evaluate_clean_targets() (+16 more)
 
 ### Community 385 - "DecisionTransitionReceipt"
-Cohesion: 0.08
-Nodes (26): Accepted systemic lifecycle repair, 2026-09-07 20:44 +03:00, Alternatives and chosen invariants, before code, Authorized lifecycle preview on the existing desktop IBus, Broad-check finding and bounded oracle repair, Sep8, Causal RED before the factory branch change, Completed affected checks and optimized client, 22:01 +03:00, Consequence analysis and proposed proof boundary, Consequence and budget check (+18 more)
+Cohesion: 0.10
+Nodes (20): Authorized lifecycle preview on the existing desktop IBus, Broad-check finding and bounded oracle repair, Sep8, Causal RED before the factory branch change, Consequence analysis and proposed proof boundary, Consequence/budget check, Designs and decision before production edits, Executed hot preview and mandatory safe withdrawal, Explicit new scope and alternatives (+12 more)
 
 ### Community 387 - "tests.rs"
 Cohesion: 0.21
@@ -2804,12 +2792,12 @@ Cohesion: 0.24
 Nodes (9): ObjectPath, LayIbusFactory, Connection, ContextAdmissionAdapter, Option, Result, Shared, String (+1 more)
 
 ### Community 397 - "DecoderEditPlan"
-Cohesion: 0.20
-Nodes (18): build_ru_to_us(), build_us_to_ru(), convert(), convert_ru_to_us_if_warm(), convert_us_to_ru_if_warm(), detect_direction(), Direction, is_latin() (+10 more)
+Cohesion: 0.12
+Nodes (16): Authorized measured successor, Bounded completion and publication boundary, Characterization results and limits, Characterization и implementation, Completed bodies and separate metadata admission, Final implementation review, Pass1 и один grouped repair, TD-130 connected private inverse proof — 2026-10-09 (+8 more)
 
 ### Community 399 - "TD-007: Reconcile Superseded Semantic Contract Tests"
-Cohesion: 0.14
-Nodes (19): DecoderEditPlan, Option, Self, String, decode_enter_autocorrect_tail(), decode_typing_assist_current_tail(), DecoderEditPlan, Option (+11 more)
+Cohesion: 0.06
+Nodes (50): coupling_order(), Ordering, WaveCoupling, analyze_package(), canonical_relations(), decode_posting(), encode_posting(), EncodedPosting (+42 more)
 
 ### Community 400 - ".remember_visible_text_for_correction"
 Cohesion: 0.23
@@ -2824,8 +2812,8 @@ Cohesion: 0.23
 Nodes (20): KeyboardLayouts, Response, choose_layout_index(), chooses_ru_and_us_short_layout_names(), chooses_russian_and_english_layouts_by_name(), current_layout_name(), english_target_falls_back_to_first_non_russian_layout(), fetch_layouts() (+12 more)
 
 ### Community 404 - "desktop.rs"
-Cohesion: 0.10
-Nodes (19): Consequences, Current Fact, Fail-Closed Rules, First Lost Invariant, Gates, Ownership, Required Route, Slice 8 Lexical Candidate-Specific Live Readout (+11 more)
+Cohesion: 0.08
+Nodes (24): Consequences, Current Fact, Fail-Closed Rules, First Lost Invariant, First shared mechanism and rejection, Gates, Ownership, Required Route (+16 more)
 
 ### Community 405 - "mod.rs"
 Cohesion: 0.08
@@ -2853,31 +2841,31 @@ Nodes (20): arg_u64(), cycle_delay_ms(), ensure_manifest(), enforce_relation_bou
 
 ### Community 411 - "DecisionTransitionReceipt"
 Cohesion: 0.12
-Nodes (16): Borrow, NoneValue, TryFrom, BusName, OwnedBusName, OwnedValue, Arc, Debug (+8 more)
+Nodes (14): Borrow, BusName, BusName<'unowned>, OwnedBusName, Arc, Debug, Deref, Display (+6 more)
 
 ### Community 412 - "l4_hidden_state.rs"
-Cohesion: 0.06
-Nodes (48): coupling_order(), Ordering, WaveCoupling, analyze_package(), canonical_relations(), decode_posting(), encode_posting(), EncodedPosting (+40 more)
+Cohesion: 0.15
+Nodes (17): coupling_order(), MaterializedPostings, PostingRecord, PostingSpool, BufWriter, Drop, File, Option (+9 more)
 
 ### Community 413 - "keyboard_io.rs"
 Cohesion: 0.21
-Nodes (20): CacheIdentity, clear(), get(), identity(), identity_is_current(), inflight_completed_readout_cannot_repopulate_after_clear(), key(), live_completion_cache() (+12 more)
+Nodes (21): CacheIdentity, clear(), get(), identity(), identity_is_current(), inflight_completed_readout_cannot_repopulate_after_clear(), key(), live_completion_cache() (+13 more)
 
 ### Community 414 - "DecisionTransitionReceipt"
 Cohesion: 0.27
 Nodes (21): canonical_l1_l2_report_input_keeps_short_service_words(), canonical_l2_shadow_words_include_local_lexicon(), collect_generated_positive_candidates(), collect_shadow_lexicon_words(), collect_synthetic_expected_words(), collect_words(), decode_fixture_spaces(), default_probes() (+13 more)
 
 ### Community 415 - "ForceLayoutHotkeyContext"
-Cohesion: 0.23
-Nodes (3): LayIbusEngine, Instant, Option
+Cohesion: 0.28
+Nodes (22): checksum64(), checksum64_update(), Cursor, encode_package(), fixture(), put_calibration(), put_competition_edge(), put_context_mode() (+14 more)
 
 ### Community 416 - "dict_tests.rs"
-Cohesion: 0.25
-Nodes (5): AtomKeySet, AtomRefcountMap, AtomLaneAccumulatorV1, AtomLaneCheckpointV1, AtomLaneTerminalV1
+Cohesion: 0.24
+Nodes (6): AtomKeySet, AtomRefcountMap, atom_weight(), AtomLaneAccumulatorV1, AtomLaneCheckpointV1, AtomLaneTerminalV1
 
 ### Community 417 - "score"
-Cohesion: 0.22
-Nodes (9): candidate_order_does_not_change_morphology_readout(), classify_scored(), MorphCalibration, MorphologyField, MorphReadout, MorphSlotScore, BTreeMap, Vec (+1 more)
+Cohesion: 0.24
+Nodes (9): classify_scored(), MorphCalibration, MorphologyField, MorphReadout, MorphSlotScore, BTreeMap, String, Vec (+1 more)
 
 ### Community 418 - "ensure_engine"
 Cohesion: 0.15
@@ -2888,8 +2876,8 @@ Cohesion: 0.25
 Nodes (24): begin_transfer(), digest_of(), engine(), engine_pid(), identify(), loaded(), main(), output() (+16 more)
 
 ### Community 421 - "evaluate_cases"
-Cohesion: 0.25
-Nodes (10): Analysis, analyze(), Boundary, Option, Self, String, Score, select() (+2 more)
+Cohesion: 0.07
+Nodes (32): correction(), main(), resolution(), Box, Option, Result, String, Analysis (+24 more)
 
 ### Community 422 - "decode_ascii_tail"
 Cohesion: 0.16
@@ -2912,12 +2900,12 @@ Cohesion: 0.09
 Nodes (22): 10. Proof Ladder, 11. Resource Gates, 12. Rejected Shortcuts, 13. Rollback, 14. Phase 7A Measured Result, 15. Phase 7B Measured Result, 16. Phase 7C Measured Result, 17. Phase 7D Measured Result (+14 more)
 
 ### Community 427 - "russian_typo_candidates.rs"
-Cohesion: 0.30
-Nodes (13): correct_contextual_ascii_preposition_v(), has_hard_ascii_separator(), is_ascii_d_preposition_candidate(), is_hard_context_barrier(), is_russian_phrase_support(), is_strong_left_russian_phrase_support(), is_technical_ascii_object(), left_has_russian_phrase_support() (+5 more)
+Cohesion: 0.18
+Nodes (9): AtomicU64, LexicalGrokkingMemory, Result, Self, String, Vec, TypedBasinReadout, TypedBasinRuntime (+1 more)
 
 ### Community 428 - "print_json"
 Cohesion: 0.09
-Nodes (23): InputConfigIdentity, correction_affecting_config_is_part_of_frame_identity(), exact_text_and_focus_dimensions_are_not_hash_only(), frame_fingerprint(), FrameFingerprintInput, identity(), lexical_authority_frame_conversion_is_lossless(), NativeRestorationKeys (+15 more)
+Nodes (25): InputConfigIdentity, correction_affecting_config_is_part_of_frame_identity(), exact_text_and_focus_dimensions_are_not_hash_only(), frame_fingerprint(), FrameFingerprintInput, identity(), lexical_authority_frame_conversion_is_lossless(), NativeRestorationKeys (+17 more)
 
 ### Community 429 - "String"
 Cohesion: 0.21
@@ -2927,13 +2915,9 @@ Nodes (21): Args, count(), find_lay_processes(), json_opt(), kb(), main(), print
 Cohesion: 0.15
 Nodes (20): ibus_debug_path(), ImeHitRateReport, inspect_timing(), is_complete_ru_eval_token(), is_eligible_ru_prefix(), is_weak_single_suffix(), percent(), percentile_block() (+12 more)
 
-### Community 431 - "keyboard_io.rs"
-Cohesion: 0.17
-Nodes (23): Into, String, text_replacement(), text_replacement_from_fixture(), text_replacement_zero_edges(), typed_buffer_from_semicolon_fixture(), context_memory_plan(), deferred_case() (+15 more)
-
 ### Community 432 - "README.md"
-Cohesion: 0.07
-Nodes (34): convert_hybrid(), Box, Option, Result, String, is_ascii_context_word(), next_word_segment(), Option (+26 more)
+Cohesion: 0.08
+Nodes (28): convert_hybrid(), Box, Option, Result, String, hybrid_keeps_plain_bilingual_text_without_model(), keeps_plain_bilingual_text(), repairs_mixed_ascii_brand_tokens_before_layout_islands() (+20 more)
 
 ### Community 434 - ".iter"
 Cohesion: 0.03
@@ -2948,8 +2932,8 @@ Cohesion: 0.09
 Nodes (22): Bounded current-context recurrence: implementation preflight, Bounded recurrence native verdict, Complete loaded L1.1 terminal coverage: measured result, Current fixed89 consumer audit and full acceptance preflight, Exact capacity native verdict and next missing mechanism, Measured diagnostic result and capacity-scope repair preflight, Remaining quality: terminal coverage diagnostic preflight, Sep 8 TD123: bounded authority transfer native result (+14 more)
 
 ### Community 437 - "execution.py"
-Cohesion: 0.12
-Nodes (40): main(), Path, run(), select_rows(), canonical(), cargo_build_environment(), cargo_configuration_closure(), cargo_discovery() (+32 more)
+Cohesion: 0.22
+Nodes (23): canonical(), cargo_build_environment(), cargo_configuration_closure(), cargo_discovery(), cargo_failure_message(), cargo_sandbox_command(), classify(), discover_from_artifacts() (+15 more)
 
 ### Community 438 - "damerau_levenshtein_bounded"
 Cohesion: 0.11
@@ -2964,12 +2948,12 @@ Cohesion: 0.09
 Nodes (21): 0. Freeze Baseline, 10. IME and Daemon, 11. Proof Suite, 12. Production Metrics, 1. Typed Transition Vocabulary, 2. Relation Atom Encoder, 3. L2 Phase-Center Transition Memory, 4. L4 Adaptive Surface Frontier (+13 more)
 
 ### Community 441 - "String"
-Cohesion: 0.10
-Nodes (20): Async, OwnedFd, one_cell(), cells(), LayIbusEngine, Projection, Future, Instant (+12 more)
+Cohesion: 0.19
+Nodes (15): dispatch(), focused_window(), has_document_snapshot(), ManualSelectionObservation, physical_double_shift_owner_selection_projects_only_the_exact_unicode_range(), Instant, LayIbusEngine, Option (+7 more)
 
 ### Community 442 - "prepare_scale_heldout"
-Cohesion: 0.15
-Nodes (28): accepted_prior_from_count(), bayes_exposes_high_risk_reflexive_noise_without_deciding(), bayes_gives_clear_common_typo_stronger_evidence(), bayes_score_candidate(), bayes_score_candidate_with_readout(), BayesCandidateScore, boundary_split_keeps_its_likelihood_with_left_context(), boundary_transition_likelihood() (+20 more)
+Cohesion: 0.09
+Nodes (43): accepted_prior_from_count(), bayes_exposes_high_risk_reflexive_noise_without_deciding(), bayes_gives_clear_common_typo_stronger_evidence(), bayes_score_candidate(), bayes_score_candidate_with_readout(), BayesCandidateScore, boundary_split_keeps_its_likelihood_with_left_context(), boundary_transition_likelihood() (+35 more)
 
 ### Community 443 - "runtime.rs"
 Cohesion: 0.14
@@ -2980,12 +2964,12 @@ Cohesion: 0.17
 Nodes (10): Consequence analysis, Designs and choice, Final frozen parity and installation — 2026-10-07, Infrastructure replan after the signal check, L3 full-proof execution placement — 2026-10-07, Measured failure and ownership, Proof and promotion gates, Real executor check and parity follow-up (+2 more)
 
 ### Community 445 - "LexicalGrokkingMemory"
-Cohesion: 0.21
-Nodes (9): fragments_count_overlapping_occurrences_even_with_shared_records(), fragments_distinguish_open_closed_and_known_prefix_boundaries(), fragments_filter_case_and_language_pair_without_double_counting(), fragments_project_exact_keys_both_ways_and_preserve_case(), fragments_reject_truncation_cycles_and_out_of_range_records(), fragments_special_zero_flag_precedes_known_and_signed_sum(), package(), Vec (+1 more)
+Cohesion: 0.16
+Nodes (12): cell_emits_top_k_modes(), class_bits(), coherence(), NandaCell32, Option, Self, sparse_mode_index(), SymbolStimulus (+4 more)
 
 ### Community 446 - "ForceLayoutHotkeyContext"
 Cohesion: 0.13
-Nodes (9): L4PhaseWitnessReadout, cached_usage_prior_snapshot(), FnMut, Vec, UsageCandidatePrior, UsageContextCandidate, UsageHotContext, UsageHotReadout (+1 more)
+Nodes (12): l4_signed_memory_signal_from_parts(), l4_signed_memory_signal_from_readout(), cached_usage_prior_snapshot(), accepted_word_usage_count_cached(), FnMut, Vec, UsageCandidatePrior, UsageContextCandidate (+4 more)
 
 ### Community 448 - "String"
 Cohesion: 0.20
@@ -3000,36 +2984,36 @@ Cohesion: 0.12
 Nodes (16): 2026-10-08 — First-word correction: bounded observed-span preflight, Candidate private controls and reversible native plan — 2026-10-10, Complete-pair comparison: measured client boundary, 2026-10-09, Complete source successor and actual-client preparation — 2026-10-10, Gost refusal repaired through native client input, 2026-10-09, IME82 approved experimental installation — 2026-10-10, Literal valid LEFT plus extra RIGHT prefix: read-only inspection, 2026-10-09, Native first pair after Enter: reproduced refusal and decision, 2026-10-09 (+8 more)
 
 ### Community 451 - "NormalizationLayoutProfileIdV1"
-Cohesion: 0.26
-Nodes (12): are_ru_keyboard_neighbors(), Option, ru_keyboard_position(), correct_single_letter_substitution(), propose_single_letter_substitution_candidate(), Option, String, safe_neighbor_substitution_candidate() (+4 more)
+Cohesion: 0.18
+Nodes (5): DlaTraversalKernel, RowTraversalKernel<Row>, Default, TraversalKernel, State
 
 ### Community 452 - "assert_hyphen_case_keeps_undo"
 Cohesion: 0.20
 Nodes (17): event_operation(), event_source(), event_state_word(), event_transition_context(), event_transition_source(), event_transition_target(), event_transition_weight(), event_word_is_changed_target() (+9 more)
 
 ### Community 453 - "apply_short_left_word_rule"
-Cohesion: 0.06
-Nodes (40): Rule, config_path(), default_typing_assist_rules(), Vec, LayConfig, Self, PathBuf, current() (+32 more)
+Cohesion: 0.10
+Nodes (28): config_path(), default_typing_assist_rules(), Vec, LayConfig, Self, PathBuf, parse_bool_fixture(), single_fixture_row() (+20 more)
 
 ### Community 454 - ".from_bytes"
-Cohesion: 0.24
-Nodes (9): boundary_shift_proposal(), BoundaryShiftProposal, correct_moved_prefix_letter_pair(), has_exact_cyrillic_layout_projection(), propose_moved_prefix_letter_pair(), Option, String, boundary_pair_mass() (+1 more)
+Cohesion: 0.04
+Nodes (51): Accepted development simplification — 2026-09-07, Accepted Space auto-flip route, Accepted-version publication, Architecture canon, Architecture evidence discipline, Automated checks and compact evidence, Cargo disk budget, Consequence analysis before code changes (+43 more)
 
 ### Community 455 - ".manual_toggle_active_text_target"
 Cohesion: 0.09
 Nodes (19): Actual contrast и пересмотр — 2026-10-10, Closure in source scope — 2026-10-10, Root cause and minimal repair — 2026-10-10, TD-138 — Привязать latency proof к настоящей authority IME, Варианты, оценка и выбор, Возможный корень, который требуется проверить до правки, Минимальный порядок, Наблюдаемый отказ (+11 more)
 
 ### Community 456 - "teacher.rs"
-Cohesion: 0.09
-Nodes (22): Current implementation boundary, Evidence and verdict scope, Final transaction evidence boundary, Firefox launcher deployment preflight, First instrumented capture, First loss and what is still unknown, Kitty comparison requested by the user, Next discriminator and bounded consequences (+14 more)
+Cohesion: 0.17
+Nodes (12): Current implementation boundary, Evidence and verdict scope, First instrumented capture, First loss and what is still unknown, Kitty comparison requested by the user, Next discriminator and bounded consequences, R6 controlled implementation and next native discriminator, R6 native result and first remaining loss (+4 more)
 
 ### Community 458 - "Protocol"
-Cohesion: 0.15
-Nodes (11): Candidate3 native acceptance and release preparation, Dependency map and exact scope, First candidate rejected; second caller-only hypothesis, Full126 release gate, Kitty letter-fragment mode completion, 2026-11-10, Preflight and observed failure, Publication completed, Second-candidate native result; caller output settlement (+3 more)
+Cohesion: 0.18
+Nodes (18): ascii_technical_score(), en_words(), has_cyrillic(), has_latin(), is_ascii_technical_token(), is_known_en_word(), is_known_ru_word(), is_protected_ascii_token() (+10 more)
 
 ### Community 459 - "dict_tests.rs"
-Cohesion: 0.27
-Nodes (24): decode_package(), decode_package_owned(), decoder_rejects_pair_bank_over_budget(), encode_package(), generalized_pair_key_roundtrips_without_candidate_text(), read_centers(), read_i32(), read_pair_profile() (+16 more)
+Cohesion: 0.25
+Nodes (25): decode_package(), decode_package_owned(), decoder_rejects_pair_bank_over_budget(), encode_package(), generalized_pair_key_roundtrips_without_candidate_text(), profile_encoded_bytes(), read_centers(), read_i32() (+17 more)
 
 ### Community 460 - "choose_best_with_gap"
 Cohesion: 0.10
@@ -3044,24 +3028,24 @@ Cohesion: 0.19
 Nodes (13): global_ibus_unchanged(), is_supported_lay_engine(), reload_lay_extension(), restore_tree_atomic(), rollback_files(), self_test(), install-live-release-1.0.62.sh script, usage() (+5 more)
 
 ### Community 463 - "candidate_explanation.rs"
-Cohesion: 0.18
-Nodes (7): main(), FragmentLayoutRequest, on_letter(), Option, fragment_letter_decision_preserves_current_support_and_requires_known_target(), fragment_letter_request_changes_decoder_during_both_directions_without_space(), fragment_letter_request_uses_automatic_exact_layout_authority()
+Cohesion: 0.32
+Nodes (12): assert_same_boundaries(), apply_typing_assist_to_tail(), clean_short_ru_en_alternation_stays_clean(), join_with_trailing_space(), Option, String, Vec, short_alternating_words_50() (+4 more)
 
 ### Community 464 - "learning_deltas"
 Cohesion: 0.21
 Nodes (20): append_private_line(), compact_to_max_bytes(), DebugLogLine, flush_interval(), flush_pending(), ibus_runtime_trace_path(), push_pending(), BTreeMap (+12 more)
 
 ### Community 465 - "PreparedCompositionalField"
-Cohesion: 0.09
-Nodes (46): ablation_rows(), ok_as_isize(), print_cases(), print_cell_ablation(), print_eval_summary(), print_failures(), print_gate_status(), print_real_suite() (+38 more)
+Cohesion: 0.11
+Nodes (35): ablation_rows(), AblationRow, ok_as_isize(), print_ablation_rows(), print_cases(), print_cell_ablation(), print_eval_summary(), print_failures() (+27 more)
 
 ### Community 466 - "AtomLaneAccumulatorV1"
 Cohesion: 0.17
-Nodes (11): layout_request_is_current(), LayoutSwitchAuthority, LayoutSwitchRequest, LayoutSwitchState, LayoutSwitchWorker, next_layout_request_generation(), Arc, Condvar (+3 more)
+Nodes (10): layout_request_is_current(), LayoutSwitchRequest, LayoutSwitchState, LayoutSwitchWorker, next_layout_request_generation(), Arc, Condvar, Mutex (+2 more)
 
 ### Community 467 - "candidate_explanation.rs"
-Cohesion: 0.17
-Nodes (15): add_feature(), bank_score(), CalibrationObservation, center_from_scene(), coherence(), hash_text(), merge_center(), MorphSlotProfile (+7 more)
+Cohesion: 0.14
+Nodes (18): bank_score(), calibrate(), calibration_observation(), CalibrationObservation, candidate_order_does_not_change_morphology_readout(), center_from_scene(), coherence(), merge_center() (+10 more)
 
 ### Community 468 - "teacher.rs"
 Cohesion: 0.13
@@ -3072,8 +3056,8 @@ Cohesion: 0.10
 Nodes (21): by_application, chrome, firefox, gtk, konsole, kwrite, qt, FAIL (+13 more)
 
 ### Community 471 - "moved_prefix.rs"
-Cohesion: 0.24
-Nodes (14): delayed_automatic_layout_dispatch_for_test(), dispatch_direct_layout_switch(), ime_engine_for_layout(), LayIbusEngine, layout_switch_worker(), LayoutStackProbe, LayoutSwitchDispatch, request_active_ime_engine_switch() (+6 more)
+Cohesion: 0.17
+Nodes (28): complete_ibus_layout(), complete_kde_ibus_layout(), complete_kde_layout_stack(), complete_kde_owned_preedit_group(), current_active_ime_layout_is_ru(), delayed_automatic_layout_dispatch_for_test(), dispatch_direct_layout_switch(), dispatch_layout_switch() (+20 more)
 
 ### Community 472 - "CommittedTailReplaceRequest"
 Cohesion: 0.10
@@ -3084,8 +3068,8 @@ Cohesion: 0.10
 Nodes (19): 10. Test Plan, 11. Promotion Boundary, 12. Measured Result, 13. Final Verdict, 1. Problem, 2. Hypothesis, 3. Exactness, 4. State Layout (+11 more)
 
 ### Community 474 - "pairwise.rs"
-Cohesion: 0.04
-Nodes (40): Источник и работающие байты, Найденные недостатки незавершённого изменения и проверок, Подтверждённый общий механизм регрессии GNOME, Разбор перед продолжением разделения GNOME/KDE, Реальная цепочка отображения, Рекомендуемая последовательность, Что установлено о Harness2, Exact English guard startup memory — 2026-10-24 (+32 more)
+Cohesion: 0.13
+Nodes (11): Источник и работающие байты, Найденные недостатки незавершённого изменения и проверок, Подтверждённый общий механизм регрессии GNOME, Разбор перед продолжением разделения GNOME/KDE, Реальная цепочка отображения, Рекомендуемая последовательность, Что установлено о Harness2, Exact English guard startup memory — 2026-10-24 (+3 more)
 
 ### Community 475 - "hot_memory.rs"
 Cohesion: 0.19
@@ -3096,11 +3080,11 @@ Cohesion: 0.17
 Nodes (20): activate_gnome_layout(), apply_channel(), current_kde_ime(), hydrate_desktop_env(), kde_session(), launch_full_restart(), open_logs(), preferred_lay_ime() (+12 more)
 
 ### Community 477 - "preposition.rs"
-Cohesion: 0.25
-Nodes (6): ExactManualToggleSuppression, ExactReplayBoundaryHold, Box, LayIbusEngine, Option, Result
+Cohesion: 0.17
+Nodes (6): ExactManualToggleSuppression, ExactReplayPress, LayIbusEngine, Option, Result, stale_source_exact_cleanup_cannot_clear_target_current_word_scope()
 
 ### Community 478 - "stable_bytes_ref"
-Cohesion: 0.30
+Cohesion: 0.28
 Nodes (17): audit_productive_anchor_recovery_v1(), compile_productive_paradigm_field_v1(), hex_sha256(), ProductiveOrchestratorConfigV1, record_timing(), reinduce_productive_paradigm_field_v1(), resume_productive_paradigm_field_v1(), reuse_productive_paradigm_field_v1() (+9 more)
 
 ### Community 479 - "EnvGuard"
@@ -3108,32 +3092,32 @@ Cohesion: 0.21
 Nodes (16): append_tail(), attempt_relation(), full_proof_passed(), inactive_compact_base(), persist_bound_full_proof(), proof_passed(), prove_full_differential(), replace_labelled_tail() (+8 more)
 
 ### Community 480 - ".native_restoration_context_is_current"
-Cohesion: 0.14
-Nodes (12): Boundaries, Desktop and gate milestone — 2026-10-24, Final gate and remaining issue scope — 2026-10-24, Final source gate — 2026-10-24T16:19Z, Lay repair and release plan — 2026-10-24, Native and publication preparation — 2026-10-24, Ordered work and evidence, Publication finish — 2026-10-24 (+4 more)
+Cohesion: 0.32
+Nodes (12): bounded(), different_field_can_restart(), kde_native_marker_waits_only_for_the_intervening_bridge(), native_request(), observed_focus(), pending_native(), Future, Message (+4 more)
 
 ### Community 481 - "space_boundary_shift_mechanism.rs"
 Cohesion: 0.09
-Nodes (28): has_safe_adjacent_transposition_candidate(), looks_like_present_tail(), looks_like_unsafe_chsh_deletion(), looks_like_unsafe_final_letter_deletion(), looks_like_unsafe_first_letter_deletion(), looks_like_unsafe_internal_y_deletion(), looks_like_unsafe_leading_pair_deletion(), looks_like_unsafe_vowel_join_deletion() (+20 more)
+Nodes (29): has_safe_adjacent_transposition_candidate(), looks_like_present_tail(), looks_like_unsafe_chsh_deletion(), looks_like_unsafe_final_letter_deletion(), looks_like_unsafe_first_letter_deletion(), looks_like_unsafe_internal_y_deletion(), looks_like_unsafe_leading_pair_deletion(), looks_like_unsafe_vowel_join_deletion() (+21 more)
 
 ### Community 482 - "2026-09-23 route decision for cyclic Double Shift in Firefox"
-Cohesion: 0.24
-Nodes (12): autocorrect_audit_sample(), Case, check_case(), check_modal_imperative_regression(), Expectation, PrivateFeedback, Drop, LayConfig (+4 more)
+Cohesion: 0.17
+Nodes (15): Self, CorrectionMode, live_correction_mode(), autocorrect_audit_sample(), Case, check_case(), check_modal_imperative_regression(), Expectation (+7 more)
 
 ### Community 483 - "convert"
 Cohesion: 0.31
 Nodes (14): guard_command(), health_report(), proc_argv(), proc_exe(), proc_hash(), CompletedProcess, Path, Popen (+6 more)
 
 ### Community 484 - "TD-121 — deployed IBus private transport baseline"
-Cohesion: 0.26
-Nodes (12): cursor_at_interior(), cursor_reedit_matrix(), cursor_reset_with_order(), LayIbusEngine, td121_cursor_edit_cannot_survive_identity_or_metadata_changes(), td121_cursor_handler_first_reset_preserves_inert_source_until_matched_receipt(), td121_cursor_owned_insert_receipt_before_reset_preserves_manual_source(), td121_cursor_published_hint_and_native_shifts_preserve_manual_source() (+4 more)
+Cohesion: 0.15
+Nodes (11): Accepted repairs and supporting source evidence, Closing supplement — source contracts and canonical execution, Exact read scope and fingerprints, Findings and verdict, Mechanical continuation of pass 2 — final source binding, Proof denominators and execution status, TD-120 independent code review — pass 2, Canonical execution (+3 more)
 
 ### Community 485 - "record_typing_memory_episode_if_enabled"
 Cohesion: 0.20
 Nodes (19): feature_name(), CaseMetrics, embedded_small_corpus_proves_cross_lemma_declension(), evaluate(), morphology_coverage(), MorphologyCoverage, MorphologyProofReport, percent() (+11 more)
 
 ### Community 486 - "SurfaceWaveCode"
-Cohesion: 0.15
-Nodes (24): composing(), fragment_committed_mode_entry_never_switches_source_for_owned_preedit(), fragment_committed_word_verifies_only_its_exact_suffix_and_preserves_context(), fragment_detector_future_keeps_a_bounded_callback_stack_frame(), fragment_disabled_boundaries_sensitive_and_stale_requests_have_no_effect(), fragment_manual_mode_preserves_exact_closed_suffix(), fragment_manual_mode_rejects_mismatched_closed_suffix(), fragment_manual_mode_requires_current_origin_and_exact_existing_handoff() (+16 more)
+Cohesion: 0.10
+Nodes (28): composing(), fragment_committed_mode_entry_never_switches_source_for_owned_preedit(), fragment_committed_word_verifies_only_its_exact_suffix_and_preserves_context(), fragment_detector_future_keeps_a_bounded_callback_stack_frame(), fragment_disabled_boundaries_sensitive_and_stale_requests_have_no_effect(), fragment_manual_mode_preserves_exact_closed_suffix(), fragment_manual_mode_rejects_mismatched_closed_suffix(), fragment_manual_mode_requires_current_origin_and_exact_existing_handoff() (+20 more)
 
 ### Community 487 - "Compact standalone L2 runtime indexes, 2026-08-03"
 Cohesion: 0.24
@@ -3156,8 +3140,8 @@ Cohesion: 0.25
 Nodes (7): Baseline and selected symptom, Existing dependency map, with file responsibilities, Experiment result — do not repeat the pacing-only approach, Fresh native diagnosis, before runtime edits, Implementation preflight: KDE X11 exact-replay cadence only, One task: KDE Firefox, five consecutive Double Shift gestures, Scope and next gate
 
 ### Community 492 - "typing_assist_short_alternating.rs"
-Cohesion: 0.24
-Nodes (5): DecisionTransitionReceipt, Option, Self, String, same_transition_projection()
+Cohesion: 0.09
+Nodes (19): blocks_unverified_left_context_import(), classify_boundary_transition(), classify_token_transition(), collapses_repeated_runs_to(), CorrectionActionOperatorReport, normalized_last_word(), removes_one_char_to(), removes_repeated_char_to() (+11 more)
 
 ### Community 493 - "precognition.rs"
 Cohesion: 0.29
@@ -3172,8 +3156,8 @@ Cohesion: 0.22
 Nodes (10): L1PeakSearch, L1QueryField, L1QueryField<'a>, LegacyBirthSearch, PeakSearchResult, ReadoutRequest, LexicalGrokkingMemory, Self (+2 more)
 
 ### Community 496 - "Poor-input authority repair, 2026-09-11"
-Cohesion: 0.08
-Nodes (22): Alternatives, Architecture-gate owner-map correction, Capability support matrix, Code-review consequence amendment — truthful manual-toggle disposition, Completion checklist, Current routes that must not be conflated, Final remote gate contract and receipts, Finite proof plan (+14 more)
+Cohesion: 0.11
+Nodes (19): Alternatives, Architecture-gate owner-map correction, Capability support matrix, Code-review consequence amendment — truthful manual-toggle disposition, Completion checklist, Current routes that must not be conflated, Final remote gate contract and receipts, Finite proof plan (+11 more)
 
 ### Community 497 - "prove_l1_typed_edit_phase"
 Cohesion: 0.11
@@ -3188,20 +3172,20 @@ Cohesion: 0.27
 Nodes (17): decode_learned_packet(), decode_slot(), encode_learned_packet(), encode_slot(), hash_text(), learned_packet_is_exactly_cell32_sized(), LearnedPacketEntry, operation_code() (+9 more)
 
 ### Community 501 - "TD-121 remote deployed-IBus private transport proof"
-Cohesion: 0.07
-Nodes (75): accepted_word_usage_count_cached(), acknowledge_usage_persist(), add_legacy_usage_counts(), adjacent_usage_event_is_duplicate(), append_usage_event(), cached_usage_hot_state(), cached_usage_prior_snapshot(), compact_usage_events_if_needed() (+67 more)
+Cohesion: 0.08
+Nodes (68): acknowledge_usage_persist(), add_legacy_usage_counts(), add_rejected_fix_sources(), add_rejected_word_state(), add_state_authority_repel(), add_transition_counts(), causal_feedback_summary(), context_ngram_keys() (+60 more)
 
 ### Community 504 - "Ordered-vector source release and first physical attempt — 2026-10-08"
-Cohesion: 0.21
-Nodes (7): LayIbusEngine, PairReceipt, Phase, Box, LayIbusEngine, Option, Self
+Cohesion: 0.27
+Nodes (5): LayIbusEngine, ContextAdmissionAdapter, LayConfig, Shared, warm_runtime()
 
 ### Community 505 - "handle_enter_autocorrect"
 Cohesion: 0.19
 Nodes (22): assert_remote(), changed_paths(), digest(), file_list(), git(), load_config(), main(), plan() (+14 more)
 
 ### Community 506 - "ObservedPartialWriter"
-Cohesion: 0.15
-Nodes (27): scoreboard_json(), append_trace(), append_trace_nonblocking(), CellScore, CellScoreboard, compact_trace_if_needed(), home_path(), load_recent_traces() (+19 more)
+Cohesion: 0.33
+Nodes (8): correct_repeated_letter(), correct_short_repeated_function_word(), propose_repeated_letter_candidate(), repeated_letter_autocorrect_has_authority(), RepeatedLetterAuthority, Option, String, select_repeated_letter_candidate()
 
 ### Community 508 - "select_single_letter_substitution"
 Cohesion: 0.07
@@ -3212,36 +3196,32 @@ Cohesion: 0.22
 Nodes (16): compile_lexical_phase_artifact(), english_lexical_surfaces(), lexical_phase_training_surface_inputs(), LexicalPhaseCompileReport, LexicalPhaseManifest, LexicalPhaseSourceDigest, Item, Iterator (+8 more)
 
 ### Community 510 - "Supervised sentence online delta closure, 2026-08-10"
-Cohesion: 0.16
-Nodes (23): active_layout_preserves_known_token(), ActiveCompositionAutocorrectDecision, ActiveCompositionAutocorrectRequest, ActiveCompositionAutocorrectTelemetry, ActiveCompositionEvidence, ActiveCompositionGateConfig, ActiveCompositionGateMetadata, AutocorrectNoApplyStage (+15 more)
-
-### Community 511 - ".manual_toggle_active_text_target_with_disposition"
-Cohesion: 0.22
-Nodes (9): facade_exposes_decoder_contract(), facade_exposes_minimal_text_replacement(), facade_exposes_physical_keyboard_mapping(), facade_exposes_replay_layout_decision(), facade_exposes_text_to_uinput_runs(), facade_exposes_word_buffer(), facade_exposes_word_event_splitting_and_text_tail(), key_events() (+1 more)
+Cohesion: 0.28
+Nodes (14): candidate(), class_is_rejected(), estimate_hidden_typing_state(), extensionally_identical_transitions_share_one_semantic_class(), L4HiddenCandidateInput, L4HiddenDisposition, L4HiddenStateReadout, learned_phase_anti_center_makes_competing_states_authoritatively_ambiguous() (+6 more)
 
 ### Community 512 - "architecture_contract.rs"
 Cohesion: 0.23
 Nodes (16): case_results_projection(), case_results_sha256(), _count_map(), _is_sha256(), _string_list(), _validate_binaries(), _validate_desktop_snapshot(), _validate_invocation() (+8 more)
 
 ### Community 513 - "ForceLayoutHotkeyContext"
-Cohesion: 0.18
-Nodes (7): Stable public updates and one auto-update switch, Bounded repair, Letter-fragment report: installed 123 and blocked update to 124, Preflight and first failed transitions, Verification state, Lay 1.0.125: stable updates under GitHub API rate limits, Lay 1.0.93 — стабильные обновления и переключатель в меню
+Cohesion: 0.09
+Nodes (15): Rule, current(), publish_runtime_config(), LayConfig, runtime_debug_action_log(), runtime_fragment_layout_enabled(), runtime_usage_learning_enabled(), Option (+7 more)
 
 ### Community 514 - "DaemonDispatchTests"
-Cohesion: 0.26
-Nodes (9): warmup_plan_can_warm_full_typing_heap_for_uinput_daemon(), warmup_plan_does_not_wait_for_nanda_when_nanda_is_disabled(), warmup_plan_keeps_detect_only_ready_without_background_thread(), warmup_plan_keeps_direct_ime_owner_out_of_daemon_memory(), LayConfig, Option, runtime_warmup_plan(), RuntimeWarmupPlan (+1 more)
+Cohesion: 0.20
+Nodes (10): 1.0.168 — setup before a terminal opens, 2026-12-17 · P44–P58 · Цвет продолжения в Plasma, IME hint presentation in every application and system, Inline appearance follow-up — 2026-10-20, KWin qualification correction — 2026-10-20 12:16 UTC, Minimal implementation, Ordinary terminal launch evidence — 2026-10-20 09:45 UTC, Source baseline (+2 more)
 
 ### Community 515 - "TD-149 — Minimal rustls security patch before release1.0.88"
-Cohesion: 0.06
-Nodes (39): coupling_order(), coupling_strength(), exact_reverse_from_occurrences(), position_phase(), reconstruct_exact_reverse(), resolve_terminal_occurrences(), ResolvedOccurrence, ReverseBank (+31 more)
+Cohesion: 0.33
+Nodes (8): activation_budget_for_process(), activation_deadline(), is_chrome_process(), Duration, Instant, Option, Path, supports_native_prefix()
 
 ### Community 516 - "private_file.rs"
 Cohesion: 0.02
 Nodes (97): 2026-10-17 — autocorrection phrase diagnostic, installed 1.0.89 unchanged, 2026-10-17 — `ltkfq` refusal reproduced in current learned source-state memory, 2026-10-17 — PR53 explicit hot-material fixture replan, 2026-10-17 — PR53 handler-first Reset fixture schedule, 2026-10-18 — active two-environment residual reduction after frozen C, 2026-10-18 — current frozen KDE Space-backend C checkpoint, 2026-10-18 — TD-156 first transition and rejected Reset-only repair, 2026-10-20 — native Konsole suffix readout regression (+89 more)
 
 ### Community 518 - "WordScope"
-Cohesion: 0.39
-Nodes (11): encode(), features(), fingerprint(), keyboard_pairs(), learn(), load_partition(), main(), prove() (+3 more)
+Cohesion: 0.44
+Nodes (9): candidate_beats(), choose_best_with_gap(), rank_best_two(), RankedPair, B, F, I, Option (+1 more)
 
 ### Community 519 - "ObservedSystemTransition"
 Cohesion: 0.12
@@ -3252,8 +3232,8 @@ Cohesion: 0.29
 Nodes (6): install_kde_autostart(), install_packages(), is_kde_available(), is_kde_session(), package_installed(), install.sh script
 
 ### Community 521 - "agreement_order.rs"
-Cohesion: 0.10
-Nodes (43): atomic_base(), atomic_manual_completed_tail_keeps_the_existing_frame_executor(), atomic_native_backspaces_retain_observed_autocorrection_learning(), AtomicBaseSnapshot, AtomicSuppressionBlock, capability(), deep_clone_isolates_shared_and_engine_state(), double_shift_produces_one_speculative_atomic_frame() (+35 more)
+Cohesion: 0.14
+Nodes (32): atomic_manual_completed_tail_keeps_the_existing_frame_executor(), atomic_native_backspaces_retain_observed_autocorrection_learning(), capability(), deep_clone_isolates_shared_and_engine_state(), double_shift_produces_one_speculative_atomic_frame(), double_space_atomic_frames_preserve_four_spaces_and_two_commands(), engine(), legacy_auxiliary_display_cannot_block_first_atomic_native_backspace() (+24 more)
 
 ### Community 522 - "Poor-input authority repair, 2026-09-11"
 Cohesion: 0.21
@@ -3272,20 +3252,20 @@ Cohesion: 0.15
 Nodes (4): FieldHintTests, KdeImeStartupTests, Execute real runtime-control startup with isolated desktop command peers., TerminalHintTests
 
 ### Community 526 - "managed.rs"
-Cohesion: 0.17
-Nodes (12): 1. Install Lay, 2. Fix your first word, 3. Choose your assistance, Compatibility, Feedback and development, Install and try it, Lay, License (+4 more)
+Cohesion: 0.21
+Nodes (9): atomic_base(), AtomicBaseSnapshot, AtomicSuppressionBlock, LayIbusEngine, private_system_and_deferred_sinks_keep_enabled_public_controls(), Instant, Option, Self (+1 more)
 
 ### Community 527 - "User continuation: Firefox, frequent words and terminal commands"
-Cohesion: 0.21
-Nodes (7): atom_key(), incremental_prefix_summary_matches_complete_surface(), Self, Vec, surface_phase_and_atom_center_keys(), SurfaceFeatureAccumulator, SurfaceFeatureCheckpoint
+Cohesion: 0.23
+Nodes (4): Default, Self, SurfaceWave4096, SurfaceWaveLane
 
 ### Community 528 - "Final attested rule inside DecisionCore — 2026-10-08"
 Cohesion: 0.20
 Nodes (10): Автокоррекция L1–L4 — аудит 10 декабря 2026, Готовность к пробелу, Девять групп, Короткая выборка для повторной проверки, Объём устранения, Откуда взяты результаты, Первая правка — соседняя перестановка, Первый прогон на `1.0.142` (+2 more)
 
 ### Community 529 - "moved_prefix.rs"
-Cohesion: 0.12
-Nodes (17): Approved IME82 experimental install and four-stream result — 2026-10-10, Authorized client chronology and source experiment — 2026-10-10, Authorized original-activation diagnostic2 result, Candidate private controls and reversible native plan — 2026-10-10, Client event-order capture preparation — 2026-10-10, Complete source successor and actual-client preparation — 2026-10-10, Diagnostic2 preparation cutoff; new local grant was required, Investigation protocol до implementation (+9 more)
+Cohesion: 0.07
+Nodes (26): Approved IME82 experimental install and four-stream result — 2026-10-10, Authorized client chronology and source experiment — 2026-10-10, Authorized original-activation diagnostic2 result, Candidate private controls and reversible native plan — 2026-10-10, Client event-order capture preparation — 2026-10-10, Complete source successor and actual-client preparation — 2026-10-10, Diagnostic2 preparation cutoff; new local grant was required, Investigation protocol до implementation (+18 more)
 
 ### Community 530 - "architecture_contract.rs"
 Cohesion: 0.12
@@ -3298,10 +3278,6 @@ Nodes (17): 1.0.66 final client route — explicit bounded continuation, Bounded
 ### Community 532 - "admit_l3_context_delta_with_full_proof"
 Cohesion: 0.33
 Nodes (5): Existing map and smallest change, Gates, KDE Firefox: owned append is visible before its caret update, Measured continuation: empty local preedit after a completed native flip, Measured failure
-
-### Community 533 - "typing_assist_worker_tests.rs"
-Cohesion: 0.24
-Nodes (15): l4_signed_memory_signal(), l4_signed_memory_signal_from_parts(), l4_signed_memory_signal_from_readout(), L4SignedMemoryInput, L4SignedMemoryReason, Option, String, signed_memory_addresses_multiword_transition_and_blocks_unseen_alternative() (+7 more)
 
 ### Community 534 - "verify_with_retry"
 Cohesion: 0.12
@@ -3316,24 +3292,24 @@ Cohesion: 0.29
 Nodes (7): empty_receipt(), EmptyFieldObservation, idle_engine(), idle_field_without_surrounding_support_can_only_request_observation(), LayIbusEngine, Option, terminal_layout_command_requires_live_idle_field_without_text_or_selection()
 
 ### Community 537 - "DaemonDispatchTests"
-Cohesion: 0.35
-Nodes (7): L1TypedEditTraversal<'a>, LayoutDirection, LexicalEditState, OperatorProgram, BTreeSet, TraversalMetrics, TraversalState
+Cohesion: 0.36
+Nodes (10): compile_test_sidecar(), budget_exhaustion_is_unresolved_and_cannot_emit_certified_peaks(), corruption_and_identity_mismatch_fail_closed(), minimal_dafsa_preserves_exact_lexicographic_form_refs(), package_for(), query_local_dla_transitions_match_the_banded_oracle(), radius_three_retrieval_is_only_a_superset_of_phase7d_certificates(), rank_delta_corruption_with_valid_checksum_fails_closed() (+2 more)
 
 ### Community 538 - "l4_hidden_state.rs"
-Cohesion: 0.08
-Nodes (37): is_cyrillic_letter(), correct_wrong_layout_cyrillic_word(), correct_wrong_layout_cyrillic_word_experimental(), correct_wrong_layout_cyrillic_word_with_policy(), english_layout_autoswitch_candidates(), EnglishLayoutPolicy, is_known_english_word_for_experimental_layout(), is_plain_cyrillic_layout_token() (+29 more)
+Cohesion: 0.13
+Nodes (17): correct_wrong_layout_cyrillic_word(), correct_wrong_layout_cyrillic_word_experimental(), correct_wrong_layout_cyrillic_word_with_policy(), english_layout_autoswitch_candidates(), EnglishLayoutPolicy, is_known_english_word_for_experimental_layout(), is_plain_cyrillic_layout_token(), Option (+9 more)
 
 ### Community 539 - "String"
 Cohesion: 0.42
 Nodes (15): add_grouped_positive(), add_keep_lines(), add_ru_to_en_synthetic(), add_short_alternating(), add_three_col(), add_two_col(), decode(), load() (+7 more)
 
 ### Community 540 - "verify_with_retry"
-Cohesion: 0.04
-Nodes (45): Bounded experiment, before production edits, Clean surface authority, 2026-09-11, Consequence analysis and design gate, First mechanism and selected repair, Fixed, diagnostic and native acceptance, Frozen observations and unresolved mechanism, Implemented source and focused acceptance, Installation review and local install (+37 more)
+Cohesion: 0.03
+Nodes (68): Bounded experiment, before production edits, Clean surface authority, 2026-09-11, Consequence analysis and design gate, First mechanism and selected repair, Fixed, diagnostic and native acceptance, Frozen observations and unresolved mechanism, Implemented source and focused acceptance, Installation review and local install (+60 more)
 
 ### Community 541 - "L2 Productive Paradigm Field: Paper Review"
-Cohesion: 0.26
-Nodes (13): benchmark_diverse_restoration(), benchmark_host_once(), benchmark_package(), candidate_fingerprint(), candidate_json(), inspect_package_header(), query_package(), restoration_candidate_json() (+5 more)
+Cohesion: 0.28
+Nodes (12): benchmark_diverse_restoration(), benchmark_host_once(), benchmark_package(), candidate_fingerprint(), candidate_json(), inspect_package_header(), query_package(), restore_surface() (+4 more)
 
 ### Community 542 - "FocusedExecutionTests"
 Cohesion: 0.29
@@ -3344,8 +3320,8 @@ Cohesion: 0.26
 Nodes (15): load(), lock_preferences(), merge(), observe(), path(), persist(), read(), restored_word() (+7 more)
 
 ### Community 544 - "BusName<'name>"
-Cohesion: 0.10
-Nodes (20): 2026-10-21 — ordinary stock-client Space first receipt: preflight, 2026-10-21T15:33:20.095711+00:00 — activation fence GREEN and native Qt repaired; browser acceptance open, 2026-10-21T15:44:34.075357+00:00 — fresh browser burst split and bounded review complete, 2026-10-21T15:56:03.767890+00:00 — finite X11 frame experiment, not installed, 2026-10-21T16:18:36Z — native checks reject finite-frame experiment; original daemon restored, 2026-10-21T16:54:11.126138+00:00 — accepted completion exact-Space receipt: causal RED and 257 source GREEN, 2026-10-21T17:09:17.464644+00:00 — actual Firefox fails; initial observation absent, 2026-10-21T17:14:20.969084+00:00 — causal stock-client RED; conditional whole-field postcondition candidate (+12 more)
+Cohesion: 0.24
+Nodes (6): BorrowedFd, ConnectionCredentials, ObservedPartialWriter, Box, Result, WriteHalf
 
 ### Community 545 - "installed_l2_field"
 Cohesion: 0.12
@@ -3376,8 +3352,8 @@ Cohesion: 0.11
 Nodes (18): 2026-08-29 exact observed-tail correction, 2026-08-31 terminal single-commit correction, Acceptance evidence, Atomic route, Canonical installed behavior (1.0.54), Client-visible layout postcondition, Consequence analysis, Decision priority (+10 more)
 
 ### Community 554 - "grammar_agreement_candidates"
-Cohesion: 0.28
-Nodes (16): double_shift, max_ms, measured, p50_ms, p95_ms, scope, double_shift, double_shift (+8 more)
+Cohesion: 0.12
+Nodes (47): double_shift, focus_return, space, tab, max_ms, measured, p50_ms, p95_ms (+39 more)
 
 ### Community 555 - "gate_candidate"
 Cohesion: 0.20
@@ -3385,15 +3361,15 @@ Nodes (11): OnlineFeedbackStats, OnlineState, PendingRelation, BTreeMap, Default
 
 ### Community 556 - "score"
 Cohesion: 0.05
-Nodes (58): replacement_last_word_memory_ignores_middle_insert_plan(), frameless_boundary_action_is_authorized(), classify_planned_replacement(), DecisionTransitionEditInput, downgrade_low_confidence_boundary_edit(), downgrade_low_confidence_wide_edit(), EditAction, EditActionKind (+50 more)
+Nodes (52): main(), replacement_last_word_memory_ignores_middle_insert_plan(), FragmentLayoutRequest, on_letter(), Option, fragment_letter_decision_preserves_current_support_and_requires_known_target(), fragment_letter_request_changes_decoder_during_both_directions_without_space(), fragment_letter_request_uses_automatic_exact_layout_authority() (+44 more)
 
 ### Community 557 - "find_typing_rule"
 Cohesion: 0.20
 Nodes (9): Authorized implementation preflight — 2026-10-28, Effective KDE menu directory, Existing implementation to reuse, not rewrite, First concrete difference: Firefox client startup, Installed setup, manual acceptance pending — 2026-10-28T17:46:48.978456+00:00, KDE Firefox after autocorrection — comparison with GNOME, User manual acceptance — 2026-10-28T18:18:58.453828+00:00, Verdict and next bounded check (+1 more)
 
 ### Community 558 - "hot_memory.rs"
-Cohesion: 0.24
-Nodes (11): c09_acquisition_completion_source_free_wire_case(), c09_compatibility_source_free_acquisition_completion_publishes_without_key(), c09_native_source_free_acquisition_completion_publishes_without_key(), default_activation_survives_delayed_marker(), default_budget_harness(), deliver_held_marker(), td121_default_bridge_accepts_authenticated_marker_after_callback_budget(), td121_default_bridge_refuses_marker_after_its_own_deadline() (+3 more)
+Cohesion: 0.11
+Nodes (17): 2026-10-18T04:14:51Z — KDE first native client and exact focus refusal, 2026-10-18T04:40:53Z — final KDE baseline collected, 2026-10-18T05:07:00Z — editor follow-up and Search observation evidence, 2026-10-18T05:31:15Z — focus and rich seed mechanisms separated, Design and proof gates before production changes, Firefox reset preflight — 2026-10-18T01:43:25Z, First-transition evidence, 2026-10-18, Immutable baseline and priority (+9 more)
 
 ### Community 559 - "Lay menu and settings architecture"
 Cohesion: 0.40
@@ -3437,27 +3413,23 @@ Nodes (10): decode(), descriptor(), descriptor_accepts_property_variant_wrappers
 
 ### Community 569 - "score"
 Cohesion: 0.02
-Nodes (86): Accepted development simplification — 2026-09-07, Accepted Space auto-flip route, Accepted-version publication, Architecture canon, Architecture evidence discipline, Automated checks and compact evidence, Cargo disk budget, Consequence analysis before code changes (+78 more)
-
-### Community 570 - "TD-121 — deployed IBus private transport baseline"
-Cohesion: 0.33
-Nodes (6): Model, Model<'a>, Option, Self, u16_at(), u32_at()
+Nodes (68): История и восстановление проекта, Очистка публичного дерева — 2026-10-06, IME acceptance by window type, Dead-Code Ledger, Non-Dead Diagnostics, Rust Lint Policy, Updating The Ledger, Выбор границы (+60 more)
 
 ### Community 571 - "Lay 1.0.66 remote sidecar: independent review, pass 2"
 Cohesion: 0.13
 Nodes (13): Authenticated revocation retires the old word without erasing received focus, C native comparison HOLD; trace collection boundary, Candidate A rejected: preserve the complete lifecycle cleanup contract, Candidate B rejected: a word is not its focused field, Diagnostic selection correction — 2026-10-27, First failed transition, Measured controlled experiment, Minimal alternatives (+5 more)
 
 ### Community 572 - "verify_with_retry"
-Cohesion: 0.08
-Nodes (27): AssistedCorrectionMemory, ManualTextCorrectionMemory, PendingUndoCorrection, remember_assisted_text_correction(), remember_manual_text_correction(), remember_pending_auto_undo(), Option, T (+19 more)
+Cohesion: 0.10
+Nodes (25): AssistedCorrectionMemory, ManualTextCorrectionMemory, PendingUndoCorrection, remember_assisted_text_correction(), remember_manual_text_correction(), remember_pending_auto_undo(), Option, T (+17 more)
 
 ### Community 573 - "TD-124 — Воспроизводимый короткий цикл сопровождения"
-Cohesion: 0.35
-Nodes (13): input(), learned_phase_competition_redistributes_l2_energy_without_growing_it(), lexical_anti_margin_destructively_orders_the_complete_lattice(), no_phase_competition_preserves_the_released_energy_budget(), normalized_margin_position(), normalized_phase_lattice_strength(), phase_lattice_strength_includes_the_negative_side_of_a_ready_lexical_field(), promoted_phase() (+5 more)
+Cohesion: 0.34
+Nodes (14): PhaseReadout, input(), learned_phase_competition_redistributes_l2_energy_without_growing_it(), lexical_anti_margin_destructively_orders_the_complete_lattice(), no_phase_competition_preserves_the_released_energy_budget(), normalized_margin_position(), normalized_phase_lattice_strength(), phase_lattice_strength_includes_the_negative_side_of_a_ready_lexical_field() (+6 more)
 
 ### Community 574 - "print_json"
-Cohesion: 0.47
-Nodes (12): space, space, space, space, space, space, max_ms, measured (+4 more)
+Cohesion: 0.31
+Nodes (6): has_only_verb_form(), is_accusative_noun(), ModalInfinitiveContext, ModalInfinitiveContext<'a>, Option, Self
 
 ### Community 575 - "learning_deltas"
 Cohesion: 0.14
@@ -3476,8 +3448,8 @@ Cohesion: 0.14
 Nodes (13): 4.3.0 - 2026-01-09, 4.3.1 - 2026-01-09, 4.3.2 - 2026-04-26, Added, Changed, Changelog, Documentation, Documentation (+5 more)
 
 ### Community 579 - "space"
-Cohesion: 0.27
-Nodes (7): has_only_verb_form(), is_accusative_noun(), ModalInfinitiveContext, ModalInfinitiveContext<'a>, Option, Self, has_clean_russian_surface_certificate()
+Cohesion: 0.36
+Nodes (9): hold_replay_acquisition_marker(), native_replay_after_refocus_cannot_enter_preedit_before_a_late_reset(), native_replay_delivery_after_revocation_rejects_expiry_layout_modifiers_and_order(), native_replay_late_reset(), native_replay_refocus_cycles_do_not_swallow_backspace_after_owner_revocation(), native_replay_source_free_ready_retains_delivery_without_old_word_authority(), passive_refocus(), LayIbusEngine (+1 more)
 
 ### Community 580 - "runtime.rs"
 Cohesion: 0.15
@@ -3503,10 +3475,6 @@ Nodes (11): blank_entry(), entry_attributes(), focused(), Connection, HashMap, M
 Cohesion: 0.15
 Nodes (12): candidate, path, sha256, dependencies, manifest_path, manifest_sha256, receipt_embedded_mount_path, root (+4 more)
 
-### Community 586 - ".partition_frontier"
-Cohesion: 0.39
-Nodes (12): complete_ibus_layout(), complete_kde_ibus_layout(), complete_kde_layout_stack(), complete_kde_owned_preedit_group(), current_active_ime_layout_is_ru(), dispatch_layout_switch(), read_active_ime_engine(), Fn (+4 more)
-
 ### Community 587 - "install-l3-context-delta.sh"
 Cohesion: 0.21
 Nodes (9): reconcile_postcondition(), Reconciler, Request, Arc, Condvar, Mutex, Option, Self (+1 more)
@@ -3516,20 +3484,20 @@ Cohesion: 0.22
 Nodes (8): Consequences and invariants before code, Graph and installed-updater closure, Implemented behavior and measured evidence, Independent review and regression closure, Observed failure and proof boundary, Options, Startup input-access recovery — 2026-10-20, Verification to record
 
 ### Community 589 - "dict_tests.rs"
-Cohesion: 0.40
-Nodes (7): backend_can_execute_verified_action(), backend_cannot_override_blocked_action(), ExecutionBackend, ExecutorAuthorization, ExecutorContract, ime_is_backend_not_authority(), Self
+Cohesion: 0.44
+Nodes (10): canonical_known_right_form_cannot_supply_a_moved_prefix(), clean_right_words_and_unsupported_transfers_never_become_boundary_edits(), competing_or_suggested_shift_stays_in_the_shared_lattice(), config(), current_word_scope_cannot_apply_last_pair_from_read_only_context(), decide(), exact_pair_request_preserves_winner_and_one_space(), recorded_pair_inverse_is_bound_to_the_forward_receipt() (+2 more)
 
 ### Community 590 - "Lay — очередь технического долга, 2026-10-17"
-Cohesion: 0.10
-Nodes (21): 1.0.149 update recovery, 2026-12-12, 1.0.166 — scope of the activation check, 1.0.167 — interrupted transport and retry identity, 2026-12-15 · 1.0.169 dedicated XRDP installation, 2026-12-15 · 1.0.170 Plasma tray health, 2026-12-15 · 1.0.171 input access installation and diagnostics, 2026-12-15 · Shared installation and separate desktop activation, 2026-12-16 · A newer tag during another login's desktop step (+13 more)
+Cohesion: 0.06
+Nodes (28): Stable public updates and one auto-update switch, 1.0.149 update recovery, 2026-12-12, 1.0.166 — scope of the activation check, 1.0.167 — interrupted transport and retry identity, 2026-12-15 · 1.0.169 dedicated XRDP installation, 2026-12-15 · 1.0.170 Plasma tray health, 2026-12-15 · 1.0.171 input access installation and diagnostics, 2026-12-15 · Shared installation and separate desktop activation (+20 more)
 
 ### Community 591 - "51. V67 Shared-Support Recovery-Birth Paper"
 Cohesion: 0.25
 Nodes (7): Additional consecutive-two controls, Evidence, Firefox diagnosis boundary, Fixed original manifest, Latency and untested scope, Native Firefox/Chrome — 2026-10-27, Proven Chrome failures and next discriminating evidence
 
 ### Community 592 - "static_models.rs"
-Cohesion: 0.23
-Nodes (7): Deserialize, all_contract_lines_pass(), ArchitectureReceipt, receipt(), ReceiptCheck, String, Vec
+Cohesion: 0.20
+Nodes (10): Accepted plan review and tool identity, Actual dependency proof — 2026-10-16, Built candidate and first native result (not installation), Complete current matrix and bounded controls, Execution and proof, Final source result, Options and selected minimum, Risks and stop conditions (+2 more)
 
 ### Community 593 - "install-l3-context-phase.sh"
 Cohesion: 0.17
@@ -3564,8 +3532,8 @@ Cohesion: 0.17
 Nodes (11): Double Shift вместо ручного удаления: локальный помощник раскладки для Linux, IME/preedit: почему это отдельный режим, Typing assist: помощь после пробела, Базовая идея: replay физических клавиш, Где начинается сложность, Почему на Wayland сложнее автоматически менять раскладку, Почему я не сделал LLM главным мозгом, Приватность (+3 more)
 
 ### Community 601 - ".parse"
-Cohesion: 0.27
-Nodes (6): fragment_only_positive_pending_native_requests_defer_the_reply(), fragment_reply_dispatch_does_not_supply_a_document_receipt(), fragment_reply_metadata_cannot_survive_changed_input_or_authority(), pending_native(), Connection, LayIbusEngine
+Cohesion: 0.25
+Nodes (13): main(), build_receipt(), category(), git(), load_contract(), Path, Predeclared source scope, sealed into the existing remote snapshot.  This is an, required() (+5 more)
 
 ### Community 602 - "TD-121 — final engine wiring handoff"
 Cohesion: 0.36
@@ -3578,10 +3546,6 @@ Nodes (6): CARGO_BUILD_JOBS, CARGO_INCREMENTAL, check_budget(), monitor_budget()
 ### Community 604 - "cache.rs"
 Cohesion: 0.40
 Nodes (9): agrees(), apply(), has_bare_noun_reading(), predicate_support(), profile_rows(), profile_support(), Item, Iterator (+1 more)
-
-### Community 605 - "keyboard_io.rs"
-Cohesion: 0.11
-Nodes (17): 2026-10-18T04:14:51Z — KDE first native client and exact focus refusal, 2026-10-18T04:40:53Z — final KDE baseline collected, 2026-10-18T05:07:00Z — editor follow-up and Search observation evidence, 2026-10-18T05:31:15Z — focus and rich seed mechanisms separated, Design and proof gates before production changes, Firefox reset preflight — 2026-10-18T01:43:25Z, First-transition evidence, 2026-10-18, Immutable baseline and priority (+9 more)
 
 ### Community 606 - "22. Formal Identifiability Gate"
 Cohesion: 0.27
@@ -3624,16 +3588,16 @@ Cohesion: 0.20
 Nodes (10): Bounded wider physical diagnosis after explicit replan, Call-local authority batch implementation and focused proof, Exact ordinary proposal refusal and native process-policy probe, Existing-timer separation after two physical passes, Installed scratch batch: two bounded physical passes; latency unresolved, Measured redundant full-vector copying; bounded implementation replan, Ordered-vector source release and first physical attempt — 2026-10-08, Qt inverse: client publication loss, not an IME signal loss (+2 more)
 
 ### Community 617 - "posting_codec.rs"
-Cohesion: 0.21
-Nodes (3): is_completion_learning_boundary(), LayIbusEngine, Result
+Cohesion: 0.20
+Nodes (10): Final transaction evidence boundary, Firefox launcher deployment preflight, R10 diagnostic preflight: identify the exact bridge deadline boundary, R11 preflight: bounded timeout cleanup and completed replay retirement, R12 preflight: retain observed replay history across an interleaved Reset, R7 implementation and focused proof, R7 native result: completion repaired, delayed boundary still fails, R7 preflight: early readout, current receipt, existing cache (+2 more)
 
 ### Community 618 - "18. Implementation Route"
 Cohesion: 0.21
 Nodes (21): atomic_printable_route_materializes_completion_in_its_submitted_frame(), capability(), committed_texts(), engine(), engine_with_shared(), envelope(), newer_capability_loss_is_not_overwritten_by_speculation(), prepare() (+13 more)
 
 ### Community 619 - "runtime_flags.rs"
-Cohesion: 0.08
-Nodes (61): active_layout_backend(), active_text_backend(), preflight_manual_replay(), Result, String, activate_fragment_word_mode_for_exact_replay(), activate_gnome_layout_once(), activate_target_layout_once_for_exact_replay() (+53 more)
+Cohesion: 0.06
+Nodes (75): active_layout_backend(), activate_fragment_word_mode_for_exact_replay(), activate_gnome_layout_once(), activate_target_layout_once_for_exact_replay(), call_focused_window_info(), call_focused_window_info_once(), call_ime_ping(), call_ping() (+67 more)
 
 ### Community 620 - "evaluate_rule_candidates"
 Cohesion: 0.34
@@ -3648,8 +3612,8 @@ Cohesion: 0.33
 Nodes (9): balanced_l2_surface_words(), balanced_l2_words_by(), normalize_surface_bank_word(), RankedSurfaceWord, I, Option, String, Vec (+1 more)
 
 ### Community 623 - "Native application IME acceptance"
-Cohesion: 0.19
-Nodes (6): Client, emit(), observe_terminal_prefetch(), Observe real publication for this word; never inject or retry input., subscribe_barriers(), TerminalClient
+Cohesion: 0.38
+Nodes (15): clear_inputs(), copy_input(), digest(), execute(), guarded_limits(), load_config(), main(), prepare_inputs() (+7 more)
 
 ### Community 624 - "13. Migration Slices"
 Cohesion: 0.18
@@ -3704,8 +3668,8 @@ Cohesion: 0.22
 Nodes (6): PackageDependencyAudit, Into, Self, String, Vec, valid_range()
 
 ### Community 638 - "Final attested rule inside DecisionCore — 2026-10-08"
-Cohesion: 0.12
-Nodes (16): Authorized measured successor, Bounded completion and publication boundary, Characterization results and limits, Characterization и implementation, Completed bodies and separate metadata admission, Final implementation review, Pass1 и один grouped repair, TD-130 connected private inverse proof — 2026-10-09 (+8 more)
+Cohesion: 0.31
+Nodes (6): collect_rust_files(), only_text_edit_gate_can_issue_or_attach_execution_receipts(), Path, PathBuf, Vec, runtime_text_edits_use_narrow_typed_plans_not_generic_proof_construction()
 
 ### Community 639 - "visit_tokenized_fragments"
 Cohesion: 0.09
@@ -3724,12 +3688,12 @@ Cohesion: 0.20
 Nodes (8): Expanded intermediate v3, Intermediate v4 and full-bin regression, Parent intermediate remote checks — not final review, Frozen focused test manifest before production edits, Implemented mechanisms, Known residuals, TD-120 scoped runtime implementation evidence, Verification status
 
 ### Community 643 - "typing_assist_pipeline_for_context"
-Cohesion: 0.24
-Nodes (8): live_candidate_gate_stats_json(), damaged_russian_states_only_publish_operator_bound_replacements(), full_token_replacement_requires_target_evidence_not_only_an_operator_lane(), ime_readout_keeps_replacement_as_a_non_mutating_typed_proposal(), known_russian_states_do_not_publish_unrelated_full_token_replacements(), live_candidate_gate_metrics_are_status_only(), live_candidates(), Vec
+Cohesion: 0.27
+Nodes (7): damaged_russian_states_only_publish_operator_bound_replacements(), full_token_replacement_requires_target_evidence_not_only_an_operator_lane(), ime_readout_keeps_replacement_as_a_non_mutating_typed_proposal(), known_russian_states_do_not_publish_unrelated_full_token_replacements(), live_candidate_gate_metrics_are_status_only(), live_candidates(), Vec
 
 ### Community 644 - "publication_only"
-Cohesion: 0.13
-Nodes (16): LayIbusEngine, Option, Result, AutocorrectSuppression, CurrentWordSuppression, PendingImeAutoUndo, PendingImeAutoUndoRetry, Instant (+8 more)
+Cohesion: 0.03
+Nodes (61): Acceptance gate for a later repair, Observation, Required investigation boundary, TD-127 — Kitty Space autocorrection diverges from the visible Tab completion, TD-128: Chrome Space correction after a focus transfer, DONE, Outcome — 2026-10-09, TD-129 — Одна актуальная очередь и карта доказательств (+53 more)
 
 ### Community 645 - "17. 2026-08-10 Productive Morphology V6 Global Pareto Readout"
 Cohesion: 0.20
@@ -3796,8 +3760,8 @@ Cohesion: 0.40
 Nodes (4): Evidence and first failed transition, Minimal proposed fix (9/10), Preserve typed owned text when a completion arrives late, Rejected alternatives
 
 ### Community 661 - ".from_lattice"
-Cohesion: 0.08
-Nodes (38): correct_common_layout_extra_letter(), correct_layout_missing_initial_letter(), correct_layout_vowel_confusion(), is_known_russian_layout_autoswitch_word(), is_russian_layout_surface_authority_word(), is_strong_layout_polish_word(), layout_phase_surface_authority(), layout_polish_replacement_allowed() (+30 more)
+Cohesion: 0.06
+Nodes (40): correct_common_layout_extra_letter(), correct_layout_missing_initial_letter(), correct_layout_vowel_confusion(), is_known_russian_layout_autoswitch_word(), is_russian_layout_surface_authority_word(), is_strong_layout_polish_word(), layout_phase_surface_authority(), layout_polish_replacement_allowed() (+32 more)
 
 ### Community 662 - ".from_parts"
 Cohesion: 0.40
@@ -3820,8 +3784,8 @@ Cohesion: 0.25
 Nodes (8): 2026-10-22T05:28:52.930583+00:00 — independent consumer audit blocks v63 installation, 2026-10-22T05:33:57.502125+00:00 — v64 actual consumer-policy RED/GREEN; source/native pending, 2026-10-22T05:48:33.209266+00:00 — v64 source/build PASS; final bounded review pending, 2026-10-22T06:13:38.506100+00:00 — v64 installed; Writer inverse after Space remains FAIL, 2026-10-22T06:22:33.646337+00:00 — current PR and visual check; next narrow Harness2 diagnosis, 2026-10-22T06:26:31.131743+00:00 — final replay key consequence analysis before code, 2026-10-22T06:45:40.818875+00:00 — v65 exact replay last-key readback preflight, 2026-10-22T09:10:53.187927+00:00 — v65 source466/466 PASS; build ready, native NOT_TESTED
 
 ### Community 667 - "TD-123: Wave 1.0.67 — повысить качество восстановления в целом"
-Cohesion: 0.31
-Nodes (15): cached_morphology_slot_identities_for_surface(), Vec, apply(), canonical_infinitive_aspect(), elapsed_time_before(), governor_lemma(), governor_profile(), is_accusative_modifier() (+7 more)
+Cohesion: 0.34
+Nodes (14): cached_morphology_slot_identities_for_surface(), apply(), canonical_infinitive_aspect(), elapsed_time_before(), governor_lemma(), governor_profile(), is_accusative_modifier(), noun_lemma() (+6 more)
 
 ### Community 668 - "5. Prepared And Frame Evidence"
 Cohesion: 0.25
@@ -3884,12 +3848,12 @@ Cohesion: 0.04
 Nodes (78): read_with_owned_append_resampling(), Instant, Observation, P, R, chrome_closed_manual_selection_during_own_mode_change_is_inert(), chrome_projected_return_preserves_the_receiving_engines_record(), chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() (+70 more)
 
 ### Community 685 - "ReplacementMemorySequence"
-Cohesion: 0.22
-Nodes (9): Scoped atomic settlement — обязательная часть, не отложенная регрессия, TD-120: Ограничить обычный запрет автозамены жизнью своего слова, Последствия, бюджет и границы, Постоянный внутренний контракт, Проблема и доказанный результат baseline, Промежуточные результаты (история, не финальный verdict), Уточнение дизайна до production-кода, Фиксированная TDD-матрица и критерии приёмки (+1 more)
+Cohesion: 0.25
+Nodes (6): Drop, Path, PathBuf, Self, RuntimeScript, runtime_script_rejects_shared_directory_and_never_overwrites_existing_file()
 
 ### Community 686 - "candidate_explanation.rs"
-Cohesion: 0.15
-Nodes (8): LayoutIntentToken, LocalView, Observation, Probe, LayIbusEngine, Option, Result, Self
+Cohesion: 0.30
+Nodes (7): LocalView, Observation, Probe, LayIbusEngine, Option, Result, Self
 
 ### Community 687 - "Ревью технического долга Lay 1.0.81 — 2026-10-09"
 Cohesion: 0.32
@@ -4012,7 +3976,7 @@ Cohesion: 0.38
 Nodes (9): config_command(), main(), plan(), Keep the original ordering and each group's corresponding variant., read_profile(), repair(), selected(), snapshot() (+1 more)
 
 ### Community 721 - "PreparedCompositionalField"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (47): activate(), closing_ssh(), confirm(), direct_process(), install_files(), installer_focused(), login(), output() (+39 more)
 
 ### Community 722 - "env_lock"
@@ -4159,6 +4123,10 @@ Nodes (9): clearRecentActionsItem(), createRecentActionsMenu(), populateRecentAc
 Cohesion: 0.60
 Nodes (5): daemon_active(), pause_daemon(), resume_daemon(), lay-host-vm-guard.sh script, viewer_running()
 
+### Community 763 - "tab"
+Cohesion: 0.25
+Nodes (8): Code review pass1 — 7/10, real-admission RED and chosen correction, Final native code review and persistence proof, Installed86 — final scope, TD-143 — Ручной возврат слова в нативном терминале, Варианты и решение до кода, Минимальный план и подводные камни, Независимое ревью плана — 7/10, Сценарий и первый разрыв
+
 ### Community 765 - "apply_l2_phase_shadow"
 Cohesion: 0.40
 Nodes (3): LayIbusEngine, Option, VisibleTailSource
@@ -4176,8 +4144,8 @@ Cohesion: 0.67
 Nodes (5): alphabet_for(), alphabet_predecessor(), alphabet_successor(), rotate_in_alphabet(), Option
 
 ### Community 771 - "browser_ime_kde_layout.py"
-Cohesion: 0.18
-Nodes (11): Alternatives and consequences of selection, Atomic settlement: established reachability and minimal treatment, Before-only, after-only effects, and text replacement, Consequence analysis for the selected patch, Decision, Exact producer inventory and reachability, Fixed TDD expansion before production edits, Handoff and evidence status (+3 more)
+Cohesion: 0.14
+Nodes (12): Boundaries, Desktop and gate milestone — 2026-10-24, Final gate and remaining issue scope — 2026-10-24, Final source gate — 2026-10-24T16:19Z, Lay repair and release plan — 2026-10-24, Native and publication preparation — 2026-10-24, Ordered work and evidence, Publication finish — 2026-10-24 (+4 more)
 
 ### Community 772 - "TD-124 execution evidence"
 Cohesion: 0.50
@@ -4200,8 +4168,8 @@ Cohesion: 0.33
 Nodes (5): TD-120 / TD-121: граница изолированной диагностики, Артефакты и границы утверждений, Итог выполнения — добавлен после обеих попыток, Последствия и изоляция до запуска, Что проверяется
 
 ### Community 779 - "2026-09-23 route decision for cyclic Double Shift in Firefox"
-Cohesion: 0.36
-Nodes (7): correction(), main(), resolution(), Box, Option, Result, String
+Cohesion: 0.22
+Nodes (9): TryFrom, BusName<'s>, Str<'_>, UniqueName<'s>, WellKnownName<'s>, ErrorName, OwnedErrorName, Result (+1 more)
 
 ### Community 780 - "Sequential dependency updates — 2026-10-27"
 Cohesion: 0.13
@@ -4360,8 +4328,8 @@ Cohesion: 0.60
 Nodes (3): cargo(), bump-lay-version.sh script, usage()
 
 ### Community 823 - "ImeDelegatedTailLease"
-Cohesion: 0.48
-Nodes (6): calibrate(), calibration_observation(), Result, Self, String, same_slot_surface_variants_remain_tied()
+Cohesion: 0.22
+Nodes (9): Commands and interpretation, Debug IME startup, Native diagnosis: one evidence packet before the next edit, One loop, Private XRDP replay, Scope and decision (2026-10-29), Supplemental field observations with agent-desktop, Tools for focus and regression diagnosis (+1 more)
 
 ### Community 824 - "Findings"
 Cohesion: 0.90
@@ -4376,8 +4344,8 @@ Cohesion: 0.40
 Nodes (4): Dependency checks, History and installed releases, Public diagnostic evidence, Security policy
 
 ### Community 830 - "Process-local manifest refresh, 2026-08-10"
-Cohesion: 0.25
-Nodes (8): DONE, Outcome — 2026-10-09, TD-131 — Один Unicode bounded-tail invariant, TDD/characterization, Варианты, Корень, Минимальная правка, Последствия
+Cohesion: 0.29
+Nodes (6): EnvGuard, Drop, Option, OsString, Path, Self
 
 ### Community 831 - "19. TREE / SCOREBOARD / DEBT QUEUE"
 Cohesion: 0.40
@@ -4604,8 +4572,8 @@ Cohesion: 0.21
 Nodes (3): ImeHintStyle, InlineHintProjection, InlineHintView
 
 ### Community 910 - "`ltkfq` first-word refusal: diagnostic, 2026-10-17"
-Cohesion: 0.13
-Nodes (18): exact_kde_terminal_window(), focused_window_is_native_terminal(), Cursor, kitty_terminal_cell_uses_one_current_key_and_never_advances_an_ack(), kitty_terminal_three_keys_before_cursor_do_not_reuse_the_first_cell(), LayIbusEngine, NextCell, Option (+10 more)
+Cohesion: 0.24
+Nodes (10): Cursor, kitty_terminal_cell_uses_one_current_key_and_never_advances_an_ack(), kitty_terminal_three_keys_before_cursor_do_not_reuse_the_first_cell(), LayIbusEngine, NextCell, Option, Self, single_cell() (+2 more)
 
 ### Community 914 - "Causal live-feedback reducer and mandatory full gate, 2026-07-31"
 Cohesion: 0.67
@@ -4628,8 +4596,8 @@ Cohesion: 0.60
 Nodes (5): destination_collision(), offline_link(), resource_failure(), run_install(), test-install-release-binaries.sh script
 
 ### Community 939 - "TD-120: Ограничить обычный запрет автозамены жизнью своего слова"
-Cohesion: 0.20
-Nodes (9): Baseline and variant decision, Consequence boundary and invariants, Final remote private transport receipt, Mechanical pre-daemon stop and bounded repair, Planned closure and proof denominators, Second pre-daemon stop: transient-unit collision, Setup receipt: closure transferred, transport not yet run, TD-121 remote deployed-IBus private transport proof (+1 more)
+Cohesion: 0.33
+Nodes (3): Item, Iterator, StructurallyEligibleParadigmsV1
 
 ### Community 941 - "verify_with_retry"
 Cohesion: 0.23
@@ -4649,11 +4617,11 @@ Nodes (4): 1.0.106 — граница подготовки KDE, Карта и р
 
 ### Community 973 - "Native application IME acceptance"
 Cohesion: 0.07
-Nodes (44): active_auto_replace(), active_auto_switch_layout(), active_boundary_correction(), active_correction_safety(), active_enter_autocorrect(), active_enter_autocorrect_from_env(), active_learning_log(), active_nanda_autocorrect() (+36 more)
+Nodes (46): active_auto_replace(), active_auto_switch_layout(), active_boundary_correction(), active_correction_safety(), active_enter_autocorrect(), active_enter_autocorrect_from_env(), active_learning_log(), active_nanda_autocorrect() (+38 more)
 
 ### Community 983 - "19. TREE / SCOREBOARD / DEBT QUEUE"
-Cohesion: 0.56
-Nodes (10): tab, tab, tab, tab, tab, max_ms, measured, p50_ms (+2 more)
+Cohesion: 0.28
+Nodes (4): forward_cursor_steps(), Instant, Result, terminal_erase_prefix()
 
 ### Community 986 - "focus_return"
 Cohesion: 0.25
@@ -4692,8 +4660,8 @@ Cohesion: 0.67
 Nodes (3): Fixed Coverage Denominator, Pairwise Full-Winner Certificate, Proof And Publication
 
 ### Community 1038 - "TD-120: Ограничить обычный запрет автозамены жизнью своего слова"
-Cohesion: 0.07
-Nodes (43): record_refusal(), refusal_debug_enabled(), refusal_debug_probe_preserves_published_config_until_explicit_reload(), refusal_record(), refusal_trace_preserves_private_payload_boundary_and_valid_json(), Display, required(), first_key() (+35 more)
+Cohesion: 0.09
+Nodes (27): required(), first_key(), Event, Result, source(), detect_auto_layout_backend_hint(), Option, commits_observed_literal_prefix() (+19 more)
 
 ### Community 1040 - "Remaining native KDE acceptance — 2026-10-24"
 Cohesion: 0.14
@@ -4716,16 +4684,16 @@ Cohesion: 0.40
 Nodes (5): Measured facts, Process-local manifest refresh, 2026-08-10, Verdict scope, What was not tested, What was tested
 
 ### Community 1047 - "TD-131 independent review — pass 1, 2026-10-09"
-Cohesion: 0.13
-Nodes (17): Cleanup, Client, Ingress, Mailbox, Arc, Condvar, Drop, FnOnce (+9 more)
+Cohesion: 0.23
+Nodes (8): Ingress, Mailbox, Pending, RawWindow, Arc, Condvar, Mutex, Option
 
 ### Community 1048 - "main"
 Cohesion: 0.57
 Nodes (5): activate(), Handoff, Cell, Result, String
 
 ### Community 1049 - "record_typing_memory_episode_if_enabled"
-Cohesion: 0.33
-Nodes (8): correct_repeated_letter(), correct_short_repeated_function_word(), propose_repeated_letter_candidate(), repeated_letter_autocorrect_has_authority(), RepeatedLetterAuthority, Option, String, select_repeated_letter_candidate()
+Cohesion: 0.15
+Nodes (11): Candidate3 native acceptance and release preparation, Dependency map and exact scope, First candidate rejected; second caller-only hypothesis, Full126 release gate, Kitty letter-fragment mode completion, 2026-11-10, Preflight and observed failure, Publication completed, Second-candidate native result; caller output settlement (+3 more)
 
 ### Community 1050 - "ObservedSystemTransition"
 Cohesion: 0.17
@@ -4780,32 +4748,32 @@ Cohesion: 0.07
 Nodes (6): UpdateInstallTests, LayoutInstall, LayoutRepair, LayoutSetup, LayoutWatchTests, Layout list and session repair independently of the input dispatcher.
 
 ### Community 1073 - "gate_candidate"
-Cohesion: 0.25
-Nodes (8): Causal source baseline, before runtime edits, Completion and rollback, First changed-byte native result — preserved failure, next owner isolated, Implementation and TDD, Measured failure and first shared transition, Native proof and independent measurement pitfalls, Options, scores and selected minimum, TD-154 — Keep exact receipts for consecutive owned Space boundaries
+Cohesion: 0.22
+Nodes (9): Scoped atomic settlement — обязательная часть, не отложенная регрессия, TD-120: Ограничить обычный запрет автозамены жизнью своего слова, Последствия, бюджет и границы, Постоянный внутренний контракт, Проблема и доказанный результат baseline, Промежуточные результаты (история, не финальный verdict), Уточнение дизайна до production-кода, Фиксированная TDD-матрица и критерии приёмки (+1 more)
 
 ### Community 1075 - ".from"
-Cohesion: 0.15
-Nodes (11): Accepted repairs and supporting source evidence, Closing supplement — source contracts and canonical execution, Exact read scope and fingerprints, Findings and verdict, Mechanical continuation of pass 2 — final source binding, Proof denominators and execution status, TD-120 independent code review — pass 2, Canonical execution (+3 more)
+Cohesion: 0.02
+Nodes (89): Admitted source and artifacts, Executed transaction, Independent readback, Lay 1.0.66 — installed runtime receipt, 2026-09-07, Consequence analysis and repair boundary, Exact release candidate and delivery, First broken mechanism, Lay 1.0.66: live context observer failure, 2026-09-07 (+81 more)
 
 ### Community 1076 - "TD-120: Ограничить обычный запрет автозамены жизнью своего слова"
 Cohesion: 0.13
 Nodes (15): 0. Допуск и зависимость — до замены общего owner, 1. Два разных назначения, одно место расходования, 2. Что считать тем же словом, 3. Когда устанавливать и снимать защиту, 4. Все существующие производители обязательны для аудита, Consequence analysis до production-кода, TD-120: Ограничить запрет автозамены временем жизни конкретного слова, TDD: фиксированная матрица перед первым исправлением (+7 more)
 
 ### Community 1077 - "TD-131 — Один Unicode bounded-tail invariant"
-Cohesion: 0.24
-Nodes (11): replacement_memory_can_update_completed_words_without_dropping_current_word(), replacement_memory_keeps_space_boundary_after_i_autofix(), replacement_memory_preserves_current_after_deferred_completed_tail(), replacement_memory_sequence(), replacement_memory_stays_synced_after_html_autofix_and_next_word(), replacement_memory_synthesizes_last_word_after_glued_phrase_split(), ReplacementMemorySequence, Self (+3 more)
+Cohesion: 0.33
+Nodes (5): Eq, Ord, PartialEq, PartialOrd, SampledProofEventV1
 
 ### Community 1078 - "manual_toggle.rs"
 Cohesion: 0.22
-Nodes (8): Consequences and stop conditions, Controlled diagnosis and implementation, Controlled proof and execution, Final full source result, Newly available evidence, Options, minimum recommendation, Preserve native evidence if the executables are identical, TD-153 — establish material readiness in the overlapping-release fixture
+Nodes (9): Actual boundaries and first missing transitions, Designs and minimal revised contract (before code), Final1.0.88 normal-window option evidence, Final source result and remaining release boundary, First Atomic completed-word owner loss (before repair), Genuine RED and first implementation proof, Implementation boundary and consequences, TD-147 — Explicit Backspace undo and double-Space (#46) (+1 more)
 
 ### Community 1080 - "native_replay_late_reset"
 Cohesion: 0.18
 Nodes (10): Candidate A verdict and bounded next experiment, Candidate B verdict and user decision, Closure verification, Dependency map and scope, Earlier fragment decisions, 2026-11-13, Execution evidence, Final decision: rejected, accepted detector preserved, Hypothesis and alternatives (+2 more)
 
 ### Community 1082 - "StructurallyEligibleParadigmsV1"
-Cohesion: 0.02
-Nodes (80): История и восстановление проекта, Очистка публичного дерева — 2026-10-06, Current checkpoint — 2026-10-09, accepted1.0.81 + technical-debt loop, Current checkpoint — 2026-10-17, installed/published1.0.89; TD154/155 DONE, Current: exact manual handoff V2 installed, physical pending, Current: TD-121 acceptance, 2026-09-13, Current TD-121 acceptance — 2026-09-13, Historical: Alt+Shift/source-frame follow-up installation before V2 (+72 more)
+Cohesion: 0.11
+Nodes (19): Daemon runtime, Data files, DBus model, Desktop backend-и, Double Shift flow, GNOME extension, Known limitations, Learning (+11 more)
 
 ### Community 1084 - "text_edit_gate_contract.rs"
 Cohesion: 0.33
@@ -4815,17 +4783,13 @@ Nodes (6): Args, main(), Box, Option, PathBuf, Result
 Cohesion: 0.29
 Nodes (6): Build and loaded runtime, Dependency map and scope, KDE Firefox: a delayed echo after erasing the last local preedit character, Source experiment, Verification and protected boundaries, Verified baseline and first failed transition
 
-### Community 1087 - "source_gate"
-Cohesion: 0.25
-Nodes (8): Варианты всей программы, Единственная правка после plan review pass1, Конечный цикл выполнения, Найденные корни, факты и риски, Очередь по приоритету и этапам, Принятая точка и границы ревью, Ревью технического долга Lay 1.0.81 — 2026-10-09, Что изучено и что остаётся неизвестным
-
 ### Community 1088 - "KDE Firefox: distinguish only the unaccepted hint suffix"
 Cohesion: 0.33
 Nodes (5): Actual cause and evidence, Exact map and allowed behavior change, KDE Firefox: distinguish only the unaccepted hint suffix, Latest user clarification: preserve terminal presentation, User-requested style change after functional acceptance
 
 ### Community 1089 - "TD-143 — Ручной возврат слова в нативном терминале"
-Cohesion: 0.22
-Nodes (8): 1. High — A bridge fence still certifies an owner with earlier unresolved ingress, 2. High — Native re-focus is mistaken for delayed native enrichment, 3. High — A revoked ready transfer can reinstall KnownStart from the old grant, 4. High — Enter erases the evidence needed to revoke completeness on Backspace, Confirmed improvements and evidence limits, Findings, Historical source references, TD-121 independent final code review — pass 2
+Cohesion: 0.25
+Nodes (8): actual_pending_early_key(), held_compatibility_get_word_loss_case(), PendingWordLoss, residual_compatibility_marker_window_survives_actual_reset_or_terminal_content_type(), residual_held_compatibility_get_survives_actual_reset_as_empty_unknown_start(), residual_held_compatibility_get_survives_actual_terminal_content_type_as_empty_unknown_start(), residual_held_compatibility_get_survives_early_key_as_empty_unknown_start(), residual_held_compatibility_get_survives_early_key_then_terminal_content_type()
 
 ### Community 1090 - "kde_owned_preedit.rs"
 Cohesion: 0.40
@@ -4840,16 +4804,16 @@ Cohesion: 0.33
 Nodes (6): 2026-12-17 · K1 P44–P58 · Подтверждение слова после пробела, 2026-12-19 · TD-173 · Firefox spelling return, TD-173 verification on 2026-12-19, Итог P58 на Mini, Проверки и остаточные риски, Что сделано и где проходит граница
 
 ### Community 1093 - "TD-159 — Qualify KDE native prerequisites and first failing transitions"
-Cohesion: 0.22
-Nodes (8): Browser-side logging discriminator — 2026-09-13, 11:28 UTC, C1 plus diagnostics client run — 2026-09-13, 11:09 UTC, Comparison with the user's input environment, Exact evidence and ownership, First observed loss in the four-tap case, Initial Reset loss: bounded causal analysis — 2026-09-13, Scope and remaining evidence, TD-121 Firefox client baseline — 2026-09-13
+Cohesion: 0.26
+Nodes (9): warmup_plan_can_warm_full_typing_heap_for_uinput_daemon(), warmup_plan_does_not_wait_for_nanda_when_nanda_is_disabled(), warmup_plan_keeps_detect_only_ready_without_background_thread(), warmup_plan_keeps_direct_ime_owner_out_of_daemon_memory(), LayConfig, Option, runtime_warmup_plan(), RuntimeWarmupPlan (+1 more)
 
 ### Community 1094 - "Self"
 Cohesion: 0.07
 Nodes (28): 1. Connection-local metadata, outside speculative SharedState, 2. Subscribe before publishing the factory; observe only scoped metadata, 3. One-shot acquisition and the indispensable signal-queue fence, 4. Positive transfer and the invisible-ABA exclusion, 5. Unknown prefix remains a real authority state, 6. Cross-bridge, atomic and exact transport consumers, Acquisition execution ownership correction (2026-09-06), Addendum: callback rendezvous and finite proof gates (+20 more)
 
 ### Community 1095 - "focus_return"
-Cohesion: 0.56
-Nodes (9): focus_return, focus_return, max_ms, measured, p50_ms, p95_ms, scope, focus_return (+1 more)
+Cohesion: 0.29
+Nodes (7): Comparative results, Complement aspect from the observed left context, Final selection comparison, First step — reuse immutable work inside reconstruction, Producer guard rejected on the fixed corpus, Second step — selection, TD-123 — Single internal omissions and readiness at Space
 
 ### Community 1096 - "KDE Firefox: rapid native result retired before its final actual receipt"
 Cohesion: 0.50
@@ -4860,8 +4824,8 @@ Cohesion: 0.25
 Nodes (7): Bounded alternatives, Current outcome — installed, bounded native PASS, Evidence and current owner, First implementation source result, KDE X11 exact replay: focus lost across input acquisition, Original preflight and progression, Proof and rollback
 
 ### Community 1099 - "interface_name.rs"
-Cohesion: 0.53
-Nodes (3): BusName<'a>, OwnedUniqueName, OwnedWellKnownName
+Cohesion: 0.31
+Nodes (6): BusName<'a>, OwnedUniqueName, OwnedWellKnownName, Result, validate(), validate_bytes()
 
 ### Community 1102 - "Release 1.0.112: explicit hint-frame lint contract"
 Cohesion: 0.33
@@ -4896,12 +4860,12 @@ Cohesion: 0.50
 Nodes (3): Final source/native verdict before publication, Lay 1.0.116 preflight — Firefox interleaved owned prefix receipts, Verified source and deployment — 2026-10-30
 
 ### Community 1111 - "TD-125 — Authorized-plan execution: actual RED/GREEN"
-Cohesion: 0.02
-Nodes (84): IME acceptance by window type, Lay 1.0.75 — Firefox repeated Double Shift, Current checkpoint — 2026-10-09, accepted1.0.81 + technical-debt loop, Current TD-121 acceptance — 2026-09-13, Current TD-121 repair — 2026-09-14, Historical C20 installation — before the Firefox report, Historical checkpoints below, Lay — точка продолжения, 2026-09-09 (+76 more)
+Cohesion: 0.57
+Nodes (6): record_refusal(), refusal_debug_enabled(), refusal_debug_probe_preserves_published_config_until_explicit_reload(), refusal_record(), refusal_trace_preserves_private_payload_boundary_and_valid_json(), Display
 
 ### Community 1112 - "L11SeedSurface"
-Cohesion: 0.28
-Nodes (3): force_target_layout_for_replacement(), script_signal(), ScriptSignal
+Cohesion: 0.24
+Nodes (4): force_target_layout_for_replacement(), script_signal(), ScriptSignal, target_layout_for_replacement()
 
 ### Community 1113 - "Проверки / установка / review"
 Cohesion: 0.40
@@ -4912,12 +4876,8 @@ Cohesion: 0.53
 Nodes (5): InterfaceName, OwnedInterfaceName, Result, validate(), validate_bytes()
 
 ### Community 1116 - "Clean surface authority, 2026-09-11"
-Cohesion: 0.25
-Nodes (8): Findings, R1 — Medium: самостоятельность TD-120 противоречит выбранному handoff scope, R2 — Medium: нерешённый V1 должен блокировать всю unified migration, R3 — Medium: S16 не проверяет overwrite нового live guard старым atomic commit, TD-120 / TD-121: независимое ревью спецификаций, pass 1, Оценка и readiness, Проверенные основания и пределы, Условия одного повторного document review
-
-### Community 1117 - "Ревью технического долга Lay 1.0.81 — 2026-10-09"
-Cohesion: 0.18
-Nodes (10): Actual-client extension preflight, Bounded experiment preflight, Conditional delivery mechanism, Final build and client evidence, Final review and installed result, Implementation and first contract checks, Installer review and bounded process proof, Live evidence and first unresolved boundary (+2 more)
+Cohesion: 0.67
+Nodes (3): FnOnce, occupied_provider_refuses_instead_of_waiting_or_starting_ipc(), with_occupied_provider_for_test()
 
 ### Community 1119 - "fragment-letter-reply-order-map-2026-11-09.md"
 Cohesion: 0.50
@@ -4935,33 +4895,21 @@ Nodes (11): DISPLAY, GIO_USE_VFS, HOME, LANG, LAY_IBUS_TRACE_PATH, PATH, xrdp_se
 Cohesion: 0.67
 Nodes (3): Bounded paint experiment, Pending cursor geometry — current user desktop regression, Queued positive frontend frame — bounded review repair
 
-### Community 1124 - "Td121CompletionMemory"
-Cohesion: 0.25
-Nodes (7): Exact read scope and verification, Findings, H1 — Atomic owner admission and the captured base can refer to different owners, M1 — Open-word length still counts text before hard punctuation, M2 — Mandatory transport/atomic/feedback proofs are not implemented by the named tests, Positive conclusions and limits, TD-120 final implementation code review — pass 1
-
-### Community 1125 - "Lay"
-Cohesion: 0.25
-Nodes (7): Architecture owner-name collision, Consequences and invariants, Facts and selected route, Fixed repair proof manifest, Second bounded M2 completion preflight, Source-contract successor repair, TD-120 bounded repair pass 2 — consequence addendum
-
-### Community 1126 - "Slice 8B V11 Measured A/B/C Result, 2026-08-24"
-Cohesion: 0.29
-Nodes (7): TD-130 — Привязка inverse feedback к исполняемому case, Варианты и выбранная граница, Доказанный корень, Измерения и исправления, Минимальный контракт, Последствия и backward policy, Приёмка выбранного scope
-
 ### Community 1128 - "Lay 1.0.66: live context observer failure, 2026-09-07"
 Cohesion: 0.33
 Nodes (9): print_x11_report(), first_quoted_string(), normalize_layout_id(), parse_kde_layouts_list(), parse_setxkbmap_layout(), resolve_layout_backend(), Option, String (+1 more)
 
 ### Community 1131 - "Lay 1.0.66 remote sidecar: independent review, pass 2"
-Cohesion: 0.36
-Nodes (9): install_probe(), take_probe(), td159_kde_owned_preedit_group_failure_restores_live_word_and_mode(), td159_kde_owned_preedit_owner_loss_does_not_rollback_into_new_context(), td159_kde_owned_preedit_updates_group_without_switching_engine(), td159_owned_preedit_blur_explicit_clear_cannot_commit_or_accept_completion(), td159_owned_preedit_blur_preserves_typed_word_without_accepting_hint(), td159_owned_preedit_blur_retains_clear_for_nonowners_and_atomic() (+1 more)
+Cohesion: 0.08
+Nodes (40): correct_contextual_ascii_conjunction_i(), has_hard_ascii_separator(), immediate_right_has_russian_phrase_support(), is_ascii_b_conjunction_candidate(), is_hard_context_barrier(), is_russian_phrase_support(), I, Option (+32 more)
 
 ### Community 1132 - "TD-124 execution evidence"
 Cohesion: 0.40
 Nodes (5): 2026-10-21T21:08:33.441049+00:00 — v34 source result and v35 bounded-store follow-up, 2026-10-21T21:22:21.234437+00:00 — v35 source PASS, installed runtime and native failures, Queued pending-literal callbacks v34 — experiment preflight, v34 causal RED and bounded implementation decision — 2026-10-21T20:51:24.513178+00:00, v34 guard alignment before changing the two scheduling assertions
 
 ### Community 1133 - "TD-154 — Keep exact receipts for consecutive owned Space boundaries"
-Cohesion: 0.06
-Nodes (28): Bounded completion, Bounded current map, 2026-10-09, Fixed proof successor and metadata repair, Minimal protocol, Pitfalls/acceptance, Selected source gap after map review, TD-136 — Semantic gaps и границы больших test files, Варианты (+20 more)
+Cohesion: 0.03
+Nodes (58): TD-130 — Привязка inverse feedback к исполняемому case, Варианты и выбранная граница, Доказанный корень, Измерения и исправления, Минимальный контракт, Последствия и backward policy, Приёмка выбранного scope, DONE (+50 more)
 
 ### Community 1137 - "ExactPostingResult"
 Cohesion: 0.44
@@ -4974,10 +4922,6 @@ Nodes (3): Experiment checkpoint — 2026-11-09 17:57 UTC, KDE fresh-focus query
 ### Community 1140 - "types.rs"
 Cohesion: 0.47
 Nodes (8): application_for_layout(), confirm(), focused_control(), AccessibleRef, Connection, NativeResult, OwnedObjectPath, single_tree()
-
-### Community 1141 - "TD-120 bounded repair pass 2 — consequence addendum"
-Cohesion: 0.29
-Nodes (7): Consequences and proof, DONE, Meaningful characterization, Release102 reconciliation —2026-10-26, TD-132 — Чистая граница inert retired-preedit geometry, Корень и варианты, Условия допуска и возможная минимальная граница
 
 ### Community 1142 - "Lay 1.0.124: letter-triggered layout correction"
 Cohesion: 0.29
@@ -5007,17 +4951,17 @@ Nodes (9): bad_script_line(), decode_script_text(), parse_u64(), Path, Result, S
 Cohesion: 0.40
 Nodes (5): 4.1 Input and frame identity, 4.2 Replacement span, 4.3 Material and framed target identity, 4.4 Witness identity and independence, 4. Exact Identity Contract
 
-### Community 1149 - "TD-137 — Изоляция test feedback и retirement небезопасной live-очистки"
-Cohesion: 0.52
-Nodes (6): parse_u32(), parse_usize(), print_json(), Option, Result, String
+### Community 1149 - "terminal.rs"
+Cohesion: 0.29
+Nodes (8): exact_kde_terminal_window(), focused_window_is_native_terminal(), gtk_vte_qualification_keeps_other_clients_and_empty_receipts_closed(), observed(), Cursor, Observation, Option, terminal_cursor()
 
 ### Community 1150 - "verify_with_retry"
 Cohesion: 0.40
 Nodes (5): C03 candidate: discovered focused callback proof, 2026-10-04, C03 mandatory graph/canon completed on exact source snapshot, C03 original-predicate sensitivity and canonical source closure, C06 second-word Firefox Tab: shared route divergence, 2026-10-04, Этап 3, 2026-10-04: managed mirror без SurroundingText — source candidate NOT_RUN
 
 ### Community 1151 - "Потеря буквы при повторном переключении в семействе окон, как у WeChat"
-Cohesion: 0.05
-Nodes (45): ActivationGrant, BootstrapIdentity, record_admission_diagnostic(), AdmissionDiagnosticSnapshot, bounded_identifier(), CanonicalContextPath, ContextAdmissionReducer, ContextRequest (+37 more)
+Cohesion: 0.04
+Nodes (27): PendingAtomicTransition, LayIbusEngine, AdmissionToken, bounded_identifier(), CanonicalContextPath, ExactManualSourceProvenance, ExactManualSourceSnapshotReceipt, HeaderRole (+19 more)
 
 ### Community 1152 - "Slice 8B V9 Measured A/B/C Result, 2026-08-24"
 Cohesion: 0.40
@@ -5027,21 +4971,21 @@ Nodes (5): First shared latency mechanism, Slice 8B V9 Measured A/B/C Result, 20
 Cohesion: 0.44
 Nodes (9): git(), inspect_task(), main(), The filter is presentation-only. Never pass it to the verification planner., Keep reading the map to its paragraph boundary even after the output limit., resume(), review(), revision() (+1 more)
 
-### Community 1154 - "Все задачи tech_debt: план, отчёты и публикация"
+### Community 1154 - "executor_contract.rs"
 Cohesion: 0.29
 Nodes (7): TD-142 — Запоминать намеренный возврат исходного слова, Варианты, Минимальное решение, Первый разрыв и существующие владельцы, Проверка и пределы, Результат для пользователя, Сообщение пользователя после установки85 — OPEN_DIAGNOSIS
 
-### Community 1155 - "Независимый final plan review — pass 2, 2026-10-09"
-Cohesion: 0.29
-Nodes (7): Actual replay-stream RED and bounded scope correction, Alternatives and recommendation, Causal unchanged-production RED, Minimal TDD and safety contract, Root cause, measured evidence and authority boundary, TD-155 — Replay an exactly leased series of acknowledged Space boundaries, Verification, publication and completion
+### Community 1155 - "TD-120: admission analysis and selected ordinary-word lifecycle contract"
+Cohesion: 0.18
+Nodes (11): Alternatives and consequences of selection, Atomic settlement: established reachability and minimal treatment, Before-only, after-only effects, and text replacement, Consequence analysis for the selected patch, Decision, Exact producer inventory and reachability, Fixed TDD expansion before production edits, Handoff and evidence status (+3 more)
 
 ### Community 1156 - "Supervised sentence online delta closure, 2026-08-10"
 Cohesion: 0.40
 Nodes (5): Measured facts, Supervised sentence online delta closure, 2026-08-10, Verdict scope, What was not tested, What was tested
 
 ### Community 1159 - "TD-129 — независимое implementation review, pass 1"
-Cohesion: 0.29
-Nodes (6): Actual focused Rust check, Actual repository-owned client, Architecture / completion, Public command and resources, TD-124 execution evidence, Tooling tests
+Cohesion: 0.09
+Nodes (19): Acceptance and evidence, Compact automated completion, 2026-09-14, Completion, Consequences and boundaries before code, Options, Ordered deliverables, Root cause and current baseline, Specification review (+11 more)
 
 ### Community 1160 - "1.0.122 — complete the small KDE focus test closure"
 Cohesion: 0.40
@@ -5060,20 +5004,20 @@ Cohesion: 0.33
 Nodes (6): 3.1 Typed identity baseline closed, 3.2 Semantic state and execution state are mixed conceptually, 3.3 Exact history is not cross-scene transfer, 3.4 Outcome causality is incomplete, 3.5 Single-character projection is ambiguous, 3. Architectural Defects To Remove
 
 ### Community 1164 - "compile_test_sidecar"
-Cohesion: 0.12
-Nodes (45): byte_exact_search(), exact_result(), hex(), m3_actual_owner_fixed_proof(), m3_actual_owner_semantic_diagnosis(), m3_end_to_end_physical_proof(), m3_end_to_end_pss_helper(), m3_test_source_integration_fixed_proof() (+37 more)
+Cohesion: 0.10
+Nodes (58): assert_dla_transition_parity(), byte_exact_lane(), byte_exact_search(), byte_lane_unresolved(), ByteLaneObservation, ClassRetention, elapsed_micros(), exact_result() (+50 more)
 
 ### Community 1166 - "Lay — очередь технического долга, 2026-10-17"
-Cohesion: 0.23
-Nodes (14): LayStats, load(), record_learning_log_entry(), record_learning_promotion(), record_llm_call(), FnMut, Option, Path (+6 more)
+Cohesion: 0.33
+Nodes (6): Accepted systemic lifecycle repair, 2026-09-07 20:44 +03:00, Alternatives and chosen invariants, before code, Completed affected checks and optimized client, 22:01 +03:00, Consequence and budget check, Integrated source acceptance, Measured baseline and source-confirmed mechanisms
 
 ### Community 1167 - "21. Exact User Rollback Feedback And Standard Publication, 2026-08-10"
 Cohesion: 0.38
 Nodes (5): l2_surface_memory_status(), L2SurfaceMemoryStatus, warm_up_ime_word_candidate_memory(), warm_up_prefixes(), warm_up_surface_motif_memory()
 
 ### Community 1168 - "application_for_layout"
-Cohesion: 0.13
-Nodes (11): BinaryHeap, CompletionFrontier, LexicalPhaseMemory, ArtifactBytes, AtomicU64, AtomicUsize, Debug, Option (+3 more)
+Cohesion: 0.12
+Nodes (13): BinaryHeap, typo_tolerant_completion_candidates(), CompletionFrontier, default_memory_if_warm(), LexicalPhaseMemory, ArtifactBytes, AtomicU64, AtomicUsize (+5 more)
 
 ### Community 1169 - "measured_precognition_stages"
 Cohesion: 0.50
@@ -5084,12 +5028,12 @@ Cohesion: 0.40
 Nodes (5): 2026-12-16 · K1 P42–P43 · Firefox после переворота фрагмента и Space, Воспроизведение и проверки исходников, Два разных перехода в одном сценарии, Повторяемая матрица и границы результата P43, Проверка окон на Mini
 
 ### Community 1171 - "EntryCapture"
-Cohesion: 0.29
-Nodes (7): acceptance, installation_requested, publication_requested, remaining_failures_accepted, selected_text_repair_deferred, update_route, user_accepted
+Cohesion: 0.53
+Nodes (5): MemberName, OwnedMemberName, Result, validate(), validate_bytes()
 
 ### Community 1172 - "User continuation: Firefox, frequent words and terminal commands"
-Cohesion: 0.04
-Nodes (42): Current installed/published1.0.89, Historical1.0.88 release gate, Preserved historical receipts, Public issue pass — 2026-10-16, Lay 1.0.88, Complaint and first failed transitions, Completion and follow-up, Current production evidence (+34 more)
+Cohesion: 0.03
+Nodes (53): Current checkpoint — 2026-10-09, accepted1.0.81 + technical-debt loop, Current checkpoint — 2026-10-17, installed/published1.0.89; TD154/155 DONE, Current: exact manual handoff V2 installed, physical pending, Current: TD-121 acceptance, 2026-09-13, Current TD-121 acceptance — 2026-09-13, Historical: Alt+Shift/source-frame follow-up installation before V2, Historical: browser legacy FocusIn exact-tail receipt projection source-only V1, Historical checkpoint from 2026-10-09 (+45 more)
 
 ### Community 1173 - "CanonicalFieldCacheDisposition"
 Cohesion: 0.33
@@ -5099,61 +5043,53 @@ Nodes (6): source_gate, correctness_and_package_pass, focused_production_entrypo
 Cohesion: 0.67
 Nodes (3): 3.1 First-loss map, 3.2 Architecture alternatives and consequence analysis, 3. Problem Boundary And Current Defect
 
-### Community 1175 - "Sep8 physical rejection and opt-in diagnostic repair (superseded)"
+### Community 1175 - "TD-153 — establish material readiness in the overlapping-release fixture"
 Cohesion: 0.22
-Nodes (9): Captured failure and first failed transition, Complete source gate and independent review, Consequence analysis before production edit, Minimal implementation and focused proof, Minimal TDD and verification, Options and selected minimum, Published source and matching changed-byte candidate, Stop conditions and deferred scope (+1 more)
+Nodes (8): Consequences and stop conditions, Controlled diagnosis and implementation, Controlled proof and execution, Final full source result, Newly available evidence, Options, minimum recommendation, Preserve native evidence if the executables are identical, TD-153 — establish material readiness in the overlapping-release fixture
 
 ### Community 1176 - "TD-129 — независимое implementation review, pass 1"
 Cohesion: 0.33
 Nodes (5): decode(), encode(), Result, String, Vec
 
 ### Community 1177 - "2026-10-22T10:51:05.807040+00:00 — restored source green; actual-word ordering candidate under review"
-Cohesion: 0.31
-Nodes (13): atom_center_keys(), normalize_surface(), phase_coherence_milli(), streaming_surface_summary_matches_materialized_atoms(), surface_phase(), completion_score(), corpus_rank_boost(), lexical_score() (+5 more)
+Cohesion: 0.25
+Nodes (17): atom_center_keys(), normalize_surface(), phase_coherence_milli(), read_terminal(), streaming_surface_summary_matches_materialized_atoms(), surface_phase(), CachedReconstruction, completion_score() (+9 more)
 
 ### Community 1178 - "idle_engine"
 Cohesion: 0.60
 Nodes (4): gnome_blank_layout_never_takes_over_a_word_or_a_private_field(), gnome_blank_layout_requires_a_new_observation_for_the_same_activation(), idle_engine(), LayIbusEngine
 
-### Community 1181 - "property_name.rs"
-Cohesion: 0.39
-Nodes (8): ascii_events(), decode_ascii_tail(), manual_decoder_keeps_single_word_toggle_reversible(), manual_decoder_replaces_only_bad_word_in_mixed_pair(), ranked_decoder_handles_three_word_tail_without_retyping_good_prefix(), ranked_decoder_keeps_ascii_context_and_flips_uppercase_current_tail(), Vec, typing_assist_decoder_preserves_space_and_avoids_known_false_splits()
-
 ### Community 1182 - "remote_x11_vnc_smoke.py"
-Cohesion: 0.04
-Nodes (43): Commands and interpretation, Debug IME startup, Native diagnosis: one evidence packet before the next edit, One loop, Private XRDP replay, Scope and decision (2026-10-29), Supplemental field observations with agent-desktop, Tools for focus and regression diagnosis (+35 more)
-
-### Community 1184 - "2. Current State And Proof Boundary"
-Cohesion: 0.29
-Nodes (11): expected_correction_action(), manual_decision_case(), String, Vec, single_word_wrong_layout_replay_target_is_opposite_layout(), smart_decision_converts_mixed_layout_neighbor_only(), smart_decision_repairs_brand_plus_letter_inside_larger_tail(), smart_decision_replays_protected_ascii_span_as_manual_toggle() (+3 more)
+Cohesion: 0.18
+Nodes (11): GTK 4 в Plasma XRDP после Tab (TAB03), TAB02 · принятое продолжение и состояние поля, Как расширять класс проверок, Лист прогона, Начало проверки, Отложено, Покрытие по приложениям, Проверка ввода Lay в каждом окне (+3 more)
 
 ### Community 1185 - "Peer"
 Cohesion: 0.26
 Nodes (11): client_pid(), focused(), focused_pid(), focused_xwayland_wezterm(), Option, RustConnection, terminal_class(), terminal_focused() (+3 more)
 
 ### Community 1186 - "without_whitespace"
-Cohesion: 0.33
-Nodes (3): record_observed_system_apply_usage(), record_reverted_system_apply_usage(), ObservedSystemTransition
+Cohesion: 0.02
+Nodes (155): enter_autocorrect_candidate_keeps_normal_english_word(), enter_autocorrect_candidate_rejects_multiword_scope(), enter_autocorrect_candidate_rejects_plain_layout_word_guess(), apply_typing_assist_to_text_tail_with(), ascii_hyphen_token_keycodes(), assert_smart_pair(), key_event(), key_event_with_shift() (+147 more)
 
 ### Community 1188 - "2026-12-14 — KDE native acquisition interleaved with a bridge read"
 Cohesion: 0.29
 Nodes (7): 2026-12-14 — KDE native acquisition interleaved with a bridge read, 2026-12-18 · TD-171 · GNOME preflight, 2026-12-18 · TD-172 · Plasma DS08, 2026-12-19 · TD-173 · Candidate B verified, 2026-12-19 · TD-173 · DS04 preflight, 2026-12-19 · TD-174 · DS05 preflight, 2026-12-19 · TD-205–211 · Maintenance measurements
 
-### Community 1189 - "TD-123 revised signal-domain result2026-09-08"
-Cohesion: 0.33
-Nodes (6): Current TD-121 acceptance — 2026-09-13, TD-121 C20 release and installation checkpoint, Все задачи tech_debt: план, отчёты и публикация, Исторический C18/C19 gate, История TD-121: C18/C19 до C20, Полное дерево
+### Community 1189 - "byte_exact_lane"
+Cohesion: 0.40
+Nodes (5): measured_precognition_stages(), percentile(), precognition_candidate_generation_stays_under_budget(), LayIbusEngine, Vec
 
-### Community 1192 - ".pending_desktop_in_another_login"
-Cohesion: 0.33
-Nodes (6): F1–F7: результат единственного repair, Inspected scope и пределы final verdict, Зависимости stage 2 и границы принятия, Минимальность stage 1 и факты source, Независимый final plan review — pass 2, 2026-10-09, Оценки карточек
+### Community 1192 - "TD-120 / TD-121: независимое ревью спецификаций, pass 1"
+Cohesion: 0.50
+Nodes (3): LayConfig, Default, Self
 
 ### Community 1194 - "TD-129 — независимое implementation review, pass 1"
 Cohesion: 0.52
 Nodes (6): FnMut, verify_current_layout(), verify_gnome_layout_stack(), verify_gnome_shell_layout(), verify_layout_with_retry_config(), verify_with_retry()
 
-### Community 1195 - "Proof boundary and promotion"
-Cohesion: 0.53
-Nodes (5): MemberName, OwnedMemberName, Result, validate(), validate_bytes()
+### Community 1195 - "Findings"
+Cohesion: 0.25
+Nodes (7): Exact read scope and verification, Findings, H1 — Atomic owner admission and the captured base can refer to different owners, M1 — Open-word length still counts text before hard punctuation, M2 — Mandatory transport/atomic/feedback proofs are not implemented by the named tests, Positive conclusions and limits, TD-120 final implementation code review — pass 1
 
 ### Community 1196 - "2026-12-19 · TD-186 · base 64de13a6"
 Cohesion: 0.40
@@ -5167,57 +5103,29 @@ Nodes (4): cases(), main(), Print a blank Lay field worksheet. Never send input 
 Cohesion: 0.40
 Nodes (5): 21. Exact User Rollback Feedback And Standard Publication, 2026-08-10, Measured facts, Verdict scope, What was not tested, What was tested
 
-### Community 1199 - "Lay — очередь технического долга, 2026-10-17"
-Cohesion: 0.40
-Nodes (5): measured_precognition_stages(), percentile(), precognition_candidate_generation_stays_under_budget(), LayIbusEngine, Vec
+### Community 1199 - "print_json"
+Cohesion: 0.52
+Nodes (6): parse_u32(), parse_usize(), print_json(), Option, Result, String
 
 ### Community 1200 - "td121_owned_legacy_word_with_closing_space_reset"
 Cohesion: 0.04
-Nodes (191): kde_firefox_stock_queued_reset_requires_one_exact_adjacent_whole_word(), bootstrap_harness_with_budget(), td121_cursor_edit_receipt_is_manual_only_until_explicit_consumption(), accepted_full_delayed_prefix_echo_cannot_change_external_context(), accepted_full_receipts_then_delayed_prefix_recover_only_next_exact_manual_route(), actual_focus_out(), actual_pending_early_key(), actual_pending_word_reset() (+183 more)
+Nodes (153): kde_firefox_stock_queued_reset_requires_one_exact_adjacent_whole_word(), bootstrap_harness_with_budget(), install_probe(), take_probe(), td159_kde_owned_preedit_group_failure_restores_live_word_and_mode(), td159_kde_owned_preedit_owner_loss_does_not_rollback_into_new_context(), td159_kde_owned_preedit_updates_group_without_switching_engine(), cursor_at_interior() (+145 more)
 
-### Community 1201 - "interface_name.rs"
-Cohesion: 0.50
-Nodes (4): ErrorName, OwnedErrorName, Result, validate()
+### Community 1201 - "ExactV13Generation"
+Cohesion: 0.67
+Nodes (3): finished_prediction_usage_fixture(), manually_finished_visible_prediction_records_positive_usage(), private_finished_visible_prediction_never_records_usage()
 
 ### Community 1203 - "TD-124 — Воспроизводимый короткий цикл сопровождения"
-Cohesion: 0.28
-Nodes (6): D, Cow, Formatter, Result, Self, String
+Cohesion: 0.29
+Nodes (6): D, OwnedValue, Cow, Result, Self, String
 
-### Community 1204 - "word_buffer_tests.rs"
-Cohesion: 0.12
-Nodes (18): is_layout_decision_key(), replay_layout_decision(), ReplayLayoutDecision, KeyCode, completed_tail_remains_readable_while_next_word_is_being_typed(), completed_two_word_tail_includes_one_space_and_trailing_space(), learning_backspace_pops_user_typed_suffix_before_deleting_more_lay_target(), learning_feedback_requires_user_delete_and_retype() (+10 more)
+### Community 1204 - "2026-12-19 · TD-219 · base 81629da8"
+Cohesion: 0.67
+Nodes (3): 2026-12-19 · TD-219 · base 81629da8, TD-219 · controlled callback timing, TD-219 · tighten expiry control
 
 ### Community 1206 - "field-integration-isolation-2026-10-28.md"
 Cohesion: 0.50
 Nodes (4): 19. TREE / SCOREBOARD / DEBT QUEUE, DEBT QUEUE, SCOREBOARD, TREE
-
-### Community 1207 - "typed_optional_code_matches"
-Cohesion: 0.53
-Nodes (4): Fn, T, typed_optional_code_matches(), typed_optional_symbol_matches()
-
-### Community 1208 - "TD-121 — deployed IBus private transport baseline"
-Cohesion: 0.67
-Nodes (3): finished_prediction_usage_fixture(), manually_finished_visible_prediction_records_positive_usage(), private_finished_visible_prediction_never_records_usage()
-
-### Community 1209 - "choose_best_with_gap"
-Cohesion: 0.44
-Nodes (9): candidate_beats(), choose_best_with_gap(), rank_best_two(), RankedPair, B, F, I, Option (+1 more)
-
-### Community 1210 - "publication_only"
-Cohesion: 0.33
-Nodes (6): publication_only, build, changes, installation, new_functional_verification, service_restart
-
-### Community 1212 - "input_gate_space_contract.rs"
-Cohesion: 0.40
-Nodes (5): First shared mechanism and rejection, Slice 8B V11 Measured A/B/C Result, 2026-08-24, V11-A packed index identity: PASS, V11-B DLA and oracle parity: PASS, V11-C quality: PASS; latency: FAIL
-
-### Community 1213 - "TD-151 — preserve the prepared Space frame across a matched Reset"
-Cohesion: 0.42
-Nodes (9): find_all_keyboards(), find_all_pointers(), has_later_typing_press(), input_event_paths(), InputEvent, PathBuf, Result, Vec (+1 more)
-
-### Community 1214 - "CanonicalFieldCacheDisposition"
-Cohesion: 0.33
-Nodes (8): activation_budget_for_process(), activation_deadline(), is_chrome_process(), Duration, Instant, Option, Path, supports_native_prefix()
 
 ### Community 1219 - "xrdp_desktop.sh"
 Cohesion: 0.33
@@ -5232,8 +5140,8 @@ Cohesion: 0.67
 Nodes (3): C18 autocomplete: effect settlement on key release, C18 GUI diagnostic: первый доказанный reducer, Проверки / установка / review
 
 ### Community 1224 - "NoneType"
-Cohesion: 0.23
-Nodes (8): NoneType, BusName<'name>, BusName<'s>, BusName<'unowned>, From, Str<'_>, UniqueName, WellKnownName
+Cohesion: 0.27
+Nodes (6): Deserialize, NoneType, NoneValue, BusName<'name>, UniqueName, WellKnownName
 
 ### Community 1225 - "with_occupied_provider_for_test"
 Cohesion: 0.67
@@ -5244,36 +5152,36 @@ Cohesion: 0.67
 Nodes (3): Firefox confirmed-append consequence analysis — 2026-09-13, First GREEN execution outcome — C1, Git-aware GREEN completion — C2
 
 ### Community 1238 - "member_name.rs"
-Cohesion: 0.18
-Nodes (10): ensure_correct_property_name(), OwnedPropertyName, PropertyName, Result, Result, validate(), validate_bytes(), Result (+2 more)
+Cohesion: 0.24
+Nodes (7): ensure_correct_property_name(), OwnedPropertyName, PropertyName, Result, Result, validate(), validate_bytes()
 
 ### Community 1747 - "compiler_is_deterministic_and_reopens_a_deep_valid_mmap_package"
 Cohesion: 0.12
 Nodes (12): activateLayoutId(), currentInputModeKind(), currentLayoutKind(), focusedWindow(), focusedWindowInfo(), IBUS_SYNC_RETRY_MS, imeEngineForLayoutKind(), LayDaemonService (+4 more)
 
 ### Community 1748 - "memoized_text"
-Cohesion: 0.30
-Nodes (4): addSuffixButton(), LaySettingsView, runStatusCommand(), runtimeStatus()
+Cohesion: 0.33
+Nodes (3): addSuffixButton(), LaySettingsView, openUri()
 
 ## Knowledge Gaps
-- **5289 isolated node(s):** `dev-reload.sh script`, `IBUS_SYNC_RETRY_MS`, `_uid`, `LayIndicator`, `app` (+5284 more)
+- **5295 isolated node(s):** `dev-reload.sh script`, `IBUS_SYNC_RETRY_MS`, `_uid`, `LayIndicator`, `app` (+5290 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **190 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **198 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Value<'_>` connect `config_runtime.rs` to `decode_typing_assist_tail`, `TD-149 — Minimal rustls security patch before release1.0.88`, `Lay L1-L4 Runtime Architecture`, `Poor-input authority repair, 2026-09-11`, `gate_candidate_with_source`, `TD-120: Ограничить обычный запрет автозамены жизнью своего слова`, `word_reader.rs`, `LexicalPhaseMemory`, `TypingErrorClass`, `candidate_sources.rs`, `fixture_rows`, `surface_motif_memory`, `L2 Productive Paradigm Field: Paper Review`, `ManualTriggerEventContext`, `safe_extra_letter_candidates`, `lay_debug_actions.rs`, `decide_scoped_tail_correction`, `lexical_surface_atoms.rs`, `trace.rs`, `.new`, `manual_toggle.rs`, `mixed_script_repair.rs`, `replay_layout_decision`, `DaemonTextContext`, `runtime.rs`, `TD-120: admission analysis and selected ordinary-word lifecycle contract`, `22. Formal Identifiability Gate`, `UsageEvent`, `transition.rs`, `LayIbusEngine`, `llm_backend.rs`, `merge.rs`, `focus_guard.rs`, `eval_cases.rs`, `typing_assist_pipeline_for_context`, `L1-L4 Intelligence Route`, `compile_test_sidecar`, `debug_log.rs`, `composition_edit.rs`, `layout_sync.rs`, `TransitionAudit`, `TD-124 — Воспроизводимый короткий цикл сопровождения`, `balanced_l2_words_by`, `RuntimeL2Package`, `config.rs`, `NoneType`, `committed_tail.rs`, `NANDA Wave Architecture`, `architecture_contract.rs`, `apply_layout_replay`, `key_decode.rs`, `gate_candidate_with_source`, `committed_tail.rs`, `.what_to_replay`, `.forward_queued_typing`, `autocorrect_edit_safety`, `text_metrics.rs`, `update.sh`, `Text Mutation Monopoly Plan`, `active_typing_assist_pipeline_for_auto_replace`, `install-l2-lexical-phase.sh`, `desktop.rs`, `graphify reference: add a URL and watch a folder`, `install-extension.sh`, `AtomKeyHasher`, `resonance_memory.rs`, `conjunction.rs`, `eval.rs`, `build-l3-context-phase.sh`, `.from_bytes`, `cases.py`, `apply_short_left_word_rule`, `DecisionTransitionReceipt`, `l4_hidden_state.rs`, `.default`, `TD-147 — Explicit Backspace undo and double-Space (#46)`, `String`, `PreparedCompositionalField`, `stable_bytes_ref`, `EnvGuard`, `record_typing_memory_episode_if_enabled`, `TD-121 remote deployed-IBus private transport proof`, `ObservedPartialWriter`?**
-  _High betweenness centrality (0.113) - this node is a cross-community bridge._
-- **Why does `PackageBytes` connect `typing_candidate_tests.rs` to `log`, `String`, `settings.js`, `PhysicalInputGrab`, `LayImeBridge`, `ObservedSystemTransition`, `l4_hidden_state.rs`, `llm_backend.rs`, `ForceLayoutHotkeyContext`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
-- **Why does `CandidateOrigin` connect `candidate_gate.rs` to `Double Shift вместо ручного удаления: локальный помощник раскладки для Linux`, `map_original_events`, `__init__.py`, `gate_candidate_with_source`, `structural_relation.rs`, `RecentActionGateTrace`, `gnome_dbus.rs`, `main.rs`, `packet.rs`, `correct_wrong_layout_ascii_word`, `UserLearningCorrection`, `prepare_scale_heldout`, `typing_assist_deferred.rs`, `uninstall.sh`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `Value<'_>` connect `config_runtime.rs` to `decode_typing_assist_tail`, `Lay L1-L4 Runtime Architecture`, `Poor-input authority repair, 2026-09-11`, `gate_candidate_with_source`, `TD-120: Ограничить обычный запрет автозамены жизнью своего слова`, `word_reader.rs`, `LexicalPhaseMemory`, `TypingErrorClass`, `candidate_sources.rs`, `fixture_rows`, `surface_motif_memory`, `L2 Productive Paradigm Field: Paper Review`, `ManualTriggerEventContext`, `safe_extra_letter_candidates`, `lay_debug_actions.rs`, `decide_scoped_tail_correction`, `lexical_surface_atoms.rs`, `trace.rs`, `.new`, `manual_toggle.rs`, `settings.js`, `replay_layout_decision`, `DaemonTextContext`, `runtime.rs`, `TD-120: admission analysis and selected ordinary-word lifecycle contract`, `TD-125 — Authorized-plan execution: actual RED/GREEN`, `22. Formal Identifiability Gate`, `UsageEvent`, `transition.rs`, `LayIbusEngine`, `llm_backend.rs`, `merge.rs`, `focus_guard.rs`, `ManualCorrectionOutputContext`, `eval_cases.rs`, `L1-L4 Intelligence Route`, `compile_test_sidecar`, `debug_log.rs`, `composition_edit.rs`, `layout_sync.rs`, `TransitionAudit`, `TD-124 — Воспроизводимый короткий цикл сопровождения`, `L4PhaseWitnessBank`, `RuntimeL2Package`, `config.rs`, `committed_tail.rs`, `NANDA Wave Architecture`, `apply_layout_replay`, `key_decode.rs`, `format.rs`, `factory.rs`, `gate_candidate_with_source`, `committed_tail.rs`, `.what_to_replay`, `.forward_queued_typing`, `autocorrect_edit_safety`, `text_metrics.rs`, `update.sh`, `Text Mutation Monopoly Plan`, `check-gnome-extension-runtime.sh`, `active_typing_assist_pipeline_for_auto_replace`, `install-l2-lexical-phase.sh`, `2026-09-23 route decision for cyclic Double Shift in Firefox`, `desktop.rs`, `layout_switch_policy.rs`, `install-extension.sh`, `time.rs`, `AtomKeyHasher`, `conjunction.rs`, `eval.rs`, `build-l3-context-phase.sh`, `.from_bytes`, `cases.py`, `TD-007: Reconcile Superseded Semantic Contract Tests`, `apply_short_left_word_rule`, `DecisionTransitionReceipt`, `russian_typo_candidates.rs`, `.default`, `TD-147 — Explicit Backspace undo and double-Space (#46)`, `PreparedCompositionalField`, `stable_bytes_ref`, `EnvGuard`, `record_typing_memory_episode_if_enabled`, `TD-121 remote deployed-IBus private transport proof`?**
+  _High betweenness centrality (0.112) - this node is a cross-community bridge._
+- **Why does `CandidateOrigin` connect `candidate_gate.rs` to `map_original_events`, `__init__.py`, `gate_candidate_with_source`, `RecentActionGateTrace`, `typing_assist_short_alternating.rs`, `PhaseReadout`, `structural_relation.rs`, `gnome_dbus.rs`, `packet.rs`, `correct_wrong_layout_ascii_word`, `pattern_wave.rs`, `UserLearningCorrection`, `main.rs`, `prepare_scale_heldout`, `CellTraceRecord`, `completed_word.rs`, `typing_assist_deferred.rs`, `uninstall.sh`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `PackageBytes` connect `resonance_memory.rs` to `log`, `String`, `settings.js`, `PhysicalInputGrab`, `LayImeBridge`, `ObservedSystemTransition`, `l4_hidden_state.rs`, `architecture_contract.rs`, `llm_backend.rs`, `ForceLayoutHotkeyContext`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Are the 203 inferred relationships involving `bootstrap_harness_with_budget()` (e.g. with `admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion()` and `admitted_terminal_with_stock_caps_passes_letters_without_document_preedit()`) actually correct?**
   _`bootstrap_harness_with_budget()` has 203 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `dev-reload.sh script`, `IBUS_SYNC_RETRY_MS`, `_uid` to the rest of the system?**
-  _5409 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _5415 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `learning_loop.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.011976047904191617 - nodes in this community are weakly interconnected._
 - **Should `default_typing_assist_pipeline` be split into smaller, more focused modules?**
-  _Cohesion score 0.015629139072847683 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.017889087656529516 - nodes in this community are weakly interconnected._

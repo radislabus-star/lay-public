@@ -4875,3 +4875,15 @@ Preflight [2026-12-19-exclusive-ime-activation.json](decisions/2026-12-19-exclus
 
 The existing bridge and IBus factory are exclusive until disconnect. Source checks 3726/3726. Verified refusal on two bus topologies, restart after actual lab exit, KWin input and XRDP. No change to field admission, text mutations, terminal transport, live services or installation.
 Evidence in `/home/ubu/.cache/lay/development/td218-20261219`. See the TD-218 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-219 · base 81629da8
+
+On 31e66ae3 and 6c802fb77509 XRDP Firefox rich editors a confirmed Tab was inverted to Latin, then a late erased separator at 7/7 arrived after 2 or 8 replacement presses. The stock progress check only accounts for one. The following Reset has no predecessor and the second Double Shift is refused. No older receipt can change the text or create a word.
+In the existing KDE Firefox observer only, allow the same exact, still inert reflowed separator while an authenticated replacement prefix is strictly in progress. Require paired scope, exact expected buffer, press count, focus and expiry, shrinking source, no selection and the adjacent Reset. Keep full result checks, final caret, shared authority, delivery, apps and desktop settings unchanged. Roll back both scoped files if a contradictory observation survives.
+Detect the old denial with 2 and last letter callbacks. Check the original one, wrong closing separator and foreign scope, selection, cursor, client, expiry, lost progress and shared mismatch. Active word, changed sources and both browser rich controls. Distinguish callback ordering under live input from deterministic negative tests and do not claim every real race observed.
+Preflight [2026-12-19-firefox-rich-second-word-tab-replay.json](decisions/2026-12-19-firefox-rich-second-word-tab-replay.json). Evidence /home/ubu/.cache/lay/development/td219-20261219.
+
+## 2026-12-19 · TD-219 · Late Firefox separator after a partially replayed word
+
+Only the existing inert KDE Firefox wait for a delayed erasure changed. No extension to its lifetime, current focus check, permitted text operations, final receipt or other clients. The 120 ms suite passed, 22/22. Both additional 800 ms cells failed on both builds at a distinct complete observation tracked by TD-227.
+Evidence in `/home/ubu/.cache/lay/development/td219-20261219`. See the TD-219 entry in docs/development/td121-core-experiments.md.

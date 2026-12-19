@@ -1,16 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "bb98ca80265b15cf84d5c68f21b7fa5865d7eee8",
+  "base": "81629da8722c206f747dd4398c3f2916d78f7017",
   "components": [
-    "gnome",
-    "kde-common",
-    "tooling"
+    "kde-common"
   ],
-  "shared_paths": [
-    "src/bin/lay_ibus_engine/server.rs",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-19-exclusive-ime-activation.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-rich-second-word-tab-replay.json"
 }
