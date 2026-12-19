@@ -1723,6 +1723,7 @@ impl LayIbusEngine {
             || replay.is_some_and(|scope| {
                 self.exact_replay_reset_provenance(true).as_ref() != Some(scope)
                     && self.completed_exact_replay_boundary_provenance().as_ref() != Some(scope)
+                    && !self.delivered_space_observation_is_current(scope)
             })
         {
             return Err(());

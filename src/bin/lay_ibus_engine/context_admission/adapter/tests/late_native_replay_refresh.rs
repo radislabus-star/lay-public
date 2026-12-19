@@ -343,8 +343,136 @@ fn completed_native_closed_replay_survives_reset_after_partial_replacement() {
     }
 }
 
+// Same source, same completed replay. Only the time of the first real
+// client result differs. A late observation cannot revive an input lease.
+async fn delayed_full_boundary(case: &str) {
+    use crate::protocol::AutocorrectSuppression::ExactReplay;
+    let mut h = cycle09_harness().await;
+    let (mut e, path, mut serial) = td121_inherited_first_closed_word_with_capabilities(
+        &mut h,
+        "привет ",
+        "\u{a0}",
+        "",
+        Some(41),
+    )
+    .await;
+    e.config.layout_backend = "kde".into();
+    let epoch = e.committed_tail.epoch;
+    td121_deliver_inherited_closed_replay(&mut h, &mut e, &mut serial).await;
+    assert!(e.native_replay_processed(epoch, &path, true));
+    let Some(ExactReplay(scope)) = e.committed_tail.autocorrect_suppression.as_mut() else {
+        panic!("no replay")
+    };
+    assert!(scope.source_token.is_some());
+    let deadline = if case == "already_expired" {
+        Instant::now() - Duration::from_secs(1)
+    } else {
+        Instant::now() + Duration::from_millis(70)
+    };
+    scope.expires_at = deadline;
+    e.shared.lock().unwrap().autocorrect_suppression = Some(ExactReplay(scope.clone()));
+    firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+    if case != "already_expired" {
+        assert!(Instant::now() < deadline);
+        assert!(e.context_reset_rereceipt.is_some());
+        if case.starts_with("prior_") {
+            let text = match case {
+                "prior_prefix" => "привез abc",
+                "prior_short" => "привет ab",
+                _ => "привет abc",
+            };
+            let end = text.chars().count() as u32;
+            let prior = crate::engine::SurroundingTextSnapshot::new(
+                text.into(),
+                end,
+                if case == "prior_selection" { 0 } else { end },
+            );
+            e.observe_external_surrounding_text_for_owned_erasure(Some(prior.clone()), false);
+            assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            if case == "prior_twice" {
+                e.observe_external_surrounding_text_for_owned_erasure(Some(prior), false);
+                assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            }
+        }
+        if case != "quick" {
+            async_io::Timer::at(deadline + Duration::from_millis(1)).await;
+        }
+    }
+    assert_eq!(
+        e.native_replay_processed(epoch, &path, true),
+        case == "quick"
+    );
+    assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    let mut actual = crate::engine::SurroundingTextSnapshot::new("привет фис\u{a0}".into(), 11, 11);
+    match case {
+        "foreign_prefix" => actual.text = "привез фис\u{a0}".into(),
+        "selection" => actual.anchor_pos = 0,
+        "caret" => {
+            actual.cursor_pos -= 1;
+            actual.anchor_pos -= 1;
+        }
+        "gnome" => e.config.layout_backend = "gnome".into(),
+        "lost" | "lost_unverified_window" => {
+            e.shared.lock().unwrap().autocorrect_suppression = None;
+        }
+        "foreign_sentinel" => {
+            let other =
+                crate::engine::SurroundingTextSnapshot::new("привез фис \u{200b}".into(), 11, 11);
+            e.observe_external_surrounding_text_for_owned_erasure(Some(other), true);
+            assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+        }
+        "lost_local" => e.committed_tail.autocorrect_suppression = None,
+        "different_source" => {
+            if let Some(ExactReplay(scope)) = e.committed_tail.autocorrect_suppression.as_mut() {
+                scope.source_token = None;
+                e.shared.lock().unwrap().autocorrect_suppression = Some(ExactReplay(scope.clone()));
+            }
+        }
+        "word" => actual.text = "привет фир\u{a0}".into(),
+        _ => {}
+    }
+    e.observe_external_surrounding_text_for_owned_erasure(
+        Some(actual),
+        !matches!(case, "other_client" | "lost_unverified_window"),
+    );
+    assert_eq!(
+        e.context_reset_rereceipt_exact_manual_handoff_allowed(),
+        matches!(case, "quick" | "late" | "prior_delete"),
+        "{case}"
+    );
+    if matches!(case, "late" | "prior_delete") {
+        assert_eq!(e.committed_tail.buffer, "фис\u{a0}");
+        assert!(!e.native_replay_processed(epoch, &path, true));
+        assert!(!e.exact_manual_toggle_handoff_is_live());
+    }
+    cycle09_assert_no_local_text_effect(&mut h).await;
+}
+
 #[test]
 fn completed_native_replay_prior_receipt_refreshes_same_manual_gesture_without_edit() {
+    for case in [
+        "quick",
+        "late",
+        "already_expired",
+        "other_client",
+        "gnome",
+        "foreign_prefix",
+        "selection",
+        "caret",
+        "word",
+        "lost",
+        "lost_local",
+        "different_source",
+        "foreign_sentinel",
+        "lost_unverified_window",
+        "prior_prefix",
+        "prior_short",
+        "prior_selection",
+        "prior_twice",
+        "prior_delete",
+    ] {
+        zbus::block_on(bounded(delayed_full_boundary(case)));
+    }
     for capabilities in [
         41,
         41 | crate::window_interaction::IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH,

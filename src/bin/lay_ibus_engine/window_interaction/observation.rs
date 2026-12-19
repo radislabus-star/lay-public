@@ -40,6 +40,9 @@ pub(crate) struct ContextResetRereceiptCandidate {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingContextResetRereceipt {
+    // Original completion deadline and revision of this Reset. The Firefox
+    // adapter must prove any intervening echo independently of armed_revision.
+    pub(crate) delivered_space: Option<(Instant, u64)>,
     completed_replay: Option<crate::protocol::ExactManualToggleSuppression>,
     confirmed_native_replay_reset_ack: Option<ConfirmedNativeReplayResetAck>,
     native_mutation_reset_evidence: Option<NativeMutationResetEvidence>,
@@ -3081,6 +3084,7 @@ impl LayIbusEngine {
                         });
                     self.client_context.surrounding_text_snapshot = Some(snapshot);
                     Some(PendingContextResetRereceipt {
+                        delivered_space: None,
                         completed_replay: None,
                         confirmed_native_replay_reset_ack: None,
                         native_mutation_reset_evidence: None,
@@ -3195,6 +3199,7 @@ impl LayIbusEngine {
                     return None;
                 }
                 Some(PendingContextResetRereceipt {
+                    delivered_space: None,
                     completed_replay: None,
                     confirmed_native_replay_reset_ack: None,
                     native_mutation_reset_evidence: Some(NativeMutationResetEvidence::Awaiting {
@@ -3295,6 +3300,7 @@ impl LayIbusEngine {
                                 // only its exact predecessor for a later Reset;
                                 // this is not authority for the next empty word.
                                 self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+                                    delivered_space: None,
                                     completed_replay: None,
                                     confirmed_native_replay_reset_ack: None,
                                     native_mutation_reset_evidence: None,
@@ -3400,6 +3406,7 @@ impl LayIbusEngine {
                 || pending.strict_prefix_echo_revision
                     == Some(self.client_context.surrounding_observation_revision));
         self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+            delivered_space: None,
             completed_replay: None,
             confirmed_native_replay_reset_ack: None,
             native_mutation_reset_evidence: None,
@@ -4158,7 +4165,17 @@ impl LayIbusEngine {
                 .layout_gesture
                 .pending_manual_refresh_at
                 .is_some_and(|queued| queued.elapsed() <= std::time::Duration::from_millis(700));
+        let delivered_space_deadline = if candidate.completed_replay.is_none()
+            && candidate.token_text.ends_with(' ')
+            && !stock_whole_field
+        {
+            self.kde_completed_space_deadline(&candidate.token_text)
+        } else {
+            None
+        };
         self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+            delivered_space: delivered_space_deadline
+                .map(|deadline| (deadline, candidate.armed_revision)),
             completed_replay: candidate.completed_replay,
             confirmed_native_replay_reset_ack: None,
             native_mutation_reset_evidence: erasure_seed,
@@ -4230,6 +4247,31 @@ impl LayIbusEngine {
         self.discard_exact_replay_reset_seed();
     }
 
+    // Only the fresh field observation above can put a completed replay
+    // and its original deadline together on the same ordinary Reset.
+    pub(crate) fn delivered_space_observation_is_current(
+        &self,
+        scope: &crate::protocol::ExactManualToggleSuppression,
+    ) -> bool {
+        self.context_reset_rereceipt.as_ref().is_some_and(|p| {
+            p.delivered_space.is_some_and(|(deadline, revision)| {
+                deadline == scope.expires_at
+                    && (revision == p.armed_revision
+                        || revision.checked_add(1) == Some(p.armed_revision))
+            }) && p.completed_replay.as_ref() == Some(scope)
+                && !p.confirmed
+                && p.tail_epoch == self.committed_tail.epoch
+                && p.armed_revision.checked_add(1)
+                    == Some(self.client_context.surrounding_observation_revision)
+        }) && self.context_reset_rereceipt_identity_is_current()
+            && self.exact_replay_scope_is_current_except_expiry(scope)
+            && scope.source_token.as_deref().is_some_and(|source| {
+                self.context_admission
+                    .as_ref()
+                    .is_some_and(|a| a.exact_replay_reset_provenance_is_current(source))
+            })
+    }
+
     fn acknowledge_owned_space_boundary(&mut self) {
         let Some(pending) = self.context_reset_rereceipt.as_ref() else {
             return;
@@ -4246,7 +4288,8 @@ impl LayIbusEngine {
         if pending.confirmed
             || self.committed_tail.pending_visible_postcondition.is_some()
             || (replay.is_none()
-                && (self.exact_replay_quarantine_active()
+                && (pending.delivered_space.is_some()
+                    || self.exact_replay_quarantine_active()
                     || self.exact_replay_tail_change_quarantined))
             || self.context_token.as_ref() != Some(&pending.token)
             || pending.armed_revision.checked_add(1)
@@ -4438,6 +4481,25 @@ impl LayIbusEngine {
     ) {
         if self.observe_native_cursor_edit_receipt() {
             return;
+        }
+        if firefox_presentation_client
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| self.kde_delayed_space_candidate(snapshot))
+        {
+            // A lost replay cannot fall through as an ordinary typed Space.
+            let Some(scope) = self
+                .kde_observed_delayed_space(previous_revision, previous_snapshot)
+                .filter(|_| self.context_reset_rereceipt_identity_is_current())
+            else {
+                self.discard_context_reset_rereceipt();
+                return;
+            };
+            if let Some(pending) = self.context_reset_rereceipt.as_mut() {
+                pending.completed_replay = Some(scope);
+            }
         }
         self.acknowledge_owned_space_boundary();
         // A stock boundary cannot be refreshed by a suffix or a second
@@ -4998,7 +5060,9 @@ impl LayIbusEngine {
                 } else {
                     None
                 };
-                if provenance.as_ref() != Some(replay) {
+                if provenance.as_ref() != Some(replay)
+                    && !(reset_is_current && self.delivered_space_observation_is_current(replay))
+                {
                     return false;
                 }
                 let Some(prefix) = replay.observed_external_prefix.as_ref() else {
@@ -5850,6 +5914,9 @@ impl LayIbusEngine {
                         && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
                         && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty()))
                     || self.kde_firefox_first_append_reflows_space(snapshot)
+                    || (self.kde_delayed_space_candidate(snapshot)
+                        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+                        && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty()))
             }))
             && self.kde_firefox_preedit_echo_client_is_current();
         self.observe_external_surrounding_text_for_owned_erasure(snapshot, erasure_client);

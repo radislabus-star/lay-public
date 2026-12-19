@@ -8,6 +8,118 @@ use lay::{desktop::LayoutBackend, text_edit::VisibleTailSource};
 use std::time::Instant;
 
 impl LayIbusEngine {
+    // A native replay may finish while Firefox withholds its first complete
+    // field until another key arrives. Remember only an on-time completion.
+    pub(crate) fn kde_completed_space_deadline(&self, token: &str) -> Option<Instant> {
+        if !self.stock_pair_client()
+            || self.layout_gesture.pending_manual_toggle
+            || self.committed_tail.pending_visible_postcondition.is_some()
+        {
+            return None;
+        }
+        let scope = self.exact_replay_reset_provenance(true)?;
+        (scope.replacement == token
+            && scope.held_boundary.is_none()
+            && scope.native_press_count
+                == scope.original_suffix.chars().count() + token.chars().count())
+        .then_some(scope.expires_at)
+    }
+
+    pub(crate) fn kde_delayed_space_candidate(&self, snapshot: &SurroundingTextSnapshot) -> bool {
+        let Some(pending) = self.context_reset_rereceipt.as_ref() else {
+            return false;
+        };
+        let Some((deadline, _)) = pending.delivered_space else {
+            return false;
+        };
+        if Instant::now() <= deadline
+            || pending.confirmed
+            || pending.tail_epoch != self.committed_tail.epoch
+            || self.layout_gesture.pending_manual_toggle
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || !self.stock_pair_client()
+            || snapshot.has_selection()
+            || snapshot.cursor_pos as usize != snapshot.text.chars().count()
+        {
+            return false;
+        }
+        let Some(body) = pending.token_text.strip_suffix(' ') else {
+            return false;
+        };
+        // This shape only warrants a Firefox identity probe. It does not
+        // authenticate a word or restore a missing replay receipt.
+        !body.is_empty()
+            && body.chars().all(char::is_alphabetic)
+            && snapshot
+                .text
+                .strip_suffix('\u{a0}')
+                .is_some_and(|text| text.ends_with(body))
+    }
+
+    pub(crate) fn kde_observed_delayed_space(
+        &self,
+        previous_revision: u64,
+        previous: Option<&SurroundingTextSnapshot>,
+    ) -> Option<crate::protocol::ExactManualToggleSuppression> {
+        let p = self.context_reset_rereceipt.as_ref()?;
+        if p.armed_revision != previous_revision
+            || previous_revision.checked_add(1)
+                != Some(self.client_context.surrounding_observation_revision)
+            || !self.kde_delayed_space_candidate(
+                self.client_context.surrounding_text_snapshot.as_ref()?,
+            )
+        {
+            return None;
+        }
+        let (Some(local), Some(shared)) = self.exact_replay_scope_pair() else {
+            return None;
+        };
+        let snapshot = self.client_context.surrounding_text_snapshot.as_ref()?;
+        let (deadline, original_revision) = p.delivered_space?;
+        if original_revision != previous_revision {
+            // Firefox can first show exactly the deletion of the old
+            // closing Space. No other observation may move this boundary.
+            let prior = previous?;
+            let old = local.original_suffix.strip_suffix([' ', '\u{a0}'])?;
+            if original_revision.checked_add(1) != Some(previous_revision)
+                || old.is_empty()
+                || !old.chars().all(char::is_alphabetic)
+                || prior.cursor_pos as usize != prior.text.chars().count()
+                || !self.exact_replay_contains_prior_snapshot(prior)
+                || prior
+                    .text
+                    .strip_prefix(local.observed_external_prefix.as_deref()?)?
+                    .strip_prefix(&local.unchanged_prefix)?
+                    != old
+            {
+                return None;
+            }
+        }
+        if local != shared
+            || deadline != local.expires_at
+            || p.token_text != local.replacement
+            || snapshot
+                .text
+                .strip_prefix(local.observed_external_prefix.as_deref()?)?
+                .strip_prefix(&local.unchanged_prefix)?
+                .strip_suffix('\u{a0}')?
+                != local.replacement.strip_suffix(' ')?
+            || local.held_boundary.is_some()
+            || local.native_press_count
+                != local.original_suffix.chars().count() + local.replacement.chars().count()
+            || local.epoch.checked_add(local.native_press_count as u64)
+                != Some(self.committed_tail.epoch)
+            || !self.exact_replay_scope_is_current_except_expiry(&local)
+            || !self
+                .context_admission
+                .as_ref()?
+                .exact_replay_reset_provenance_is_current(local.source_token.as_deref()?)
+        {
+            return None;
+        }
+        Some(local)
+    }
+
     /// A factory receiver has no sender-side pending postcondition. Its
     /// first whole-field callback can still witness this exact separator.
     pub(crate) fn observe_transferred_projection_space(&mut self) {

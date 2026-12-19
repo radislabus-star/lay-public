@@ -1,13 +1,15 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "7ce61573f57a7feabf3b76516b77dc5902d8083f",
+  "base": "dc82f55df6de7b21873278dbbfd43ae422a37607",
   "components": [
     "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
+    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-sealed-pair-cycle.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-observed-replay-space-after-idle.json"
 }

@@ -158,6 +158,7 @@ impl LayIbusEngine {
         let token = receipt.token.clone();
         let token_text = receipt.owned_text();
         self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+            delivered_space: None,
             completed_replay: None,
             confirmed_native_replay_reset_ack: None,
             native_mutation_reset_evidence: Some(NativeMutationResetEvidence::CursorEditing(
@@ -304,6 +305,7 @@ impl LayIbusEngine {
             self.client_context.surrounding_text_snapshot = Some(receipt.actual.clone());
         }
         self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+            delivered_space: None,
             completed_replay: None,
             confirmed_native_replay_reset_ack: None,
             token,

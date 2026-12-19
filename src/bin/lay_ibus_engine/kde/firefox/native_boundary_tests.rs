@@ -317,8 +317,38 @@ fn kde_firefox_first_target_after_erasure_waits_for_exact_final_caret() {
     }
 }
 
+// A completed edit may be reported only at the next physical key.
+// No waiting gesture, suppression extension or alternate transport.
+async fn missing_source_cannot_confirm_full_boundary() {
+    use crate::protocol::AutocorrectSuppression::ExactReplay;
+    let (mut h, mut e, epoch) = partial_replay(true, 3).await;
+    for state in [0, RELEASE_MASK] {
+        assert!(
+            !legacy_key(
+                &mut h,
+                &mut e,
+                28_020 + u32::from(state != 0),
+                KEY_SPACE,
+                57,
+                state
+            )
+            .await
+        );
+    }
+    assert!(e.native_replay_processed(epoch, TARGET_PATH, true));
+    assert!(
+        matches!(e.committed_tail.autocorrect_suppression.as_ref(), Some(ExactReplay(scope)) if scope.source_token.is_none())
+    );
+    text_free_owned_soft_reset(&mut h, &mut e, 28_030).await;
+    let actual = SurroundingTextSnapshot::new(" prefix фис\u{a0}".into(), 12, 12);
+    e.observe_external_surrounding_text_for_owned_erasure(Some(actual), true);
+    assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    no_legacy_text_output(&mut h).await;
+}
+
 #[test]
 fn kde_firefox_delayed_erased_boundary_keeps_only_inert_native_lineage() {
+    zbus::block_on(bounded(missing_source_cannot_confirm_full_boundary()));
     zbus::block_on(bounded(async {
         // A rich field can report the emptied second word after any number
         // of verified letters, including the last one before the separator.

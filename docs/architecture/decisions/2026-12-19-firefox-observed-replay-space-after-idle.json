@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "dc82f55df6de7b21873278dbbfd43ae422a37607",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-observed-replay-space-after-idle.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/presentation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
+    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs"
+  ],
+  "reason": "TD-227 and the delayed second DS05 found investigating TD-226. In two stock Firefox controls on private KDE X11 XRDP a native replay has already completed and Reset has armed its receipt. A late first field callback is exactly the expected text and caret except for Firefox rendering the single new closing Space as NBSP. The 700 ms handoff expired before the callback. Same editor and action with short vs long pause on b58497f7b0f8 gives 4/4 vs 0/4. The independent TD-226 duplicate factory issue is not certified by these runs.",
+  "decision": "Classify only the first real full-field result of an already completed, identity-bound replay in the dedicated Firefox adapter. The ordinary Reset owner, not a queued command, must be current. Require proof the replay completed in time, an unmodified exact field prefix and body, one trailing separator, a live recipient and the complete unselected result with the caret at the end. Use the existing shared presentation owner and keep expiry, elapsed time checks for input and queued actions, freshness, Reset alignment, revocation, learning and text delivery unchanged. No deferred mutation or new owner. No hot keystroke I/O. Inspect a desktop client only on the rare matching closing-separator candidate. No GNOME, Chrome or other KDE path changes. Remove the narrow classification and observation call if the exact postcondition is not proved in the existing flow. TD-227 fixture calibration. The first test with partial_replay(true,3) failed before and after the deadline. The diagnostic confirmed source_token absent, without completed Reset or boundary source. It is an essential negative control only. Include context_admission/adapter/tests/late_native_replay_refresh.rs for the existing td121 inherited closed-word setup with a real source token and matched callbacks. Establish an on-time positive first. Do not repair the missing-source case or broaden the rule based on unproved input. This additional path contains tests only. TD-227 red_closed. With the inherited context the quick control passed and the late control failed. At the late full callback a live reset and same paired proof had all eight native presses, a source token and exact recorded external prefix. The ordinary Reset did not carry a completion timestamp. Save the original completed replay deadline as inert metadata only on the matching completed Reset, before expiry. Add the field with None in the two native cursor constructors in window_interaction/native_cursor_observation.rs. No change to cursor behavior. An expired-before-Reset control must remain denied. An actual full result can only confirm the authenticated pending observation. No extension of any UInput or callback authority. TD-227 compilation exposed a private boundary. Share only the visibility of the existing stock_pair_client predicate with the sibling Firefox presentation module in kde/firefox/boundary_return.rs. Reuse its exact exclusions for private, terminal, native and non-KDE fields. No predicate or previous caller change.",
+  "alternatives": [
+    "A longer handoff deadline revives an expired command and still fails for someone who pauses longer.",
+    "Blanket whitespace normalization can accept a changed field or an earlier separator."
+  ],
+  "verification": "Isolated tests before/after with complete replay, expiry before vs after completion, foreign prefix, selection, stale origin, displaced caret, incomplete replay and different client. Re-run existing negative cases for stale replies. Compare 227-delay, 227-wire and 226-wire with paired button timing and actual text, active-word and affected Rust checks. Release gates and the full window matrix remain separate.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td227-20261219-UUrFeP2R"
+  }
+}

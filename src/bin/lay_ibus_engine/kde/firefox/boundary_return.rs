@@ -119,7 +119,7 @@ impl PairReceipt {
 }
 
 impl LayIbusEngine {
-    pub(super) fn stock_pair_client(&self) -> bool {
+    pub(crate) fn stock_pair_client(&self) -> bool {
         self.config.active_layout_backend() == LayoutBackend::Kde
             && self.client_context.surrounding_text_supported
             && !self.client_context.exact_surrounding_refresh_available
