@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "df2bd703a5b35ca6d1f1926a76c6a5dcd0618ad1",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-test-target-manifest-evidence.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "scripts/test_lanes/reuse.py",
+    "tests/test_test_lanes.py",
+    "DEVELOPMENT.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "Both whole test registries currently participate in every reusable unit key in addition to the complete manifest object. A local change to one discovered target therefore expires unrelated proof even with identical binaries, dep-info, common inputs, policy and worker.",
+  "decision": "Partition canonical verified test metadata by target only after full discovery. Retain all common policy, exact known-failures binding and all compiled consumers of both files. Keep integration and release checks, source closure, worker identity, and final input recheck intact. Fall back to a fresh run for unverified dependencies.",
+  "alternatives": [
+    "Discarding the manifest or policy allows stale proof.",
+    "Rerunning everything after a private row change conceals its causal cost."
+  ],
+  "verification": "Prove a pre-change miss on a one-target row change, move, remove, isolation and a compiler consumer. Exercise bad bindings and global inputs. Replay actual TD-186 manifest versions one factor at a time and run normal worker verification.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td212-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td212",
+    "before": "TD-173 and TD-186 each recorded a full miss with both manifest and other inputs changed. No unsound hit or production bug is asserted."
+  }
+}

@@ -4794,3 +4794,15 @@ Preflight [2026-12-19-private-kwin-ipc-test-bus.json](decisions/2026-12-19-priva
 
 Private KWin bus creation passes in ordinary development isolation for both consumers. The final gate accounted for 3,724 tests. This is a test-only fix. Desktop sessions and runtime authority did not change.
 Evidence in `/home/ubu/.cache/lay/development/td204-20261219`. See the TD-204 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-212 · base df2bd703
+
+Both whole test registries currently participate in every reusable unit key in addition to the complete manifest object. A local change to one discovered target therefore expires unrelated proof even with identical binaries, dep-info, common inputs, policy and worker.
+Partition canonical verified test metadata by target only after full discovery. Retain all common policy, exact known-failures binding and all compiled consumers of both files. Keep integration and release checks, source closure, worker identity, and final input recheck intact. Fall back to a fresh run for unverified dependencies.
+Prove a pre-change miss on a one-target row change, move, remove, isolation and a compiler consumer. Exercise bad bindings and global inputs. Replay actual TD-186 manifest versions one factor at a time and run normal worker verification.
+Preflight [2026-12-19-test-target-manifest-evidence.json](decisions/2026-12-19-test-target-manifest-evidence.json). Evidence /home/ubu/.cache/lay/development/td212-20261219.
+
+## 2026-12-19 · TD-212 · Test manifest scope
+
+Test evidence is scoped to the complete set of rows of the compiled target only after verifying the entire canonical pair, preserving all other checks. Full discovery and source gates passed. No runtime, delivery or release authority changed.
+Evidence in `/home/ubu/.cache/lay/development/td212-20261219`. See the TD-212 entry in docs/development/td121-core-experiments.md.

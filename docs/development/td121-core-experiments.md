@@ -7265,3 +7265,20 @@ Same seven actual_ipc tests in each of lay-daemon and lay-ibus-engine. Before th
 Review 9/10. After review, require the entire output line including a single 32-digit hexadecimal bus GUID. In both revisions 14/14 directly and 14/14 in the actual source sandbox. Both full development gates passed on Mini, without the release wrapper. Initial 3,724 fresh, final 3,607 fresh and 117 confirmed from unchanged units. Red, green, final logs, ipc.py, b-changed.log and c-changed.log record the comparisons.
 
 Receipts in `/home/ubu/.cache/lay/development/td204-20261219`. The user sessions, installed bytes and published version were left untouched.
+
+## 2026-12-19 · TD-212 · base df2bd703
+
+Both whole test registries currently participate in every reusable unit key in addition to the complete manifest object. A local change to one discovered target therefore expires unrelated proof even with identical binaries, dep-info, common inputs, policy and worker.
+Partition canonical verified test metadata by target only after full discovery. Retain all common policy, exact known-failures binding and all compiled consumers of both files. Keep integration and release checks, source closure, worker identity, and final input recheck intact. Fall back to a fresh run for unverified dependencies.
+Prove a pre-change miss on a one-target row change, move, remove, isolation and a compiler consumer. Exercise bad bindings and global inputs. Replay actual TD-186 manifest versions one factor at a time and run normal worker verification.
+Preflight [2026-12-19-test-target-manifest-evidence.json](../architecture/decisions/2026-12-19-test-target-manifest-evidence.json). Evidence /home/ubu/.cache/lay/development/td212-20261219.
+
+## 2026-12-19 · TD-212 · Test manifest scope
+
+Before: three failures in ReuseTests (red.log) including an unrelated unit invalidated by a different target's registry rows. The implementation verifies the two canonical files, their modes, the known-failure policy and zero count. The full manifest is still discovered and compared. Only validated derived counts and the known list's exact manifest binding can be decomposed. Every row of a target is retained. Compiler dependencies retain both unmodified file digests. Integration tests still execute. Unidentified inputs require fresh work.
+
+A/B with actual compiled artifacts and dep-info for the same Mini build (final-ab.py and final-ab.log), varying just the two registry files from 64de13a6 and 17cf1703. Total rows 3,780 → 3,781. Previously the common key changed for 11/11 units. Now one key differs (IME 1,229 correctness rows). Other 10 units account for 2,339 correctness rows. This is a comparison of keys with other inputs fixed. No wall-time savings inferred. Global policy, dependencies, target move and malformed pair tested independently.
+
+Review 8/10 → 10/10 on two remarks. A missing pair in an incomplete inventory previously produced zero freshly executed units instead of three on a second lookup (red3.log). Removed the exception, bound tests to canonical inventories and checked both direct consumers. Final 16/16 ReuseTests, 174 tooling checks, full manifest 44 targets, 3,724/3,724 fresh because the shared harness itself changed (c-analysis.log).
+
+Receipts in `/home/ubu/.cache/lay/development/td212-20261219`. The user sessions, installed bytes and published version were left untouched.

@@ -149,8 +149,12 @@ always execute. Timing, explicit focused checks, observation capture, CI
 and native acceptance stay independent.
 
 The first broad check executes every selected test. The next one may reuse
-unit results when the manifest, toolchain, shared inputs, worker identity,
-per-target sources and executable bytes still match. Only documented notes
+unit results when the manifest policy, all rows of that target, toolchain,
+shared inputs, worker identity, per-target sources and executable bytes
+still match. Discovery and comparison of the full manifest always run.
+Only the two canonical registries with a verified empty failure list allow
+target-specific row reuse. Moving a row invalidates both targets. A compiler
+dependency on either registry still uses its full contents. Only documented notes
 listed in `scripts/test_lanes/reuse.py` can change outside the shared key
 unless a compiler dependency names them. Unclassified changes invalidate
 all unit results. Generated Graphify indexes are checked independently.

@@ -1,9 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "c3ec90ae41ee0b12585948cf5c95235894eb9d57",
+  "base": "df2bd703a5b35ca6d1f1926a76c6a5dcd0618ad1",
   "components": [
-    "kde-focus"
+    "tooling"
   ],
   "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json"
+  "decision": "docs/architecture/decisions/2026-12-19-test-target-manifest-evidence.json"
 }

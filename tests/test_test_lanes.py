@@ -557,13 +557,14 @@ class ReuseTests(unittest.TestCase):
                                        observations_out=None, results_dir=home / "results")
         self.args.target_dir.mkdir()
         self.artifacts = {}
-        self.manifest = {"tests": [], "toolchain": "A"}
+        rows = []
         for name in ("daemon", "ime", "other", "contract"):
             target = ("test:" if name == "contract" else "bin:") + name
             exe = self.args.target_dir / name
             exe.write_bytes(b"program")
             self.artifacts[target] = {"target": target, "executable": str(exe)}
-            self.manifest["tests"].append({"target": target, "name": name, "lane": "correctness"})
+            rows.append(dict(target=target, name=name, lane="correctness", kind="test",
+                             isolation="target"))
             sources = [f"src/bin/{name}.rs"]
             if name in {"daemon", "ime"}:
                 sources.append("src/bin/daemon/focus.rs")
@@ -584,6 +585,7 @@ class ReuseTests(unittest.TestCase):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.register_rows(rows)
 
     def put(self, name, data):
         file = self.root / name
@@ -600,6 +602,88 @@ class ReuseTests(unittest.TestCase):
         self.assertEqual(row["executed"], len(actual))
         self.assertEqual(row["executed"] + row["reused"], row["selected"])
         return actual - {"test:contract"}
+
+    def register_rows(self, rows, *, policy="a", toolchain="1"):
+        self.manifest = ContractTests().manifest(rows)
+        self.manifest["toolchain"]["release"] = toolchain
+        self.manifest["targets"] = [{"target": t} for t in sorted(self.artifacts)]
+        contracts.validate_manifest_shape(self.manifest)
+        path = self.root / "scripts/test-lanes/manifest.json"
+        self.put("scripts/test-lanes/manifest.json", contracts.canonical_json(self.manifest))
+        known = dict(schema=contracts.KNOWN_SCHEMA, manifest_sha256=contracts.file_sha256(path),
+                     failure_count=0, failures=[], observation_path="observation.json",
+                     observation_sha256=policy * 64)
+        self.put("scripts/test-lanes/known_failures.json", contracts.canonical_json(known))
+        cli.load_known_failures.return_value = known
+
+    def test_canonical_test_rows_are_scoped_to_their_compiled_owner(self):
+        rows = self.manifest["tests"]
+        self.assertEqual(len(self.execute()), 3)
+        self.assertFalse(self.execute())
+        # Replace the only test name, its isolation and its policy separately.
+        ime = next(row for row in rows if row["target"] == "bin:ime")
+        for change in (dict(name="renamed"), dict(isolation="process")):
+            ime.update(change)
+            self.register_rows(rows)
+            self.assertEqual(self.execute(), {"bin:ime"})
+            self.assertEqual(self.summary["reuse_misses"], {"bin:ime": "manifest"})
+        self.register_rows(rows, policy="b")
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_row_add_move_remove_and_compiler_manifest_dependency(self):
+        rows = self.manifest["tests"]
+        # A compiler dependency remains authoritative even for another owner's rows.
+        dep = (self.args.target_dir / "other").with_suffix(".d")
+        dep.write_text("".join(line + " scripts/test-lanes/manifest.json\n"
+                               for line in dep.read_text().splitlines()))
+        self.execute()
+        extra = dict(target="bin:ime", name="extra", kind="test", isolation="process", lane="correctness")
+        rows.append(extra)
+        for action, expected in (("add", {"bin:ime"}), ("move", {"bin:ime", "bin:daemon"}),
+                                 ("remove", {"bin:daemon"})):
+            if action == "move":
+                extra["target"] = "bin:daemon"
+            if action == "remove":
+                rows.remove(extra)
+            self.register_rows(rows)
+            cli.run_target.reset_mock()
+            result = cli.run_non_timing(
+                self.args, self.manifest, list(self.artifacts.values()), {"correctness", "package"},
+                reuse.Evidence(self.root, self.args))
+            actual = {call.args[0]["target"] for call in cli.run_target.call_args_list}
+            self.assertEqual(actual, expected | {"bin:other", "test:contract"})
+            self.assertEqual(result["executed"], sum(row["target"] in actual for row in rows))
+
+    def test_known_failure_binding_is_still_a_compiler_dependency(self):
+        dep = self.args.target_dir / "other.d"
+        dep.write_text("".join(line + " scripts/test-lanes/known_failures.json\n"
+                               for line in dep.read_text().splitlines()))
+        self.execute()
+        self.register_rows([dict(row, name="renamed") if row["target"] == "bin:ime" else row
+                            for row in self.manifest["tests"]])
+        self.assertEqual(self.execute(), {"bin:ime", "bin:other"})
+
+    def test_missing_registries_cannot_supply_a_partial_hit(self):
+        for name in ("manifest.json", "known_failures.json"):
+            (self.root / "scripts/test-lanes" / name).unlink()
+            self.assertEqual(len(self.execute()), 3)
+            self.assertEqual(len(self.execute()), 3)
+            self.assertEqual(self.summary["reuse_reason"], "unknown_dependencies")
+
+    def test_unmatched_registry_cannot_supply_a_partial_hit(self):
+        rows = self.manifest["tests"]
+        self.execute()
+        self.put("scripts/test-lanes/manifest.json", "{}")
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "unknown_dependencies")
+        self.register_rows(rows)
+        self.execute()
+        stale = cli.load_known_failures.return_value.copy()
+        stale["manifest_sha256"] = "0" * 64
+        self.put("scripts/test-lanes/known_failures.json", contracts.canonical_json(stale))
+        cli.load_known_failures.return_value = stale
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "unknown_dependencies")
 
     def test_miss_report_distinguishes_cold_corrupt_shared_and_partial(self):
         self.execute()
@@ -636,7 +720,7 @@ class ReuseTests(unittest.TestCase):
         self.execute()
         (self.args.target_dir / "ime").write_bytes(b"new")
         self.assertEqual(self.execute(), {"bin:ime"})
-        self.manifest["toolchain"] = "B"
+        self.register_rows(self.manifest["tests"], toolchain="2")
         self.assertEqual(len(self.execute()), 3)
         reuse.environment.return_value = "other"
         self.assertEqual(len(self.execute()), 3)
@@ -710,7 +794,8 @@ class ReuseTests(unittest.TestCase):
         artifact = self.artifacts.pop("bin:other")
         artifact["target"] = "lib:lay"
         self.artifacts["lib:lay"] = artifact
-        self.manifest["tests"][2]["target"] = "lib:lay"
+        self.register_rows([dict(row, target="lib:lay") if row["target"] == "bin:other" else row
+                            for row in self.manifest["tests"]])
         exe = pathlib.Path(artifact["executable"])
         dep = exe.with_suffix(".d")
         dep.write_text("".join(f"{p}: src/lib.rs {receipt}\n" for p in (dep, exe)))

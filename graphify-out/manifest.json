@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797656821.0,
-    "ast_hash": "a49decd3c73e06249af3ce95d635b5c4",
+    "mtime": 1797658159.0,
+    "ast_hash": "14c712db4f759d5301049d1ee104b135",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797656735.0,
-    "ast_hash": "2c29ce824f584830f16ca806f2c89542",
+    "mtime": 1797658049.0,
+    "ast_hash": "a8babb90d539db60e10335b55984b02f",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5050,8 +5050,8 @@
     "semantic_hash": ""
   },
   "tests/test_test_lanes.py": {
-    "mtime": 1797629462.5465093,
-    "ast_hash": "107e571ae2c3aab295d695bff317cb50",
+    "mtime": 1797658808.0,
+    "ast_hash": "c5dc8b318d7b0b2761439c04477a26b5",
     "semantic_hash": ""
   },
   "docs/test-lanes.md": {
@@ -5515,8 +5515,8 @@
     "semantic_hash": ""
   },
   "DEVELOPMENT.md": {
-    "mtime": 1797630487.6516054,
-    "ast_hash": "c4c8231db37ec7a12e4140e11b2d0a28",
+    "mtime": 1797658072.0,
+    "ast_hash": "1963143f7eecb990544aedbcf662bb74",
     "semantic_hash": ""
   },
   "scripts/proof/ime-client/README.md": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797656748.0,
-    "ast_hash": "0ca390a89f4160eb81cd93e1959a743e",
+    "mtime": 1797658061.0,
+    "ast_hash": "c1e9534608d04a5a992874d31d5b27cd",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797656748.0,
-    "ast_hash": "0519b2c8d7aad358bd22188a2428a06d",
+    "mtime": 1797658061.0,
+    "ast_hash": "86f9f1764393618a7da155a26350c292",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797656735.0,
-    "ast_hash": "faaec1179be46be3a23a2e410815d9bf",
+    "mtime": 1797658049.0,
+    "ast_hash": "b9b063bc8c9a08435afc1eccfbb4d7f8",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797656748.0,
-    "ast_hash": "a3c62e52a2802377c0420b41f237f79c",
+    "mtime": 1797658061.0,
+    "ast_hash": "5c6925e8441a4f0feb756a05df7c77bd",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11155,8 +11155,8 @@
     "semantic_hash": ""
   },
   "scripts/test_lanes/reuse.py": {
-    "mtime": 1797629462.5445092,
-    "ast_hash": "7b90aa7b41ea4b8d422fc2ab7434aac1",
+    "mtime": 1797658816.0,
+    "ast_hash": "2195412927605be6eeb4e0dec4a3eb77",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-18-gnome-empty-field-layout.json": {
@@ -11302,6 +11302,11 @@
   "docs/architecture/decisions/2026-12-19-private-kwin-ipc-test-bus.json": {
     "mtime": 1797656748.0,
     "ast_hash": "9b03ab41c2dc0c8ae2a408418861a659",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-test-target-manifest-evidence.json": {
+    "mtime": 1797658061.0,
+    "ast_hash": "d1eeb0e1621170ceeb8d645b2a2e4410",
     "semantic_hash": ""
   }
 }

@@ -11,7 +11,8 @@ import stat
 import subprocess
 import tempfile
 
-from .contracts import ContractError, file_sha256
+from .contracts import (KNOWN_SCHEMA, ContractError, canonical_json, file_sha256,
+                        validate_manifest_shape)
 from .execution import HARNESS_PATH
 
 # These records describe prior runs. A compiler reference still takes precedence.
@@ -92,8 +93,43 @@ def dependencies(root: Path, executable: Path) -> set[str]:
     return paths
 
 
+_REGISTRY = "scripts/test-lanes/manifest.json"
+_KNOWN = "scripts/test-lanes/known_failures.json"
+
+
+def registry_inputs(manifest: dict, known: dict, shared: dict) -> tuple[dict, dict]:
+    """Scope only canonical, validated rows. Preserve mode and all other policy."""
+    try:
+        validate_manifest_shape(manifest)
+    except ContractError as error:
+        raise ValueError("unverified registry shape") from error
+
+    def verified(path, value):
+        mode, sep, observed = shared.get(path, "").partition(":")
+        expected = hashlib.sha256(canonical_json(value).encode()).hexdigest()
+        if not sep or observed != expected:
+            raise ValueError("unmatched test registry")
+        return mode, observed
+
+    mode, bound = verified(_REGISTRY, manifest)
+    known_mode, _ = verified(_KNOWN, known)
+    if (known.get("schema") != KNOWN_SCHEMA or known.get("manifest_sha256") != bound
+            or known.get("failure_count") != 0 or known.get("failures") != []):
+        raise ValueError("unverified known-failure binding")
+
+    # The counts are derived from the validated rows. Discovery and comparison
+    # still run for all rows, and finish() checks the full input inventory.
+    common = {k: v for k, v in manifest.items() if k not in {"tests", "counts", "isolation_counts"}}
+    shared[_REGISTRY] = mode
+    shared[_KNOWN] = (known_mode, {k: v for k, v in known.items() if k != "manifest_sha256"})
+    rows = {}
+    for row in manifest["tests"]:
+        rows.setdefault(row["target"], []).append(row)
+    return common, rows
+
+
 def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str,
-                *, diagnostics: dict | None = None) -> dict:
+                *, known: dict, diagnostics: dict | None = None) -> dict:
     """Only unit tests can reuse. Integration tests scan files dynamically."""
     units = {row["target"] for row in manifest["tests"]
              if row["lane"] == "correctness" and row["target"].startswith(("bin:", "lib:"))}
@@ -117,10 +153,11 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
     if receipt in deps.get("lib:lay", set()):
         private.add(receipt)
     shared = {p: v for p, v in files.items() if p not in private}
-    base = digest([worker, manifest, shared])
+    policy, rows = registry_inputs(manifest, known, shared)
+    base = digest([worker, policy, shared])
     # These hashes explain a miss. Only the original complete key authorizes reuse.
     if diagnostics is not None:
-        common = {"worker": worker, "manifest": digest(manifest), "shared": digest(shared)}
+        common = {"worker": worker, "shared": digest(shared)}
     keys = {}
     for name, paths in deps.items():
         exe = Path(artifacts[name]["executable"])
@@ -129,9 +166,11 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
             paths.update(p for p in owned if p.startswith(f"src/bin/{owner}/"))
         executable = [str(exe), exe.stat().st_mode, fingerprint(exe)]
         sources = {path: files[path] for path in paths}
-        keys[name] = digest([base, name, *executable, generated[name], sources])
+        owner_rows = rows.get(name, [])
+        keys[name] = digest([base, name, owner_rows, *executable, generated[name], sources])
         if diagnostics is not None:
-            diagnostics[name] = dict(common, executable=digest(executable),
+            diagnostics[name] = dict(common, manifest=digest([policy, owner_rows]),
+                                     executable=digest(executable),
                                      generated=digest(generated[name]), sources=digest(sources))
     return keys
 
@@ -239,8 +278,9 @@ class Evidence:
             self.reason = "known_failures"
             return
         try:
+            self.known = known
             self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker,
-                                    diagnostics=self.details)
+                                    known=known, diagnostics=self.details)
             for name in sorted(self.keys):
                 if self.hit(name):
                     continue
@@ -263,7 +303,8 @@ class Evidence:
             return {}
         try:
             if (self.files != inputs(self.root) or self.worker != environment()
-                    or self.keys != target_keys(self.root, manifest, artifacts, self.files, self.worker)):
+                    or self.keys != target_keys(self.root, manifest, artifacts, self.files, self.worker,
+                                                known=self.known)):
                 raise ContractError("test evidence inputs changed during verification")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             raise ContractError(f"unable to confirm test evidence inputs: {error}") from error
