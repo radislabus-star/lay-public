@@ -702,7 +702,7 @@ impl LayIbusEngine {
             let spelling = undo.is_some_and(|u| {
                 u.transition == lay::typing_cpu::ObservedSystemTransition::Correction
                     && u.visible_tail == self.committed_tail.buffer
-                    && u.replacement == u.visible_tail
+                    && Self::chrome_spelling_extent(u)
                     && !u.atomic_submission_proven
                     && u.recorded_boundary_precondition.is_none()
                     && u.boundary_forward_action.is_none()

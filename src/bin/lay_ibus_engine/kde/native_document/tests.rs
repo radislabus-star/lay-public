@@ -2282,6 +2282,11 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         ("привет\u{a0}", 7, 7, "nbsp"),
         ("привет ", 7, 7, "literal"),
         ("x привет ", 9, 9, "prefix"),
+        ("дом привет ", 11, 11, "owned"),
+        ("раз два привет\u{a0}", 15, 15, "owned_nbsp"),
+        ("дно привет ", 11, 11, "other_prefix"),
+        ("дом привет ", 11, 10, "prefix_selection"),
+        ("домпривет ", 10, 10, "joined"),
         ("привет ", 7, 6, "selection"),
         ("привет ", 5, 5, "caret"),
         ("привет\u{a0}", 7, 7, "expired"),
@@ -2292,11 +2297,26 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         ("привет  ", 8, 8, "two_spaces"),
         ("привет ", 7, 7, "changed_field"),
         ("привет ", 7, 7, "second_revision"),
+        ("дом привет ", 11, 11, "prefixed_changed_field"),
+        ("дом привет ", 11, 11, "prefixed_second_revision"),
     ] {
         let (mut e, mut binding) =
             observed_native_engine_with_component(WordCompleteness::KnownStart, "lay-ime-ru");
         e.set_client_capabilities(9);
-        e.committed_tail.buffer = "привет ".into();
+        let prefix = match case {
+            "owned" | "other_prefix" | "prefix_selection" => "дом ",
+            "owned_nbsp" => "раз два ",
+            "joined" => "дом",
+            "prefixed_changed_field" | "prefixed_second_revision" => "дом ",
+            _ => "",
+        };
+        let case = case.strip_prefix("prefixed_").unwrap_or(case);
+        let typo = if case == "owned" {
+            "првиет"
+        } else {
+            "привт"
+        };
+        e.committed_tail.buffer = format!("{prefix}привет ");
         {
             let mut s = e.shared.lock().unwrap();
             s.handoff_tail_buffer = e.committed_tail.buffer.clone();
@@ -2307,7 +2327,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         e.arm_active_composition_visible_postcondition_with_effects(
             Instant::now(),
             Some(PendingSystemOutcomeFeedback {
-                original: "привт".into(),
+                original: typo.into(),
                 replacement: "привет ".into(),
                 source: VisibleTailSource::ImeActiveComposition,
                 kind: SystemOutcomeKind::Correction,
@@ -2315,7 +2335,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
             None,
         );
         e.remember_pending_ime_auto_undo(
-            "привт ".into(),
+            format!("{typo} "),
             "привет ".into(),
             ObservedSystemTransition::Correction,
         );
@@ -2359,7 +2379,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         let installed = e.install_native_document(Observation { binding, snapshot });
         let accepted = matches!(
             case,
-            "literal" | "nbsp" | "changed_field" | "second_revision"
+            "literal" | "nbsp" | "owned" | "owned_nbsp" | "changed_field" | "second_revision"
         );
         assert_eq!(installed, accepted, "{case}");
         if accepted {
@@ -2372,16 +2392,21 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         assert!(!e.client_context.surrounding_text_supported);
         let s = e.shared.lock().unwrap();
         let undo = s.pending_auto_undo.as_ref().unwrap();
-        assert_eq!(undo.original, "привт ");
+        assert_eq!(undo.original, format!("{typo} "));
+        assert_eq!(undo.visible_tail, e.committed_tail.buffer);
         assert_eq!(
             undo.replacement,
-            if accepted { field } else { "привет " },
+            if accepted {
+                field.strip_prefix(prefix).unwrap()
+            } else {
+                "привет "
+            },
             "{case}"
         );
         drop(s);
         if accepted {
             let record = e.take_pending_ime_auto_undo().unwrap();
-            let original = record.original.clone();
+            let original = format!("{prefix}{}", record.original);
             let corrected = record.replacement.clone();
             let binding = e.client_context.native_document_binding.clone().unwrap();
             e.committed_tail.buffer.clone_from(&original);
@@ -2391,7 +2416,8 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 shared.handoff_tail_buffer.clone_from(&original);
                 shared.handoff_tail_epoch = e.committed_tail.epoch;
             }
-            let expected = SurroundingTextSnapshot::new(original.clone(), 6, 6);
+            let end = original.chars().count() as u32;
+            let expected = SurroundingTextSnapshot::new(original.clone(), end, end);
             e.arm_exact_visible_postcondition_from_surrounding_dispatch(
                 Instant::now(),
                 None,
@@ -2422,8 +2448,8 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 assert!(events.committed_texts.is_empty() && events.surrounding_deletes.is_empty());
                 e.client_context.surrounding_text_snapshot = saved;
             }
-            let final_field = if case == "nbsp" {
-                SurroundingTextSnapshot::new("привт\u{a0}".into(), 6, 6)
+            let final_field = if matches!(case, "nbsp" | "owned_nbsp") {
+                SurroundingTextSnapshot::new(format!("{prefix}{typo}\u{a0}"), end, end)
             } else {
                 expected
             };
@@ -2462,7 +2488,11 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 .take_pending_ime_auto_undo()
                 .expect("confirmed same-field second turn");
             assert_eq!(repeat.original, corrected);
-            assert_eq!(repeat.replacement, final_field.text);
+            assert_eq!(repeat.visible_tail, final_field.text);
+            assert_eq!(
+                repeat.replacement,
+                final_field.text.strip_prefix(prefix).unwrap()
+            );
         }
     }
 }

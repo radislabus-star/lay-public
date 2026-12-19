@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2b7e0230c0ab8f345e34792b169b16c01de3a4a4",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-chrome-spelling-word-after-prefix.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/chrome/presentation.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs"
+  ],
+  "reason": "TD-220. Private Plasma XRDP Chrome DS04 on 2b7e0230. td177-near-base220, 3/6. Lines 833 and 875–881 prove a live correction with 11 field scalars and a 7 scalar replacement. The Chrome reader requires equal extents and skips native acquisition. The missing delete backend restores the undo and delegates the physical typo to WordBuffer. Its layout projection is the wrong action. The Latin-prefix DS05 block is separate TD-221.",
+  "decision": "Compare the complete owned field at the end caret with no selection in the existing closed Chrome reader. Keep the edit and both sides of the inverse word-sized. Require a real boundary before the recorded word. Only the emitted final space may be observed as NBSP. Keep the common whole-word test for the other readers. Preserve owner, lease, time, inverse, native identity and executor. Risks include prefix deletion, accepting a changed field and bringing back a prior receipt. Roll back this observation and receipt refinement together. No detector, daemon, write, layout, model, Firefox, GNOME, terminal, session or installation change.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Extend the existing Chrome receipt matrix with a transposition after a prefix, a different spelling and unequal width, wrong prefix, no boundary, selection and stale-field controls. Require RED then GREEN, active-word and affected lanes, real Chrome DS04 both directions, DS16 and DS05 adjacent controls in text and search. Record denominators and residuals.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td220-20261219-uQYUGxKs"
+  }
+}

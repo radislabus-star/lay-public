@@ -90,12 +90,20 @@ impl LayIbusEngine {
                 .is_ok()
     }
 
+    /// The field is the read witness. The two sides of the edit contain
+    /// just the final word and its delimiter, even on a repeated gesture.
+    pub(crate) fn chrome_spelling_extent(undo: &crate::protocol::PendingImeAutoUndo) -> bool {
+        undo.visible_tail
+            .strip_suffix(&undo.replacement)
+            .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with([' ', '\u{a0}']))
+    }
+
     /// With no IBus callback, a spelling receipt can only be joined to
     /// the first complete result observed for the same owned word.
     pub(super) fn chrome_spelling_dispatch(&self) -> Option<crate::protocol::PendingImeAutoUndo> {
         let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
         let feedback = pending.feedback.as_ref()?;
-        let undo = self.owned_spelling_inverse()?;
+        let undo = self.owned_spelling_record()?;
         let original = undo.original.strip_suffix(' ')?;
         let result = undo.replacement.strip_suffix(' ')?;
         let ru = self.layout_gesture.layout_is_ru;
@@ -120,7 +128,8 @@ impl LayIbusEngine {
             || pending.native_document.is_some()
             || pending.expected_external_snapshot.is_some()
             || pending.space_boundary_commit.is_some()
-            || pending.expected_suffix != undo.replacement
+            || pending.expected_suffix != undo.visible_tail
+            || !Self::chrome_spelling_extent(&undo)
             || !matches!(feedback.kind, SystemOutcomeKind::Correction)
             || feedback.source != pending.snapshot.source
             || feedback.original != original
@@ -146,8 +155,8 @@ impl LayIbusEngine {
         // A retry after observing NBSP must see that same literal result.
         !observed.has_selection()
             && observed.cursor_pos as usize == observed.text.chars().count()
-            && (observed.text == undo.replacement
-                || undo.replacement.strip_suffix(' ') == Some(body))
+            && (observed.text == undo.visible_tail
+                || undo.visible_tail.strip_suffix(' ') == Some(body))
     }
 
     pub(super) fn acknowledge_chrome_spelling(
@@ -359,12 +368,13 @@ impl LayIbusEngine {
         // emitted word only for an exact, same-field native return.
         let spelling = pending.kde_correction_return.as_ref().filter(|record| {
             self.pending_closed_manual_return()
-                && record.replacement == pending.expected_suffix
+                && record.visible_tail == pending.expected_suffix
+                && Self::chrome_spelling_extent(record)
                 && pending
                     .expected_external_snapshot
                     .as_ref()
                     .is_some_and(|s| {
-                        s.text == record.replacement
+                        s.text == record.visible_tail
                             && s.cursor_pos as usize == s.text.chars().count()
                     })
         });
@@ -416,7 +426,8 @@ impl LayIbusEngine {
         if let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() {
             if aligns_spelling {
                 if let Some(record) = pending.kde_correction_return.as_mut() {
-                    record.replacement.clone_from(&actual_tail);
+                    record.replacement.pop();
+                    record.replacement.push('\u{a0}');
                     record.visible_tail.clone_from(&actual_tail);
                 }
             }

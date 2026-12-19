@@ -7596,3 +7596,96 @@ src/
 3. После проверки общего правила меняйте наблюдение или применение только при отдельно воспроизведённой ошибке на этом этапе. Сохранить общую проверку права, тайм-аут, маршруты GNOME и KDE и защиту корректного английского. Требуются исходный пример, другая коллизия, `rfr`, `ghbdtn`, технические и регистровые контроли. Сохранить `open yt` и `find yt` в обычном режиме SPC02, отдельно контролировать английское `the tot`.
 
 Материалы относительно каталога TD-228 · `results/td243/comparison.json`, `results/td243/{probe,control}.tsv`, `results/context243/probe.tsv`, `results/order243/*.tsv` и `src/main.rs` внутри каждого каталога. Нумерация префиксов 0–6 задана в исходнике. Один и тот же тестовый архив библиотеки. Входы и словари рабочей установки не менялись.
+
+## 2026-12-19 · TD-220 and TD-221 · Chrome second-word baseline
+
+Map @2b7e0230 src/bin/lay_ibus_engine/committed_tail.rs → src/bin/lay_ibus_engine/tail_memory.rs → src/bin/lay_ibus_engine/kde/native_document.rs → src/bin/lay_ibus_engine/kde/chrome/presentation.rs → src/bin/lay_ibus_engine/window_interaction/authority.rs .
+
+Isolated diagnostic only. Review of td177-near-neighbors on 31e66ae3 confirms DS04 first gesture changed the layout of the corrected word in text and search. DS05 first gesture in search preserved corrected text, text passed. Analyzer 3/6, three UNKNOWN_TRACE_ROWS. Check if these are still distinct on the TD-219 candidate. Hypothesis for DS04 is loss of the inverse before selection of a manual action. Discriminate from an incorrect deletion by checking the exact edit source, active word and destination. For DS05 compare the same Latin prefix and committed boundary in each field. No early-commit experiment from TD-177. No edits to runtime, installations, global session or services. Mini private XRDP fixture only. Source 2b7e0230 has test-only changes since TD-219. Exact IME 543fa7d468328abcd7db462ea02c42d40ba3d94687ad7e7655ecacd595cbd089, daemon 8b599ac105b9db4b3e88dda541b53bef3a998ee6935606183a9ba7058aeeb79a. Frozen actor 827e73deec97a914259591534dddc33c0e2b6c1474aa67f12e67b87a0f2ccfdd, template fcb4e1ab54254394c8fe6e027f8237891405d8ce7cfdf08949ca9ad8cf8ad4d4, XRDP profile 6cf0364a8f6c9120122c8e3981494b5580d4ee63a4f4f2a6e901b508cbfbcecd. Receipt tools-1219/seq/td177-near-base220, input list refresh-td177-near-base220.inputs.sha256. Active word 14/14 before this experiment.
+
+## 2026-12-19 · chrome-spelling-word-after-prefix · preflight 2b7e0230
+
+TD-220. Private Plasma XRDP Chrome DS04 on 2b7e0230. td177-near-base220, 3/6. Lines 833 and 875–881 prove a live correction with 11 field scalars and a 7 scalar replacement. The Chrome reader requires equal extents and skips native acquisition. The missing delete backend restores the undo and delegates the physical typo to WordBuffer. Its layout projection is the wrong action. The Latin-prefix DS05 block is separate TD-221.
+
+Compare the complete owned field at the end caret with no selection in the existing closed Chrome reader. Keep the edit and both sides of the inverse word-sized. Require a real boundary before the recorded word. Only the emitted final space may be observed as NBSP. Keep the common whole-word test for the other readers. Preserve owner, lease, time, inverse, native identity and executor. Risks include prefix deletion, accepting a changed field and bringing back a prior receipt. Roll back this observation and receipt refinement together. No detector, daemon, write, layout, model, Firefox, GNOME, terminal, session or installation change.
+
+Extend the existing Chrome receipt matrix with a transposition after a prefix, a different spelling and unequal width, wrong prefix, no boundary, selection and stale-field controls. Require RED then GREEN, active-word and affected lanes, real Chrome DS04 both directions, DS16 and DS05 adjacent controls in text and search. Record denominators and residuals. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-chrome-spelling-word-after-prefix.json`.
+
+### TD-220 A · control probes for TD-221, TD-222 and the Firefox pair
+
+Before the change the extended Chrome receipt test fails on the accepted
+prefix, then passes with word and field extents separate. Mini td220/red.log,
+green-a.log and active-a 14/14. For DS04 the post-Space 11/7 lengths
+exclude the stock spelling read before the first gesture. Re-run the same
+two fields on A, keep both gestures and the independent decoder probe.
+Only the result of the full affected check permits the native build.
+
+The td177-near-base220 analyzer retains all six verdicts, including three
+unknown trace labels. QA-EVENTS row 3 and the passive AT31 replies pair
+the DS05 refusal with CharacterCount 11 twice, caret 12, no selection and
+11 read scalars. A fragment had already converted the word before Space.
+Probe 221-read distinguishes an out-of-date GetText value from a complete
+GetStringAtOffset or TextAtOffset line. Check both properties before and
+after in the isolated Chrome fields. No inference from cursor length.
+Compare against TD-177 where the search count stayed at 11 for 16 typed
+and accepted scalars. Keep the same caps and preedit. A diagnostic read
+is never an extra permission to edit.
+
+The td181-zenity-adapter analyzer reports six unknown trace rows and
+missing end. The FSM saw the gesture and the focused owner declined
+after Space. Probe 222-start compares the fresh first gesture and the
+same control after Space and the exact local events around each.
+The pair traces td186-firefoxb-repairc have six unknown labels. Rows
+7 and 8 contain confirmed inverse and a second context_authority refusal.
+td186-context-repairc reports the 4-scalar prefix and then all 16 scalars.
+The pending receipt consumes an empty reset and loses the proof on the
+exact surviving prefix. Compare both pair examples in the same private
+coherent model profile before changing the Firefox adapter.
+
+Evidence under tools-1219/td220/probe-inputs.sha256 and tools-1219/seq,
+worker base 2b7e0230 and original TD-219 binaries for the new independent
+read-only probes. Existing XRDP launcher, empty temporary learning state,
+no live desktop changes. Prior raw evidence and verdicts are preserved.
+
+### TD-220 A · private replay
+
+On the changed 5dfa476f6c54c0def389f1fabd747c5eed2486380365a15bc84e65cc8746d756
+IME, source checks 3726/3726 fresh. td177-near-a220 is still 3/6 with
+three unknown trace labels. QA-EVENTS row 5 now has two exact returns
+and completed RPCs, then full_no_apply/rank on typing the same rejected
+word again. Separate the single and paired trials into fresh homes,
+add the first word and unequal length controls. This distinguishes the
+precondition from a failure after the gesture. Check each gesture, the
+end cursor and decoder. Same launcher, separately pinned actors 220-one,
+220-pair, 220-first and 220-other in tools-1219/seq. Keep the aggregate.
+Static review 9/10, add prefixed field change and extra revision cases.
+
+On the baseline 543fa7d4 td221-read-probe221 has two passes and four
+failures, two unknown trace rows. LINE reports the new end but returns
+stale search text, 10/11, 11/12 or 11/16. Cached strings cannot stand
+for the actual field. Test an independent accessible event stream on
+the isolated Chrome peer with the normal preedit. Actor 221-events.
+The Zenity failure has native_tree_limit on DS01 in the initial empty
+field as well. td222-start-probe221 has two failures of four including
+the repeat after Space, missing end marker and four unknown labels.
+Actor 222-tree measures the actual hierarchy before considering any
+change to the existing bounded GTK editor classification.
+
+A · tools-1219/seq/td220-{one,pair,first,other}-split220. Separate
+private profiles pass 4/4. The initial word, two-word forward-only,
+two-word round trip and a shorter original after «мой » all have a
+complete native trace and a passed physical decoder check. Seven
+matched gesture times 55.68, 48.76, 62.03, 48.37, 55.25, 56.50 and
+46.98 ms. Auto-replacement 41.35–41.67 ms. No claim for an unchanged
+learning profile. TD-191 covers the subsequent correction decision.
+No change to the original 3/6 comparison, the other browser or any
+installed session. Read the decoder probe for a live preedit, since
+its current engine name may be retained by design.
+
+TD-221 · td221-events-split221 preserves 2/6 and an isolated event
+stream. The search caret advances to 12 at t+2.151, the IME reads 11
+at t+2.577, the inserted space event arrives at t+4.805. Similarly a
+16-scalar caret at t+7.215 precedes a stale 11-scalar observation at
+t+7.613 and the missing suffix event at t+9.829. Subscribing to the
+text stream alone does not establish a fresh field. No broader authority,
+guessed suffix, added timer or change to client input.

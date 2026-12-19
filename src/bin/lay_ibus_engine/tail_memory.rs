@@ -1778,6 +1778,13 @@ impl LayIbusEngine {
     // The existing undo slot is the only spelling record. A native reader
     // must not infer the original spelling from a layout or daemon buffer.
     pub(crate) fn owned_spelling_inverse(&self) -> Option<PendingImeAutoUndo> {
+        self.owned_spelling_record().filter(|undo| {
+            undo.visible_tail == undo.replacement
+                || (self.current_closed_manual_document() && Self::chrome_spelling_extent(undo))
+        })
+    }
+
+    pub(crate) fn owned_spelling_record(&self) -> Option<PendingImeAutoUndo> {
         let shared = self.shared.lock().ok()?;
         let undo = shared.pending_auto_undo.as_ref()?;
         (self.owns_shared_context_state(&shared)
@@ -1789,9 +1796,8 @@ impl LayIbusEngine {
             && undo.transition == lay::typing_cpu::ObservedSystemTransition::Correction
             && !undo.atomic_submission_proven
             && undo.boundary_forward_action.is_none()
-            && undo.recorded_boundary_precondition.is_none()
-            && undo.replacement == self.committed_tail.buffer)
-            .then(|| undo.clone())
+            && undo.recorded_boundary_precondition.is_none())
+        .then(|| undo.clone())
     }
 
     pub(crate) fn install_spelling_space_presentation(
@@ -1800,7 +1806,12 @@ impl LayIbusEngine {
         undo: &PendingImeAutoUndo,
     ) -> Result<(), ()> {
         let original = undo.original.strip_suffix(' ').ok_or(())?;
-        self.install_observed_correction_space(observed, original, &undo.replacement)
+        self.install_correction_presentation(
+            observed,
+            original,
+            &undo.replacement,
+            &undo.visible_tail,
+        )
     }
 
     /// The stock callback may fulfill a queued gesture. The locked owner
@@ -1811,9 +1822,19 @@ impl LayIbusEngine {
         original: &str,
         replacement: &str,
     ) -> Result<(), ()> {
+        self.install_correction_presentation(observed, original, replacement, replacement)
+    }
+
+    fn install_correction_presentation(
+        &mut self,
+        observed: &str,
+        original: &str,
+        replacement: &str,
+        visible_tail: &str,
+    ) -> Result<(), ()> {
         if original.is_empty()
             || original.contains(char::is_whitespace)
-            || self.committed_tail.buffer != replacement
+            || self.committed_tail.buffer != visible_tail
             || self.exact_replay_quarantine_active()
             || self.exact_replay_tail_change_quarantined
             || matches!(
@@ -1903,9 +1924,13 @@ impl LayIbusEngine {
             {
                 return Err(());
             }
+            // Preserve the recorded edit extent. A rendered delimiter
+            // may change, but preceding text must be byte-for-byte equal.
+            let prefix = undo.visible_tail.strip_suffix(replacement).ok_or(())?;
+            let actual_word = actual_tail.strip_prefix(prefix).ok_or(())?.to_owned();
             let undo = shared.pending_auto_undo.as_mut().ok_or(())?;
-            undo.replacement = actual_tail.to_string();
-            undo.visible_tail.clone_from(&undo.replacement);
+            undo.replacement = actual_word;
+            undo.visible_tail = actual_tail.to_owned();
         }
         // Each caller has proved its precise presentation slots against the
         // current observation. Retain the same sole owner and input epoch;

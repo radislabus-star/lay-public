@@ -4903,3 +4903,24 @@ Baseline 28789b50 with the declared tooling and test changes. On Mini the indepe
 The development sample ran 458 groups at five and twenty workers. Neither samples nor stress diagnostics authorize release. The forced concurrent IME exercise still had two distinct failures among 282 neighboring cases, tracked by TD-244. See [measurements and receipts](../development/td121-core-experiments.md#td228-results). Local evidence under `/home/ubu/.cache/lay/development/td228-20261219/results` includes `afterwrap-changed.log`, `changed-full.log`, `afterwrap-graph.log` and `parity.json`.
 
 [TD-243](../development/td121-core-experiments.md#td243) reproduces the first-word report in the existing Space decision API with normal correction safety. In the absence of a preceding word there is no candidate for a dictionary overlap. Cyrillic context enables the contextual candidate. This is diagnostic evidence from a bounded isolated driver. Application delivery, a product change and acceptance remain open. No runtime authority, installed bytes, routes, or release policy changed.
+
+## 2026-12-19 · chrome-spelling-word-after-prefix · preflight 2b7e0230
+
+TD-220. Private Plasma XRDP Chrome DS04 on 2b7e0230. td177-near-base220, 3/6. Lines 833 and 875–881 prove a live correction with 11 field scalars and a 7 scalar replacement. The Chrome reader requires equal extents and skips native acquisition. The missing delete backend restores the undo and delegates the physical typo to WordBuffer. Its layout projection is the wrong action. The Latin-prefix DS05 block is separate TD-221.
+
+Compare the complete owned field at the end caret with no selection in the existing closed Chrome reader. Keep the edit and both sides of the inverse word-sized. Require a real boundary before the recorded word. Only the emitted final space may be observed as NBSP. Keep the common whole-word test for the other readers. Preserve owner, lease, time, inverse, native identity and executor. Risks include prefix deletion, accepting a changed field and bringing back a prior receipt. Roll back this observation and receipt refinement together. No detector, daemon, write, layout, model, Firefox, GNOME, terminal, session or installation change.
+
+Extend the existing Chrome receipt matrix with a transposition after a prefix, a different spelling and unequal width, wrong prefix, no boundary, selection and stale-field controls. Require RED then GREEN, active-word and affected lanes, real Chrome DS04 both directions, DS16 and DS05 adjacent controls in text and search. Record denominators and residuals. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-chrome-spelling-word-after-prefix.json`.
+
+### TD-220 A · verified scope on Plasma X11 XRDP
+
+On 2b7e0230 plus this change, the four independent, fresh-profile Chrome
+text trials all passed with IME 5dfa476f6c54c0def389f1fabd747c5eed2486380365a15bc84e65cc8746d756.
+Seven matched Double Shift releases to text in 46.98–62.03 ms, median
+55.25 ms. All four automatic replacements in 41.35–41.67 ms.
+Proof and controls in [the log](../development/td121-core-experiments.md#td-220-a--private-replay).
+The same-profile series stays 3/6. The second typing after the successful
+undo and redo stopped at rank. Search instead rejected an inconsistent
+document. TD-221 covers that separate refusal together with TD-177.
+Neither the original failure nor unverified clients are reclassified.
+No installed changes, stable release or edit authority change.
