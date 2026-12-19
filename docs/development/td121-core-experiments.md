@@ -8376,3 +8376,15 @@ The first packaging check for 1.0.174 stopped at APP_VERSION in GNOME tray_suppo
 Synchronize only the version and planned release date in tray_support.js with the Lay package and document the current source version. No change to menu behavior, events, IME delivery, desktop settings, runtime owner, tests or gates. Keep both review and source receipts of the earlier changes. In case of failure keep 1.0.173 stable and the current installation untouched.
 
 Verify the version check, full cumulative source and installer gates, built executables, native scenarios, CI and updater discovery. Preserve failed receipts separately. No installation or tag before verification. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-release-174.json`.
+
+## 2026-12-20 · release-174-private-bus · preflight d47a2881
+
+In the default Clippy test build for d47a2881, the IME test binary compiled tests/support/isolated_bus.rs twice, via both the server test and the included focus observer. The cumulative source gate failed with duplicate_mod after 3727 cases. Evidence in the Mini release-174/lint-first/combined-full.log.
+
+Declare a single test-only bus module at each binary root. Import it from both tests. No production item, bus policy, test assertion, fixture, lint rule, feature, or delivery change. Restore the former test declarations together on rollback. Keep the failed diagnostic.
+
+Check both test binaries with the existing isolated IPC and ownership cases, both release lint profiles and full release gate. Only test module declarations and imports may differ in Rust. Recheck the staged tree, release artifacts and client behavior before release. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-release-174-private-bus.json`.
+
+## TD-246 · shared test bus compilation
+
+Clippy duplicate_mod reproduced on d47a2881 with the default test build. The module was included by the shared KDE observer and server test in one IME binary. The same test-only module is now declared once at the root of each test binary. On the isolated Mini worker the IPC and parallel-start controls passed 7/7 daemon and 8/8 IME, and Clippy all-targets passed in both default and research-tools profiles with the project flags. See /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/release-174/{lint-first/combined-full.log,lint-ipc.log,lint-clippy.log,lint-clippy-research.log}. Tests only. No desktop, runtime, ownership or installation change. The final cumulative release gate is still required.

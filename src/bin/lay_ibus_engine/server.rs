@@ -296,10 +296,6 @@ fn managed_input_enabled(args: &Args) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/support/isolated_bus.rs"]
-mod isolated_bus;
-
-#[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::sync::mpsc;
@@ -311,9 +307,8 @@ mod tests {
 
     #[test]
     fn bridge_refuses_parallel_activation_and_allows_clean_restart() {
-        use super::{
-            claim_factory, isolated_bus::PrivateBus, publish_bridge, BUS_NAME, IBUS_ENGINE_NAME,
-        };
+        use super::{claim_factory, publish_bridge, BUS_NAME, IBUS_ENGINE_NAME};
+        use crate::isolated_bus::PrivateBus;
         let bus = PrivateBus::start();
         zbus::block_on(async {
             let client = || zbus::connection::Builder::address(bus.address.as_str()).unwrap();

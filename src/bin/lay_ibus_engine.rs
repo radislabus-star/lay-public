@@ -30,6 +30,9 @@ mod gnome;
 mod hint_view;
 #[path = "lay_ibus_engine/ibus_interface.rs"]
 mod ibus_interface;
+#[cfg(test)]
+#[path = "../../tests/support/isolated_bus.rs"]
+mod isolated_bus;
 #[path = "lay_ibus_engine/kde/mod.rs"]
 mod kde;
 #[path = "lay_daemon/kde/focus_observer.rs"]

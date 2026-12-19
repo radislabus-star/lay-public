@@ -288,9 +288,7 @@ impl PeerScript {
     }
 }
 
-#[path = "../../../../../tests/support/isolated_bus.rs"]
-mod isolated_bus;
-use isolated_bus::{PrivateBus, PrivateRuntime};
+use crate::isolated_bus::{PrivateBus, PrivateRuntime};
 
 struct PeerService {
     connection: zbus::Connection,

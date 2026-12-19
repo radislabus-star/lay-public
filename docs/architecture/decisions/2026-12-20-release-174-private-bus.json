@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "d47a28814a3f85f48aa2aa36c5a890c7c7477e97",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-release-174-private-bus.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_daemon.rs",
+    "src/bin/lay_ibus_engine.rs",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "src/bin/lay_ibus_engine/server.rs"
+  ],
+  "reason": "In the default Clippy test build for d47a2881, the IME test binary compiled tests/support/isolated_bus.rs twice, via both the server test and the included focus observer. The cumulative source gate failed with duplicate_mod after 3727 cases. Evidence in the Mini release-174/lint-first/combined-full.log.",
+  "decision": "Declare a single test-only bus module at each binary root. Import it from both tests. No production item, bus policy, test assertion, fixture, lint rule, feature, or delivery change. Restore the former test declarations together on rollback. Keep the failed diagnostic.",
+  "alternatives": [
+    "Suppressing duplicate_mod leaves two module instances and hides a real test isolation risk.",
+    "Depending on a private sibling test suite would couple unrelated callers."
+  ],
+  "verification": "Check both test binaries with the existing isolated IPC and ownership cases, both release lint profiles and full release gate. Only test module declarations and imports may differ in Rust. Recheck the staged tree, release artifacts and client behavior before release.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/release-174-20261219-yKVPYRmV"
+  }
+}

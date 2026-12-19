@@ -1,11 +1,14 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "1e38f7ebb6e4c98f84ef1e613dcfe54e7c0748be",
+  "base": "d47a28814a3f85f48aa2aa36c5a890c7c7477e97",
   "components": [
     "tooling"
   ],
   "shared_paths": [
-    "extension/lay@radislabus-star.github.io/tray_support.js"
+    "src/bin/lay_daemon.rs",
+    "src/bin/lay_ibus_engine.rs",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "src/bin/lay_ibus_engine/server.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-release-174.json"
+  "decision": "docs/architecture/decisions/2026-12-20-release-174-private-bus.json"
 }

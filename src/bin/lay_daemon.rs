@@ -195,6 +195,9 @@ mod native_input;
 mod focus_guard;
 use focus_guard::*;
 
+#[cfg(test)]
+#[path = "../../tests/support/isolated_bus.rs"]
+mod isolated_bus;
 #[path = "lay_daemon/kde/focus_observer.rs"]
 mod kde_focus;
 
