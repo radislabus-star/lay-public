@@ -119,9 +119,23 @@ incremental = false
 [profile.dev.package."*"]
 debug = 0
 
+# Debug IME startup verifies large L2 tables before its five-second deadline.
+# Keep assertions and symbols, and leave the unit-test build cost unchanged.
+[profile.dev.package.lay]
+opt-level = 2
+
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.test]
 debug = 0
 incremental = false
+
+[profile.test.package.lay]
+opt-level = 0
+
+[profile.test.package.sha2]
+opt-level = 0
 
 [profile.metrics]
 inherits = "release"

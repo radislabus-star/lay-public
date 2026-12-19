@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "4560f6ad3ac578b2052c2d17dabc4fb4e1e7ce46",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "Cargo.toml",
+    "docs/development/native-diagnostics-workflow.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "The same verified V9/V90 inputs reached ready in 15.58 s under dev and 1.40 s under release. The IME rejects a warmup exceeding five seconds before registration. Debug stacks in the private worker show SHA-256 compression and validation of L2 postings and bindings. The direct and lifecycle measurements agree.",
+  "decision": "Only change Cargo development code generation for lay and sha2, preserving debug assertions, debug information and the unoptimized test overrides. Keep the existing readiness checks, five-second maximum, library, features, lockfile, release and metrics profiles, session controls and field routes. Verify the effect on the build cost separately.",
+  "alternatives": [
+    "A longer timeout would hide slow validation.",
+    "An opt-in profile would leave the ordinary debug IME unusable.",
+    "Optimizing every dependency increases rebuild scope beyond evidence."
+  ],
+  "verification": "Compare the private startup probe and actual dev engine on Mini. Confirm the test profiles via Cargo compiler-artifact.profile records, the manifest and the isolated worker. Preserve failures and record the precise comparison with the unmodified profile.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td203-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td203",
+    "before": "Private Mini td203/{dev,release,fast,fastb}-17cf1703-probe, sampling.log. Source dockets only changed between 17cf1703 and this baseline."
+  }
+}

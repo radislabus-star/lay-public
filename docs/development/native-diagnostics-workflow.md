@@ -103,6 +103,20 @@ remain selections; missing rows are visible as NOT_TESTED. Do not use a source
 test report as a native receipt. Configuration/launcher hashes missing from an
 old report remain unknown; never fill them from the currently installed setup.
 
+## Debug IME startup
+
+Use the default guarded development build for an instrumented engine.
+The dev profile optimizes Lay and SHA-256 while keeping debug assertions.
+Cargo applies each setting to the whole package, including the other Lay
+binaries. A first development build can therefore take longer. The test
+profile keeps its previous optimization levels. Release and metrics
+profiles remain independent.
+
+Before testing input, check that the expected engine reached its existing
+five-second readiness deadline with the pinned model set. Capture the
+startup trace and active engine when setup fails. A fallback XKB engine
+cannot provide evidence of IME behavior. Treat such a row as blocked.
+
 ## Private XRDP replay
 
 Use the isolated Mini only, as its fixture user. The desktop under test has

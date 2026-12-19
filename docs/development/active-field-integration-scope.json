@@ -1,19 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "64de13a6b0112ad095dcef74998dfc318cb7d555",
+  "base": "4560f6ad3ac578b2052c2d17dabc4fb4e1e7ce46",
   "components": [
-    "kde-common"
+    "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/protocol/state.rs",
-    "src/bin/lay_ibus_engine/tail_memory.rs",
-    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/shift.rs",
-    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "Cargo.toml"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-recorded-pair-reset.json"
+  "decision": "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json"
 }

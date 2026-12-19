@@ -4770,3 +4770,15 @@ directions. Ordinary Bash controls passed. Keep the one-frame C04
 contract while distinguishing terminal and interactive editor semantics.
 [Scope, facts and private receipts](../development/td121-core-experiments.md#td-194196--private-kitty-on-plasma-x11).
 No runtime authority or installed process changed.
+
+## 2026-12-19 · TD-203 · base 4560f6ad
+
+The same verified V9/V90 inputs reached ready in 15.58 s under dev and 1.40 s under release. The IME rejects a warmup exceeding five seconds before registration. Debug stacks in the private worker show SHA-256 compression and validation of L2 postings and bindings. The direct and lifecycle measurements agree.
+Only change Cargo development code generation for lay and sha2, preserving debug assertions, debug information and the unoptimized test overrides. Keep the existing readiness checks, five-second maximum, library, features, lockfile, release and metrics profiles, session controls and field routes. Verify the effect on the build cost separately.
+Compare the private startup probe and actual dev engine on Mini. Confirm the test profiles via Cargo metadata, the manifest and the isolated worker. Preserve failures and record the precise comparison with the unmodified profile.
+Preflight [2026-12-19-dev-ime-warmup.json](decisions/2026-12-19-dev-ime-warmup.json). Evidence /home/ubu/.cache/lay/development/td203-20261219.
+
+## 2026-12-19 · TD-203 · Development engine startup
+
+Only dev package optimizations changed. Probe 15,582 → 1,726 ms. Actual concurrent Exact and L2 completed below 1.19 s twice on Mini with no deadline change. Isolated GNOME activation passed, its legacy lack of remote manual authority is still TD-176. Full source gate passed. No runtime authority changed.
+Evidence in `/home/ubu/.cache/lay/development/td203-20261219`. See the TD-203 entry in docs/development/td121-core-experiments.md.

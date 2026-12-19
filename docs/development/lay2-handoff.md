@@ -1,3 +1,8 @@
+## 2026-12-19 · TD-203 · Development engine startup
+
+В частных сеансах Mini отладочный IME 68301b41 запустился в Plasma XRDP и GNOME Wayland. В Plasma реальный прогрев Exact и L2 занял 1,187 и 1,188 с при прежнем лимите 5 с. Открытый отказ самого жеста в GNOME учтён в TD-176.
+Next TD-204. The private KWin test bus fails on RequestName under source isolation.
+
 ## 2026-12-19 · TD-194–200 · terminal distinctions
 
 Base 17cf1703. Private Kitty editor stores DEL literally in both directions.

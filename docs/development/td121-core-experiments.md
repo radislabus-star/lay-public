@@ -7233,3 +7233,20 @@ TD-197 and TD-198 remain deferred feature work. Neither cosmic-session
 nor flatpak is on PATH on the two machines checked. TD-199 conflicts
 with two existing gestures, TD-200 remains explicitly deferred until
 last. No packaging, alternate gestures or editor integration in this step.
+
+## 2026-12-19 · TD-203 · base 4560f6ad
+
+The same verified V9/V90 inputs reached ready in 15.58 s under dev and 1.40 s under release. The IME rejects a warmup exceeding five seconds before registration. Debug stacks in the private worker show SHA-256 compression and validation of L2 postings and bindings. The direct and lifecycle measurements agree.
+Only change Cargo development code generation for lay and sha2, preserving debug assertions, debug information and the unoptimized test overrides. Keep the existing readiness checks, five-second maximum, library, features, lockfile, release and metrics profiles, session controls and field routes. Verify the effect on the build cost separately.
+Compare the private startup probe and actual dev engine on Mini. Confirm the test profiles via Cargo metadata, the manifest and the isolated worker. Preserve failures and record the precise comparison with the unmodified profile.
+Preflight [2026-12-19-dev-ime-warmup.json](../architecture/decisions/2026-12-19-dev-ime-warmup.json). Evidence /home/ubu/.cache/lay/development/td203-20261219.
+
+## 2026-12-19 · TD-203 · Development engine startup
+
+At 4560f6ad the same isolated L2 probe with the startup worker took 15,582 ms with the old dev configuration, 4,780 ms with Lay at 1 and SHA-256 at 3, 1,726 ms with Lay at 2 and SHA-256 at 3 and 1,396 ms in the reference release. Direct warm calls took 15,577 / 4,771 / 1,732 / 1,396 ms. The probe does not run Exact in parallel. Compare profiles.json, probe.rs and */both.out. Cached builds of the two experimental profiles took 41.36 and 48.29 s. Not a clean build comparison.
+
+The real dev engine 68301b4122783bdc reported ibus_startup_warmup.completed including Exact with all ready flags true in 1,186,788 and 1,188,281 µs in Plasma (startup.log). The two warm-verified.json runs show typed, undone and reapplied text with one separator and caret 7 for Firefox and Chrome. The same bytes activated via private GNOME Shell Wayland (b-gnome.log, td203-wayland.sha256). Shift pairs reached the client there without converting ghbdtn under C04 (TD-176). Space converted it to привет and RU. The two desktops use separate fixture profiles.
+
+Independent review 9/10. Added actual test compiler-artifact.profile records (test-profile.json, Lay, SHA-256 and IME opt-level 0, debug assertions and overflow checks enabled). The dev optimization affects all Lay targets. No change to release or metrics. Full changed gate 3,724/3,724 fresh on Mini (b-changed.log).
+
+Receipts in `/home/ubu/.cache/lay/development/td203-20261219`. The user sessions, installed bytes and published version were left untouched.

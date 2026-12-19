@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797653038.0,
-    "ast_hash": "8980071cf2ae21d251b4ab31a14fd079",
+    "mtime": 1797653893.0,
+    "ast_hash": "ea2a96b878967792bdf94358ffc7a52a",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797652686.0,
-    "ast_hash": "98907329a58158a339abf5362029134a",
+    "mtime": 1797655912.0,
+    "ast_hash": "8cf8d49f9722405879df9766b511748d",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797652778.0,
-    "ast_hash": "4dcb1b321d7bc15d553cec04bd5137bb",
+    "mtime": 1797655936.0,
+    "ast_hash": "05dc42db224115f461f63b1fc3cbc1f5",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797653837.0,
-    "ast_hash": "a01aab988c639f694c3a7cfecbf9228d",
+    "mtime": 1797655936.0,
+    "ast_hash": "27954456871d91bc6a8c39abec662182",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797652686.0,
-    "ast_hash": "d204023f321bf4be39adb9fbfb0c1dc3",
+    "mtime": 1797655912.0,
+    "ast_hash": "9f1ff409b47ef2080384255eeb50dd49",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797652834.0,
-    "ast_hash": "31f9cd18fc6c9d8866decfc82db8e958",
+    "mtime": 1797655936.0,
+    "ast_hash": "9ec2fecdca5348ef1533595c7f7f0694",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9470,8 +9470,8 @@
     "semantic_hash": ""
   },
   "docs/development/native-diagnostics-workflow.md": {
-    "mtime": 1797630487.6546054,
-    "ast_hash": "f5c9d832819b0b62639524fc88a05a65",
+    "mtime": 1797655948.0,
+    "ast_hash": "862dfa2f030ce4f669822a5e94b436b0",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-29-kde-firefox-acknowledged-closed-word-pacing.json": {
@@ -11292,6 +11292,11 @@
   "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs": {
     "mtime": 1797653837.0,
     "ast_hash": "e378e8b1c7ccf57b2760fd80c68ff51b",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-dev-ime-warmup.json": {
+    "mtime": 1797655936.0,
+    "ast_hash": "b59420b4bed073dfbfaa5ef7cf1b177a",
     "semantic_hash": ""
   }
 }
