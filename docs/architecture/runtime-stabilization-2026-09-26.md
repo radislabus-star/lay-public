@@ -5130,3 +5130,103 @@ Source 28158270 plus the five files in 2026-12-19-chrome-repeated-spelling-final
 - Separate Chrome normal, private, fullscreen matrix on the same IME. The 60 cells each exercised roundtrip and rapid-five, 120/120 passed with 180 physical key decoder checks and 300 intermediate burst targets. Cadence in ms 45 hold, 70 between taps, 36 after release, 120 between gestures. Ordinary 120 samples median 47.14, p95 63.79, max 84.39 ms. Rapid 300 samples median 23.45, p95 49.64, max 70.67 ms. Diagnostic X11 XRDP keyboard and DOM clock observations, separate from physical acceptance. Profiles and exact inputs in summary-matrix191.json and td220-matrix*-matrix191.fields. Per-row native trace missing for all 120 successful rows (actor exports QA-EVENTS for failures only). The comparison proves field and decoder observations. It does not certify trace attribution, the other desktop, a release or every typo.
 
 TD-221 B contrast, stage evidence in /home/ubu/.cache/lay/development/td191return-20261219-B7SNMFwK/native/td221-stages. Reading only bounds for the same interval (221-bounds 56021077d8c7) passed 3/6, search 0/3. A single GetAccessibleAtPoint and immediate sample (221-point 2752b42d7e1f) passed 5/6 including search 3/3. All six point results identified the current field. The first GetText already had the exact value at 0.9–3.0 ms in the immediate group, although the initial count still lagged in four readings. The previous missing Tab suffix and corrected spelling now appeared. In both point actors the final text-field spelling setup was refused after a deliberate single search rejection in this profile. Preserve that comparison, separate each profile for the next gate. Next, scope a single same-field passive lookup after a short count on the existing authenticated Chrome search observation only. Read and verify the whole live document and ownership afresh. Do not extend the existing budget or give the point result edit authority.
+
+## 2026-12-19 · chrome-search-manual-observation · preflight e79de2e6
+
+TD-221 with TD-177 and search DS04. On e79de2e6, isolated release IME 695b4d2a2a1f, 221-read and 221-axflags are each 3/6. Search rejects all three authorized commands at native_document_shape before editing. The cursor is ahead of the count in Chrome XRDP and the normal field text can lag for seconds. Querying the same element at its screen centre refreshed six full real strings in 0.9 to 3 ms in 221-point, 5/6 overall and 3/3 in search. Dimensions alone failed all three in search. See /home/ubu/.cache/lay/development/td191return-20261219-B7SNMFwK/native/td221-stages. Repeated typed rejections within one shared profile can affect the final scoring case, so use fresh profiles too.
+
+Only the existing closed manual Chrome source observation on Plasma X11 XRDP can request a point read. A short coherent count before a later bounded caret, no selection and the focused editable HTML input of type search are mandatory. Ask once at the centre of its checked screen bounds. Require the exact same peer and path. Revalidate focus and privacy and read the complete actual document again within the original deadline. Preserve final field, token, snapshot, range and executor checks. On any mismatch do not infer missing text. No change to key handling, other clients, GNOME, delivery, learning, settings or timing. Remove the special read when the client provides coherent text. Rollback limited to this scoped change.
+
+Private D-Bus tests for exact result and rejection of a stale read, moving field, changing privacy, selection, stale caret, bad hit, bounds and non-search controls plus previous read guards. Check active-word and affected sources. Use the same unassisted real Chrome search and ordinary text controls including TAB01/02, DS04/05, DS16 and decoder. Verify latency and first stage. No runtime authority change. Compare intentionally repeated profiles separately. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-chrome-search-manual-observation.json`.
+
+TD-221 · The private bus regression failed before the point query (red.log).
+The first implementation passed 11/11 source checks (first.log). After narrowing
+the request type, repeat the affected dev gate and use unassisted Chrome search
+and text actors with original order, independent spelling, omission, wrong layout
+and Tab cases plus Firefox controls. Preserve original failures including any
+subsequent refusal at Space. Receipts under /home/ubu/.cache/lay/development/td221-20261219-OGUyEgUy.
+No installed runtime or write authority changed.
+
+TD-221 · a-changed.log stopped before the client build. The new entry was
+registered but the two aggregate counters still described the prior set.
+Recounted lane and isolation from all rows. Kept the regression, thresholds
+and all previous entries. Reuse 14 active and 11 focused tests and graph
+from a, with unchanged Rust. Rerun manifest self-check in the affected gate.
+
+TD-221 · b-changed.log. Discovery confirmed exactly 3,691 correctness,
+36 package, 11 performance and 46 ignored tests. The empty known failure ledger
+required its manifest SHA-256 to follow the new entry. Declared this paired
+metadata path and updated the hash only, retaining zero allowed failures.
+
+### TD-221 C · limit a repeated read to the same search input
+
+e79de2e6 plus the first implementation, IME 73b29254e4ef. Changed scope
+3,727 fresh, no known failures. The original Chrome 177-near-c221 went from
+4/6 to 5/6. Search is 3/3 including DS04 and DS05, and 221-spell is 1/1.
+Row 5 of the original shared session changes at Space before Shift. Its
+QA-EVENTS record 359 reports full_no_apply, rank. Reverse field order and
+split sessions to distinguish manual rejection from a per-field refusal.
+Keep both raw scores. Receipts under /home/ubu/.cache/lay/development/td221-20261219-OGUyEgUy/native.
+
+Independent review 9/10. Use the existing count-change fixture after the point
+query. A field can stop being search between reads. Require the exact field and
+type on the resample too. Check one coherent retry, persistent drift, changed
+role, changed field and private field. Keep the final identity check, one point
+query, read limit, eligibility and original timeout. Same source scope.
+
+TD-221 · C/177 reached 14/14 including both spellings of the Tab
+sequence (8/14 baseline). Unassisted Chrome search 18/18 with 35 decoder
+probes, ordinary text 7/8 and Firefox 3/3 in c221. Miss is the pre-gesture
+decision noted above. Shift in search, 53 samples, median 55.44 ms and p95
+72.65 ms. Original rows retained, success rows do not contain individual
+QA-EVENTS. The new retry_type test then failed against C (red_retry.log).
+D rechecks focus and search type before both bounded reads after a hit.
+One point request, same deadline, never repeat a third read or guess a value.
+
+### TD-221 D and TD-177 · verified Chrome search reads
+
+Mini private Plasma X11 XRDP. Base e79de2e6 plus this change.
+IME a0942353d2ec88306297492f1ea68535746a8bc5968f703317920f2e1285af07.
+Evidence /home/ubu/.cache/lay/development/td221-20261219-OGUyEgUy/evidence and /home/ubu/.cache/lay/development/td221-20261219-OGUyEgUy/native
+(validated-d221.json, validated-pair221.json, audit-d221.json, audit-pair221.json,
+refusals.json, tools-1219/seq/td*-{d221,pair221}.{fields,json} and input hashes).
+Active word 14/14, focused 11/11, development 3,727 fresh, zero reused.
+The second static review accepted the retry after its failing test, 10/10.
+Native tests use the stock isolated xrdpKeyboard test driver. All retain the
+original field verdicts. Successful rows lack individual QA-EVENTS traces.
+No edits to writes, selection, timing, correction, user data or installation.
+
+- Tab on first and second words, td177-d221, 14/14 after 8/14 at baseline. Both
+  the round trip and a separate forward flip checked the next key. Search DS05
+  after a Latin prefix and DS04 after a spelling correction now reach both
+  gestures. Another typo and the adjacent plain field were exercised. An
+  independent recheck verified actual and raw text, active field focus,
+  caret, no selection, each probe and the corresponding desktop group.
+- Functional d221 and pair221 combined. Chrome 42/44, Firefox 3/3,
+  no blocked or missing rows. There were 84 decoder probes in successful rows.
+  Chrome search latency from release to the observed target in successful rows,
+  ms median / nearest-rank p95. Double Shift 55.29 / 72.98 (78 transitions),
+  Tab 12.59 / 13.09 (24). For the ordinary Chrome text field Double Shift was
+  48.61 / 56.45 (48). No physical keyboard timing claim.
+- The two original failures are both DS04 before the gesture. In 177-near
+  (search first) text failed at row 5. In 221-swap (text first) search failed
+  at row 5. Both are rank at Space, with zero manual calls. Each prior field
+  ended in an intentional rejection. Independent sessions 221-text and
+  221-search each passed 3/3. Reaccepting at the end of DS04 in the original
+  order, 221-reaccept, passed 6/6. Do not mask the refusal or override learning.
+  Future DS04 field comparisons must use independent private state or end
+  the previous case by reaccepting, with the shared refusal sequence retained
+  as a separate feedback check under TD-191. This does not certify Backspace
+  or prove persistent storage. Count TD-221 and TD-177 as one product cause.
+
+TD-221 D · Same IME, separate private Plasma X11 XRDP Chrome matrix
+(summary-matrix221.json and td220-matrix{normal,incognito,fullscreen}-matrix221
+field and diagnostic files). Ten fields, active and closed states, roundtrip
+and rapid five, 40/40 in each of the three modes. All 120/120 scenarios,
+60/60 conditions, 180 decoder checks and 300 intermediate burst targets.
+Release to sampled target, ms median / nearest-rank p95, 47.76 / 57.89 for
+120 ordinary transitions, 21.98 / 49.38 for 300 rapid transitions.
+Original diagnostics preserve UNKNOWN_TRACE_ROWS=40 per mode. Field, focus
+and decoder evidence only, no successful-row internal trace or human keyboard
+acceptance. Final D functional plus matrix totals 165/167, including both
+rank refusals above. No new Firefox integration, no install or release.

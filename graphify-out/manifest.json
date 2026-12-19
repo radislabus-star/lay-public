@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797692484.0,
-    "ast_hash": "bf69950a4b46c801d365dff6abd2ed30",
+    "mtime": 1797696127.0,
+    "ast_hash": "6332d7c48140c1907c001057d637baf8",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797690811.0,
-    "ast_hash": "d23ebca16897633b2588c4658101189f",
+    "mtime": 1797694307.0,
+    "ast_hash": "c059c927a095f2583e889c191d5f9a34",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1797667441.0,
-    "ast_hash": "de43164bc317ece2f4e42fff9283d59a",
+    "mtime": 1797695142.0,
+    "ast_hash": "60db8b509b9e13e11b762b789be8077a",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1797667441.0,
-    "ast_hash": "a7ed2487aa7e56d846dcaaf543d1a0b7",
+    "mtime": 1797695062.0,
+    "ast_hash": "0b4bca7efc86150431943eac16aef216",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797694276.0,
-    "ast_hash": "b1e512c4f5f7f3f34897fe78b404f952",
+    "mtime": 1797697771.0,
+    "ast_hash": "586241bb45c18d51675391e9d229829d",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797694276.0,
-    "ast_hash": "5cbb4411a123ab5c5e1a0fb1d88b96d4",
+    "mtime": 1797697771.0,
+    "ast_hash": "988fab3a6a429a98d267b5f9693b604d",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797690811.0,
-    "ast_hash": "5a2c7c9b9c177cb665b739ddc06d87ef",
+    "mtime": 1797694307.0,
+    "ast_hash": "c6ba5964fc240297155af62cb6185c67",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8195,13 +8195,13 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document.rs": {
-    "mtime": 1797681038.0,
-    "ast_hash": "c1232d74fdafc19fbb2b3a88293c6709",
+    "mtime": 1797694773.0,
+    "ast_hash": "50b1badbf56c171e520370e3c6ff19e4",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
-    "mtime": 1797649617.910689,
-    "ast_hash": "109f0d7575a983bc7c61f1b5599bee88",
+    "mtime": 1797694773.0,
+    "ast_hash": "7fabf07ebbe14d29b8e97eb79051b7a8",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
@@ -8220,8 +8220,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": {
-    "mtime": 1797682356.0,
-    "ast_hash": "598c480d43375a6c1bb2a4c17fb031aa",
+    "mtime": 1797695868.0,
+    "ast_hash": "85632395f1f2dfcfa8419d45e52e8d6a",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-observation-budget.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797690893.0,
-    "ast_hash": "6469b1510ccbd24ce8bbc529b829f891",
+    "mtime": 1797695142.0,
+    "ast_hash": "605fac618b2b088f5f7b64de5658a715",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11392,6 +11392,16 @@
   "docs/architecture/decisions/2026-12-19-chrome-repeated-spelling-final-feedback.json": {
     "mtime": 1797692342.0,
     "ast_hash": "83caf6d34531aa709cfd54a8540c5683",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-chrome-search-manual-observation.json": {
+    "mtime": 1797695142.0,
+    "ast_hash": "3fcee8aaeb02b389fac0f32be16a4c3e",
+    "semantic_hash": ""
+  },
+  "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs": {
+    "mtime": 1797696054.0,
+    "ast_hash": "7def2df7838e006de8b2838f9f4db725",
     "semantic_hash": ""
   }
 }

@@ -6,6 +6,8 @@ use std::sync::{Mutex, OnceLock};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, Message};
 
+#[path = "bus/chrome_search.rs"]
+mod chrome_search;
 #[path = "bus/empty_layout.rs"]
 mod empty_layout;
 #[path = "../../gnome/empty_layout/accessibility.rs"]
@@ -182,10 +184,10 @@ async fn state_for(
     Ok(role)
 }
 
-async fn text_snapshot(
+async fn read_text(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-) -> NativeResult<SurroundingTextSnapshot> {
+) -> NativeResult<(String, i32, i32)> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
     // Both are metadata; privacy must pass before either text read. This also
@@ -220,7 +222,24 @@ async fn text_snapshot(
     if selected != 0 {
         return Err("native_selection_present");
     }
-    let cached = checked_snapshot(text, count, caret?, selected)?;
+    Ok((text, count, caret?))
+}
+
+async fn text_snapshot(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    read: DocumentRead,
+) -> NativeResult<SurroundingTextSnapshot> {
+    let (text, count, caret) = read_text(connection, identity).await?;
+    if matches!(read, DocumentRead::ChromeClosedWord)
+        && count > 0
+        && count < caret
+        && caret <= MAX_DOCUMENT_CHARS
+        && text.chars().count() == count as usize
+    {
+        return Box::pin(chrome_search::refresh(connection, identity, caret)).await;
+    }
+    let cached = checked_snapshot(text, count, caret, 0)?;
     if super::client_observation::possible_search_echo(&cached)
         && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
         && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
@@ -239,15 +258,7 @@ async fn search_snapshot(
 ) -> NativeResult<SurroundingTextSnapshot> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
-    let attrs: std::collections::HashMap<String, String> =
-        call(connection, owner, path, ACCESSIBLE, "GetAttributes", &())
-            .await?
-            .body()
-            .deserialize()
-            .map_err(|_| "native_attributes")?;
-    if attrs.get("tag").map(String::as_str) != Some("input")
-        || attrs.get("text-input-type").map(String::as_str) != Some("search")
-    {
+    if !chrome_search::is_search_input(connection, identity).await? {
         return Ok(cached);
     }
     state(connection, owner, path).await?;
@@ -296,28 +307,63 @@ async fn search_snapshot(
     )
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum DocumentRead {
+    Text,
+    Hint,
+    // Only the explicit manual request after the Chrome / XRDP eligibility checks.
+    ChromeClosedWord,
+}
+
+impl DocumentRead {
+    pub(super) fn ordinary(with_hint_geometry: bool) -> Self {
+        if with_hint_geometry {
+            Self::Hint
+        } else {
+            Self::Text
+        }
+    }
+}
+
 async fn snapshot(
     connection: &Connection,
     identity: &NativeFieldIdentity,
     with_hint_geometry: bool,
+) -> NativeResult<NativeSnapshot> {
+    snapshot_for(
+        connection,
+        identity,
+        DocumentRead::ordinary(with_hint_geometry),
+    )
+    .await
+}
+
+async fn snapshot_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    read: DocumentRead,
 ) -> NativeResult<NativeSnapshot> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
     // A pending CommitText can change the count during the first read. Sample
     // the same field once more within the caller's original bounded future;
     // later geometry/identity/privacy failures still refuse this observation.
-    let snapshot = match text_snapshot(connection, identity).await {
-        Err("native_document_changed") => text_snapshot(connection, identity).await?,
+    let snapshot = match text_snapshot(connection, identity, read).await {
+        Err("native_document_changed") => {
+            text_snapshot(connection, identity, DocumentRead::Text).await?
+        }
         result => result?,
     };
-    let hint_rect = if with_hint_geometry {
+    let hint_rect = if matches!(read, DocumentRead::Hint) {
         hint_rect(connection, identity, &snapshot).await
     } else {
         None
     };
     // Geometry may await while text, selection or caret changes. Revalidate
     // its actual document before the final field/privacy checks below.
-    if hint_rect.is_some() && text_snapshot(connection, identity).await? != snapshot {
+    if hint_rect.is_some()
+        && text_snapshot(connection, identity, DocumentRead::Text).await? != snapshot
+    {
         return Err("native_document_changed");
     }
     // Focus may move between fields in the same Chrome window while the
@@ -437,8 +483,15 @@ pub(super) async fn read_focused(
     desktop: FocusedWindow,
     with_hint_geometry: bool,
 ) -> NativeResult<(Connection, NativeFieldIdentity, NativeSnapshot)> {
+    read_focused_for(desktop, DocumentRead::ordinary(with_hint_geometry)).await
+}
+
+pub(super) async fn read_focused_for(
+    desktop: FocusedWindow,
+    read: DocumentRead,
+) -> NativeResult<(Connection, NativeFieldIdentity, NativeSnapshot)> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
-    let actual = snapshot(&connection, &identity, with_hint_geometry).await?;
+    let actual = snapshot_for(&connection, &identity, read).await?;
     Ok((connection, identity, actual))
 }
 

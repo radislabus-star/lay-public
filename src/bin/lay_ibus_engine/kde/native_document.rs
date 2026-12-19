@@ -737,7 +737,10 @@ impl LayIbusEngine {
         if !crate::kde::chrome::supports_native_prefix(start.pid) {
             return !spelling;
         }
-        let read = Box::pin(self.read_native_document_until(deadline, false)).await;
+        let read = Box::pin(
+            self.read_native_document_until(deadline, bus::DocumentRead::ChromeClosedWord),
+        )
+        .await;
         crate::trace::record(format!(
             r#"{{"kind":"ibus_native_document","stage":"closed_manual","reason":"{}"}}"#,
             read.as_ref().err().copied().unwrap_or("observed"),
@@ -836,7 +839,9 @@ impl LayIbusEngine {
             // projected append data never becomes an actual source receipt.
             read_with_owned_append_resampling(
                 deadline,
-                |deadline, geometry| self.read_native_document_until(deadline, geometry),
+                |deadline, geometry| {
+                    self.read_native_document_until(deadline, bus::DocumentRead::ordinary(geometry))
+                },
                 |snapshot| self.native_owned_append_observation_is_pending(snapshot),
                 self.native_owned_append_preparation_is_current(),
             )
@@ -847,7 +852,7 @@ impl LayIbusEngine {
     async fn read_native_document_until(
         &self,
         deadline: Instant,
-        with_hint_geometry: bool,
+        read: bus::DocumentRead,
     ) -> NativeResult<Observation> {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || self.atomic.active
@@ -887,16 +892,19 @@ impl LayIbusEngine {
                         && binding.layout_generation == self.layout_gesture.layout_generation
                 });
             let (connection, mut identity, snapshot) = if let Some(binding) = reusable {
-                let snapshot =
-                    bus::read_bound(&binding.connection, &binding.identity, with_hint_geometry)
-                        .await?;
+                let snapshot = bus::read_bound(
+                    &binding.connection,
+                    &binding.identity,
+                    matches!(read, bus::DocumentRead::Hint),
+                )
+                .await?;
                 (
                     binding.connection.clone(),
                     binding.identity.clone(),
                     snapshot,
                 )
             } else {
-                Box::pin(bus::read_focused(desktop.clone(), with_hint_geometry)).await?
+                Box::pin(bus::read_focused_for(desktop.clone(), read)).await?
             };
             let final_desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
             if !super::desktop::kde::native_window_continues(&desktop, &final_desktop) {
@@ -1348,7 +1356,10 @@ impl LayIbusEngine {
             // that time must not leave an accepted asynchronous selection
             // without its existing acknowledgement budget.
             let fresh = self
-                .read_native_document_until(Instant::now() + OBSERVATION_BUDGET, false)
+                .read_native_document_until(
+                    Instant::now() + OBSERVATION_BUDGET,
+                    bus::DocumentRead::Text,
+                )
                 .await?;
             if !fresh.binding.identity.continues_from(&binding.identity)
                 || &fresh.snapshot != expected

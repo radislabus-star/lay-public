@@ -8,6 +8,8 @@ struct Document {
     state_words: Vec<u32>,
     html_tag: Option<String>,
     search_line: Option<String>,
+    point_case: &'static str,
+    point_reads: usize,
     cold_attributes: u8,
     codepoint_reads: usize,
     change_on_probe: bool,
@@ -85,6 +87,9 @@ impl Text {
             state.changes_after_text -= 1;
             state.text.push('а');
             state.caret += 1;
+            if state.point_case == "retry_type" {
+                state.search_line = None;
+            }
             if state.private_after_change {
                 state.private = true;
             }
@@ -105,6 +110,55 @@ impl Text {
             async_io::Timer::after(Duration::from_millis(1)).await;
         }
         (67, 285, 11, 21)
+    }
+}
+
+struct Component(Arc<Mutex<Document>>);
+
+#[zbus::interface(name = "org.a11y.atspi.Component")]
+impl Component {
+    fn get_extents(&self, coord: u32) -> ((i32, i32, i32, i32),) {
+        assert_eq!(coord, 0);
+        match self.0.lock().unwrap().point_case {
+            "empty_bounds" => ((10, 12, 0, 21),),
+            "overflow" => ((i32::MAX, 12, 12, 21),),
+            _ => ((-70, 30, 101, 22),),
+        }
+    }
+
+    fn get_accessible_at_point(&self, x: i32, y: i32, coord: u32) -> (AccessibleRef,) {
+        assert_eq!((x, y, coord), (-20, 41, 0));
+        let mut d = self.0.lock().unwrap();
+        d.point_reads += 1;
+        let mut owner = ":1.1";
+        let mut field = "/field";
+        if d.point_case != "stale" {
+            d.text = d.search_line.clone().unwrap();
+        }
+        match d.point_case {
+            "retry" | "retry_type" | "retry_twice" | "retry_private" | "retry_moved" => {
+                // CharacterCount catches up during GetText, not during the hit.
+                assert_eq!(d.text.pop(), Some('а'));
+                d.caret -= 1;
+                d.changes_after_text = if d.point_case == "retry_twice" { 2 } else { 1 };
+                d.private_after_change = d.point_case == "retry_private";
+                d.field_after_change = d.point_case == "retry_moved";
+            }
+            "peer" => owner = ":1.2",
+            "hit" => field = "/other",
+            "moved" => d.field = "/other".try_into().unwrap(),
+            "private" => d.private = true,
+            "selection" => d.selected = 1,
+            "caret" => d.caret -= 1,
+            "changed" => {
+                d.text.push('а');
+                d.caret += 1;
+            }
+            "blur" => d.state_words[0] &= !(1 << 12),
+            "role" => d.html_tag = None,
+            _ => {}
+        }
+        ((owner.to_owned(), field.try_into().unwrap()),)
     }
 }
 
@@ -210,6 +264,8 @@ fn peer() -> (
         state_words: vec![(1 << 7) | (1 << 12), 0],
         html_tag: None,
         search_line: None,
+        point_case: "",
+        point_reads: 0,
         cold_attributes: 0,
         codepoint_reads: 0,
         change_on_probe: false,
@@ -235,6 +291,8 @@ fn peer() -> (
                 .server(guid)
                 .unwrap()
                 .p2p()
+                .serve_at("/field", Component(shared.clone()))
+                .unwrap()
                 .serve_at("/field", Text(shared.clone()))
                 .unwrap()
                 .serve_at("/field", Accessible(shared.clone()))
@@ -540,7 +598,9 @@ fn native_document_bus_reuses_transport_but_reads_fresh_document_data() {
             assert!(std::ptr::eq(retained.executor(), client.executor()));
         }
         assert_eq!(opens.load(Ordering::SeqCst), 1);
-        let first = text_snapshot(&client, &identity).await.unwrap();
+        let first = text_snapshot(&client, &identity, DocumentRead::Text)
+            .await
+            .unwrap();
         assert_eq!(first.text, "пров");
         document.lock().unwrap().text = "друг".into();
         let retained = cache
@@ -548,7 +608,10 @@ fn native_document_bus_reuses_transport_but_reads_fresh_document_data() {
             .await
             .unwrap();
         assert_eq!(
-            text_snapshot(&retained, &identity).await.unwrap().text,
+            text_snapshot(&retained, &identity, DocumentRead::Text)
+                .await
+                .unwrap()
+                .text,
             "друг"
         );
     });
@@ -667,6 +730,91 @@ fn native_document_search_line_requires_exact_text_and_end_witness() {
             (ch.into(), left, right)
         )
         .is_err());
+    }
+}
+
+#[test]
+fn native_document_search_point_requires_the_same_live_complete_field() {
+    use super::super::bounded;
+    for case in [
+        "plain",
+        "other_input",
+        "selected",
+        "empty_bounds",
+        "overflow",
+        "hit",
+        "peer",
+        "moved",
+        "private",
+        "blur",
+        "selection",
+        "caret",
+        "changed",
+        "role",
+        "stale",
+        "retry",
+        "retry_type",
+        "retry_twice",
+        "retry_private",
+        "retry_moved",
+        "tab",
+        "space",
+        "corrected",
+    ] {
+        let (_server, client, identity, document) = peer();
+        let (before, after) = match case {
+            "space" => ("тест слово", "тест слово "),
+            "corrected" => ("дом првиет", "дом привет "),
+            c if c.starts_with("retry") => ("привет пров", "привет проверка"),
+            _ => ("привет пров", "привет проверка "),
+        };
+        let end = after.chars().count() as i32;
+        {
+            let mut d = document.lock().unwrap();
+            d.text = before.into();
+            d.caret = end;
+            d.html_tag = Some("input".into());
+            d.search_line = (case != "other_input").then(|| after.to_owned());
+            d.point_case = case;
+            if case == "selected" {
+                d.selected = 1;
+            }
+        }
+        let read = if case == "plain" {
+            DocumentRead::Text
+        } else {
+            DocumentRead::ChromeClosedWord
+        };
+        let result = zbus::block_on(bounded(
+            Instant::now() + Duration::from_millis(250),
+            snapshot_for(&client, &identity, read),
+        ));
+        let d = document.lock().unwrap();
+        assert_eq!(d.private_text_reads, 0, "{case}");
+        assert_eq!(d.geometry_calls, 0, "{case}");
+        if matches!(case, "tab" | "space" | "corrected" | "retry") {
+            let observed = result.unwrap_or_else(|e| panic!("{case}: {e}"));
+            assert_eq!(
+                observed.snapshot,
+                SurroundingTextSnapshot::new(after.into(), end as u32, end as u32)
+            );
+            assert_eq!(observed.hint_rect, None);
+        } else {
+            assert!(result.is_err(), "{case}");
+        }
+        let requested = !matches!(
+            case,
+            "plain" | "other_input" | "selected" | "empty_bounds" | "overflow"
+        );
+        assert_eq!(d.point_reads, usize::from(requested), "{case}");
+        match case {
+            "retry" | "retry_twice" => assert_eq!(d.text_reads, 3, "{case}"),
+            "retry_type" | "retry_private" | "retry_moved" => assert_eq!(d.text_reads, 2, "{case}"),
+            _ => {}
+        }
+        if !requested || matches!(case, "hit" | "peer" | "moved" | "private" | "blur" | "role") {
+            assert_eq!(d.text_reads, 1, "{case}");
+        }
     }
 }
 

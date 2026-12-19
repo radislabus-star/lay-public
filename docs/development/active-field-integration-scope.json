@@ -1,13 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "281582702d847cc4872436722a107ec3913e54e2",
+  "base": "e79de2e623a638b68fb53c25cefb04631b178119",
   "components": [
     "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/tail_memory.rs"
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-chrome-repeated-spelling-final-feedback.json"
+  "decision": "docs/architecture/decisions/2026-12-19-chrome-search-manual-observation.json"
 }
