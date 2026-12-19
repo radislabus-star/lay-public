@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b65c0567e1545321493adf76ca11497b23c4c148",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-with-source.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs"
+  ],
+  "reason": "TD-219 reopened. Private Plasma XRDP Firefox rich text, caps 41, td227-delay-a227 row 7. Original inputs and analyzer /home/ubu/.cache/lay/development/td227-20261219-UUrFeP2R/native. TAB02 confirmed, first flip emitted, second gesture kept Latin. After 9 deletes and 2, 5, 8 replacement presses, client snapshots contain 14, 13, 7 characters. Reset 2247 is armed. The last callback is rejected as surrounding_receipt_mismatch (lines 1083 and 1084) before Key 2250 and Reset 2252. The stock zero-source proof tested partial replacement, but the handed-off source token currently requires completed presses while the last separator is still in flight. Inspect this contradiction against the real inherited replay on b65c0567. No assumption that every Reset failure has this cause.",
+  "decision": "Limit the adjustment to the existing inert delayed erasure check in the KDE Firefox adapter, with the original context admission, verified contiguous presses, same local/shared scope, prior shortened source, exact prefix plus one reflowed separator and no edit rights. A partial reply cannot acknowledge the completed word. Do not relax completed receipts, final surface or client checks, expiry, reset or delivery. Restore the completion requirement here if the client supplies complete receipts before the last press. Retain all other clients, GNOME, Shift/Tab, layout and writers unchanged.",
+  "alternatives": [
+    "Always acknowledging a shortened field would authorize a stale edit.",
+    "Extending time would not meet a requirement for complete presses during a partial sequence.",
+    "Changing the shared Reset path or keyboard dispatch would touch unrelated clients."
+  ],
+  "verification": "Add the inherited-source case to the existing registration. Require failure before the change, no early acknowledgement or manual authority, and success only on final receipt. Include lost provenance, incorrect boundary or field, selection and incomplete controls. Check neighboring Firefox cases and the original delayed XRDP actor on the isolated Mini. Existing scope test and active word before change, then focused and affected scope, review, native checks. Report reproducibility separately.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td219more-20261219-CGpUY8WI"
+  }
+}

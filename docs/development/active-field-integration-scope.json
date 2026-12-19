@@ -1,12 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "e79de2e623a638b68fb53c25cefb04631b178119",
+  "base": "b65c0567e1545321493adf76ca11497b23c4c148",
   "components": [
     "kde-common"
   ],
   "shared_paths": [
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-chrome-search-manual-observation.json"
+  "decision": "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-rereceipt.json"
 }

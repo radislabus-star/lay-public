@@ -4845,7 +4845,11 @@ impl LayIbusEngine {
                         || advancing_native_target
                 })
         {
-            if let Some(pending) = self.context_reset_rereceipt.as_mut() {
+            if firefox_erasure_progress && self.kde_firefox_erasure_precedes_boundary() {
+                // Spend the suffix candidate without discarding the paired
+                // source. Only a fresh Reset after the final key may confirm it.
+                self.context_reset_rereceipt = None;
+            } else if let Some(pending) = self.context_reset_rereceipt.as_mut() {
                 pending.confirmed = false;
                 pending.confirmed_native_replay_reset_ack = None;
                 pending.native_mutation_reset_evidence = None;

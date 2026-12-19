@@ -8162,3 +8162,141 @@ Original diagnostics preserve UNKNOWN_TRACE_ROWS=40 per mode. Field, focus
 and decoder evidence only, no successful-row internal trace or human keyboard
 acceptance. Final D functional plus matrix totals 165/167, including both
 rank refusals above. No new Firefox integration, no install or release.
+
+## 2026-12-19 · firefox-erased-prefix-with-source · preflight b65c0567
+
+TD-219 reopened. Private Plasma XRDP Firefox rich text, caps 41, td227-delay-a227 row 7. Original inputs and analyzer /home/ubu/.cache/lay/development/td227-20261219-UUrFeP2R/native. TAB02 confirmed, first flip emitted, second gesture kept Latin. After 9 deletes and 2, 5, 8 replacement presses, client snapshots contain 14, 13, 7 characters. Reset 2247 is armed. The last callback is rejected as surrounding_receipt_mismatch (lines 1083 and 1084) before Key 2250 and Reset 2252. The stock zero-source proof tested partial replacement, but the handed-off source token currently requires completed presses while the last separator is still in flight. Inspect this contradiction against the real inherited replay on b65c0567. No assumption that every Reset failure has this cause.
+
+Limit the adjustment to the existing inert delayed erasure check in the KDE Firefox adapter, with the original context admission, verified contiguous presses, same local/shared scope, prior shortened source, exact prefix plus one reflowed separator and no edit rights. A partial reply cannot acknowledge the completed word. Do not relax completed receipts, final surface or client checks, expiry, reset or delivery. Restore the completion requirement here if the client supplies complete receipts before the last press. Retain all other clients, GNOME, Shift/Tab, layout and writers unchanged.
+
+Add the inherited-source case to the existing registration. Require failure before the change, no early acknowledgement or manual authority, and success only on final receipt. Include lost provenance, incorrect boundary or field, selection and incomplete controls. Check neighboring Firefox cases and the original delayed XRDP actor on the isolated Mini. Existing scope test and active word before change, then focused and affected scope, review, native checks. Report reproducibility separately. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-firefox-erased-prefix-with-source.json`.
+
+### TD-219 · transferred replay with the closing space still pending
+
+TD227-delay-a227 row 7. Analyzer retained 6/8 with one refusal and one setup
+block. The earlier exact rejection is line 1084. Reset 2252 is downstream.
+The original test setup used a real desktop filter without an XRDP session
+(red.log and red_meta.log). Repeat using the same Firefox foreground fact
+as the existing stock test. Receipt red_receipt.log fails on the old check
+at retaining a partial result. The authenticated source, local and shared
+scope and progress exist, but the replay is not complete. partial.log then
+passed by requiring completed presses only outside the exact erased boundary
+for a closed word. The unchanged separate completion branch still requires
+a verified count, current buffer, lease and deadline for a partial replay.
+There is no edit or new acknowledgement at this stage.
+
+Eight targeted checks passed including wrong prefix, selection, foreign client,
+lost paired scope, a manual request before the last press, a contradictory final
+word and an exact final word with the confirmed second manual operation.
+See probes.log, unchanged Rust since the targeted test. Check private Plasma
+XRDP Firefox, same 227-delay at two speeds, 227-wire, ordinary 219-rich, 226-wire
+and the 224-cycle controls. All actor inputs and final fields retained.
+The actual delayed interleaving must be distinguished from overall client PASS.
+No change to the shared input handler or delivery.
+
+TD-219 A · review control. After retaining the inert prefix, send a second
+ordinary surrounding update with a matching suffix but no closing separator
+before the last pending press. Check both the correct and an unrelated prefix.
+The original early manual case did not exercise this ordering. No manual
+authority or mutation may come from this second partial update.
+
+## 2026-12-19 · firefox-erased-prefix-rereceipt · preflight b65c0567
+
+TD-219 B, separate integration step for the same KDE Firefox Double Shift after Tab. See 2026-12-19-firefox-erased-prefix-with-source.json. A verified 32/32 private actor rows on a7b2b607738a, but the independent review identified an uncovered sequence. Before the closing Space, Firefox can follow an erased second word with an ordinary snapshot ending in the partially emitted suffix. In next_ssi.log that admitted a different external prefix. next_effect.log confirmed Ok((3,false)) delegation in the private engine test. That is not evidence that a real display changed. The KDE-only classifier can decide to retain the progression but cannot control pending.armed_revision. Advancing that revision in window_interaction/observation.rs allows a second ordinary suffix observation to confirm an unfinished word. No publication or installation of A.
+
+Restrict the shared change to keeping the existing receipt unconfirmed on the already identified Firefox interim erasure of a handed-off closed word. The KDE adapter decides whether finishing key presses and a fresh Reset are still required. Consume the one observation without arming another ordinary suffix. Preserve exact final observation, mandatory original admission and all other observation classes, clients, timeouts, feedback, key detection and delivery.
+
+Record denial of the early manual operation after a second SSI with the same or foreign prefix, lack of direct output, and a valid second operation only following the closing Space and complete matching field. Check the original actor, adjacent cases, full affected source and standard Firefox matrix on the private worker. Record successful rows separately from proof of the event order. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-firefox-erased-prefix-rereceipt.json`.
+
+TD-219 B · The first bounded attempt skipped advancing the observation
+revision. It blocked both premature attempts (effect_b.log), but through.log
+showed that a legitimate intermediate reading "привет фис" before the closing
+Space also revoked the paired replay. Reject this version. At the original
+erasure, retire the pending ordinary Reset candidate entirely. Require the exact
+same authenticated in-flight replay to survive and no usable suffix candidate.
+The independent post-Space Reset must prove the whole field. Check both early
+manual attempts, legitimate intermediate then final, contradictory final,
+lost proof, selection, foreign prefix and the different-client control.
+
+TD-219 · spend.log. The same interruption between the last letter
+and closing Space now refuses immediate delegation, with or without a matching
+second snapshot. The final exact field still permits the second operation,
+including after a legitimate intermediate snapshot. The earlier red outcome
+and the rejected intermediate variant are retained. Rerun the affected scope,
+the same five XRDP actors and the ten-field Firefox protocol.
+
+### TD-219 B and TD-227 follow-up on Plasma X11
+
+19 December 2026, b65c0567, private XRDP Firefox on Mini. Build B IME
+7602b1e807358817552738a52157dd6f5bed2e28f106e8fbe2acf10911ad63ef.
+The active-word slice passed 14/14 and the replay slice passed 8/8.
+The affected development gate ran 3727 fresh, 0 reused, all passed.
+Review 6/10 on A found the premature second surrounding update. Review
+9.5/10 on B reviewed the retained source, early denial and exact final
+confirmation. All three source files match the worker manifest. A's clean
+32/32 did not cover the unsafe sequence. It is not the selected build.
+
+Private Firefox diagnostic on B, 29 PASS, 2 FAIL, 1 BLOCKED, 0 untested.
+Two TAB02 controls passed, six repeated rich-editor cases passed and four
+paired correction cycles passed their field assertions. The last four
+lack an independent trace classification. On the six repeated cases Tab
+median 13.59 ms, p95 and max 14.12 ms (12 samples). Double Shift median
+95.27 ms, p95 and max 104.50 ms (18 samples). Keep the failures below in
+the denominator. Timing is for successful rows only.
+
+- td219-rich-b219more row 1 and td227-delay-b219more row 7 both contain
+  a 7/7 surface while typing the second word, after 2 and 7 replacement
+  letters respectively. The earlier refusal is now retained_unconfirmed
+  in both. The first completed the full test. The second failed later.
+  Keep TD-219 partial pending a full repeat under the late ordering.
+- Reopen TD-227. td227-delay-b219more 6/8. Row 7 (rich, 800 ms)
+  matched “привет проверка ” on Tab and “привет ghjdthrf ” on the first
+  gesture. Reset 2234 retained 7/7. The closing key completed, the callback
+  for Reset 2241 retained 8/8. Reset 2247 with the same tail epoch 551
+  rejected 16/16, no selection, current identity, replay scope present.
+  Gap between adjacent callback metadata samples 1006.45 ms. The second
+  gesture refused context_authority. Counts do not establish the literal
+  contents of each intermediate snapshot. The final field stayed Latin.
+  Row 8 reached the second target and first decoder probe, then blocked
+  during post-clear geometry validation. No evidence of a wrong letter.
+- td226-wire-b219more 11/12. Row 1 DS05 rich failed on the SECOND
+  gesture. Resets 129, 133 and 137. Retained lengths 4 then 1. The
+  7/7 mismatch had replay_scope_present=false and initial_matches=true.
+  Callback metadata gap 333.95 ms. Do not equate this with the duplicate
+  activation on the FIRST gesture in TD-226 or infer the same cause as
+  the slow TAB02 case. Preserve both traces before changing admission.
+
+Receipts /home/ubu/.cache/lay/development/td219more-20261219-CGpUY8WI/
+under evidence/{b-*.log,b/{built,source}.sha256}, native/audit-b219more.json,
+native/{callbacks,interleavings}-b219more.json and native/tools-1219/seq/.
+Zero-based diagnostic event indices 968 and 711 refer to the uncompressed
+per-row QA-EVENTS streams. Preserve the observed expiry, source pair,
+full prefix and exact Reset conditions. The next comparison needs two
+distinct Reset callbacks with the final full field on the second one,
+alongside a no-source control. No delivery, user installation, working
+session, GNOME mode or release change.
+
+TD-219 B · Firefox standard, same executable on private Plasma X11 XRDP.
+Ten fields × two word states × three windows. 58/60 cells passed both
+scripts. Normal 40/40, private 39/40, fullscreen 39/40. 118/120 scripts,
+2 FAIL, zero blocked or untested. Ordinary 60/60 (120 response samples,
+median 66.05 ms, p95 100.20, max 107.57). Rapid-five 58/60 (290 response
+samples from passing rows, median 80.45 ms, p95 87.30, max 90.60). All
+240 start-to-start intervals including failing sequences, median 328.79 ms,
+p95 330.39, max 331.55. The observer flagged one unknown trace in normal
+and one in fullscreen. Counts certify field and next-key observations only.
+
+DS07 in iframe-rich. Private row 40 after Space saw two completed manual
+requests then three context_authority refusals. The 7-character callback
+had initial_matches=true and replay_scope_present=false at event 1036,
+also seen in DS05 above. Fullscreen row 38 on the active word saw the
+first target only. The first rejected observation at event 555 was still
+two characters long, with replay_scope_present=true. The retained trace
+has only three manual RPCs for five attempted gestures. Do not equate
+the two failures or assume the Kitty mechanism. Extend TD-161 with both
+same-class examples, preserving Kitty as a separate pending check.
+
+Receipts native/{summary,cadence,rapid}-fire219.json, field rows, manifests
+and td191-fire219.txt under the same evidence directory. Chrome was out of
+this Firefox-only change. No physical keyboard, live profile, GNOME, C10
+or publication claim. Keep the two original diagnostic denominators separate.

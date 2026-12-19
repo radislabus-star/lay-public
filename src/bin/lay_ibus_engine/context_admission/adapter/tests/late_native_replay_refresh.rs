@@ -448,8 +448,153 @@ async fn delayed_full_boundary(case: &str) {
     cycle09_assert_no_local_text_effect(&mut h).await;
 }
 
+// TD-219. A stock rich field can coalesce the last deletes into one
+// separator-only update just before the closing Space of a handed-off replay.
+async fn inherited_erased_separator(case: &str) {
+    use crate::engine::SurroundingTextSnapshot;
+    let mut h = cycle09_harness().await;
+    let (mut e, path, mut serial) = td121_inherited_first_closed_word_with_capabilities(
+        &mut h,
+        "привет ",
+        "\u{a0}",
+        "",
+        Some(41),
+    )
+    .await;
+    e.config.layout_backend = "kde".into();
+    let epoch = e.committed_tail.epoch;
+    for _ in 0..4 {
+        for state in [0, RELEASE_MASK] {
+            assert!(
+                !firefox_replay_callback(&mut h, &mut e, &mut serial, (KEY_BACKSPACE, 14, state))
+                    .await
+            );
+        }
+    }
+    for (ch, code, prior) in [('ф', 30, "привет ab"), ('и', 48, "привет a"), ('с', 46, "")]
+    {
+        for state in [0, RELEASE_MASK] {
+            assert!(
+                !firefox_replay_callback(
+                    &mut h,
+                    &mut e,
+                    &mut serial,
+                    (0x0100_0000 | ch as u32, code, state)
+                )
+                .await
+            );
+        }
+        firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+        if !prior.is_empty() {
+            let end = prior.chars().count() as u32;
+            cycle09_surrounding_receipt(&mut h, &mut e, prior, end, end).await;
+        }
+    }
+    assert_eq!(e.committed_tail.buffer, "фис");
+    assert!(!e.native_replay_processed(epoch, &path, true));
+    let inflight = e.exact_replay_reset_provenance(false).unwrap();
+    assert!(e.exact_replay_reset_provenance(true).is_none());
+    let mut short = SurroundingTextSnapshot::new("привет\u{a0}".into(), 7, 7);
+    // Only the XRDP Firefox foreground observation is supplied by the
+    // fixture. Derive the paired replay and its source via normal callbacks.
+    assert!(e.client_context.native_replay_progress.is_some());
+    match case {
+        "foreign" => short.text = "привез\u{a0}".into(),
+        "selection" => short.anchor_pos = 0,
+        "lost" => e.shared.lock().unwrap().autocorrect_suppression = None,
+        _ => {}
+    }
+    e.observe_external_surrounding_text_for_owned_erasure(Some(short), case != "other_client");
+    assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    assert!(!e.context_reset_rereceipt_manual_refresh_allowed());
+    assert!(!e.context_has_native_replay_reset_ack());
+    assert!(!e.context_word_is_known());
+    cycle09_assert_no_local_text_effect(&mut h).await;
+    let retained = matches!(
+        case,
+        "same" | "early" | "changed" | "before_space" | "other_prefix" | "before_then_full"
+    );
+    // Spend the ordinary suffix candidate. Only the exact authenticated
+    // replay can survive, and only until a new Reset after the final key.
+    assert!(e.context_reset_rereceipt.is_none(), "{case}");
+    assert_eq!(
+        e.exact_replay_reset_provenance(false),
+        retained.then_some(inflight),
+        "{case}"
+    );
+    if !retained {
+        return;
+    }
+    if matches!(case, "before_space" | "other_prefix" | "before_then_full") {
+        let text = if case != "other_prefix" {
+            "привет фис"
+        } else {
+            "привез фис"
+        };
+        cycle09_surrounding_receipt(&mut h, &mut e, text, 10, 10).await;
+        assert!(!e.context_has_native_replay_reset_ack());
+        assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    }
+    if matches!(case, "early" | "other_prefix" | "before_space") {
+        let early_authority = e.context_reset_rereceipt_exact_manual_handoff_allowed();
+        let (_, disposition, effects) = cycle09_manual_toggle_with_effects(&mut h, e).await;
+        assert!(
+            matches!(disposition, Ok((0 | 4, false))),
+            "{case} {disposition:?}"
+        );
+        assert!(!effects
+            .iter()
+            .any(
+                |effect| effect.header().member().is_some_and(|member| matches!(
+                    member.as_str(),
+                    "CommitText" | "DeleteSurroundingText"
+                ))
+            ));
+        assert!(!early_authority, "{case} {disposition:?}");
+        return;
+    }
+    for state in [0, RELEASE_MASK] {
+        firefox_completed_replay_space_callback(&mut h, &mut e, &mut serial, state).await;
+    }
+    assert!(e.native_replay_processed(epoch, &path, true));
+    firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+    assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+    let text = if case == "changed" {
+        "привет фир\u{a0}"
+    } else {
+        "привет фис\u{a0}"
+    };
+    e.observe_external_surrounding_text_for_owned_erasure(
+        Some(SurroundingTextSnapshot::new(text.into(), 11, 11)),
+        true,
+    );
+    assert_eq!(
+        e.context_reset_rereceipt_exact_manual_handoff_allowed(),
+        case != "changed"
+    );
+    cycle09_assert_no_local_text_effect(&mut h).await;
+    if case != "changed" {
+        let (_, disposition, _) = cycle09_manual_toggle_with_effects(&mut h, e).await;
+        assert_eq!(disposition, Ok((3, false)));
+    }
+}
+
 #[test]
 fn completed_native_replay_prior_receipt_refreshes_same_manual_gesture_without_edit() {
+    for case in [
+        "same",
+        "other_prefix",
+        "before_then_full",
+        "before_space",
+        "early",
+        "changed",
+        "selection",
+        "lost",
+        "other_client",
+        "foreign",
+    ] {
+        zbus::block_on(bounded(inherited_erased_separator(case)));
+    }
     for case in [
         "quick",
         "late",

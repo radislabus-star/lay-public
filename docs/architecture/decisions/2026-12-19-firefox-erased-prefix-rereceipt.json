@@ -1,0 +1,43 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b65c0567e1545321493adf76ca11497b23c4c148",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-rereceipt.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-with-source.json",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "reason": "TD-219 B, separate integration step for the same KDE Firefox Double Shift after Tab. See 2026-12-19-firefox-erased-prefix-with-source.json. A verified 32/32 private actor rows on a7b2b607738a, but the independent review identified an uncovered sequence. Before the closing Space, Firefox can follow an erased second word with an ordinary snapshot ending in the partially emitted suffix. In next_ssi.log that admitted a different external prefix. next_effect.log confirmed Ok((3,false)) delegation in the private engine test. That is not evidence that a real display changed. The KDE-only classifier can decide to retain the progression but cannot control pending.armed_revision. Advancing that revision in window_interaction/observation.rs allows a second ordinary suffix observation to confirm an unfinished word. No publication or installation of A.",
+  "decision": "Restrict the shared change to keeping the existing receipt unconfirmed on the already identified Firefox interim erasure of a handed-off closed word. The KDE adapter decides whether finishing key presses and a fresh Reset are still required. Consume the one observation without arming another ordinary suffix. Preserve exact final observation, mandatory original admission and all other observation classes, clients, timeouts, feedback, key detection and delivery.",
+  "alternatives": [
+    "Changing the common suffix rule for every input would affect unrelated fields.",
+    "Discarding the entire replay at the first erasure loses the confirmed next Space.",
+    "A second detector or substitute write route is unnecessary."
+  ],
+  "verification": "Record denial of the early manual operation after a second SSI with the same or foreign prefix, lack of direct output, and a valid second operation only following the closing Space and complete matching field. Check the original actor, adjacent cases, full affected source and standard Firefox matrix on the private worker. Record successful rows separately from proof of the event order.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td219more-20261219-CGpUY8WI"
+  }
+}

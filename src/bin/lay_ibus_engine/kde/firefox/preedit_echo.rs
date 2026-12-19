@@ -156,6 +156,13 @@ impl LayIbusEngine {
         let replacement_presses = scope
             .native_press_count
             .saturating_sub(scope.original_suffix.chars().count());
+        // A handed-off closed word may still be receiving its replacement
+        // when Firefox reports just the erased boundary. Validate the source
+        // now, leaving completion to the exact final receipt. Only the
+        // bounded press sequence below can retain an unfinished replay.
+        let erased_closed_word = erased
+            && scope.original_suffix.ends_with([' ', '\u{a0}'])
+            && scope.replacement.ends_with([' ', '\u{a0}']);
         !old.is_empty()
             && old.len() < scope.original_suffix.len()
             && scope.original_suffix.starts_with(old)
@@ -163,7 +170,10 @@ impl LayIbusEngine {
             && (erased || advancing)
             && scope.held_boundary.is_none()
             && (scope.source_token.is_none()
-                || self.exact_replay_reset_provenance(true).as_ref() == Some(scope))
+                || self
+                    .exact_replay_reset_provenance(!erased_closed_word)
+                    .as_ref()
+                    == Some(scope))
             && self.exact_replay_scope_pair().0.as_ref() == Some(scope)
             && (self.native_replay_processed(scope.epoch, &scope.path, scope.target_layout_is_ru)
                 // Firefox can coalesce the erasure until several replacement
@@ -175,6 +185,19 @@ impl LayIbusEngine {
                         == scope.native_press_count
                     && Instant::now() <= scope.expires_at
                     && self.exact_replay_scope_is_current_except_expiry(scope)))
+    }
+
+    /// Called only for a verified first replacement observation. A handed-off
+    /// replay still receiving its closing keys needs another Reset, not an
+    /// ordinary suffix acknowledgement of the partially typed word.
+    pub(crate) fn kde_firefox_erasure_precedes_boundary(&self) -> bool {
+        matches!(
+            self.committed_tail.autocorrect_suppression.as_ref(),
+            Some(crate::protocol::AutocorrectSuppression::ExactReplay(scope))
+                if scope.source_token.is_some()
+                    && scope.native_press_count
+                        < scope.original_suffix.chars().count() + scope.replacement.chars().count()
+        )
     }
 
     /// Firefox can finish the preedit in field A before sending its first
