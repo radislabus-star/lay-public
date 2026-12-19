@@ -101,7 +101,7 @@ impl LayIbusEngine {
                 Ok(None) | Err(_) => {}
             }
         }
-        self.clear_pending_ime_auto_undo("next_pressed_key");
+        self.finish_ime_auto_undo_on_input();
         if keyval == KEY_BACKSPACE {
             let owned_backspace = self.prepare_owned_preedit_local_backspace();
             self.revoke_managed_word_start_before_client_key();

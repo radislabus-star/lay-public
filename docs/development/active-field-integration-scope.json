@@ -1,15 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "dc82f55df6de7b21873278dbbfd43ae422a37607",
+  "base": "281582702d847cc4872436722a107ec3913e54e2",
   "components": [
     "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/tail_memory.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs",
-    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs",
-    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs"
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-observed-replay-space-after-idle.json"
+  "decision": "docs/architecture/decisions/2026-12-19-chrome-repeated-spelling-final-feedback.json"
 }

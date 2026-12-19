@@ -1,0 +1,44 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "281582702d847cc4872436722a107ec3913e54e2",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-chrome-repeated-spelling-final-feedback.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs"
+  ],
+  "reason": "TD-220 follow-through / TD-191 on the private Plasma X11 XRDP Chrome text field. On the baseline writeredo actor with the same validated V9 and V90 models, two manual gestures return the correction exactly. Before retype the journal still has the same one reverted replacement as the one-gesture control. The next fresh entry with the same prefix is declined at rank. The first inverse in committed_tail.rs reports rejection before any decision about the confirmed Chrome repeat slot. A confirmed repeat swaps that slot, but currently cannot change the prior rejection. The recorded result lives in the existing native Chrome lease in kde/correction_return.rs. The common atomic.rs learning entry then publishes a single typed event. The following candidate ranking is downstream.",
+  "decision": "Restrict the decision to one automatic same-layout spelling inverse using the existing closed Chrome binding and confirmed return slot. Carry the last choice in the existing Chrome receipt and settle only the final proven rejection on the next ordinary input that retires the slot. The next key must still clear it. A reaccepted spelling, loss of confirmation, changed ownership, expiry or privacy must produce no extra negative event. No extra reads, detector, undo slot, event type, re-ranking rule or write route. Preserve the existing automatic correction, verifier, scope, Space and Double Shift execution, layout projections, paired actions, terminal, Firefox, GNOME, atomic and Backspace behavior. Revert only this change if an isolated supported control regresses. At this retirement, ignore stale input from a displaced engine for the current owner's Chrome slot. Require a live word scope to publish any feedback after observation handles are released. Other clearing paths are unchanged.",
+  "alternatives": [
+    "A positive counter-event would leave the original rejection and teach an unearned choice.",
+    "Changing global ranks would affect unrelated fields and undo history.",
+    "A delayed timer would outlive the field. The existing repeat slot already has a confirmation boundary and explicit retirement."
+  ],
+  "verification": "Source controls for one and two gestures, confirmed scope, changed owner and privacy. Verify initial corrections, retyped words, selection, cursor, decoder and count of private rejection events for 0…3 gestures and one-word/shorter variants. Check active-word and affected tests before native build. Preserve the combined comparison (search is TD-221). Evidence, actual versions and receipts in the owning experiment log. Check unchanged non-Chrome owners without running an unrelated release matrix. Include revocation after confirmation and delayed key cleanup from an older engine sharing the current engine's state.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td191return-20261219-B7SNMFwK"
+  }
+}

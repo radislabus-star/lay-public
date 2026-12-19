@@ -2471,7 +2471,12 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
     use crate::context_admission::WordCompleteness;
     use crate::engine::{PendingSystemOutcomeFeedback, SystemOutcomeKind};
     use lay::{text_edit::VisibleTailSource, typing_cpu::ObservedSystemTransition};
+    let mut invalid_feedback = Vec::new();
     for (field, caret, anchor, case) in [
+        ("привет ", 7, 7, "revoked"),
+        ("привет ", 7, 7, "old_engine"),
+        ("привет ", 7, 7, "settle"),
+        ("раз два привет ", 15, 15, "prefixed_settle"),
         ("привет\u{a0}", 7, 7, "nbsp"),
         ("привет ", 7, 7, "literal"),
         ("x привет ", 9, 9, "prefix"),
@@ -2498,7 +2503,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         e.set_client_capabilities(9);
         let prefix = match case {
             "owned" | "other_prefix" | "prefix_selection" => "дом ",
-            "owned_nbsp" => "раз два ",
+            "owned_nbsp" | "prefixed_settle" => "раз два ",
             "joined" => "дом",
             "prefixed_changed_field" | "prefixed_second_revision" => "дом ",
             _ => "",
@@ -2572,7 +2577,15 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
         let installed = e.install_native_document(Observation { binding, snapshot });
         let accepted = matches!(
             case,
-            "literal" | "nbsp" | "owned" | "owned_nbsp" | "changed_field" | "second_revision"
+            "literal"
+                | "nbsp"
+                | "owned"
+                | "owned_nbsp"
+                | "changed_field"
+                | "second_revision"
+                | "revoked"
+                | "old_engine"
+                | "settle"
         );
         assert_eq!(installed, accepted, "{case}");
         if accepted {
@@ -2617,6 +2630,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 None,
                 expected.clone(),
             );
+            assert!(e.defers_chrome_spelling_rejection(&record));
             e.stage_kde_correction_return(record);
             if case == "literal" {
                 assert!(e.pending_closed_manual_return());
@@ -2661,6 +2675,61 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 e.shared.lock().unwrap().pending_auto_undo.is_some(),
                 "confirmed {case}"
             );
+            let first = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+            assert!(e.confirmed_chrome_spelling_rejection(&first), "{case}");
+            let mut stale = first.clone();
+            stale.recorded_at -=
+                crate::tail_memory::IME_AUTO_UNDO_MAX_AGE + std::time::Duration::from_secs(1);
+            assert!(!e.confirmed_chrome_spelling_rejection(&stale));
+            e.client_context.focus_serial += 1;
+            assert!(!e.confirmed_chrome_spelling_rejection(&first));
+            e.client_context.focus_serial -= 1;
+            let hints = e.client_context.content_hints;
+            e.client_context.content_hints |= crate::window_interaction::IBUS_INPUT_HINT_PRIVATE;
+            assert!(!e.confirmed_chrome_spelling_rejection(&first));
+            e.client_context.content_hints = hints;
+            if case == "old_engine" {
+                let mut old = LayIbusEngine::new(
+                    "/test/previous".into(),
+                    e.shared.clone(),
+                    true,
+                    true,
+                    e.config.clone(),
+                );
+                old.atomic.speculation = true;
+                old.finish_ime_auto_undo_on_input();
+                assert!(old.atomic.deferred_learning_actions.is_empty());
+                if e.shared.lock().unwrap().pending_auto_undo.is_none() {
+                    invalid_feedback.push("late input erased current owner's receipt");
+                    continue;
+                }
+            }
+            if matches!(case, "settle" | "revoked") {
+                // Capture the real learning arguments without a process-wide learner.
+                if case == "revoked" {
+                    e.revoke_context_word();
+                    assert!(!e.context_word_is_known());
+                }
+                e.atomic.speculation = true;
+                e.finish_ime_auto_undo_on_input();
+                e.finish_ime_auto_undo_on_input();
+                let events = &e.atomic.deferred_learning_actions;
+                if case == "revoked" {
+                    if !events.is_empty() {
+                        invalid_feedback.push("revoked word was learned");
+                    }
+                } else {
+                    assert!(matches!(
+                        events.as_slice(),
+                        [crate::engine::DeferredLearningAction::RevertedSystemApply {
+                            original, rejected, transition: ObservedSystemTransition::Correction,
+                            restoration_observed: false,
+                        }] if original == &final_field.text && rejected == &format!("{prefix}{corrected}")
+                    ));
+                }
+                assert!(e.shared.lock().unwrap().pending_auto_undo.is_none());
+                continue;
+            }
             let mut reread = binding.for_result(&e);
             if case == "changed_field" {
                 reread.identity.field = "/other".try_into().unwrap();
@@ -2673,6 +2742,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 snapshot: final_field.clone()
             }));
             if matches!(case, "changed_field" | "second_revision") {
+                assert!(!e.confirmed_chrome_spelling_rejection(&first));
                 assert!(e.owned_spelling_inverse().is_none());
                 assert!(e.take_pending_ime_auto_undo().is_none());
                 continue;
@@ -2686,8 +2756,45 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 repeat.replacement,
                 final_field.text.strip_prefix(prefix).unwrap()
             );
+            if case == "owned" {
+                // A verified redo must retire the original rejection.
+                let restored = format!("{prefix}{}", repeat.original);
+                e.committed_tail.buffer.clone_from(&restored);
+                e.committed_tail.epoch += 1;
+                {
+                    let mut shared = e.shared.lock().unwrap();
+                    shared.handoff_tail_buffer.clone_from(&restored);
+                    shared.handoff_tail_epoch = e.committed_tail.epoch;
+                }
+                let end = restored.chars().count() as u32;
+                let snapshot = SurroundingTextSnapshot::new(restored, end, end);
+                e.arm_exact_visible_postcondition_from_surrounding_dispatch(
+                    Instant::now(),
+                    None,
+                    None,
+                    snapshot.clone(),
+                );
+                e.stage_kde_correction_return(repeat);
+                assert!(e.install_native_document(Observation {
+                    binding: binding.for_result(&e),
+                    snapshot
+                }));
+                assert_eq!(
+                    e.observe_native_document_postcondition(),
+                    crate::window_interaction::OutcomeProof::ExistingPostconditionConfirmed
+                );
+                e.client_context.native_document_binding = None;
+                e.client_context.surrounding_text_snapshot = None;
+                let second = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+                assert!(!e.confirmed_chrome_spelling_rejection(&second));
+                e.atomic.speculation = true;
+                e.finish_ime_auto_undo_on_input();
+                assert!(e.atomic.deferred_learning_actions.is_empty());
+                assert!(e.shared.lock().unwrap().pending_auto_undo.is_none());
+            }
         }
     }
+    assert!(invalid_feedback.is_empty(), "{invalid_feedback:?}");
 }
 
 #[test]

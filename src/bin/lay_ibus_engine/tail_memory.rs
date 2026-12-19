@@ -297,13 +297,42 @@ impl LayIbusEngine {
     }
 
     pub(super) fn clear_pending_ime_auto_undo(&self, reason: &'static str) {
-        let Ok(mut state) = self.shared.lock() else {
-            return;
-        };
-        record_pending_ime_auto_undo_lifecycle(self, &state, "clear", reason);
+        if let Ok(mut state) = self.shared.lock() {
+            self.clear_pending_ime_auto_undo_locked(&mut state, reason);
+        }
+    }
+
+    fn clear_pending_ime_auto_undo_locked(
+        &self,
+        state: &mut SharedState,
+        reason: &'static str,
+    ) -> Option<PendingImeAutoUndo> {
+        record_pending_ime_auto_undo_lifecycle(self, state, "clear", reason);
         state.shift_gesture_handoff = None;
-        state.pending_auto_undo = None;
         state.pending_auto_undo_retry = None;
+        state.pending_auto_undo.take()
+    }
+
+    pub(super) fn retire_pending_ime_auto_undo_on_input(&self) -> Option<PendingImeAutoUndo> {
+        let mut state = self.shared.lock().ok()?;
+        let chrome = state
+            .pending_auto_undo
+            .as_ref()
+            .and_then(|u| u.kde_repeat.as_ref())
+            .is_some_and(|r| r.is_chrome_spelling());
+        let current = chrome
+            && state.active_path.as_deref() == Some(self.path.as_str())
+            && self.owns_shared_context_state(&state);
+        // A delayed key from a previous engine must leave the new owner's
+        // confirmed return and its handoff together.
+        if chrome && !current && state.active_path.is_some() {
+            return None;
+        }
+        let pending = self.clear_pending_ime_auto_undo_locked(&mut state, "next_pressed_key")?;
+        (current
+            && state.handoff_tail_epoch == self.committed_tail.epoch
+            && state.handoff_tail_buffer == self.committed_tail.buffer)
+            .then_some(pending)
     }
 
     /// Records exact user intent while the client publishes the post-edit

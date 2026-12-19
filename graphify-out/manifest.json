@@ -850,8 +850,8 @@
     "semantic_hash": "562af74b70d3d9a2ef9b8fe78fb73ccf"
   },
   "src/bin/lay_ibus_engine/committed_tail.rs": {
-    "mtime": 1797683990.0,
-    "ast_hash": "d52f566b2c4df57ec46001989b4aead5",
+    "mtime": 1797692410.0,
+    "ast_hash": "e2805442a3ae7cdea4bd1785ba77b269",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/composition_commit.rs": {
@@ -900,8 +900,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/managed.rs": {
-    "mtime": 1797649617.910689,
-    "ast_hash": "2870c9c5fe489eb1cbaf600ef892654e",
+    "mtime": 1797691234.0,
+    "ast_hash": "ce80c7838b303459145454dd3cf3a2b0",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/preedit.rs": {
@@ -945,8 +945,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/tail_memory.rs": {
-    "mtime": 1797687378.0,
-    "ast_hash": "29c05f0d6149fdcba21cd3144db61b00",
+    "mtime": 1797692410.0,
+    "ast_hash": "694970330ce737345a8a70b7d284eac9",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/text.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797689929.0,
-    "ast_hash": "2192a50f7727ad8c5723a04e3ce74a55",
+    "mtime": 1797692484.0,
+    "ast_hash": "bf69950a4b46c801d365dff6abd2ed30",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797686988.0,
-    "ast_hash": "ac95acbf5b6e43f2ced227fd00d02241",
+    "mtime": 1797690811.0,
+    "ast_hash": "d23ebca16897633b2588c4658101189f",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797690793.0,
-    "ast_hash": "e2e4009c918a112592be883229405934",
+    "mtime": 1797694276.0,
+    "ast_hash": "b1e512c4f5f7f3f34897fe78b404f952",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797690793.0,
-    "ast_hash": "f71477a7440acd306e4b94f4ed41e7ee",
+    "mtime": 1797694276.0,
+    "ast_hash": "5cbb4411a123ab5c5e1a0fb1d88b96d4",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797686988.0,
-    "ast_hash": "c539a1d35783be9bc0b26fd561ed9bcc",
+    "mtime": 1797690811.0,
+    "ast_hash": "5a2c7c9b9c177cb665b739ddc06d87ef",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8205,8 +8205,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
-    "mtime": 1797685307.0,
-    "ast_hash": "bf817c2be3a833f0e23d57fe67441582",
+    "mtime": 1797692361.0,
+    "ast_hash": "cf686132e08573aa0d3544f18359213f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-native-text-notification.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797687405.0,
-    "ast_hash": "98b418d5e84129bb53317324ebf0acf0",
+    "mtime": 1797690893.0,
+    "ast_hash": "6469b1510ccbd24ce8bbc529b829f891",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10730,8 +10730,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/correction_return.rs": {
-    "mtime": 1797685086.0,
-    "ast_hash": "b2502bd65f8c7e4ebeafdb7e8e984d1d",
+    "mtime": 1797692410.0,
+    "ast_hash": "5d5fd8eed14dcbfc998673c96d333a26",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/empty_layout.rs": {
@@ -11387,6 +11387,11 @@
   "docs/architecture/decisions/2026-12-19-firefox-observed-replay-space-after-idle.json": {
     "mtime": 1797687405.0,
     "ast_hash": "13a9893110a7052ee57b24e4b1b883b9",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-chrome-repeated-spelling-final-feedback.json": {
+    "mtime": 1797692342.0,
+    "ast_hash": "83caf6d34531aa709cfd54a8540c5683",
     "semantic_hash": ""
   }
 }

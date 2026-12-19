@@ -188,7 +188,19 @@ enum FieldSource {
     Surrounding(Option<Box<FirefoxReturn>>),
     // A transfer can carry this identity, never an editable snapshot.
     PendingProjection,
-    Chrome(Box<crate::window_interaction::NativeFieldIdentity>),
+    Chrome {
+        identity: Box<crate::window_interaction::NativeFieldIdentity>,
+        choice: ChromeSpellingChoice,
+    },
+}
+
+// A repeat is an inverse of the last *confirmed* surface. The original
+// correction and its manual reapplication are not negative evidence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ChromeSpellingChoice {
+    Original,
+    Correction,
+    NoLearning,
 }
 
 /// Extra identity for a missing notification only. A real IBus result
@@ -263,8 +275,12 @@ impl FieldReceipt {
         .then_some(origin)
     }
 
+    pub(crate) fn is_chrome_spelling(&self) -> bool {
+        matches!(self.source, FieldSource::Chrome { .. })
+    }
+
     pub(crate) fn can_reobserve_chrome(&self, engine: &LayIbusEngine) -> bool {
-        matches!(self.source, FieldSource::Chrome(_))
+        self.is_chrome_spelling()
             && self.same_field(engine)
             && self.epoch == engine.committed_tail.epoch
             && self.revision == engine.client_context.surrounding_observation_revision
@@ -286,7 +302,7 @@ impl FieldReceipt {
             }
             // The observer drops its connection after confirmation. The
             // next explicit gesture must read this same physical field again.
-            FieldSource::Chrome(identity) => {
+            FieldSource::Chrome { identity, .. } => {
                 (self.revision == revision || self.revision.checked_add(1) == Some(revision))
                     && engine.closed_chrome_field_matches(identity)
             }
@@ -571,6 +587,45 @@ impl LayIbusEngine {
             .is_some_and(|undo| self.stock_projection_inverse_visible(&undo))
     }
 
+    pub(crate) fn defers_chrome_spelling_rejection(&self, record: &PendingImeAutoUndo) -> bool {
+        self.config.active_layout_backend() == LayoutBackend::Kde
+            && record.transition == ObservedSystemTransition::Correction
+            && record.boundary_forward_action.is_none()
+            && record.recorded_boundary_precondition.is_none()
+            && !record.atomic_submission_proven
+            && !self.atomic.active
+            && self.pending_closed_manual_return()
+    }
+
+    pub(crate) fn confirmed_chrome_spelling_rejection(&self, record: &PendingImeAutoUndo) -> bool {
+        let Some(receipt) = record.kde_repeat.as_ref() else {
+            return false;
+        };
+        let FieldSource::Chrome {
+            identity,
+            choice: ChromeSpellingChoice::Original,
+        } = &receipt.source
+        else {
+            return false;
+        };
+        // The native reader releases both handles after confirmation. A new
+        // observation must never lend its field identity to the old receipt.
+        receipt.can_reobserve_chrome(self)
+            && !self.context_handoff_sealed
+            && self.content_allows_personalization()
+            && self.committed_tail.pending_visible_postcondition.is_none()
+            && record.transition == ObservedSystemTransition::Correction
+            && record.recorded_at.elapsed() <= crate::tail_memory::IME_AUTO_UNDO_MAX_AGE
+            && record.visible_tail == self.committed_tail.buffer
+            && record.visible_tail.ends_with(&record.replacement)
+            && self.context_word_is_known()
+            && if self.client_context.native_document_binding.is_some() {
+                self.closed_chrome_field_matches(identity)
+            } else {
+                self.client_context.surrounding_text_snapshot.is_none()
+            }
+    }
+
     /// Preserve the first correction's expiry across every turn. Document
     /// clients still need a separate exact post-edit observation.
     pub(crate) fn stage_kde_correction_return(&mut self, record: PendingImeAutoUndo) {
@@ -647,6 +702,22 @@ impl LayIbusEngine {
             return;
         }
         let closed = self.pending_closed_manual_return();
+        let choice = if closed && self.content_allows_personalization() {
+            match record.kde_repeat.as_ref().map(|r| &r.source) {
+                None => ChromeSpellingChoice::Original,
+                Some(FieldSource::Chrome {
+                    choice: ChromeSpellingChoice::Original,
+                    ..
+                }) => ChromeSpellingChoice::Correction,
+                Some(FieldSource::Chrome {
+                    choice: ChromeSpellingChoice::Correction,
+                    ..
+                }) => ChromeSpellingChoice::Original,
+                _ => ChromeSpellingChoice::NoLearning,
+            }
+        } else {
+            ChromeSpellingChoice::NoLearning
+        };
         let firefox = origin(self, &record);
         let Some(dispatch) = self.committed_tail.pending_visible_postcondition.as_mut() else {
             return;
@@ -696,7 +767,10 @@ impl LayIbusEngine {
             epoch: dispatch.dispatched_epoch,
             revision: self.client_context.surrounding_observation_revision,
             source: match dispatch.native_document.as_ref() {
-                Some(binding) => FieldSource::Chrome(Box::new(binding.identity().clone())),
+                Some(binding) => FieldSource::Chrome {
+                    identity: Box::new(binding.identity().clone()),
+                    choice,
+                },
                 None => FieldSource::Surrounding(firefox),
             },
         });
@@ -722,6 +796,11 @@ impl LayIbusEngine {
         // publish the confirmed tail once more, even in the current layout.
         receipt.epoch = self.committed_tail.epoch;
         receipt.revision = self.client_context.surrounding_observation_revision;
+        if let FieldSource::Chrome { choice, .. } = &mut receipt.source {
+            if !self.content_allows_personalization() {
+                *choice = ChromeSpellingChoice::NoLearning;
+            }
+        }
         self.restore_pending_ime_auto_undo(record);
     }
 }

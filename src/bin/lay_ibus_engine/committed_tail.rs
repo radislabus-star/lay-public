@@ -1337,6 +1337,21 @@ impl LayIbusEngine {
         self.undo_recorded_ime_autocorrect(emitter, false).await
     }
 
+    pub(super) fn finish_ime_auto_undo_on_input(&mut self) {
+        let Some(pending) = self.retire_pending_ime_auto_undo_on_input() else {
+            return;
+        };
+        if self.confirmed_chrome_spelling_rejection(&pending) {
+            // The staged inverse already exchanged original and replacement.
+            let (restored, rejected) = ime_auto_undo_contexts(
+                &pending.visible_tail,
+                &pending.original,
+                &pending.replacement,
+            );
+            self.record_reverted_system_apply(&restored, &rejected, pending.transition);
+        }
+    }
+
     pub(super) async fn undo_ime_autocorrect_on_backspace(
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
@@ -1434,7 +1449,11 @@ impl LayIbusEngine {
             } else if complete_manual_layout {
                 self.sync_layout_after_manual_toggle(&pending.original);
             }
-            if pending.kde_repeat.is_none() {
+            if pending.kde_repeat.is_none()
+                && (complete_manual_layout
+                    || fragment_word_mode
+                    || !self.defers_chrome_spelling_rejection(&pending))
+            {
                 self.record_reverted_system_apply(
                     &accepted_context,
                     &rejected_context,
