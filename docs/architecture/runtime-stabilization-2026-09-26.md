@@ -4693,3 +4693,7 @@ TD-175 follow-up on the same baseline. Inspection of e2-direct and e2-menu (bca9
 TD-175. F 0d18fc8a restored suffix geometry and focus withdrawal. Installed client 3/3 text, VIS01 failed on the inverse prefix. Newer client 1/3 text. First-letter delivery failed before the engine on one stock launch. See tech_debt/wezterm-native-preedit-followup-2026-10-26.md and /home/ubu/.cache/lay/development/td175-20261219/f1-verified.json. G addresses the second review (8/10) inside the original display scope. No change to authority or client configuration.
 
 TD-175 G 31e66ae3. 14/14 active-word, two geometry cases, 3723/3723 fresh. On Mini Plasma XRDP the installed client passed the three text cases and showed 15/15 suffixes, median 22.326 ms for seven signal receipts. VIS01 still failed on eight inverse prefixes. A cold start missed the engine on F. Newer client 0/3 both before and after. No authority change, physical acceptance, installation or publication. See tech_debt/wezterm-native-preedit-followup-2026-10-26.md and /home/ubu/.cache/lay/development/td175-20261219/g1-verified.json.
+
+### 2026-12-19 · TD-176 · f7583868
+
+Private GNOME Remote Desktop, 0/3 manual, 2/2 automatic Space. One IME confirmed, three direct diagnostic calls delegated to a path without isolated input. Duplicate launcher tracked as TD-218. No authority change or physical claim. [Evidence and constraints](../development/td121-core-experiments.md#td-176-gnome-remote-desktop).

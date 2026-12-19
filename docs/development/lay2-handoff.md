@@ -1,3 +1,19 @@
+## 2026-12-19 · TD-176 blocked on the physical executor, next TD-177
+
+Revision f7583868. Full account in td121-core-experiments.md, TD-176.
+Clean GNOME Remote Desktop 0/3 manual, 2/2 automatic Space. TD-218
+tracks launcher duplication, separated with a single IBus activation.
+Machine-readable evidence ~/.cache/lay/development/td176-20261219/verified.json.
+No new trigger owner, desktop changes, install or publication.
+
+TD-177 preflight input: ~/.cache/lay/development/td177-20261219/
+{base,pilot}-verified.json. On 31e66ae3, Chrome HTML input search,
+six failures after successful TAB02. Native count 11, caret 16, actual
+DOM text complete. Earlier field and first-word controls 8/8. Preserve
+KDE composition elsewhere. TD-178–182 baseline in the same receipt.
+The XRDP reports from GTK/Qt include incomplete coverage warnings.
+Use a matched FINISHED marker and confirm identities separately.
+
 ## 2026-12-19 · TD-175 partial, next TD-176
 
 Branch codex/session-recovery-172-20261215. Base 5e662211. Mini private

@@ -6780,3 +6780,42 @@ TD-175 follow-up on the same baseline. Inspection of e2-direct and e2-menu (bca9
 TD-175. F 0d18fc8a restored suffix geometry and focus withdrawal. Installed client 3/3 text, VIS01 failed on the inverse prefix. Newer client 1/3 text. First-letter delivery failed before the engine on one stock launch. See tech_debt/wezterm-native-preedit-followup-2026-10-26.md and /home/ubu/.cache/lay/development/td175-20261219/f1-verified.json. G addresses the second review (8/10) inside the original display scope. No change to authority or client configuration.
 
 TD-175 G 31e66ae3. 14/14 active-word, two geometry cases, 3723/3723 fresh. On Mini Plasma XRDP the installed client passed the three text cases and showed 15/15 suffixes, median 22.326 ms for seven signal receipts. VIS01 still failed on eight inverse prefixes. A cold start missed the engine on F. Newer client 0/3 both before and after. No authority change, physical acceptance, installation or publication. See tech_debt/wezterm-native-preedit-followup-2026-10-26.md and /home/ubu/.cache/lay/development/td175-20261219/g1-verified.json.
+
+## TD-176 GNOME Remote Desktop
+
+December 19. Revision f7583868, IME 31e66ae3, daemon 8b599ac1,
+Mini, private PID, mount and network namespaces, private D-Bus, GTK3,
+GNOME Shell 50.1 Wayland, headless Remote Desktop and FreeRDP. Both
+client and Shell agreed on focus. Service name matched the test server
+PID. No installed session, clipboard, keymap or application changes.
+
+- The original launcher started its own engine alongside activation
+  from IBus. In ready-{ibus,wayland,ds} the processes differed and the
+  session bus endpoint reported Focused=false. All three diagnostics
+  were denied. Waiting for the IBus factory did not remove the race.
+  This invalidates an inference about normal installs. See TD-218.
+- With only IBus activation the focused PID and bridge PID matched.
+  clean-{ibus,wayland} recorded two left Shift presses and releases
+  in GTK3 after ghbdtn. The text stayed ghbdtn, US. Plain Space then
+  produced привет with one trailing space and RU in both. The held
+  letter was in preedit, so committed case is not certified.
+  clean-ds delivered two literal spaces with automation off. 0/3
+  manual commands. No physical keyboard test.
+- Independent auto-{ibus,wayland,ds} controls reached ManualToggleV3
+  in the same engine. Each returned 0x03, DelegateExactImeTail.
+  The command alone does not perform the delegated mutation.
+- Map: startup_runtime.rs → maintain_input_devices sees no evdev
+  keyboard. ibus_interface.rs → observe_daemon_owned_legacy_shift
+  sees the key with no command authority. manual_toggle.rs → as_v3,
+  trigger_dispatch.rs → run_exact_ime_tail_replay requires an active
+  grab. exact_ime_tail_replay.rs rejects missing isolation or uinput.
+  Both are absent. An observation adapter alone cannot close this gap.
+  C04/C05 and AGENTS protected Double Shift explicitly exclude local
+  pair recognition, blind replay or sequential GTK deletion. A new
+  authorization for a supported isolated GNOME delivery contract would
+  be required before changing that constraint. No such bypass made.
+- Evidence: /home/ubu/.cache/lay/development/td176-20261219/verified.json, matching input checksums
+  and derived fixtures. Worker /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td176.
+  The initial setpriv failure and GTK icon-loader abort were setup
+  errors. A private mount namespace and undecorated test window kept
+  the actual entry, route and native input intact.
