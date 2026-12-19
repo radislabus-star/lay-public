@@ -7199,3 +7199,37 @@ private profiles. A fresh comparison is necessary for profile changes.
   The full manual gesture did not work. The native GTK B field had ф
   before and after the pair, A showed п on return. No held keys.
   No acceptance on a physical compositor or real keyboard.
+
+### TD-194–196 · private Kitty on Plasma X11
+
+Base 17cf1703, IME 8134a8d8, Mini QA, /usr/bin/kitty 0.45.0, Bash read -er
+captured text without shell execution. Evidence directory
+~/.cache/lay/development/td194-20261219 (pending-verified.json, title-verified.json,
+editor-verified.json, 195-{rus,eng}ready.py and title.png).
+
+* TD-194. Whole-token projection in src/manual_toggle.rs::plan_manual_toggle
+  yields цусрфе-у and еудупкфь-ом. Both whole-word controls, кто-то
+  and привет, passed. A suffix-only feature is still deferred.
+* TD-195. First launch attempts never reached the editor. In a private
+  child, kitten ask failed opening /dev/tty with ENOENT. The terminal
+  fixture already has a new devpts instance. Supply only the controlling
+  tty alias in that private namespace, with no inherited controlling TTY.
+  The original Ctrl+Shift+Alt+T now works from English. Verify an actual
+  kitten ask, clear the prefilled title in EN, then set the typing
+  language. Reopen after Return and read its exact --default argument.
+  The abc control round-tripped. With fragments disabled in the private
+  profile the two independent receipts were привет + six U+007F + ghbdtn
+  and ghbdtn + six U+007F + привет. With fragments on, the initial
+  automatic correction also appended literal DEL. A terminal_erase_commit
+  dispatch receipt is not a content receipt. Bash interprets DEL, this
+  editor stores it. The C04 single-frame rule forbids trying a second
+  writer or global key injection to compensate. No changes to Kitty.
+* TD-196. Visible question controls came from private Bash. A plain y
+  had the same outube suffix before and after the two English questions.
+  The Russian answer д displayed альше. All five captured answers were
+  exact. No prompt side channel or one-letter filter added.
+
+TD-197 and TD-198 remain deferred feature work. Neither cosmic-session
+nor flatpak is on PATH on the two machines checked. TD-199 conflicts
+with two existing gestures, TD-200 remains explicitly deferred until
+last. No packaging, alternate gestures or editor integration in this step.

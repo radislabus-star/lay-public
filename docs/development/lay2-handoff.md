@@ -1,3 +1,10 @@
+## 2026-12-19 · TD-194–200 · terminal distinctions
+
+Base 17cf1703. Private Kitty editor stores DEL literally in both directions.
+See TD-194–196 in td121-core-experiments.md. Preserve C04. Deferred
+features keep their original decision requirements. Next TD-203 and
+TD-204, then TD-212 onwards. No installation or release.
+
 ## 2026-12-19 · TD-186–193 · private Mini
 
 Base 64de13a6. Firefox first recorded pair inverse fixed after an empty

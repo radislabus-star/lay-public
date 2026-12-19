@@ -4762,3 +4762,11 @@ or forward authority is granted. No new writer. Mini private results
 and baseline are in [TD-186 C](../development/td121-core-experiments.md#td-186-c--plasma-x11-xrdp).
 A repeat after undo is a separate failure, TD-224. Chrome refuses the
 original replacement earlier. No change to a working install.
+
+### 19 December · TD-195 editor capability
+
+The private Kitty title editor stored all DEL bytes literally in both
+directions. Ordinary Bash controls passed. Keep the one-frame C04
+contract while distinguishing terminal and interactive editor semantics.
+[Scope, facts and private receipts](../development/td121-core-experiments.md#td-194196--private-kitty-on-plasma-x11).
+No runtime authority or installed process changed.
