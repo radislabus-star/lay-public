@@ -1,3 +1,21 @@
+## 2026-12-19 · TD-175 partial, next TD-176
+
+Branch codex/session-recovery-172-20261215. Base 5e662211. Mini private
+engine 31e66ae3. Stable 1.0.173 unchanged. No push, install or publication.
+Map: hint_view.rs point → kde/native_document/wezterm/presentation.rs
+single-pane projection → same revision hint signal + focus cancellation.
+Do not repeat the appearance probes unchanged. See the TD-175 card,
+g1-verified.json, f1-verified.json and b0-verified.json in
+~/.cache/lay/development/td175-20261219/. Scope, graph, 3723/3723 PASS.
+Two reviews 7/10, 8/10. G fixed withdrawal, overlap and stale cell risks.
+3/3 stock text, 15/15 suffixes, 8 inverse prefixes FAIL. Cold and color
+open. TD-216 nested XWayland. TD-217 newer WezTerm gestures 0/3 on both
+engines. Next TD-176 to TD-182 in order, then all remaining by number.
+TD-176 private GNOME, FreeRDP to headless GNOME 50.1, base3, rpc1,
+route on Mini tools-1219/td176. Two live test IMEs with different bus
+and field PIDs in route-ibus. Separate that before examining gesture
+delivery. User installations and active sessions untouched.
+
 ## 2026-12-19 · TD-174 · Firefox DS05
 
 Branch codex/session-recovery-172-20261215 base 6231939a

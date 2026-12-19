@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797641535.0,
-    "ast_hash": "ecef3daad380a7729b94325bc45eecd2",
+    "mtime": 1797645683.0,
+    "ast_hash": "0d899b4db8de14574946ac256b418e4d",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797642633.0,
-    "ast_hash": "f67f86d1bb726a61657843f661ed0b42",
+    "mtime": 1797644866.0,
+    "ast_hash": "941dab52c29152fbb942f1209f049e8d",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1797631774.3175037,
-    "ast_hash": "fbe1fce6d70c351ac1a4618762b2459c",
+    "mtime": 1797644578.0,
+    "ast_hash": "9ea9159b04d73d151301f706a4e68385",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1797631773.8895013,
-    "ast_hash": "ef8cad426e2cc058b9480f6321d8284a",
+    "mtime": 1797644432.0,
+    "ast_hash": "517049608c756acb32bfe84c5e76d823",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797641462.0,
-    "ast_hash": "aa2fa1ea9d620876c07a0404a8da5cd5",
+    "mtime": 1797645503.0,
+    "ast_hash": "b191a133c3cd990e9086137aabdc0d7c",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797642633.0,
-    "ast_hash": "e1a961187c7596e3cdcbc8e84d72c283",
+    "mtime": 1797645503.0,
+    "ast_hash": "3963e9564b5b53335ba83075f103206a",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797634022.392606,
-    "ast_hash": "d763eea592b950e9281574dcf4229cf3",
+    "mtime": 1797643803.0,
+    "ast_hash": "a8bb55c745c7bf58288d13204c618923",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -7990,8 +7990,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/hint_view.rs": {
-    "mtime": 1797629353.8087568,
-    "ast_hash": "5ebf915d0c18dee4be8e2ce995cd2130",
+    "mtime": 1797646586.0,
+    "ast_hash": "f4aac8d5a665440e123e93ab0691ba7c",
     "semantic_hash": ""
   },
   "docs/architecture/ime-inline-hint-preflight-2026-10-20.md": {
@@ -8655,8 +8655,8 @@
     "semantic_hash": ""
   },
   "tech_debt/wezterm-native-preedit-followup-2026-10-26.md": {
-    "mtime": 1797629353.8653233,
-    "ast_hash": "b9561f50c8dc8f4f604167af41c1180b",
+    "mtime": 1797645933.0,
+    "ast_hash": "eb58672f9a9abef3bceae03f21b246ee",
     "semantic_hash": ""
   },
   "tech_debt/evidence/release-1.0.101-native.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797642327.0,
-    "ast_hash": "93657e977879d18c8e2ab98a136461ad",
+    "mtime": 1797646110.0,
+    "ast_hash": "968aabbaf43a4346faeb5e09996699ca",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797631931.4728587,
-    "ast_hash": "f36d30153739e83b721f1148f26459fd",
+    "mtime": 1797646102.0,
+    "ast_hash": "af27fc3bd413b1a82acb73d5eee443cf",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {
@@ -11015,13 +11015,13 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs": {
-    "mtime": 1797629353.810234,
-    "ast_hash": "a123f503680b7881768e0061e207dc66",
+    "mtime": 1797645544.0,
+    "ast_hash": "0483c5374878d5b812e0ba85930ca13c",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs": {
-    "mtime": 1797629353.810234,
-    "ast_hash": "433b0043d5b5c6ec2ea36748223b64a9",
+    "mtime": 1797646586.0,
+    "ast_hash": "579d8cc5bdc1de562a411c3c2e49fd2e",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-16-pending-space-release.json": {
@@ -11252,6 +11252,16 @@
   "docs/architecture/decisions/2026-12-19-firefox-layout-return.json": {
     "mtime": 1797642327.0,
     "ast_hash": "e124031fc477709954868c5e8d7b7515",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-wezterm-xim-suffix.json": {
+    "mtime": 1797646579.0,
+    "ast_hash": "d8619478927564611ca19d665e3122df",
+    "semantic_hash": ""
+  },
+  "src/bin/lay_ibus_engine/kde/native_document/wezterm/presentation.rs": {
+    "mtime": 1797646586.0,
+    "ast_hash": "e621e84bcf136ac2ce2d635a297ebf28",
     "semantic_hash": ""
   }
 }

@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3685,
+    "correctness": 3687,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 517,
-    "target": 3261
+    "target": 3263
   },
   "package_fixtures": [
     {
@@ -25632,6 +25632,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_frame_is_bounded_by_the_verified_edit_and_preserves_the_delimiter",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_hint_point_is_not_a_cursor_cell_or_permission_to_edit",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_hint_uses_the_lower_left_point_and_only_fully_visible_cells",
       "target": "bin:lay-ibus-engine"
     },
     {

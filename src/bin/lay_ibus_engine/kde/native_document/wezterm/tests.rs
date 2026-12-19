@@ -195,3 +195,103 @@ fn xim_expired_manual_observation_cannot_delegate_or_survive_the_gesture() {
         previous_path
     );
 }
+
+#[test]
+fn xim_hint_uses_the_lower_left_point_and_only_fully_visible_cells() {
+    use super::presentation::{cells, suffix_rect};
+    let mut v = pane();
+    v[0]["cursor_x"] = 5.into();
+    v[0]["cursor_y"] = 3.into();
+    v[0]["size"]["pixel_width"] = 800.into();
+    v[0]["size"]["pixel_height"] = 528.into();
+    let surface = [102, 106, 820, 583];
+    let rect = |v: &serde_json::Value, typed: &str, suffix: &str| {
+        suffix_rect(v, surface, [162, 238], cells(typed)?, cells(suffix)?)
+    };
+    assert_eq!(rect(&v, "п", "ривет"), Some([172, 216, 10, 22]));
+    assert_eq!(rect(&v, "пров", "ерка"), Some([202, 216, 10, 22]));
+    assert_eq!(
+        suffix_rect(&v, [242, 106, 820, 583], [162, 238], 1, 1),
+        None
+    );
+    assert_eq!(
+        suffix_rect(&v, [102, 201, 820, 583], [162, 238], 1, 1),
+        None
+    );
+    for bad in ["", "a b", "a\n", "🙂", "е\u{301}"] {
+        assert_eq!(rect(&v, bad, "ет"), None);
+        assert_eq!(rect(&v, "пр", bad), None);
+    }
+    assert_eq!(rect(&serde_json::json!([v[0], v[0]]), "п", "р"), None);
+    assert_eq!(suffix_rect(&v, surface, [i32::MAX, 238], 1, 1), None);
+    for (field, val) in [
+        ("rows", 0),
+        ("pixel_width", 801),
+        ("pixel_height", 0),
+        ("pixel_height", 527),
+        ("pixel_width", 800000),
+    ] {
+        let mut bad = v.clone();
+        bad[0]["size"][field] = val.into();
+        assert_eq!(rect(&bad, "п", "р"), None);
+    }
+    for (field, n) in [
+        ("cursor_x", 4),
+        ("cursor_x", 6),
+        ("cursor_y", 2),
+        ("cursor_y", 4),
+    ] {
+        let mut stale = v.clone();
+        stale[0][field] = n.into();
+        assert_eq!(rect(&stale, "пров", "ерка"), None);
+    }
+    v[0]["cursor_x"] = 12.into();
+    assert_eq!(rect(&v, "п", "р"), None);
+    assert_eq!(
+        suffix_rect(&v, surface, [232, 238], 4, 4),
+        Some([272, 216, 10, 22])
+    );
+    v[0]["cursor_x"] = 78.into();
+    assert_eq!(rect(&v, "п", "р"), None);
+    assert_eq!(
+        suffix_rect(&v, surface, [892, 238], 1, 1),
+        Some([902, 216, 10, 22])
+    );
+    assert_eq!(suffix_rect(&v, surface, [892, 238], 1, 2), None);
+    v[0]["cursor_x"] = 5.into();
+    v[0]["is_active"] = false.into();
+    assert_eq!(rect(&v, "п", "р"), None);
+}
+#[test]
+fn xim_hint_point_is_not_a_cursor_cell_or_permission_to_edit() {
+    use lay::desktop::LayoutBackend;
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    engine.config.layout_backend = LayoutBackend::Kde.label().into();
+    engine.client_context.native_document_binding = None;
+    engine.remember_hint_geometry(162, 238, 0, 0);
+    assert_eq!(engine.kde_xim_hint_point(), Some([162, 238]));
+    assert_eq!(engine.current_cursor_rect(), None);
+    assert_eq!(engine.current_hint_rect(), None);
+    assert!(!engine.has_manual_terminal_line());
+    engine.client_context.focus_serial += 1;
+    assert_eq!(engine.kde_xim_hint_point(), None);
+    for [x, y, w, h] in [
+        [0, 0, 0, 0],
+        [162, 238, 1, 0],
+        [i32::MIN, 238, 0, 0],
+        [162, 238, 0, 23],
+    ] {
+        engine.remember_hint_geometry(x, y, w, h);
+        assert_eq!(engine.kde_xim_hint_point(), None);
+    }
+    engine.remember_hint_geometry(162, 238, 0, 0);
+    assert!(engine
+        .context_admission
+        .as_ref()
+        .unwrap()
+        .revoke_current_owner(engine.context_owner.as_ref().unwrap()));
+    assert_eq!(engine.kde_xim_hint_point(), None);
+    engine.config.layout_backend = LayoutBackend::Gnome.label().into();
+    engine.remember_hint_geometry(162, 238, 0, 0);
+    assert!(engine.client_context.hint_cursor_geometry.is_none());
+}

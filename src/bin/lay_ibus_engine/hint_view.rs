@@ -42,6 +42,8 @@ pub(crate) struct HintViewBus {
     frame: HintViewFrame,
     revision: u64,
     publication_failed: bool,
+    // At most one observation. Dropping the current frame cancels its task.
+    xim: Option<std::sync::Arc<zbus::Task<()>>>,
 }
 
 impl HintViewBus {
@@ -60,6 +62,7 @@ impl HintViewBus {
             },
             revision: 0,
             publication_failed: false,
+            xim: None,
         }
     }
 
@@ -69,6 +72,20 @@ impl HintViewBus {
 }
 
 impl HintViewFrame {
+    // A withdrawn XIM spot can have the same empty rect as a pending read.
+    fn refresh_xim(
+        &self,
+        active: Option<&str>,
+        owner: &str,
+        requested: bool,
+        pending: bool,
+    ) -> bool {
+        (requested || pending)
+            && active == Some(owner)
+            && self.owner == owner
+            && !self.text.is_empty()
+    }
+
     #[cfg(test)]
     fn replace(
         &mut self,
@@ -127,6 +144,50 @@ impl HintViewFrame {
     }
 }
 
+// A delayed read or focus notification may update only its own revision.
+// The existing frame still owns all text, stream and field identity.
+async fn set_xim_rect(
+    state: &std::sync::Weak<std::sync::Mutex<crate::protocol::SharedState>>,
+    expected: u64,
+    rect: Option<[i32; 4]>,
+) -> Option<u64> {
+    let (connection, payload, revision) = {
+        let shared = state.upgrade()?;
+        let mut shared = shared.lock().ok()?;
+        let active = shared.active_path.clone();
+        let view = shared.hint_view.as_mut()?;
+        if view.revision != expected
+            || view.frame.text.is_empty()
+            || (rect.is_some() && active.as_deref() != Some(&view.frame.owner))
+        {
+            return None;
+        }
+        view.frame.rect = rect;
+        view.frame.monospace = rect.is_some();
+        view.revision = view.revision.saturating_add(1);
+        view.frame.revision = view.revision.to_string();
+        (view.connection.clone(), view.snapshot(), view.revision)
+    };
+    let failed = connection
+        .emit_signal(
+            None::<&str>,
+            BUS_PATH,
+            BUS_NAME,
+            "InlineHintV1",
+            &(payload,),
+        )
+        .await
+        .is_err();
+    let shared = state.upgrade()?;
+    let mut shared = shared.lock().ok()?;
+    let view = shared.hint_view.as_mut()?;
+    if view.revision != revision {
+        return None;
+    }
+    view.publication_failed = failed;
+    Some(revision)
+}
+
 impl LayIbusEngine {
     pub(crate) async fn prepare_inline_terminal_hint(
         &mut self,
@@ -154,7 +215,13 @@ impl LayIbusEngine {
     }
 
     pub(crate) fn remember_hint_geometry(&mut self, x: i32, y: i32, width: i32, height: i32) {
-        self.client_context.hint_cursor_geometry = (height > 0
+        // XIM may give only the lower-left point. Keep it attached to the
+        // existing activation, never expose it as a valid cursor rectangle.
+        let point = width == 0
+            && height == 0
+            && (x, y) != (0, 0)
+            && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde;
+        self.client_context.hint_cursor_geometry = ((height > 0 || point)
             && height <= 512
             && (0..=4096).contains(&width)
             && x.abs_diff(0) <= 100_000
@@ -181,6 +248,17 @@ impl LayIbusEngine {
     }
 
     pub(crate) fn current_cursor_rect(&self) -> Option<[i32; 4]> {
+        self.active_hint_geometry().filter(|rect| rect[3] > 0)
+    }
+
+    pub(crate) fn kde_xim_hint_point(&self) -> Option<[i32; 2]> {
+        match self.active_hint_geometry()? {
+            [x, y, 0, 0] if self.live_context_token().is_some() => Some([x, y]),
+            _ => None,
+        }
+    }
+
+    fn active_hint_geometry(&self) -> Option<[i32; 4]> {
         let geometry = self.client_context.hint_cursor_geometry.as_ref()?;
         if geometry.focus_serial != self.client_context.focus_serial {
             return None;
@@ -251,6 +329,12 @@ impl LayIbusEngine {
             }
         };
         let monospace = self.has_proven_terminal_input();
+        let projection = if rect.is_none() && !text.is_empty() {
+            self.kde_xim_hint_point()
+                .and_then(|point| self.kde_wezterm_projection(point, &text))
+        } else {
+            None
+        };
         let (connection, payload, revision) = {
             let mut state = self.shared.lock().expect("lay ime state poisoned");
             let active = state.active_path.clone();
@@ -264,9 +348,16 @@ impl LayIbusEngine {
                 false,
                 suffix_style,
             );
-            if !changed && !view.publication_failed {
+            let refresh_point = view.frame.refresh_xim(
+                active.as_deref(),
+                &self.path,
+                projection.is_some(),
+                view.xim.is_some(),
+            );
+            if !changed && !view.publication_failed && !refresh_point {
                 return Some(Ok(()));
             }
+            view.xim = None;
             view.revision = view.revision.saturating_add(1);
             view.frame.revision = view.revision.to_string();
             (view.connection.clone(), view.snapshot(), view.revision)
@@ -294,6 +385,25 @@ impl LayIbusEngine {
         {
             if view.revision == revision {
                 view.publication_failed = result.is_err();
+                if let Some(projection) = projection.filter(|_| result.is_ok()) {
+                    let state = std::sync::Arc::downgrade(&self.shared);
+                    let task = connection.executor().spawn(
+                        async move {
+                            let Some(frame) = projection.await else {
+                                return;
+                            };
+                            let Some(shown) =
+                                set_xim_rect(&state, revision, Some(frame.rect)).await
+                            else {
+                                return;
+                            };
+                            frame.invalidated().await;
+                            set_xim_rect(&state, shown, None).await;
+                        },
+                        "lay-xim-suffix",
+                    );
+                    view.xim = Some(std::sync::Arc::new(task));
+                }
             }
         }
         Some(result)
@@ -415,6 +525,12 @@ mod tests {
     fn projection_is_bounded_and_geometry_is_not_fabricated() {
         let mut frame = HintViewFrame::default();
         assert!(frame.replace(Some("a"), "a", "роверка".into(), None, false, false));
+        assert!(frame.refresh_xim(Some("a"), "a", true, false));
+        assert!(!frame.replace(Some("a"), "a", "роверка".into(), None, false, false));
+        assert!(frame.refresh_xim(Some("a"), "a", false, true));
+        assert!(!frame.refresh_xim(Some("b"), "a", false, true));
+        assert!(!frame.refresh_xim(Some("b"), "b", true, true));
+        assert!(!frame.refresh_xim(Some("a"), "a", false, false));
         assert_eq!(frame.rect, None);
         assert!(frame.replace(
             Some("a"),

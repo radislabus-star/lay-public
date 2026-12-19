@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+#[path = "wezterm/presentation.rs"]
+mod presentation;
+
 #[cfg(test)]
 #[path = "wezterm/tests.rs"]
 mod tests;
@@ -228,13 +231,18 @@ fn read_pane(socket: &Path, until: Instant) -> Option<Pane> {
     Pane::read(&serde_json::from_slice(&info).ok()?)
 }
 
-fn observe(gui: u32, old: &str, until: Instant, final_read: bool) -> Option<Line> {
+fn gui_socket(gui: u32) -> Option<PathBuf> {
     let socket =
         PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(format!("wezterm/gui-sock-{gui}"));
     let meta = fs::symlink_metadata(&socket).ok()?;
     if !meta.file_type().is_socket() || meta.uid() != fs::metadata("/proc/self").ok()?.uid() {
         return None;
     }
+    Some(socket)
+}
+
+fn observe(gui: u32, old: &str, until: Instant, final_read: bool) -> Option<Line> {
+    let socket = gui_socket(gui)?;
     let pane = read_pane(&socket, until)?;
     let shell = foreground_bash(gui, &pane.tty)?;
     let y = pane.y.to_string();
