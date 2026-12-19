@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.173`
+- `1.0.174`
+
+1.0.174 improves Double Shift after autocorrection, Tab and input method changes in Firefox and Chrome on Plasma. It also improves empty field detection on GNOME and Plasma, checks matching model files before installation and updates WezTerm completion handling.
 
 1.0.173 preserves short English words and technical abbreviations during layout correction, improves Double Shift after Space and Tab on Plasma, and keeps pending updates tied to their desktop session.
 

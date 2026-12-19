@@ -1,14 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ea3b56ef434fca38f07d052375d536d6548d0948",
+  "base": "1e38f7ebb6e4c98f84ef1e613dcfe54e7c0748be",
   "components": [
-    "kde-common"
+    "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
-    "src/bin/lay_ibus_engine/context_admission.rs",
-    "src/bin/lay_ibus_engine/server.rs"
+    "extension/lay@radislabus-star.github.io/tray_support.js"
   ],
-  "decision": "docs/architecture/decisions/2026-12-19-plasma-xrdp-adjacent-profile-requests.json"
+  "decision": "docs/architecture/decisions/2026-12-19-release-174.json"
 }

@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/tray_support.js": {
-    "mtime": 1797629353.6990614,
-    "ast_hash": "5577580e318c180e2725c75c3341b01e",
+    "mtime": 1797713807.0,
+    "ast_hash": "0151f030918a2f8196c7262d37270245",
     "semantic_hash": ""
   },
   "install-extension.sh": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1797629353.1693194,
-    "ast_hash": "041d0546d3fa0dd8adcda3fcedd1852a",
+    "mtime": 1797713807.0,
+    "ast_hash": "9204b09574eb4d2a45e6669201b7711b",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797713471.0,
-    "ast_hash": "a30e77d939fbbc4e11e9c099b555ed67",
+    "mtime": 1797713560.0,
+    "ast_hash": "73df14b704a6f8179d1940347f7196fe",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797713437.0,
-    "ast_hash": "c4b845f3da743c02a377f00e6946686f",
+    "mtime": 1797713807.0,
+    "ast_hash": "42ed6568960edcbeeb51270e2aba4d7b",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797713437.0,
-    "ast_hash": "b629e7b458a518d5ada9a46c18d65338",
+    "mtime": 1797713807.0,
+    "ast_hash": "e1fa60e37b3ebe30b1d6d05244161c32",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797712354.0,
-    "ast_hash": "869887e31a0859b8cda2fe9445f9a42b",
+    "mtime": 1797713807.0,
+    "ast_hash": "f92884aa918df1f52a4ca1ca2c9c59ae",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11422,6 +11422,11 @@
   "docs/architecture/decisions/2026-12-19-plasma-xrdp-adjacent-profile-requests.json": {
     "mtime": 1797712354.0,
     "ast_hash": "7ce1c03ee28c09912e060ce7c610b6df",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-release-174.json": {
+    "mtime": 1797713807.0,
+    "ast_hash": "e90e89ad4891bc8036ddc31dfe3b48ee",
     "semantic_hash": ""
   }
 }

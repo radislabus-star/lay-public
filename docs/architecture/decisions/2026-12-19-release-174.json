@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "1e38f7ebb6e4c98f84ef1e613dcfe54e7c0748be",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-release-174.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "VERSIONING.md"
+  ],
+  "reason": "The first packaging check for 1.0.174 stopped at APP_VERSION in GNOME tray_support.js. Cargo and extension metadata already identify 1.0.174 but the About text and version read by D-Bus still identify 1.0.173. The incomplete build was never published.",
+  "decision": "Synchronize only the version and planned release date in tray_support.js with the Lay package and document the current source version. No change to menu behavior, events, IME delivery, desktop settings, runtime owner, tests or gates. Keep both review and source receipts of the earlier changes. In case of failure keep 1.0.173 stable and the current installation untouched.",
+  "alternatives": [
+    "Leaving the previous version string would produce incorrect tray and D-Bus reports.",
+    "Reloading the installed extension does not fix a mismatched release source."
+  ],
+  "verification": "Verify the version check, full cumulative source and installer gates, built executables, native scenarios, CI and updater discovery. Preserve failed receipts separately. No installation or tag before verification.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/release-174-20261219-yKVPYRmV"
+  },
+  "title": "Lay 1.0.174 version agreement"
+}
