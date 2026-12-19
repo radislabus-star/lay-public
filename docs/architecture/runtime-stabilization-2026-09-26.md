@@ -4736,3 +4736,13 @@ The default GTK IBus choice restored accepted-word Backspace in all
 nine isolated TAB03 controls. New opt-in launcher only. No change to
 other running applications, the session, the daemon or IME ownership.
 The remaining GNOME Text Editor and Zenity failures are distinct.
+
+
+## 2026-12-19 · TD-183–185 and TD-223 model evidence
+
+Mini, 7153be7c. The V9-bound V90 productive model pair restored the
+fixed offline score from 11/18 to 16/18 in private trials. A different
+lexical binary did not account for the difference. Compare by hash,
+not by filename. The native substitution and boundary failures remained.
+See [comparison](../development/td121-core-experiments.md#td-183-td-186-and-td-223--isolated-productive-package-comparison).
+No runtime authority or installed model changed.

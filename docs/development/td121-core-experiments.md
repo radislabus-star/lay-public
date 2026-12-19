@@ -6974,3 +6974,118 @@ and changed suite 3,723/3,723 passed. Rechecked the affected Python
 tests, architecture graph, field scope and canon after review.
 Final receipts are gtk-{adapter,graph,scope,canon}-final.log in the
 TD-181 evidence directory. No change to a running service.
+
+
+## TD-183, TD-186 and TD-223 · isolated productive package comparison
+
+Source 7153be7c. Mini's productive file has the v90 filename but the
+v64 digest 9fd8c950398f. With a warmed V9 (bf5a1619a890), the current
+test executable 590905ce5123 ran the unchanged 18 cases. Installed
+pair 11/18. The earlier lexical file alone also gave 11/18. A private
+copy using the V9-bound V90 pair 40fb6a9f0d92 and de7972c80448 gave
+16/18 plus 6/6 modal controls with either lexical file. Forcing the
+historical explicit locations preserved each result. A missing or
+unready socket is not evidence for this comparison.
+Native hypothesis after the prior, admitted, model and fresh reports
+in tools-1219/seq. If this binding explains the initial substitution
+or the boundary failure, a coherent copy should recover it while
+holding the same V9, selection, ON configuration and input driver.
+Use only checked immutable reference files without a learned history.
+Separate the no-refusal pair from a second typing after manual undo.
+Keep the unchanged composition, Tab, release, ownership and delivery.
+No working settings, models, services or installed executables changed.
+
+
+## TD-185 · separate the Ptyxis process from the shell
+
+The normal and standalone launch both retained IBUS_ENABLE_SYNC_MODE=0
+in the editor and dropped the first Return after DS01 and TAB01.
+The compatibility adapter passed both. Attempts defaults/defaultt
+removed the variable from the shell as well. Its existing startup
+assertion intentionally exited before the first prompt. Neither has a
+product verdict. In tools-1219/seq compare the same non-standalone
+command and unchanged shell variable 0 with only the parent's mode
+absent or explicit 1. Check /proc/<active pid>/environ and the original
+Bash assertion. Private X11 on Mini, 31e66ae3, same xrdp profile.
+Require the very first primary Return. Recover the exact effective
+environment before proposing a change to an existing menu.
+
+
+## TD-186 through TD-192 · first transition checks on the reviewed models
+
+Mini Plasma XRDP, 31e66ae3, same private Firefox and Chrome launchers,
+coherent-verified.json. Changing the model binding recovered five
+offline rows but no initial substitution or two-word result in these
+controls. Firefox first refusal for SPC03 was context_authority with
+the word start unknown after clearing a populated field. Chrome kept
+the input, verifier stage. Separate a first undo on an initially
+empty field from a later undo, and pause after the separator to check
+whether the second word was started before evidence could arrive. A
+failed first correction means undo is untested. Keep the driver, server,
+engine and all nine static model hashes pinned for this comparison.
+TD-187–192 and TD-162 compare the isolated precomputed frame to the
+actual field at Space. In particular test the physical keys for the dot
+and the leading punctuation, and the difference between an apply verdict
+and a retained alternative. Negative controls include URLs, punctuation
+and correct word forms. Diagnostics only. No configuration edits.
+
+
+## TD-183 and TD-184 · first correction and gesture evidence
+
+19 December, base 7153be7c, IME 31e66ae3 on private Plasma X11 XRDP.
+Receipts ~/.cache/lay/development/td183-20261219. The named prior,
+admitted, model, coherent, fresh and parent JSON summaries retain the
+raw log locations, hashes, analyzer warnings and individual steps.
+Terminal reports can warn about a missing browser end. Independently
+counted the FINISHED records, role, actual lines and gestures. No
+interpretation of an unknown trace as positive evidence.
+
+TD-183. All seven retained the substitution превет on Space. Even with
+the complete private set, spellingbind.trace shows привет in the typed
+L2 lattice as SuggestOnly, productive_v90_lattice_requires_common_l3.
+With the prefix привет the same observed substitution did receive a
+decision. The first loss in the context-free example is admission to
+automatic correction, not an expired Space wait or a missing candidate.
+Neither the Ready service alone nor enabling the feature restored it.
+
+The other probe првиет corrected in all seven initial trials. The old
+terminal sequence first reverted by hand, then typed again in the same
+profile. The subsequent first correction no longer applied, so the
+reported shift2 failure cannot establish a second-gesture defect.
+In independent profiles saw привет → првиет → привет and a Russian
+decoder in Firefox, Chrome, Kitty, Konsole, GNOME Terminal and the
+Ptyxis adapter. Checked the 12 terminal frames independently beside
+the end text. WezTerm produced Latin keys before the first gesture,
+see TD-175. Keep all original scores. Never substitute this result for
+the failed first correction. Maintain same-line before/between/after
+evidence and separate a new spelling after a rejection from two gestures.
+
+TD-184. The three Qt 6 widgets under the script host retained every
+letter in the nine pre-Space trials (1, 2 and 5 gestures). After Space
+all nine refused at the first gesture as in TD-180. KWrite committed
+text survived all three series, including intermediate results. No
+WeChat session was touched and no claim covers that client.
+
+TD-185. Confirmed the Bash environment through its startup assertion
+and the actual Ptyxis environment in /proc. Both untouched GTK defaults
+and explicit 1 gave an immediate primary Return on DS01 and TAB01
+(4/4). Standalone with 0 still failed both. The isolation helper from
+the repository passed both. No global session edits or menu acceptance.
+
+
+## TD-187–192 · field and offline comparison, source 7153be7c
+
+surface-verified.json, td187-{chrome,firefox}-surface.fields and the
+private *bind.trace files in ~/.cache/lay/development/td183-20261219.
+Mini XRDP. Firefox 16/22, Chrome 14/22, no blocked or skipped rows.
+The 44 rows are specific probes and are not the full browser matrix.
+Both retained настроки and услть despite context. Offline the targets
+are present. The former has l2_field_tie_requires_context, the latter
+productive_v90_lattice_requires_common_l3. Both retain correct words
+in all four positions and match all three aspect expectations.
+The new controls тыего and своего passed. This does not requalify the
+full historical negative set. Both refused drk.xb with or without the
+Cyrillic and Latin prefix. No candidate and the domain-shape guard in
+word_recognizer/technical.rs matches. Firefox handles the leading
+apostrophe and internal semicolon, Chrome neither. Neither converted
+the semicolon-leading example. Both retained the English controls.

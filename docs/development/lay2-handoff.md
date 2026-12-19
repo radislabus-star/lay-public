@@ -1,3 +1,13 @@
+## 2026-12-19 · TD-183–185 and initial TD-186–192 evidence
+
+Base 7153be7c, IME 31e66ae3, private Mini. TD-183 candidate retained
+without authority. TD-184 Qt controls only. TD-185 process mode confirmed.
+Use ~/.cache/lay/development/td183-20261219 and td121-core-experiments.md.
+TD-223 compares actual files in the Mini model directory, 11/18 vs
+16/18 in private coherent copy. Preserve the running install. Next
+TD-186 Firefox first undo after paired Space and Reset. The Chrome failure
+is earlier. The 44 probes for TD-187–192 are disjoint from SPC03.
+
 ## 2026-12-19 · TD-180–182 Mini controls and TD-183 follow-up
 
 See td121-core-experiments.md sections TD-180 and TD-182 recipient
