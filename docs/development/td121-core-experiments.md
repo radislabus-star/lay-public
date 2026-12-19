@@ -7689,3 +7689,41 @@ at t+2.577, the inserted space event arrives at t+4.805. Similarly a
 t+7.613 and the missing suffix event at t+9.829. Subscribing to the
 text stream alone does not establish a fresh field. No broader authority,
 guessed suffix, added timer or change to client input.
+
+## 2026-12-19 · zenity-empty-layout-xrdp · preflight 02833900
+
+TD-222 field integration. Private Plasma XRDP X11 on Mini. The 543fa7d4 actor recorded 18 accessible objects with one focused control and native_tree_limit before an empty Double Shift. Both empty attempts on td222-start-probe221 and td222-tree-split221 left RU selected, while held Shift and Space passed. The intervening 02833900 changes only Chrome spelling presentation. See tools-1219/seq and the stored profiles from TD-220.
+
+Classify the canonical GTK4 Zenity executable with the measured XRDP editors for empty-field metadata only. Retain the original deadline, visible traversal budget, required unique focused editable, privacy and two empty readings, exact PID and native window revalidation. Unknown executables, GNOME, compositor, service, trigger, terminal, text reads, verifier and output paths stay unchanged. Possible regression is admission of a similarly named program or hidden entry. Remove just this executable classification and its tests to roll back.
+
+Check the existing synthetic 18-node bus control, ambiguous entries, large trees, noncanonical lookalikes and a real private Zenity startup. Run both directions, physical decoder probes, held Shift and Space, then three Tab control cases and adjacent GtkEntry. This edit cannot reach the Chrome or Firefox executables. No browser matrix for this path. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json`.
+
+### TD-222 · Zenity · results on Mini
+
+With the previous private engine 543fa7d4, td222-tree-split221 recorded one
+focused editable text box at node 18, native_tree_limit, two failed DS01
+checks and 2/4 total. The same extended bus test failed on that limit
+before the executable was admitted. It passed after the change. The
+active-word lane passed 14/14 before and after. On 02833900 plus the
+declared change, check-iw58gt68 executed 3,726 tests with no failures
+and no reuse. The source and graph checks passed.
+
+Private release-profile engine 7b7bcd26 on Plasma X11 XRDP, td222-tree-a222.
+The tree still contained 18 objects and one focused editable text box.
+Both initial and later empty gestures went RU → US → RU. The same physical
+key committed z then я in each round and each erase left an empty field.
+Held Shift gave П and Space committed привет with its separator, 4/4.
+Independent review 9/10. The live tree addresses the difference between
+the flat mock and GTK ancestry. No inference about the numeric role from
+the localized role name. No changes to the common observer, verifier or
+executor. No installation or claim for other sessions.
+
+The adjacent records td181-zenity-a222 and td181-entry-a222 each passed
+6/6. The three private actors have explicit FINISHED counts 4, 6, 6
+matching their declared sequences and individual field rows. The generic
+browser analyzer reports missing END and cannot classify these GTK traces.
+These are private client checks only. Evidence and engine hashes in
+/home/ubu/.cache/lay/development/td222-20261219-mmpuBvts/{evidence,native}. Raw private logs on Mini under
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/../refresh-<actor>-tray.log.
+For TD-223 a separate private dry run accepted all six input sets including
+the four known mismatches. See td222/red223.log on the same worker.

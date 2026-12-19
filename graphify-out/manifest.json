@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797681125.0,
-    "ast_hash": "381c5366c86d689d8be1ed1f46cbea3c",
+    "mtime": 1797682425.0,
+    "ast_hash": "588dead79fd2dfbca0d0fc11863b6bc8",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797679664.0,
-    "ast_hash": "b6aedac2ecb626e9bc75c1329c86a3b9",
+    "mtime": 1797682235.0,
+    "ast_hash": "8ea8662474a3f339bd9c8309f8f2630b",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797682178.0,
-    "ast_hash": "b08d56debcde6dd58367aa1b9b998d24",
+    "mtime": 1797683138.0,
+    "ast_hash": "3a81228ea464f2db995d9f6db6d21afd",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797682178.0,
-    "ast_hash": "b640ec231bc65dcb14ab544fc8accbdc",
+    "mtime": 1797683138.0,
+    "ast_hash": "28cda181bed7f9f3dcc91b45481f634b",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797679817.0,
-    "ast_hash": "2d091d74a5c53edbd1f28f20f4e54234",
+    "mtime": 1797682235.0,
+    "ast_hash": "58597111466fc2286f581eec9974fa1f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8220,8 +8220,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": {
-    "mtime": 1797649617.910689,
-    "ast_hash": "c2929e198272415d2659279d5bcb0b63",
+    "mtime": 1797682356.0,
+    "ast_hash": "598c480d43375a6c1bb2a4c17fb031aa",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-observation-budget.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797680959.0,
-    "ast_hash": "e962425ef89181f8042743779bb09c59",
+    "mtime": 1797682313.0,
+    "ast_hash": "2d0f939d2a9277e7baac8bd725a1fa2e",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -10840,8 +10840,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs": {
-    "mtime": 1797629353.8101883,
-    "ast_hash": "11b0406e36b2da8192a51d53ec37bdd4",
+    "mtime": 1797682356.0,
+    "ast_hash": "4dba70c25fdcc7f928283c0ed865e6dc",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-kde-terminal-layout-only.json": {
@@ -11367,6 +11367,11 @@
   "docs/architecture/decisions/2026-12-19-chrome-spelling-word-after-prefix.json": {
     "mtime": 1797680959.0,
     "ast_hash": "089540e36b2ced94e4f6d02ab5b173cb",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json": {
+    "mtime": 1797682313.0,
+    "ast_hash": "d2ccb5fad18c2e799076ae360dd9982b",
     "semantic_hash": ""
   }
 }

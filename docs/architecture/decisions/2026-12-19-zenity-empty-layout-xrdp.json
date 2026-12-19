@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "02833900c3914e87d531e98b87d93118f0686a3d",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
+  ],
+  "reason": "TD-222 field integration. Private Plasma XRDP X11 on Mini. The 543fa7d4 actor recorded 18 accessible objects with one focused control and native_tree_limit before an empty Double Shift. Both empty attempts on td222-start-probe221 and td222-tree-split221 left RU selected, while held Shift and Space passed. The intervening 02833900 changes only Chrome spelling presentation. See tools-1219/seq and the stored profiles from TD-220.",
+  "decision": "Classify the canonical GTK4 Zenity executable with the measured XRDP editors for empty-field metadata only. Retain the original deadline, visible traversal budget, required unique focused editable, privacy and two empty readings, exact PID and native window revalidation. Unknown executables, GNOME, compositor, service, trigger, terminal, text reads, verifier and output paths stay unchanged. Possible regression is admission of a similarly named program or hidden entry. Remove just this executable classification and its tests to roll back.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Check the existing synthetic 18-node bus control, ambiguous entries, large trees, noncanonical lookalikes and a real private Zenity startup. Run both directions, physical decoder probes, held Shift and Space, then three Tab control cases and adjacent GtkEntry. This edit cannot reach the Chrome or Firefox executables. No browser matrix for this path.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td222-20261219-mmpuBvts",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td222",
+    "previous": "../seq/td222-tree-split221.json"
+  }
+}

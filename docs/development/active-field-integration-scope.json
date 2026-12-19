@@ -1,12 +1,9 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "2b7e0230c0ab8f345e34792b169b16c01de3a4a4",
+  "base": "02833900c3914e87d531e98b87d93118f0686a3d",
   "components": [
-    "kde-chrome",
     "kde-common"
   ],
-  "shared_paths": [
-    "src/bin/lay_ibus_engine/tail_memory.rs"
-  ],
-  "decision": "docs/architecture/decisions/2026-12-19-chrome-spelling-word-after-prefix.json"
+  "shared_paths": [],
+  "decision": "docs/architecture/decisions/2026-12-19-zenity-empty-layout-xrdp.json"
 }

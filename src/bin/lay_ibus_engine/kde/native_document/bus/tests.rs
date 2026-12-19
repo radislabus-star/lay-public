@@ -285,8 +285,17 @@ fn layout_metadata_selects_one_owned_field_without_document_reads() {
             .unwrap();
         let discover =
             || empty_layout::focused(&client, &identity.owner, &identity.application, false);
+        // The real GTK4 confirmation entry has 18 nodes including the root.
+        let zenity = empty_layout::visible_editor_executable("/usr/bin/zenity".as_ref());
+        for path in [
+            "/tmp/zenity",
+            "/usr/bin/zenity-helper",
+            "/usr/bin/zenity (deleted)",
+        ] {
+            assert!(!empty_layout::visible_editor_executable(path.as_ref()));
+        }
         let editor =
-            || empty_layout::focused(&client, &identity.owner, &identity.application, true);
+            || empty_layout::focused(&client, &identity.owner, &identity.application, zenity);
         root.lock().unwrap().children = vec![child.clone()];
         assert_eq!(discover().await.unwrap(), identity.field);
         for children in [

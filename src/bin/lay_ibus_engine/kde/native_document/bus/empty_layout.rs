@@ -82,12 +82,17 @@ pub(super) fn state_bits(reply: &super::Message) -> NativeResult<Vec<u32>> {
 pub(super) fn visible_editor(pid: u32) -> bool {
     std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
         && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
-        && std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| {
-            matches!(
-                exe.to_str(),
-                Some("/usr/bin/kwrite" | "/usr/bin/kate" | "/usr/bin/gnome-text-editor")
-            )
-        })
+        && std::fs::read_link(format!("/proc/{pid}/exe"))
+            .is_ok_and(|exe| visible_editor_executable(&exe))
+}
+
+pub(super) fn visible_editor_executable(exe: &std::path::Path) -> bool {
+    matches!(
+        exe.to_str(),
+        Some(
+            "/usr/bin/kwrite" | "/usr/bin/kate" | "/usr/bin/gnome-text-editor" | "/usr/bin/zenity"
+        )
+    )
 }
 
 pub(super) async fn focused(
