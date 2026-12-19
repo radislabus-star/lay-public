@@ -7282,3 +7282,16 @@ A/B with actual compiled artifacts and dep-info for the same Mini build (final-a
 Review 8/10 → 10/10 on two remarks. A missing pair in an incomplete inventory previously produced zero freshly executed units instead of three on a second lookup (red3.log). Removed the exception, bound tests to canonical inventories and checked both direct consumers. Final 16/16 ReuseTests, 174 tooling checks, full manifest 44 targets, 3,724/3,724 fresh because the shared harness itself changed (c-analysis.log).
 
 Receipts in `/home/ubu/.cache/lay/development/td212-20261219`. The user sessions, installed bytes and published version were left untouched.
+
+## 2026-12-19 · TD-213 · base 46b4c656
+
+Task lookup matches the literal first column only and misses the three linked entries TD-160, TD-161 and TD-162. Scanning into the historical archive can also return superseded text.
+Read the active table only and accept the exact task number as plain text or one complete Markdown link in column one. Preserve the existing task summary, index and map checks.
+Reproduce unknown linked task, test inline links, plain rows, neighboring task IDs, unrelated mentions and archive-only rows. Check every current TD in the active table against the tool.
+Preflight [2026-12-19-active-task-register-links.json](../architecture/decisions/2026-12-19-active-task-register-links.json). Evidence /home/ubu/.cache/lay/development/td213-20261219.
+
+## 2026-12-19 · TD-213 · Read linked task IDs
+
+Before the change all three linked IDs were unknown (old-ab.log) and the regression selected an obsolete plain archive row (old.log). After the change every register row and section count matched the task and index operations (58/58, final-ab.py, final-ab.log). All five workflow tests passed including malformed links, prefixes and archive controls (final.log). Full changed gate 3,724 fresh on Mini (b-changed.log). Independent review 10/10.
+
+Receipts in `/home/ubu/.cache/lay/development/td213-20261219`. The user sessions, installed bytes and published version were left untouched.

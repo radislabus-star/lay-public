@@ -1,9 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "df2bd703a5b35ca6d1f1926a76c6a5dcd0618ad1",
+  "base": "46b4c6567e1e208b11c53e3cfd8ebf66daa14602",
   "components": [
     "tooling"
   ],
-  "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-19-test-target-manifest-evidence.json"
+  "shared_paths": [
+    "scripts/lay-work.py"
+  ],
+  "decision": "docs/architecture/decisions/2026-12-19-active-task-register-links.json"
 }

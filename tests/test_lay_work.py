@@ -85,6 +85,25 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(work.inspect_task("TD-171")["inspect_first"], ["Cargo.toml", "notes/file.md"])
         self.assertEqual(len(work.inspect_task("TD-171", index=True)), 2)
 
+    def test_exact_task_links_and_active_register_boundary(self):
+        self.put(work.REGISTER, (
+            "| TD-1600 | neighbor |\n"
+            "| TD-162 | see [TD-160](related.md) |\n"
+            "| [TD-160](160-task.md) | active |\n"
+            "| [TD-161](161-task.md) extra | malformed |\n"
+            "## Архив\n"
+            "| TD-160 | obsolete |\n"
+            "| TD-161 | obsolete |\n"
+            "| [TD-163](old.md) | obsolete |\n"
+        ))
+        self.assertEqual(work.inspect_task("TD-160")["register"],
+                         "| [TD-160](160-task.md) | active |")
+        self.assertEqual(work.inspect_task("TD-160", index=True), [])
+        self.assertIn("see [TD-160]", work.inspect_task("TD-162")["register"])
+        for task in ("TD-16", "TD-161", "TD-163"):
+            with self.subTest(task=task), self.assertRaisesRegex(ValueError, "unknown task"):
+                work.inspect_task(task)
+
     def test_patch_includes_new_files(self):
         self.put("new file.py", "sample_change\n")
         code = ("import sys, runpy, pathlib; sys.path.insert(0,sys.argv[1]); "

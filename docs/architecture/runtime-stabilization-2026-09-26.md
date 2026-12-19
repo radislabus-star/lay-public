@@ -4806,3 +4806,15 @@ Preflight [2026-12-19-test-target-manifest-evidence.json](decisions/2026-12-19-t
 
 Test evidence is scoped to the complete set of rows of the compiled target only after verifying the entire canonical pair, preserving all other checks. Full discovery and source gates passed. No runtime, delivery or release authority changed.
 Evidence in `/home/ubu/.cache/lay/development/td212-20261219`. See the TD-212 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-213 · base 46b4c656
+
+Task lookup matches the literal first column only and misses the three linked entries TD-160, TD-161 and TD-162. Scanning into the historical archive can also return superseded text.
+Read the active table only and accept the exact task number as plain text or one complete Markdown link in column one. Preserve the existing task summary, index and map checks.
+Reproduce unknown linked task, test inline links, plain rows, neighboring task IDs, unrelated mentions and archive-only rows. Check every current TD in the active table against the tool.
+Preflight [2026-12-19-active-task-register-links.json](decisions/2026-12-19-active-task-register-links.json). Evidence /home/ubu/.cache/lay/development/td213-20261219.
+
+## 2026-12-19 · TD-213 · Read linked task IDs
+
+Active register lookup now accepts the two used first-cell formats. All 58 IDs checked. Test execution, production and evidence authority are unchanged.
+Evidence in `/home/ubu/.cache/lay/development/td213-20261219`. See the TD-213 entry in docs/development/td121-core-experiments.md.

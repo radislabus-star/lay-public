@@ -84,7 +84,17 @@ def inspect_task(td, index=False):
     if not re.fullmatch(r"TD-[0-9]+", td):
         raise ValueError("use a TD number, e.g. TD-171")
     with (ROOT / REGISTER).open() as stream:
-        row = next((line.strip() for line in stream if line.startswith("| " + td + " |")), None)
+        row = None
+        for line in stream:
+            if line.strip() == "## Архив":
+                break
+            if not line.startswith("|"):
+                continue
+            cell, separator, _ = line[1:].partition("|")
+            cell = cell.strip()
+            if separator and (cell == td or re.fullmatch(rf"\[{td}\]\([^|()]+\)", cell)):
+                row = line.strip()
+                break
     if not row:
         raise ValueError("unknown task " + td)
     notes = sections(HANDOFF, td, 7)

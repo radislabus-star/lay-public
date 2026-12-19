@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797658159.0,
-    "ast_hash": "14c712db4f759d5301049d1ee104b135",
+    "mtime": 1797658887.0,
+    "ast_hash": "f9e17c8b7b0eecc9141e7864c5fd5f9f",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797658049.0,
-    "ast_hash": "a8babb90d539db60e10335b55984b02f",
+    "mtime": 1797659463.0,
+    "ast_hash": "581e1020898aac30f4fe0f73966d6e9a",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797658061.0,
-    "ast_hash": "c1e9534608d04a5a992874d31d5b27cd",
+    "mtime": 1797659475.0,
+    "ast_hash": "bc8c03ca7cd815dd866ecc99e6767335",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797658061.0,
-    "ast_hash": "86f9f1764393618a7da155a26350c292",
+    "mtime": 1797659475.0,
+    "ast_hash": "ce1823883b4647d0489d156a25e4790a",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797658049.0,
-    "ast_hash": "b9b063bc8c9a08435afc1eccfbb4d7f8",
+    "mtime": 1797659463.0,
+    "ast_hash": "4e4b337677b6002781b28a5a3bdd396a",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797658061.0,
-    "ast_hash": "5c6925e8441a4f0feb756a05df7c77bd",
+    "mtime": 1797659475.0,
+    "ast_hash": "c040b75df72495f0cb5ce5d7cfbda77a",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11200,8 +11200,8 @@
     "semantic_hash": ""
   },
   "scripts/lay-work.py": {
-    "mtime": 1797630380.5552368,
-    "ast_hash": "f9e85593b46cbceef27a9fc0f762f459",
+    "mtime": 1797659494.0,
+    "ast_hash": "dc7bd0efc96d19da83e742c460e8ab3e",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/xrdp.py": {
@@ -11230,8 +11230,8 @@
     "semantic_hash": ""
   },
   "tests/test_lay_work.py": {
-    "mtime": 1797630390.8003678,
-    "ast_hash": "7acd0ceb8783740b4de81af9677c9f62",
+    "mtime": 1797659479.0,
+    "ast_hash": "ed617291bd01db6f7b9f3c014425702c",
     "semantic_hash": ""
   },
   "tests/test_xrdp_diagnostics.py": {
@@ -11307,6 +11307,11 @@
   "docs/architecture/decisions/2026-12-19-test-target-manifest-evidence.json": {
     "mtime": 1797658061.0,
     "ast_hash": "d1eeb0e1621170ceeb8d645b2a2e4410",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-active-task-register-links.json": {
+    "mtime": 1797659475.0,
+    "ast_hash": "f3601731bf1deae987dc8b4bab7e05e9",
     "semantic_hash": ""
   }
 }

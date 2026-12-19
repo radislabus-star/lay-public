@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "46b4c6567e1e208b11c53e3cfd8ebf66daa14602",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-active-task-register-links.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "scripts/lay-work.py",
+    "tests/test_lay_work.py",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "Task lookup matches the literal first column only and misses the three linked entries TD-160, TD-161 and TD-162. Scanning into the historical archive can also return superseded text.",
+  "decision": "Read the active table only and accept the exact task number as plain text or one complete Markdown link in column one. Preserve the existing task summary, index and map checks.",
+  "alternatives": [
+    "Stripping all markup or searching a whole row can select an unrelated task.",
+    "Rewriting historical links would repeat the fault the next time a link is added."
+  ],
+  "verification": "Reproduce unknown linked task, test inline links, plain rows, neighboring task IDs, unrelated mentions and archive-only rows. Check every current TD in the active table against the tool.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td213-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td213",
+    "before": "The current register includes three linked TD first cells."
+  }
+}
