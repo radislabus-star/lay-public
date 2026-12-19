@@ -4863,3 +4863,15 @@ Evidence in `/home/ubu/.cache/lay/development/td216-20261219`. See the TD-216 en
 
 Scoped reread of the same pane, post-read cursor and content verification. The nightly X11 XRDP gesture scenarios went 0/3 to 3/3 twice. The injected changed cursor rejected before a manual write. Separate visual and cold-start defects retained.
 Evidence in `/home/ubu/.cache/lay/development/td217-20261219`. See the TD-217 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-218 · base bb98ca80
+
+Real isolated desktop IBus activation followed by a manual managed launch kept the original engine running and transferred both service names to the second process. First-ibus.log has 289 on :1.13 then 289 and 554 with 554 on :1.28. This is a shared service-startup integration task for KDE and GNOME only.
+Reserve the existing LayIme session name exclusively before publishing the IBus factory. Set both replacement flags to false explicitly. Do not rely on zbus 5.16 defaults. Keep the existing publisher order, startup checks, key routing, focus handling, desktop adapters, text executor, user services and installers untouched. Reuse the private test bus via a shared test-only helper for registration, refusal and restart.
+Red duplicate registration, normal owner and reacquisition, legacy owner compatibility, private GNOME double launch and native KDE activation, active word, affected source lane and architecture guards. No live operations.
+Preflight [2026-12-19-exclusive-ime-activation.json](decisions/2026-12-19-exclusive-ime-activation.json). Evidence /home/ubu/.cache/lay/development/td218-20261219.
+
+## 2026-12-19 · TD-218 · Exclusive IME activation
+
+The existing bridge and IBus factory are exclusive until disconnect. Source checks 3726/3726. Verified refusal on two bus topologies, restart after actual lab exit, KWin input and XRDP. No change to field admission, text mutations, terminal transport, live services or installation.
+Evidence in `/home/ubu/.cache/lay/development/td218-20261219`. See the TD-218 entry in docs/development/td121-core-experiments.md.

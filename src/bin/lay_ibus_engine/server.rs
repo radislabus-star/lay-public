@@ -232,21 +232,16 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
     };
     super::space_autocorrect_prefetch::initialize();
     complete_startup_warmup(startup_config.nanda_autocorrect)?;
-    let session_connection = connection::Builder::session()?
-        .serve_at(
-            BUS_PATH,
-            LayImeBridge {
-                ibus_connection: ibus_connection.clone(),
-                shared: Arc::clone(&shared),
-                context_admission_required: true,
-                admission: admission.clone(),
-            },
-        )?
-        .name(BUS_NAME)?
-        .allow_name_replacements(true)
-        .replace_existing_names(true)
-        .build()
-        .await?;
+    let bridge = connection::Builder::session()?.serve_at(
+        BUS_PATH,
+        LayImeBridge {
+            ibus_connection: ibus_connection.clone(),
+            shared: Arc::clone(&shared),
+            context_admission_required: true,
+            admission: admission.clone(),
+        },
+    )?;
+    let session_connection = publish_bridge(bridge).await?;
     shared.lock().expect("lay ime state poisoned").hint_view =
         Some(super::hint_view::HintViewBus::new(session_connection));
     ibus_connection
@@ -261,10 +256,33 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
             },
         )
         .await?;
-    ibus_connection.request_name(IBUS_ENGINE_NAME).await?;
+    claim_factory(&ibus_connection).await?;
 
     std::future::pending::<()>().await;
     Ok(())
+}
+
+async fn claim_factory(bus: &zbus::Connection) -> zbus::Result<()> {
+    use zbus::fdo::{RequestNameFlags, RequestNameReply};
+    // Different session buses can still share this IBus daemon.
+    match bus
+        .request_name_with_flags(IBUS_ENGINE_NAME, RequestNameFlags::DoNotQueue.into())
+        .await?
+    {
+        RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner => Ok(()),
+        _ => Err(zbus::Error::NameTaken),
+    }
+}
+
+async fn publish_bridge(builder: connection::Builder<'_>) -> zbus::Result<zbus::Connection> {
+    builder
+        .name(BUS_NAME)?
+        // zbus 5 defaults to both replacement flags. A second activation
+        // must exit before publishing a factory for the first engine's field.
+        .allow_name_replacements(false)
+        .replace_existing_names(false)
+        .build()
+        .await
 }
 
 fn managed_input_enabled(args: &Args) -> bool {
@@ -277,6 +295,10 @@ fn managed_input_enabled(args: &Args) -> bool {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/support/isolated_bus.rs"]
+mod isolated_bus;
+
+#[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::sync::mpsc;
@@ -285,6 +307,56 @@ mod tests {
     use super::{
         collect_startup_warmups, collect_startup_warmups_with_now, StartupWarmupCompletion,
     };
+
+    #[test]
+    fn bridge_refuses_parallel_activation_and_allows_clean_restart() {
+        use super::{
+            claim_factory, isolated_bus::PrivateBus, publish_bridge, BUS_NAME, IBUS_ENGINE_NAME,
+        };
+        let bus = PrivateBus::start();
+        zbus::block_on(async {
+            let client = || zbus::connection::Builder::address(bus.address.as_str()).unwrap();
+            let legacy = || async { client().name(BUS_NAME)?.build().await };
+            let original = legacy().await.unwrap();
+            assert!(matches!(
+                publish_bridge(client()).await,
+                Err(zbus::Error::NameTaken)
+            ));
+            assert!(original.release_name(BUS_NAME).await.unwrap());
+
+            let active = publish_bridge(client()).await.unwrap();
+            assert!(matches!(
+                publish_bridge(client()).await,
+                Err(zbus::Error::NameTaken)
+            ));
+            assert!(matches!(legacy().await, Err(zbus::Error::NameTaken)));
+            assert!(active.release_name(BUS_NAME).await.unwrap());
+            let replacement = publish_bridge(client()).await.unwrap();
+            assert!(replacement.release_name(BUS_NAME).await.unwrap());
+
+            // A separate session bus can admit the other bridge. Its IBus
+            // connection must still fail while this factory is live.
+            let factory = client().build().await.unwrap();
+            let other = client().build().await.unwrap();
+            factory.request_name(IBUS_ENGINE_NAME).await.unwrap();
+            assert!(matches!(
+                claim_factory(&other).await,
+                Err(zbus::Error::NameTaken)
+            ));
+            assert!(factory.release_name(IBUS_ENGINE_NAME).await.unwrap());
+            claim_factory(&other).await.unwrap();
+            assert!(matches!(
+                factory.request_name(IBUS_ENGINE_NAME).await,
+                Err(zbus::Error::NameTaken)
+            ));
+            assert!(matches!(
+                claim_factory(&factory).await,
+                Err(zbus::Error::NameTaken)
+            ));
+            assert!(other.release_name(IBUS_ENGINE_NAME).await.unwrap());
+            claim_factory(&factory).await.unwrap();
+        });
+    }
 
     #[test]
     fn startup_gate_accepts_completed_unavailable_exact_capability() {

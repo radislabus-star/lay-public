@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3689,
+    "correctness": 3690,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 518,
-    "target": 3264
+    "target": 3265
   },
   "package_fixtures": [
     {
@@ -19179,6 +19179,13 @@
       "lane": "correctness",
       "name": "selected_boundary_pair_projects_pending_space_through_the_same_receipt",
       "target": "test:space_boundary_shift_mechanism"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "server::tests::bridge_refuses_parallel_activation_and_allows_clean_restart",
+      "target": "bin:lay-ibus-engine"
     },
     {
       "isolation": "target",

@@ -7356,3 +7356,20 @@ Compare td175-217ab with td175-217b and td175-217cc, all using the same fixture 
 Negative control 217dn4 only. A CLI test double in the private mount namespace kept both rows identical and changed cursor_x in the final list reply. The intended output stayed проверка я, final_rejected row, status 0, no manual edit or daemon fallback. Preserve 217dn2 which also rejected but the harness counted an extra subsequent List from the probe. 217dn3 never obtained XIM. The corrected harness bounds the injection to the gesture and checks it before typing the probe. Raw traces and comparison-verified.json retain original attempts and statuses. This is diagnostic evidence, not a physical-client claim. Same code and gate as TD-216.
 
 Receipts in `/home/ubu/.cache/lay/development/td217-20261219`. The user sessions, installed bytes and published version were left untouched.
+
+## 2026-12-19 · TD-218 · base bb98ca80
+
+Real isolated desktop IBus activation followed by a manual managed launch kept the original engine running and transferred both service names to the second process. First-ibus.log has 289 on :1.13 then 289 and 554 with 554 on :1.28. This is a shared service-startup integration task for KDE and GNOME only.
+Reserve the existing LayIme session name exclusively before publishing the IBus factory. Set both replacement flags to false explicitly. Do not rely on zbus 5.16 defaults. Keep the existing publisher order, startup checks, key routing, focus handling, desktop adapters, text executor, user services and installers untouched. Reuse the private test bus via a shared test-only helper for registration, refusal and restart.
+Red duplicate registration, normal owner and reacquisition, legacy owner compatibility, private GNOME double launch and native KDE activation, active word, affected source lane and architecture guards. No live operations.
+Preflight [2026-12-19-exclusive-ime-activation.json](../architecture/decisions/2026-12-19-exclusive-ime-activation.json). Evidence /home/ubu/.cache/lay/development/td218-20261219.
+
+### TD-218 · separate session buses
+
+Review 8/10 after 3726/3726 and initial private GNOME/KWin protection. The first bridge lock cannot protect the separate factory when a caller shares only the IBus address. Reproduce the conflicting IBus request in the same private bus harness before changing the flags. Keep the same files and same stop-before-restart contract. Revert both exclusive reservations together on an activation regression.
+
+## 2026-12-19 · TD-218 · Exclusive IME activation
+
+Before on 0b53042fd36d a concurrent activation replaced PID 289 (:1.13) with PID 554 (:1.28) while both survived. The private peer tests failed independently on bridge and factory replacement before the corresponding fixes. On 44bc8d6c377c the first change kept one owner, yet IBus remained replaceable across independent sessions (review 8/10). On 6c802fb77509fe94 both service names now refuse replacement or queuing. Private GNOME Shell / GRD with GTK3 under ibus and wayland refused both simultaneous and independent-session launches with NameTaken, 4/4. The focused field reached «привет » twice, then actual controlled lab exit and IBus reactivation changed 289 :1.13 to 723 :1.40 and 288 :1.13 to 722 :1.39. No acceptance claim for GRD manual input (TD-176). Private KWin Wayland + XWayland guest still used PID 432 :1.6 after refusal. Four toggles after two Tab gestures retained the expected word, prefix and decoder. XRDP rich and iframe controls 8/8 Firefox + 8/8 Chrome. One positive run does not retire intermittent TD-219. See verified.json, repeat/, terminal/, browser/. Target 8/8, active 14/14, 3726/3726 fresh, canon, scope and release-mode build passed on both variants. Final review 10/10.
+
+Receipts in `/home/ubu/.cache/lay/development/td218-20261219`. The user sessions, installed bytes and published version were left untouched.

@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bb98ca80265b15cf84d5c68f21b7fa5865d7eee8",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-exclusive-ime-activation.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "src/bin/lay_ibus_engine/server.rs",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "tests/support/isolated_bus.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "Real isolated desktop IBus activation followed by a manual managed launch kept the original engine running and transferred both service names to the second process. First-ibus.log has 289 on :1.13 then 289 and 554 with 554 on :1.28. This is a shared service-startup integration task for KDE and GNOME only.",
+  "decision": "Reserve the existing LayIme session name exclusively before publishing the IBus factory. Set both replacement flags to false explicitly. Do not rely on zbus 5.16 defaults. Keep the existing publisher order, startup checks, key routing, focus handling, desktop adapters, text executor, user services and installers untouched. Reuse the private test bus via a shared test-only helper for registration, refusal and restart. Review identified independent session buses sharing one IBus connection address. Reserve the existing factory name with DoNotQueue only. Confirm that IBus itself cannot have its owner displaced even if the session name has no owner in that session.",
+  "alternatives": [
+    "Checking the process list before starting is racy and can mix sessions.",
+    "Forcing a restart would disrupt the active word."
+  ],
+  "verification": "Red duplicate registration, normal owner and reacquisition, legacy owner compatibility, private GNOME double launch and native KDE activation, active word, affected source lane and architecture guards. No live operations. Include refusal on independent bus, owner identity and reacquisition after real process termination in the isolated lab.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td218-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td218",
+    "before": "first-ibus.log"
+  }
+}

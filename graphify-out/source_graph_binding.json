@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "3f2e4ca668cc395e6f407953a9971f4b424f556e68eb5d460ace509bde6434b5",
-  "manifest_fingerprint": "ba4b2559396ed95889c45d612fb1324177f742e18125f3c5b3007cea1b9dff96",
+  "graph_fingerprint": "094912ec6f3880049e97bee267f65d647d66687a81c17dbbdd5e798a78d97f11",
+  "manifest_fingerprint": "57568f03eaf491df00729db4b0dff51737058e2ab79af1a5acd180939c1a690d",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -43,7 +43,7 @@
     "src/bin/lay_daemon/kde/firefox_replay_pacing.rs": "6c817f71228e8f0fee1da86e74160ebc105dac84c311c95e3056dc10a9678ae0",
     "src/bin/lay_daemon/kde/firefox_replay_receipt.rs": "56fa07bb555c6ae8380eb2695b4e118c18fbbebe3c9aab53277b1633281b7946",
     "src/bin/lay_daemon/kde/focus_observer.rs": "3182abdb13c9526003b209102639d8a4761501701c309d785c85d5d0b28ac8ce",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "f7093ea78900385e92d49d073453ceef3697f4bb2967ea8c7c31e45237430af0",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "dd0da4ce57f6075657cdddb74194fa34f82fd0ff8a4f309f854c8f786e66948e",
     "src/bin/lay_daemon/kde/focus_policy.rs": "0e4401d558ad8b931f61792ae6669881c04d4bd10f4b0b96ae4b78e60d47bc0c",
     "src/bin/lay_daemon/kde/layout.rs": "36fdd179985213cdbe1ff6ba93e0a81dae6203d20b7098fc286dc1ee50c18831",
     "src/bin/lay_daemon/kde/layout_handoff.rs": "6bcf33bac9d593b59ad0949ec4b341f6d222ae0152034081865f7e2a586087c3",
@@ -278,7 +278,7 @@
     "src/bin/lay_ibus_engine/protocol/keys.rs": "d02bf06fd7b2a2038ae8369c3e996b365275b5e1115dba4da4d0ac341b6299f3",
     "src/bin/lay_ibus_engine/protocol/modifiers.rs": "88b7e7b1bb43a18758d7c1043e6c2e03093b480e2fd7a76d33fdb686486206ca",
     "src/bin/lay_ibus_engine/protocol/state.rs": "315bc64f46da8bea2be688d5ecb8775faaa35926b9a1cf41b58477546eeaff60",
-    "src/bin/lay_ibus_engine/server.rs": "8c92b0d42d82dde075f4481149855255124cf88ed22823db51d03337c88e883f",
+    "src/bin/lay_ibus_engine/server.rs": "5b550b6fb36517bf3649d2e029ffb2d1751aac8dd27e1cfc20bb61f1db57ca28",
     "src/bin/lay_ibus_engine/shift.rs": "a15eda182fd1e2faccbf3b12bc9481f82c7dd7cfd9f466f9ea7b52121ef0713e",
     "src/bin/lay_ibus_engine/space_autocorrect_prefetch.rs": "94447c02a08d5105395cccaaff1a0d84dc50960b3de6e48ed13077c882e4b5e6",
     "src/bin/lay_ibus_engine/space_autocorrect_prefetch/proof.rs": "4dd11de0535eb1f681a4dfe52a1b86b21376dbcd15f07567123917d44cc9aec8",

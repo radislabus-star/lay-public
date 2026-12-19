@@ -930,8 +930,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/server.rs": {
-    "mtime": 1797629353.812104,
-    "ast_hash": "c919d4ecf629b26aee02cea0b0c56f71",
+    "mtime": 1797668309.0,
+    "ast_hash": "b15be26ad332de11297a395d94a171e9",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/shift.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797664944.0,
-    "ast_hash": "62f13241d1c4764ccbf68392d8b0c0cf",
+    "mtime": 1797667550.0,
+    "ast_hash": "056fba8948f9e447e050b1a1e2c5a55f",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797664338.0,
-    "ast_hash": "39f4c8fdc08d7ccea3a4d9f35f660a26",
+    "mtime": 1797667213.0,
+    "ast_hash": "64f41d95ab90dbee3b1cce8fbea37dcc",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1797661517.0,
-    "ast_hash": "d37687b8bc38a1e71e8a128fce539f9f",
+    "mtime": 1797667441.0,
+    "ast_hash": "de43164bc317ece2f4e42fff9283d59a",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1797661517.0,
-    "ast_hash": "423f66b89ca97fb1fd2c43fd1a3ade8a",
+    "mtime": 1797667441.0,
+    "ast_hash": "a7ed2487aa7e56d846dcaaf543d1a0b7",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797665832.0,
-    "ast_hash": "a82b1f3cac510168538dfb8a8a9ffadd",
+    "mtime": 1797667404.0,
+    "ast_hash": "ef79219b9d1b97ae2142ee4d9f062cfb",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797665832.0,
-    "ast_hash": "6fec653d0f05523b1e1f8482a1815949",
+    "mtime": 1797668280.0,
+    "ast_hash": "23817f99829a628d005192fe47c2c406",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797664338.0,
-    "ast_hash": "2f8ccb2a3e7c746e747d7f40baadb34f",
+    "mtime": 1797667213.0,
+    "ast_hash": "004a3ff8cd8fb4c3e4896305e5d1e363",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797664776.0,
-    "ast_hash": "ab69ffdb2ac1592717763ab62f899036",
+    "mtime": 1797667441.0,
+    "ast_hash": "f1873af8b786b680db4a201818f1bb38",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9945,8 +9945,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/focus_observer/tests.rs": {
-    "mtime": 1797657433.0,
-    "ast_hash": "6235e978034e2527dfceba41ab1daf81",
+    "mtime": 1797667441.0,
+    "ast_hash": "ce7e627f9115003b8ab80b173c687546",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/layout.rs": {
@@ -11327,6 +11327,16 @@
   "docs/architecture/decisions/2026-12-19-xwayland-terminal-keyboard.json": {
     "mtime": 1797665832.0,
     "ast_hash": "4e02e7cc924165f3cd073cfb9b27b86e",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-exclusive-ime-activation.json": {
+    "mtime": 1797668280.0,
+    "ast_hash": "140dea3fc5cfe856863daf88c2b5077a",
+    "semantic_hash": ""
+  },
+  "tests/support/isolated_bus.rs": {
+    "mtime": 1797667441.0,
+    "ast_hash": "2b9a29a9def02e316853cef18453d3ef",
     "semantic_hash": ""
   }
 }
