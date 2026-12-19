@@ -5,6 +5,7 @@ import collections
 import gzip
 import io
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -30,6 +31,7 @@ def _events(encoded, budget):
 def _log(path):
     require(path.stat().st_size <= MAX_BYTES, "log exceeds limit")
     rows, traces, ends, clients = [], {}, [], []
+    spans = []
     budget = MAX_BYTES
     with path.open("rb") as stream:
         for line in stream:
@@ -39,6 +41,9 @@ def _log(path):
                 rows.append(json.loads(line[7:]))
             elif line.startswith(b"LAY END "):
                 ends.append(line.decode().strip())
+            elif line.startswith(b"LAY-SPAN "):
+                _, category, start, end = line.decode().split()
+                spans.append((category, float(start), float(end)))
             elif line.startswith(b"QA-EVENTS "):
                 _, number, payload = line.split()
                 number = int(number)
@@ -49,7 +54,7 @@ def _log(path):
                     raise ValueError("invalid compressed trace") from error
                 budget -= used
     require(len(clients) == 1 and clients[0] > 1, "missing or ambiguous XRDP device")
-    return rows, traces, ends, None
+    return rows, traces, ends, None, spans
 
 
 def _load(path):
@@ -60,7 +65,7 @@ def _load(path):
     if isinstance(data.get("cases"), list):
         require(isinstance(data.get("sha256"), dict) and isinstance(data.get("ends"), list),
                 "missing XRDP proof metadata")
-        return data["cases"], {}, data["ends"], data["counts"]
+        return data["cases"], {}, data["ends"], data["counts"], []
     groups = data.get("groups")
     require(isinstance(groups, dict) and groups, "unsupported XRDP summary")
     rows = []
@@ -68,7 +73,66 @@ def _load(path):
         require(isinstance(group, dict) and sha(group.get("log_sha256"))
                 and isinstance(group.get("rows"), list), "invalid XRDP group")
         rows.extend(group["rows"])
-    return rows, {}, [], data["counts"]
+    return rows, {}, [], data["counts"], []
+
+
+def stage_times(rows, spans):
+    """Union intervals within a single actor clock. Never add nested stages."""
+    grouped = {k: [] for k in ("guard", "profile", "launch", "focus", "exercise",
+                               "gesture", "observation", "cleanup")}
+    expected, unknown_plan = 0, False
+    sources = collections.Counter()
+
+    def add(name, start, end):
+        require(name in grouped and all(type(t) in (float, int) and math.isfinite(t)
+                                        for t in (start, end)) and 0 <= start <= end,
+                "invalid stage interval")
+        grouped[name].append((start, end))
+    for name, start, end in spans:
+        add(name, start, end)
+    for row in rows:
+        for stage in ("focus", "exercise"):
+            span = row.get(stage + "_span")
+            if span is not None:
+                require(isinstance(span, list) and len(span) == 2, "invalid actor span")
+                add(stage, *span)
+        starts, ends, steps = (row.get(k) if isinstance(row.get(k), list) else []
+                               for k in ("gesture_starts", "releases", "steps"))
+        burst = row.get("latencies_ms")
+        planned = row.get("planned_gestures")
+        if row.get("name") in {"probe-eight", "rapid-eight"}:
+            planned = 8
+        if type(planned) is int and planned > 0:
+            expected += planned
+        else:
+            unknown_plan = True
+        for i, (start, end) in enumerate(zip(starts, ends)):
+            if not all(type(t) in (float, int) and math.isfinite(t) for t in (start, end)) or not 0 <= start <= end:
+                continue
+            add("gesture", start, end)
+            if row.get("name") == "rapid-eight":
+                ms = burst[i] if isinstance(burst, list) and i < len(burst) else None
+                source = "mapped_dom_event"
+            else:
+                ms = steps[i].get("ms") if i < len(steps) and isinstance(steps[i], dict) else None
+                source = "matched_field"
+            if type(ms) in (float, int) and math.isfinite(ms) and ms >= 0:
+                add("observation", end, end + ms / 1000)
+                sources[source] += 1
+
+    def duration(intervals):
+        total = right = 0
+        for start, end in sorted(intervals):
+            total += max(0, end - max(start, right))
+            right = max(right, end)
+        return round(total * 1000, 3) if intervals else None
+    return dict(stages_ms={k: duration(v) for k, v in grouped.items()},
+                measured_union_ms=duration([span for values in grouped.values() for span in values]),
+                stage_coverage=dict(rows=len(rows), focus=len(grouped["focus"]),
+                                    exercise=len(grouped["exercise"]),
+                                    expected_gestures=None if unknown_plan else expected or None,
+                                    gestures=len(grouped["gesture"]), observations=len(grouped["observation"]),
+                                    observation_sources=dict(sources)))
 
 
 def _first(row, events):
@@ -121,6 +185,13 @@ def _first(row, events):
                 return "CHECK_ENGINE_EXPECTATION", "gesture-1", "retain composing engine", "retained"
         except (ValueError, KeyError, TypeError, IndexError, AssertionError, AttributeError):
             return "UNKNOWN", phase, "paired gesture", "incomplete"
+    expected, text = _observed_pair(row)
+    if isinstance(expected, str) and isinstance(text, str) and text != expected:
+        return "FIELD_MISMATCH", phase, "target", "different"
+    return "UNKNOWN", phase, "verified transition", "unresolved"
+
+
+def _observed_pair(row):
     expected, actual = row.get("expected"), row.get("observed_at_failure", row.get("actual"))
     error = row.get("error")
     if not expected and isinstance(error, str) and error.startswith("{'expected':") and len(error) <= 8192:
@@ -129,18 +200,33 @@ def _first(row, events):
             expected, actual = old["expected"], old["actual"]
         except (ValueError, SyntaxError, TypeError, KeyError, RecursionError):
             pass
-    if isinstance(expected, str) and isinstance(actual, dict):
-        text = actual.get("raw_text", actual.get("text"))
-        if isinstance(text, str) and text != expected:
-            return "FIELD_MISMATCH", phase, "target", "different"
-    return "UNKNOWN", phase, "verified transition", "unresolved"
+    return expected, actual.get("raw_text", actual.get("text")) if isinstance(actual, dict) else None
+
+
+def _field_markers(row, events):
+    """Lengths only. A surrounding-text sample is an observation, never a causal verdict."""
+    expected, value = _observed_pair(row)
+    marks = {"expected_chars": len(expected) if isinstance(expected, str) else None,
+             "observed_chars": len(value) if isinstance(value, str) else None}
+    if not events or row.get("native_trace_complete") is not True:
+        return marks
+    # Do not mistake a prefix seen during typing for a later deletion. Keep
+    # only snapshots between the final two recorded manual responses.
+    stops = [i for i, event in enumerate(events) if event["kind"] == "ibus_manual_toggle_rpc"]
+    if len(stops) >= 2:
+        marks["between_last_two_replies"] = [
+            [i + 1, event["text_chars"], event["cursor_pos"]]
+            for i, event in enumerate(events) if stops[-2] < i < stops[-1]
+            and event["kind"] == "ibus_surrounding_text"
+            and all(type(event.get(k)) is int and event[k] >= 0 for k in ("text_chars", "cursor_pos"))]
+    return marks
 
 
 def report(path):
-    rows, traces, ends, declared = _load(path)
+    rows, traces, ends, declared, spans = _load(path)
     require(rows, "no XRDP rows")
     observed = collections.Counter()
-    groups = {}
+    groups, observations = {}, {}
     warnings = ["DIAGNOSTIC_ONLY_ORIGINAL_VERDICTS_RETAINED"]
     if ends:
         require(len(ends) == 1 and isinstance(ends[0], str), "multiple XRDP endings")
@@ -158,12 +244,18 @@ def report(path):
         if status not in ("BLOCKED", "FAIL"):
             continue
         assertion, phase, expected, actual = _first(row, traces.get(i))
+        markers = _field_markers(row, traces.get(i))
+        observations[i] = markers
         key = status, assertion, phase, expected, actual
         if key not in groups:
             groups[key] = dict(status=status, assertion=assertion, phase=phase, expected=expected,
                                actual=actual, first_row=i, field=safe_label(row.get("field")),
-                               scenario=safe_label(row.get("name", row.get("case"))), count=0)
+                               scenario=safe_label(row.get("name", row.get("case"))), count=0,
+                               rows=[], confidence="unknown" if assertion in (
+                                   "UNKNOWN", "OBSERVATION_BLOCKED", "FOCUS_UNCONFIRMED")
+                               else "observed", first_observation=markers)
         groups[key]["count"] += 1
+        groups[key]["rows"].append(i)
     counts = {s: observed[s] for s in STATUSES}
     if declared is not None:
         require(set(declared) <= set(STATUSES) and all(type(v) is int for v in declared.values())
@@ -175,4 +267,6 @@ def report(path):
     return dict(schema="lay.xrdp.diagnostic.v1", coverage={"rows": len(rows),
                 "expected": sum(counts.values()) if ends else None}, counts=counts, warnings=warnings,
                 causal_evidence="REQUIRES_REVIEW", rapid_timing=None, source=str(path),
-                groups=list(groups.values()))
+                observations=observations, groups=list(groups.values()),
+                **(stage_times(rows, spans) if path.suffix != ".json" else
+                   dict(stages_ms=None, measured_union_ms=None, stage_coverage=None)))

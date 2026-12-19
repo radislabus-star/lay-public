@@ -24,7 +24,7 @@ pub(super) fn apply_typing_assist_to_text_tail(text: &str) -> Option<String> {
     apply_typing_assist_to_text_tail_with(text, select_typing_assist_exact)
 }
 
-fn seed_test_replacements() {
+pub(super) fn seed_test_replacements() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         for row in fixture_rows("daemon_seed_replacements.tsv") {

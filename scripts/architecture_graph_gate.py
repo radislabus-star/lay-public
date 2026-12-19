@@ -568,11 +568,23 @@ def build_receipt() -> dict[str, Any]:
 
     executor_source = (ROOT / "src/text_edit/executor.rs").read_text(encoding="utf-8")
     constructor_sites: list[str] = []
+    decision_receipt_sites: list[str] = []
+    visible_tail_receipt_sites: list[str] = []
+    verifier_receipt_sites: list[str] = []
+    receipt_attach_sites: list[str] = []
     for path in (ROOT / "src").rglob("*.rs"):
         relative = path.relative_to(ROOT).as_posix()
         for line_number, line in production_source_rows(path):
             if "AuthorizedEdit {" in line and "struct AuthorizedEdit" not in line and "impl AuthorizedEdit" not in line:
                 constructor_sites.append(f"{relative}:L{line_number}")
+            if "DecisionTransitionReceipt::issue(" in line:
+                decision_receipt_sites.append(f"{relative}:L{line_number}")
+            if "DecisionTransitionReceipt::for_visible_tail(" in line:
+                visible_tail_receipt_sites.append(f"{relative}:L{line_number}")
+            if "VerifiedTransitionReceipt::issue(" in line:
+                verifier_receipt_sites.append(f"{relative}:L{line_number}")
+            if ".attach_verification(" in line:
+                receipt_attach_sites.append(f"{relative}:L{line_number}")
     capability_violations: list[str] = []
     if len(constructor_sites) != 1 or not constructor_sites[0].startswith(
         "src/text_edit/executor.rs:"
@@ -582,21 +594,6 @@ def build_receipt() -> dict[str, Any]:
         )
     if "authorized: Option<AuthorizedEdit>" not in executor_source:
         capability_violations.append("sealed_capability_storage_missing")
-    decision_receipt_sites: list[str] = []
-    visible_tail_receipt_sites: list[str] = []
-    verifier_receipt_sites: list[str] = []
-    receipt_attach_sites: list[str] = []
-    for path in (ROOT / "src").rglob("*.rs"):
-        relative = path.relative_to(ROOT).as_posix()
-        for line_number, line in production_source_rows(path):
-            if "DecisionTransitionReceipt::issue(" in line:
-                decision_receipt_sites.append(f"{relative}:L{line_number}")
-            if "DecisionTransitionReceipt::for_visible_tail(" in line:
-                visible_tail_receipt_sites.append(f"{relative}:L{line_number}")
-            if "VerifiedTransitionReceipt::issue(" in line:
-                verifier_receipt_sites.append(f"{relative}:L{line_number}")
-            if ".attach_verification(" in line:
-                receipt_attach_sites.append(f"{relative}:L{line_number}")
     if decision_receipt_sites:
         capability_violations.append(
             "decision_receipt_constructor_sites:" + ",".join(decision_receipt_sites)

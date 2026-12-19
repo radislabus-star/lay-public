@@ -43,6 +43,47 @@ separated by spaces. The reader prioritizes exact matches even past the
 excerpt. Review other changed paths before deciding what evidence still holds.
 The map is a manual reading aid. Cargo determines actual test dependencies.
 
+### Resume and review
+
+`python3 -B scripts/lay-work.py next TD-219` reads the handoff, registry and
+current plan. Use `--compare FILE` with a saved resume snapshot, `--paused`
+to keep work stopped, `--review-fix` for pending feedback and `--run DIR` for
+the exact local directory of a completed development check. Multiple supplied
+directories are ambiguous. This command can run the read-only planner only.
+It cannot discover unlisted jobs or confirm native acceptance. Resolve drift,
+lost connections and missing receipts before starting another run.
+
+After review, use `python3 -B scripts/dev-check.py plan --since-pass DIR`
+to compare byte content, modes and paths, including prior affected inputs.
+For a material change use `check --since-pass DIR` on the same entry point.
+Only a completed all-target request with a matching manifest, command list,
+counts and worker result can serve as the comparison. A missing or malformed
+receipt forces a fresh check. Actual reuse still requires current worker
+evidence. Read `reuse_changes` and `reuse_reason` before repeating work.
+For a pure history note in a real worker Git checkout use
+`scripts/check-lay-changed.sh --compact`. It can skip Rust entirely.
+
+For optional local counters, create a private JSONL ledger outside Git.
+Append a mark at each boundary, including the final one.
+
+```bash
+umask 077
+marks=$(mktemp)
+python3 -B scripts/lay-work.py mark TD-216+TD-217 >>"$marks"
+# ... shared work ...
+python3 -B scripts/lay-work.py mark pause >>"$marks"
+# ... resume later ...
+python3 -B scripts/lay-work.py mark TD-218 >>"$marks"
+# ... review, fix and verify ...
+python3 -B scripts/lay-work.py mark end >>"$marks"
+python3 -B scripts/lay-work.py usage "$marks" "$MAIN_ROLLOUT" --review "TD-218=$REVIEW_ROLLOUT"
+```
+
+Keep the main and verified child logs local. The interval includes its right
+endpoint. Pauses are unassigned. Report each review separately with its finding,
+fix and test. A rework interval inside the main session is already included.
+Keep missing counters unknown, and retain only the aggregate report.
+
 ## Mandatory field-isolation preflight and completion check
 
 This is the third reminder after `AGENTS.md` and the C07 boundary in
@@ -137,6 +178,61 @@ inspect source dynamically. A cross-owner reference, dynamic cross-owner code
 include, custom Cargo test layout or any unknown/shared/mixed change broadens
 to existing correctness/package lanes. It does not claim to be a Rust
 dependency parser. No changes means `NO_CHANGES`, not a test PASS.
+
+### Быстрая выборка по группам
+
+Для первого прохода по разным модулям запустите **одну** команду из рабочего
+репозитория на основном компьютере. Снимок передаётся на Mini через обычный
+`dev-check.py`. Параметры SSH и каталоги Mini описаны в One-time machine setup.
+
+```bash
+# Обычный проход. По умолчанию до пяти параллельных процессов.
+python3 -B scripts/dev-check.py sample
+
+# Тот же набор на свободном Mini, до двадцати процессов.
+python3 -B scripts/dev-check.py sample --jobs 20 --round 0
+
+# Другой представитель каждой группы, в которой есть выбор.
+python3 -B scripts/dev-check.py sample --jobs 5 --round 1
+```
+
+Группа определяется целью Cargo (`lib:` или `bin:`), путём модуля Rust
+и типом изоляции из манифеста. Для каждого набора имён в алфавитном порядке
+берётся одно с индексом `round % размер`. Нумерация с нуля. Группа из одного
+теста повторяется. Номер прохода должен быть неотрицательным. На исходном
+наборе 3 570 модульных проверок это 458 групп, из них 75 одиночных.
+
+Предел `--jobs` от 1 до 20 управляет числом независимых песочниц. В каждой
+работает один тест с `--exact --test-threads=1`. После завершения параллельной
+части все тесты с изоляцией `process` и весь `bin:lay-ibus-engine` из выборки
+идут по одному. Так конкурирующие проверки не влияют на порядок ответов
+D-Bus в этой части. Число занятых ядер зависит от нагрузки.
+
+В коротком ответе смотрите `scope=unit_sample_only`, `tests.selected`,
+`tests.failed`, `tests.unsampled_units` и `sample`. Последнее поле указывает на
+`SAMPLE.json` на Mini. В `groups` есть имена, размеры групп, длительности,
+статусы и относительные пути к журналам. Поле `report` ведёт к локальной
+сводке. Отсутствие результата или отказ команды требует проверки журнала.
+При отказе сохраните номер прохода и точное имя, сравните с `--jobs 1` при
+подозрении на нагрузку и запустите затронутую цель через `check --target`.
+
+Для уже синхронизированного рабочего каталога **на Mini** под тем же
+профилем ресурсов доступен прямой запуск с новым каталогом за пределами
+дерева исходников и каталога компиляции.
+
+```bash
+export LAY_RESOURCE_PROFILE=dedicated-20cpu CARGO_BUILD_JOBS=20 RUST_TEST_THREADS=1
+out=$(mktemp -d "$HOME/projects/lay-sample-XXXXXXXX")
+scripts/check-lay-tests.sh sample --jobs 5 --round 0 --results-dir "$out/run"
+```
+
+Используйте выборку при широком поиске регрессии. Для известного отказа
+сначала воспроизведите его и проверьте ближайшие контрольные случаи.
+При уже действующем кэше штатный `check` может быть быстрее выборки.
+Выборка оставляет 3 112 модульных проверок за пределами прохода. Интеграция,
+пакеты, замеры задержек и реальные окна проверяются отдельно. Выборка
+не заполняет кэш, не принимается в `--since-pass` и не даёт зачёта для
+релиза. Перед приёмкой соблюдайте обычный план проверок по зависимостям.
 
 ### Selecting tests on the worker
 

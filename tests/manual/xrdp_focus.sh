@@ -10,10 +10,13 @@ if [[ ( $# != 5 && $# != 6 ) || "$1" != firefox && "$1" != chrome ]]; then
 fi
 test "$(id -u):$(id -g)" = 1000:1000
 test "${LAY_RESOURCE_PROFILE:-}" = dedicated-20cpu
+tick() { python3 -c 'import time; print(time.monotonic())'; }
 if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != 1 ]]; then
+    export LAY_QA_GUARD_START="$(tick)"
     exec scripts/lay-resource-guard.sh -- bash tests/manual/xrdp_focus.sh "$@"
 fi
 test "${LAY_RESOURCE_LEASE_HELD:-0}" = 1
+admitted=$(tick)
 client=$1
 expected=2
 if (( $# == 6 )); then
@@ -109,14 +112,19 @@ exec /usr/bin/taskset -c 0-19 /bin/bash /tmp/lay-private/sandbox.sh'
 SETUP_END
 )
 rc=0
+prepared=$(tick)
 timeout -k 6 260 /bin/bash -euc '
 exec /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/unshare --mount --pid --fork --kill-child --net --mount-proc --propagation private /bin/bash --noprofile --norc -euc "$1" isolated-ns "$(readlink /proc/self/ns/mnt)" "$(readlink /proc/self/ns/net)" "$(cat /proc/self/cgroup)" "${@:2}"
 ' setup "$setup_script" "$stage" "$audit" "$repo" "$client" "$dbus" "${6-}" > "$f" 2>&1 || rc=$?
+if [[ ${LAY_QA_GUARD_START:-} =~ ^[0-9]+[.][0-9]+$ ]]; then
+    echo "LAY-SPAN guard $LAY_QA_GUARD_START $admitted" >> "$f"
+fi
+echo "LAY-SPAN profile $admitted $prepared" >> "$f"
 sha256sum --strict --quiet -c "$out/inputs.sha256"
 if ! python3 -B scripts/lay-diagnose.py report --xrdp "$f" --output "$out/analysis" > "$out/summary.json"; then
     echo "Incomplete XRDP capture: $f" >&2
     exit 2
 fi
-jq -c '{counts, warnings, failure_groups, report}' "$out/summary.json"
+jq -c '{counts, warnings, stages_ms, stage_coverage, measured_union_ms, failure_groups, report}' "$out/summary.json"
 if ((rc)); then exit "$rc"; fi
 jq -e --argjson n "$expected" '.counts.PASS == $n and .coverage.expected == $n and (.warnings | length) == 1' "$out/summary.json" >/dev/null

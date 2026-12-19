@@ -13,6 +13,70 @@ sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("lay_work", SCRIPTS / "lay-work.py")
 work = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(work)
+from lay_usage import aggregate
+from lay_progress import guide, next_step
+
+
+class UsageTests(unittest.TestCase):
+    def setUp(self):
+        area = tempfile.TemporaryDirectory()
+        self.addCleanup(area.cleanup)
+        root = Path(area.name)
+        self.ledger, self.main, self.agent = [root / name for name in ("marks", "main", "agent")]
+        self.ledger.write_text("".join(json.dumps(dict(task=name, at=self.time(n))) + "\n"
+                                      for n, name in enumerate(
+                                          ("TD-8", "pause", "TD-9+TD-10", "end"))))
+
+    @staticmethod
+    def time(minute):
+        return f"2026-12-19T13:0{minute}:00+03:00"
+
+    def write(self, dest, thread, parent, records):
+        with dest.open("w") as out:
+            print(json.dumps(dict(type="session_meta", payload=dict(
+                id=thread, parent_thread_id=parent))), file=out)
+            for n, name in records:
+                data = dict(response_id=name, thread_id=thread, usage=dict(
+                    input_tokens=13, cached_input_tokens=10, output_tokens=2))
+                print(json.dumps(dict(type="token_usage_record" if name else "compacted",
+                                      timestamp=self.time(n), payload=data)), file=out)
+
+    def test_exact_boundaries_duplicate_pause_shared_and_independent_review(self):
+        self.write(self.main, "root", None, [(0, "x"), (1, "a"), (1, "a"), (2, "b"),
+                                             (3, ""), (3, "c"), (4, "z")])
+        self.write(self.agent, "other", "root", [(1, "d")])
+        data = aggregate(self.ledger, self.main, ["TD-8=" + str(self.agent)])
+        self.assertTrue(data["complete"])
+        self.assertEqual(data["total"], dict(calls=4, new_input=12, cached_input=40,
+                                             output=8, compactions=1))
+        self.assertEqual(data["rows"]["main/TD-9+TD-10"]["compactions"], 1)
+        self.assertEqual(data["rows"]["main/unassigned"]["calls"], 1)
+        self.assertEqual(data["rows"]["review/TD-8"]["calls"], 1)
+        self.assertNotIn("other", json.dumps(data))
+
+    def test_missing_counters_unknown_and_unrelated_reviews_excluded(self):
+        self.write(self.main, "root", None, [(1, "")])
+        self.write(self.agent, "other", "unknown", [(1, "d")])
+        data = aggregate(self.ledger, self.main, ["TD-8=" + str(self.agent)])
+        self.assertFalse(data["complete"])
+        self.assertIsNone(data["total"])
+        self.assertIn("review/TD-8/unverified_parent", data["warnings"])
+        self.assertIn("main/no_usage", data["warnings"])
+        self.ledger.write_text(self.ledger.read_text() * 2)
+        with self.assertRaises(ValueError):
+            aggregate(self.ledger, self.main)
+
+    def test_partial_interval_and_late_record_type(self):
+        self.write(self.main, "root", None, [(1, "a"), (1, "b"), (3, "")])
+        lines = self.main.read_text().splitlines()
+        lines[2] = json.dumps({"padding": "x" * 210, **json.loads(lines[2])})
+        self.main.write_text("\n".join(lines))
+        data = aggregate(self.ledger, self.main)
+        self.assertEqual(data["total"]["calls"], 2)
+        self.assertFalse(data["complete"])
+        self.assertEqual(data["rows"]["main/TD-9+TD-10"], dict(calls=None, compactions=1))
+        self.ledger.write_text(self.ledger.read_text().replace("TD-9+TD-10", "TD-8"))
+        self.assertIn("main/TD-8/no_usage_interval_3", aggregate(self.ledger, self.main)["warnings"])
 
 
 class WorkTests(unittest.TestCase):
@@ -42,6 +106,63 @@ class WorkTests(unittest.TestCase):
         work.git("add", ".")
         work.git("-c", "user.name=Test", "-c", "user.email=t@example.org",
                  "commit", "-qm", "trial")
+
+    def test_next_keeps_ambiguous_jobs_link_loss_and_pause_out_of_dispatch(self):
+        state = work.resume()
+        job = self.root / "job"
+        def step(runs, **flags):
+            return next_step("TD-171", state, {}, runs, **flags)
+        self.assertEqual(step([job, job])["next"], "ambiguous_runs")
+        self.put("job/request.json", "{}")
+        self.assertEqual(step([job])["next"], "running_or_interrupted")
+        self.put("job/transport.json", '{"result_fetched":false}')
+        self.assertEqual(step([job])["next"], "connection_lost")
+        self.put("job/transport.json", '{"result_fetched":true,"returncode":1}')
+        self.put("job/RESULT.json", '{"returncode":1,"verdict":"FAIL"}')
+        self.assertEqual(step([job])["next"], "failed")
+        with patch("lay_progress.subprocess.check_output") as run:
+            result = guide(self.root, "TD-171", state, [job], True, False)
+            self.assertEqual(result["next"], "paused")
+            run.assert_not_called()
+
+    def test_next_does_not_skip_input_proof_or_accept_changed_results(self):
+        state = work.resume()
+        job = self.root / "verified"
+        self.put("verified/request.json", "{}")
+        self.put("verified/transport.json", '{"result_fetched":true,"returncode":0}')
+        self.put("verified/RESULT.json", '{"returncode":0,"verdict":"PASS"}')
+        plan = dict(changed=["scripts/lay-work.py"], review=dict(basis="unchanged", changes={}))
+        def step(**kwargs):
+            return next_step("TD-171", state, plan, [job], **kwargs)["next"]
+        self.assertEqual(step(), "independent_review")
+        self.assertEqual(step(feedback=True), "resolve_review")
+        plan["changed"] = []
+        plan["review"]["prior_changes"] = ["src/lib.rs"]
+        self.assertEqual(step(), "verify_input_evidence")
+        plan["changed"] = [work.HISTORY]
+        plan["review"].update(basis="notes", changes={work.HISTORY: "content"})
+        self.assertEqual(step(), "verify_input_evidence")
+        plan["changed"] = ["src/generated/architecture_graph_receipt.json", "scripts/lay-work.py"]
+        plan.update(review=dict(basis="verify_dependencies", changes={"tests/tools.py": "content"}))
+        self.assertEqual(step(feedback=True), "affected_check")
+        self.assertEqual(next_step("TD-171", state, {}, [job])["next"], "unverified_completion")
+        plan["changed"].append("src/lib.rs")
+        self.assertEqual(step(), "verify_input_evidence")
+        plan.update(changed=[work.HISTORY], review=dict(basis="notes", changes={work.HISTORY: "content"}))
+        self.assertEqual(step(), "check_notes")
+        state["warnings"].append("CHANGED_SINCE_SNAPSHOT")
+        self.assertEqual(step(), "inspect_drift")
+
+    def test_command_drops_completed_steps_if_checkout_changes_during_plan(self):
+        state = work.resume()
+        with patch.object(sys, "argv", ["lay-work.py", "next", "TD-171"]), \
+                patch.object(work, "resume", side_effect=[state, dict(state, worktree="different")]), \
+                patch("lay_progress.guide", return_value=dict(completed=["all_target_source_check"])), \
+                patch("builtins.print") as output:
+            work.main()
+        response = json.loads(output.call_args.args[0])
+        self.assertEqual(response["next"], "inspect_drift")
+        self.assertEqual(response["completed"], [])
 
     def test_only_exact_known_generated_paths_are_folded(self):
         self.put("graphify-out/graph.json", "changed\n")

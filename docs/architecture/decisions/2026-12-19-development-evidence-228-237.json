@@ -1,0 +1,68 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "28789b50b0082ebfe1bcc7072832a47cab22b8a0",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-19-development-evidence-228-237.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "scripts/dev-check.py",
+    "scripts/lay-work.py",
+    "scripts/lay_usage.py",
+    "scripts/lay_progress.py",
+    "scripts/native_diagnostics/xrdp.py",
+    "scripts/native_diagnostics/receipts.py",
+    "scripts/lay-diagnose.py",
+    "scripts/update-architecture-graph.sh",
+    "scripts/architecture_graph_gate.py",
+    "scripts/check-lay-tests.sh",
+    "scripts/test_lanes/reuse.py",
+    "scripts/test_lanes/cli.py",
+    "scripts/test_lanes/sample.py",
+    "tests/test_test_lanes.py",
+    "tests/test_dev_check.py",
+    "tests/test_lay_work.py",
+    "tests/test_xrdp_diagnostics.py",
+    "tests/test_native_diagnostics_suite.py",
+    "tests/manual/xrdp_focus.sh",
+    "tests/manual/xrdp_focus.py",
+    "tests/test_architecture_graph_gate.py",
+    "tests/test_architecture_refresh_wrapper.py",
+    "DEVELOPMENT.md",
+    "docs/development/native-diagnostics-workflow.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_daemon/tests/typing_assist_harness.rs",
+    "src/bin/lay_daemon/tests/typing_assist_rules/pipeline.rs",
+    "src/nanda_wave/candidate_gate.rs",
+    "src/bin/lay_ibus_engine/preedit_readout.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "tests/manual/window_checklist.md"
+  ],
+  "reason": "TD-228 through TD-237, verification tooling only. At 28789b50 the summary cannot explain shared invalidation, quantify individual work or separate a stale field observation from fixture time. Only the planned register is already dirty.",
+  "decision": "Keep Cargo discovery, complete per-target identity and verified worker results authoritative. Attribute misses before considering exactly one non-executable note. Retain all integration, focused, architecture and release checks. Keep measurement and resume advice read-only with explicit unknowns. No product, installed client, input, desktop, network transport, verification threshold or publication changes. TD-239 adds a separate diagnostic sample in check-lay-tests.sh and scripts/test_lanes/sample.py. One representative per Rust target, module and isolation, with up to 20 sandbox processes. Run process-isolated cases sequentially given TD-238. No green credit or cache writes for untested cases. TD-240 allows only test fixture initialization in the daemon test helper and pipeline test. The standalone personal phrase check missed its recorded donor. Load the existing seed without changing the model or any assertion. Dispatch sample through the existing dev-check worker, keep the IME unit target serial after a cache observation failed at 20 jobs. TD-235 merge the two production row scans inside build_receipt while retaining its independent verification. Each scan visited the same 812 files in allprobe.log. TD-241 is restricted to the existing cfg(test) cache readout fixtures in candidate_gate.rs and preedit_readout.rs. Mirror the live worker refresh before the tested computation. Do not edit any non-test function, lifetime, assertion or runtime route. TD-238 only in the Firefox test for committed-first-letter reflow. Fence the detached test dispatcher after draining the preceding letter, before the next reset. Retain the strict error serial and the text proof. TD-243 records the user report for SPC01 in the register and manual checklist. Compare the public closed-layout frame API from a private worker driver. No product or manifest edits.",
+  "alternatives": [
+    "Rebuilding for every edit hides which inputs mattered.",
+    "A file-name-based skip would miss generated inputs or real consumers."
+  ],
+  "verification": "Prove key and verdict controls, compare isolated fresh and reused results, replay the 628-record interval, check XRDP evidence and incomplete traces, interrupted work, history lookup and graph drift. Roll back each independent tool change if it loses evidence. Record any unmeasured effect. Compare 1, 5 and 20 jobs, all selected IDs, failure handling and rotation across the same groups. Preserve all required checks. Require exact positive case alone and in the canonical lane. Check byte parity outside test modules, all four independent cold controls, both sample rounds and ordinary checks. Repeat the failed 42-case batch at 20 workers and the adjoining residuals controls in fresh sandboxes.",
+  "not_tested": "No installation or live user session. Isolated Mini sessions.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td228-20261219",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td228",
+    "before": [
+      "/home/ubu/.cache/lay/development/process-review-28789b50-20261219/metrics.json"
+    ]
+  }
+}

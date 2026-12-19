@@ -265,6 +265,7 @@ for prop in ["IsEnabled", "ScreenReaderEnabled"]:
         500,
         None,
     )
+launch_start = time.monotonic()
 process = subprocess.Popen(["taskset", "-c", "0-3", *launcher], env=dict(os.environ, LP_NUM_THREADS="2"))
 
 
@@ -976,6 +977,7 @@ def trace_series(parts, marker):
 
 def row(mode, name, boundary, fn):
     r = dict(window=mode, field=field, name=name, word=boundary, start=time.monotonic())
+    r["planned_gestures"] = int(turns) if name == "DS04" else 8
     rows.append(r)
     time.sleep(1.13)
     trace_path = Path(os.environ["LAY_IBUS_TRACE_PATH"])
@@ -989,14 +991,21 @@ def row(mode, name, boundary, fn):
     try:
         assert_runtime()
         time.sleep(0.27)
+        focus_start = time.monotonic()
         try:
             r["native_setup"] = prepare(field)
         except Exception as e:
             raise ObservationBlocked("native setup: " + str(e)) from e
+        finally:
+            r["focus_span"] = [focus_start, time.monotonic()]
         layout(True)
         time.sleep(0.2)
         r["before_mode"] = mode_read()
-        fn(r)
+        exercise_start = time.monotonic()
+        try:
+            fn(r)
+        finally:
+            r["exercise_span"] = [exercise_start, time.monotonic()]
         assert_runtime()
         r.update(status="PASS", actual=compact_snapshot())
     except RuntimeChanged as e:
@@ -1297,6 +1306,7 @@ try:
         return int(pid) == process.pid and Path("/proc/" + pid + "/exe").resolve().name == client
 
     wait(mine, 14)
+    print("LAY-SPAN launch", launch_start, time.monotonic(), flush=True)
     print("LAY setup", pid, client, mode, launchid, flush=True)
     assert not held_core()
     subprocess.check_call(["xdotool", "mousemove", "120", "212"])
@@ -1324,6 +1334,7 @@ try:
         print("RESULT", json.dumps(rows[-1], ensure_ascii=False), flush=True)
         time.sleep(0.15)
 finally:
+    cleanup_start = time.monotonic()
     for key in held.copy():
         send(key, False)
     print("LAY END", len(rows), len(manifest), held_core(), flush=True)
@@ -1381,6 +1392,7 @@ finally:
     xlib.XCloseDisplay(display)
     if process.poll() is None:
         process.terminate()
+    print("LAY-SPAN cleanup", cleanup_start, time.monotonic(), flush=True)
 
 if len(rows) != len(manifest) or any(t["status"] != "PASS" for t in rows):
     raise SystemExit(1)

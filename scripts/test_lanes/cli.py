@@ -218,6 +218,7 @@ def run_non_timing(
         "reuse_reason": (",".join(sorted(set(evidence.misses.values()))) or
                          ("matched" if reused else evidence.reason)),
         "reuse_misses": evidence.misses,
+        "reuse_changes": evidence.explanations(),
         "known_semantic_failures": len(failures),
         "known_semantic_failures_by_lane": failures_by_lane,
         "infrastructure_failures": 0,
@@ -277,7 +278,7 @@ def run_non_timing(
             },
         )
     if entries and not failures:
-        reuse.publish(evidence.path, entries)
+        reuse.publish(evidence.path, entries, evidence.current_inputs)
     print(f"test_evidence executed={executed} reused={summary['reused']} reason={summary['reuse_reason']}")
     print(
         f"test_lanes={','.join(sorted(lanes))} selected={summary['selected']} "

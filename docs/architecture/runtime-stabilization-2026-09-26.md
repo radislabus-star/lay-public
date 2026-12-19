@@ -4887,3 +4887,19 @@ Preflight [2026-12-19-firefox-rich-second-word-tab-replay.json](decisions/2026-1
 
 Only the existing inert KDE Firefox wait for a delayed erasure changed. No extension to its lifetime, current focus check, permitted text operations, final receipt or other clients. The 120 ms suite passed, 22/22. Both additional 800 ms cells failed on both builds at a distinct complete observation tracked by TD-227.
 Evidence in `/home/ubu/.cache/lay/development/td219-20261219`. See the TD-219 entry in docs/development/td121-core-experiments.md.
+
+## 2026-12-19 · TD-228 · base 28789b50
+
+TD-228 through TD-237, verification tooling only. At 28789b50 the summary cannot explain shared invalidation, quantify individual work or separate a stale field observation from fixture time. Only the planned register is already dirty.
+Keep Cargo discovery, complete per-target identity and verified worker results authoritative. Attribute misses before considering exactly one non-executable note. Retain all integration, focused, architecture and release checks. Keep measurement and resume advice read-only with explicit unknowns. No product, installed client, input, desktop, network transport, verification threshold or publication changes.
+Prove key and verdict controls, compare isolated fresh and reused results, replay the 628-record interval, check XRDP evidence and incomplete traces, interrupted work, history lookup and graph drift. Roll back each independent tool change if it loses evidence. Record any unmeasured effect.
+Preflight [2026-12-19-development-evidence-228-237.json](decisions/2026-12-19-development-evidence-228-237.json). Evidence /home/ubu/.cache/lay/development/td228-20261219.
+
+
+### 2026-12-19 · TD-228–241 and TD-243 · verification results
+
+Baseline 28789b50 with the declared tooling and test changes. On Mini the independent architecture check passed after full graph regeneration. The old and new receipt computations were equal in six comparisons with identical graph input. Five source mutations still produced WATCH. The ordinary changed check ran all 3,726 correctness and package cases in 496.566 s for the Rust lanes, with no failures or reuse. The Python harness ran 186 tests, one skipped by its own system integration condition. The release replay was outside this run because the private worker had no recent actions file.
+
+The development sample ran 458 groups at five and twenty workers. Neither samples nor stress diagnostics authorize release. The forced concurrent IME exercise still had two distinct failures among 282 neighboring cases, tracked by TD-244. See [measurements and receipts](../development/td121-core-experiments.md#td228-results). Local evidence under `/home/ubu/.cache/lay/development/td228-20261219/results` includes `afterwrap-changed.log`, `changed-full.log`, `afterwrap-graph.log` and `parity.json`.
+
+[TD-243](../development/td121-core-experiments.md#td243) reproduces the first-word report in the existing Space decision API with normal correction safety. In the absence of a preceding word there is no candidate for a dictionary overlap. Cyrillic context enables the contextual candidate. This is diagnostic evidence from a bounded isolated driver. Application delivery, a product change and acceptance remain open. No runtime authority, installed bytes, routes, or release policy changed.

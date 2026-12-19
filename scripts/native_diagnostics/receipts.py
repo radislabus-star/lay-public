@@ -216,7 +216,7 @@ def summarize(bundle):
     timing_uncertain = timing_inconsistent = False
     for row, identity in zip(rows, identities):
         case = {k: safe_label(row[k]) for k in CASE_KEYS}
-        case.update(id=digest(identity), status=row["status"])
+        case.update(id=digest(identity), status=row["status"], row=len(cases) + 1)
         if row["status"] in ("FAIL", "BLOCKED"):
             evidence = target_timing_evidence(row) if row["status"] == "FAIL" else None
             case["assertion"] = assertion_class(row, evidence)
@@ -269,6 +269,7 @@ def summarize(bundle):
                         runtime_snapshots_consistent=runtime_consistent), warnings=warnings,
         evidence_time="SAVED_RECEIPT_NOT_A_CURRENT_RUNTIME_PROBE",
         groups=[dict(status=k[0], assertion=k[1], action=k[2], word_state=k[3], count=len(v),
+                     rows=[c["row"] for c in v],
                      fields=sorted({c["field"] for c in v}), windows=sorted({c["window"] for c in v}))
                 for k, v in sorted(groups.items())], cases=cases,
         causal_evidence=dict(failed_rows=len(failures), failed_rows_with_trace_anchor=anchor_count,
@@ -279,6 +280,36 @@ def summarize(bundle):
         failure_fingerprint=digest(sorted((c["id"], c.get("assertion")) for c in cases if c["status"] == "FAIL")),
         next_action="Use one representative failure and correlate the last proved transition before editing. Preserve capture gaps and test cadence.")
     return result
+
+
+def compact_groups(data):
+    """Keep row locators for every finding. Bound repeated evidence on stdout only."""
+    failures, blocked, hidden = [], {}, 0
+    for group in sorted(data["groups"], key=lambda g: g["rows"][0]):
+        if group["status"] == "BLOCKED":
+            blocked.setdefault(group["assertion"], []).extend(group["rows"])
+            continue
+        if len(failures) >= 5:
+            failures.append({k: group[k] for k in ("assertion", "rows")})
+            hidden += group["count"]
+            continue
+        item = group.copy()
+        if "first_observation" in item:
+            marks = item["first_observation"].copy()
+            samples = marks.pop("between_last_two_replies", None)
+            if samples:
+                # Keep the minimum and final sample, with their original event numbers.
+                marks.update(minimum=min(samples, key=lambda x: x[1]), last=samples[-1],
+                             samples=len(samples))
+            item["first_observation"] = marks
+            for index in group["rows"][1:5]:
+                extra = data["observations"][index].get("between_last_two_replies")
+                if extra:
+                    item.setdefault("other_minima", {})[index] = min(extra, key=lambda x: x[1])
+        hidden += group["count"] - 1
+        failures.append(item)
+    return dict(failure_groups=failures, blocked_by_assertion={k: len(v) for k, v in blocked.items()},
+                blocked_rows=blocked, additional_failure_rows=hidden)
 
 
 def compare(before, after):

@@ -1710,6 +1710,8 @@ mod tests {
     #[test]
     fn cache_only_readout_preserves_complete_gate_and_does_no_work_on_miss() {
         super::super::warm_up_l2_for_ime();
+        // Cold model loading can outlast the usage snapshot taken during warmup.
+        super::super::refresh_usage_prior_for_live_worker();
         clear_live_completion_cache();
         let query = request("", "про");
         clear_last_live_completion_timing();

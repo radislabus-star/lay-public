@@ -1,9 +1,25 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "81629da8722c206f747dd4398c3f2916d78f7017",
+  "base": "28789b50b0082ebfe1bcc7072832a47cab22b8a0",
   "components": [
-    "kde-common"
+    "tooling"
   ],
-  "shared_paths": [],
-  "decision": "docs/architecture/decisions/2026-12-19-firefox-rich-second-word-tab-replay.json"
+  "shared_paths": [
+    "scripts/dev-check.py",
+    "scripts/lay-work.py",
+    "scripts/lay_usage.py",
+    "scripts/lay_progress.py",
+    "scripts/native_diagnostics/xrdp.py",
+    "scripts/native_diagnostics/receipts.py",
+    "scripts/lay-diagnose.py",
+    "scripts/update-architecture-graph.sh",
+    "scripts/architecture_graph_gate.py",
+    "scripts/check-lay-tests.sh",
+    "src/bin/lay_daemon/tests/typing_assist_harness.rs",
+    "src/bin/lay_daemon/tests/typing_assist_rules/pipeline.rs",
+    "src/nanda_wave/candidate_gate.rs",
+    "src/bin/lay_ibus_engine/preedit_readout.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs"
+  ],
+  "decision": "docs/architecture/decisions/2026-12-19-development-evidence-228-237.json"
 }

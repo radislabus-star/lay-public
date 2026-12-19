@@ -178,11 +178,45 @@ def main():
     task = sub.add_parser("task")
     task.add_argument("number")
     task.add_argument("--index", action="store_true")
+    guide_cmd = sub.add_parser("next", help="read-only next check, never starts a test")
+    guide_cmd.add_argument("number")
+    guide_cmd.add_argument("--compare", type=Path)
+    guide_cmd.add_argument("--run", type=Path, action="append", default=[], help="specific dev-check directory")
+    guide_cmd.add_argument("--paused", action="store_true")
+    guide_cmd.add_argument("--review-fix", action="store_true")
+    mark = sub.add_parser("mark", help="emit one local task boundary for a private JSONL ledger")
+    mark.add_argument("number")
+    usage = sub.add_parser("usage", help="read local rollout counters for marked intervals")
+    usage.add_argument("ledger", type=Path)
+    usage.add_argument("main", type=Path)
+    usage.add_argument("--review", action="append", default=[], metavar="TD-N=FILE")
     args = parser.parse_args()
     if args.action == "review":
         result = review(args.base, args.tip, args.patch)
     elif args.action == "task":
         result = inspect_task(args.number, args.index)
+    elif args.action == "next":
+        from lay_progress import guide
+        current = inspect_task(args.number)
+        state = resume(args.compare)
+        runs = [directory.resolve() for directory in args.run]
+        result = guide(ROOT, current["task"], state, runs, args.paused, args.review_fix)
+        after = resume()
+        if any(state[k] != after[k] for k in ("head", "branch", "worktree")):
+            result = dict(task=current["task"], next="inspect_drift", command=None, host=None,
+                          completed=[], warnings=after["warnings"] + ["CHANGED_DURING_PLAN"])
+        result["register_status"] = current["register"].split("|")[2].strip()
+    elif args.action == "mark":
+        from datetime import datetime, timezone
+        from lay_usage import label
+        if args.number not in {"end", "pause", "unassigned"}:
+            for name in label(args.number).split("+"):
+                inspect_task(name)
+        result = dict(task=args.number, at=datetime.now(timezone.utc).isoformat(),
+                      head=revision("HEAD"))
+    elif args.action == "usage":
+        from lay_usage import aggregate
+        result = aggregate(args.ledger, args.main, args.review)
     else:
         result = resume(args.compare, args.all)
     if result is not None:

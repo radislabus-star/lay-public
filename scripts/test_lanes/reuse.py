@@ -17,7 +17,8 @@ from .execution import HARNESS_PATH
 
 # These records describe prior runs. A compiler reference still takes precedence.
 NOTES = {"CONTINUE.md", "DEVELOPMENT.md", "tech_debt/README.md",
-         "docs/development/lay2-handoff.md", "tests/manual/window_checklist.md"}
+         "docs/development/lay2-handoff.md", "docs/development/td121-core-experiments.md",
+         "tests/manual/window_checklist.md"}
 # The architecture gate runs independently. Its generated Rust input is
 # covered by dep-info for direct consumers and the binary hash for linkers.
 GRAPH_OUTPUTS = {"graphify-out/" + name for name in (
@@ -129,7 +130,7 @@ def registry_inputs(manifest: dict, known: dict, shared: dict) -> tuple[dict, di
 
 
 def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str,
-                *, known: dict, diagnostics: dict | None = None) -> dict:
+                *, known: dict, diagnostics: dict | None = None, inventories=None) -> dict:
     """Only unit tests can reuse. Integration tests scan files dynamically."""
     units = {row["target"] for row in manifest["tests"]
              if row["lane"] == "correctness" and row["target"].startswith(("bin:", "lib:"))}
@@ -158,6 +159,8 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
     # These hashes explain a miss. Only the original complete key authorizes reuse.
     if diagnostics is not None:
         common = {"worker": worker, "shared": digest(shared)}
+        if inventories is not None:
+            inventories[common["shared"]] = shared
     keys = {}
     for name, paths in deps.items():
         exe = Path(artifacts[name]["executable"])
@@ -172,7 +175,69 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
             diagnostics[name] = dict(common, manifest=digest([policy, owner_rows]),
                                      executable=digest(executable),
                                      generated=digest(generated[name]), sources=digest(sources))
+            if inventories is not None:
+                inventories[diagnostics[name]["sources"]] = sources
+                inventories[diagnostics[name]["executable"]] = executable
+                inventories[diagnostics[name]["generated"]] = generated[name]
     return keys
+
+
+def input_diff(before, after):
+    """Compare paths with mode:sha256 identities (or projected registry rows)."""
+    def split(value):
+        if isinstance(value, (tuple, list)):  # JSON round trip of known-failure policy
+            return value[0], list(value[1:])
+        return value.partition(":")[::2]
+
+    changes = {}
+    for path in sorted(before.keys() | after.keys()):
+        if path not in before:
+            changes[path] = "added"
+        elif path not in after:
+            changes[path] = "removed"
+        elif split(before[path]) != split(after[path]):
+            old, new = split(before[path]), split(after[path])
+            changes[path] = "+".join(k for i, k in enumerate(("mode", "content"))
+                                     if old[i] != new[i])
+    return changes
+
+
+def _paths(kind, left, right, old, current):
+    before = old.get(left)
+    if before is None or digest(before) != left:
+        return None
+    after = current[right]
+    if kind == "executable":
+        def artifact(value):
+            name, mode, sha = value
+            return {name: f"{mode}:{sha}"}
+        before, after = artifact(before), artifact(after)
+    if kind == "generated":
+        before, after = ({k: ":" + v for k, v in items.items()} for items in (before, after))
+    return input_diff(before, after)
+
+
+def describe_misses(misses, previous, details, old, current):
+    """Bind explanations to the candidate actually consumed. Never authorize a hit."""
+    groups, compared = {}, {}
+    for name, reason in misses.items():
+        candidate = previous.get(name, {})
+        prior = candidate.get("details")
+        for kind in reason.split("+"):
+            paths = {_REGISTRY: "policy_or_rows"} if kind == "manifest" else {}
+            if kind in {"shared", "sources", "executable", "generated"}:
+                left, right = prior.get(kind), details[name][kind]
+                try:
+                    pair = (kind, left, right)
+                    if pair not in compared:
+                        compared[pair] = _paths(kind, left, right, old, current)
+                    paths = compared[pair]
+                except (AttributeError, IndexError, TypeError, ValueError):
+                    paths = None
+            key = (kind, digest(paths))
+            group = groups.setdefault(key, {"cause": kind, "paths": paths, "targets": {}})
+            group["targets"][name] = candidate.get("origin")
+    return list(groups.values())
 
 
 def store_path(root: Path, target_dir: Path) -> Path | None:
@@ -187,7 +252,7 @@ def store_path(root: Path, target_dir: Path) -> Path | None:
     return directory / (digest([str(root), str(target_dir)]) + ".json")
 
 
-def take(path: Path) -> tuple[dict, str]:
+def take(path: Path, inventories=None) -> tuple[dict, str]:
     """Consume before discovery, so a failed or interrupted run cannot leave old proof."""
     try:
         info = path.lstat()
@@ -215,11 +280,15 @@ def take(path: Path) -> tuple[dict, str]:
         and isinstance(row.get("key"), str) for row in entries.values()
     ):
         return {}, "invalid_record"
+    if inventories is not None and isinstance(record.get("inventories"), dict):
+        inventories.update(record["inventories"])
     return entries, "missing_target"
 
 
-def publish(path: Path, entries: dict) -> None:
+def publish(path: Path, entries: dict, inventories=None) -> None:
     record = {"schema": "lay.unit-evidence.v1", "verdict": "PASS", "targets": entries}
+    if inventories:
+        record["inventories"] = inventories
     record["sha256"] = digest(record)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         out.write(json.dumps(record, sort_keys=True).encode())
@@ -231,10 +300,11 @@ def invalidate(root: Path, target_dir: Path, targets: set[str]) -> None:
     try:
         path = store_path(root, target_dir)
         if path:
-            prior, _ = take(path)
+            inventories = {}
+            prior, _ = take(path, inventories)
             remaining = {name: row for name, row in prior.items() if name not in targets}
             if remaining:
-                publish(path, remaining)
+                publish(path, remaining, inventories)
     except (OSError, ValueError) as error:
         raise ContractError(f"cannot invalidate overlapping unit results: {error}") from error
 
@@ -249,6 +319,8 @@ class Evidence:
         self.keys = {}
         self.details = {}
         self.misses = {}
+        self.old_inputs = {}
+        self.current_inputs = {}
         self.reason = "fresh_requested"
         if args.action not in ("all", "correctness"):
             return
@@ -257,7 +329,7 @@ class Evidence:
             if path is None:
                 self.reason = "independent_run"
                 return
-            previous, reason = take(path)
+            previous, reason = take(path, self.old_inputs)
             if (args.action != "all" or not args.reuse_confirmed or args.observations_out is not None
                     or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
                 return
@@ -280,7 +352,8 @@ class Evidence:
         try:
             self.known = known
             self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker,
-                                    known=known, diagnostics=self.details)
+                                    known=known, diagnostics=self.details,
+                                    inventories=self.current_inputs)
             for name in sorted(self.keys):
                 if self.hit(name):
                     continue
@@ -297,6 +370,10 @@ class Evidence:
 
     def hit(self, target: str) -> bool:
         return target in self.keys and self.previous.get(target, {}).get("key") == self.keys[target]
+
+    def explanations(self):
+        return describe_misses(self.misses, self.previous, self.details,
+                               self.old_inputs, self.current_inputs)
 
     def finish(self, manifest: dict, artifacts: dict, origin: str) -> dict:
         if self.path is None:

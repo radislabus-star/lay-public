@@ -150,6 +150,23 @@ It preserves the original verdict even when the expected engine was suspect.
 Missing trace data gives an unknown cause. Missing end records do not establish
 coverage. This is diagnostic evidence, separate from the RFB acceptance format.
 
+### Reading the XRDP timing report
+
+Use the actor log for phase timing. `summary.json` can verify counts but
+has no complete sequence of events. A missing interval is `null`.
+`stages_ms` separates guard, profile, launch, focus, exercise, individual
+gestures, observations and cleanup. Read `stage_coverage` before using a
+duration. `expected_gestures` is unknown for older incomplete plans.
+Exercise can include focus, gestures and observation. Use
+`measured_union_ms` for their combined measured time. It excludes unobserved
+gaps and is not end-to-end remote runtime or input latency.
+
+The short response includes the first mismatch per displayed group and
+the number of omitted records. Read `report.json` for every case identifier
+and original event location. Never turn a truncated log or a valid anchor
+alone into a product verdict. For the isolated Rust sample and its limits
+see [the development test guide](../../DEVELOPMENT.md#быстрая-выборка-по-группам).
+
 ## Supplemental field observations with agent-desktop
 
 Use the verified `agent-desktop` 1.4.1 CLI on the development worker. Install

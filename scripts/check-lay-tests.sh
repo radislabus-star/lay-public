@@ -6,7 +6,7 @@ action="${1:-all}"
 shift || true
 
 case "$action" in
-  fetch|manifest|write-manifest|correctness|package|all|performance|focused)
+  fetch|manifest|write-manifest|correctness|package|sample|all|performance|focused)
     if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != "1" ]]; then
       exec "$ROOT/scripts/lay-resource-guard.sh" -- \
         "$ROOT/scripts/check-lay-tests.sh" "$action" "$@"
@@ -50,8 +50,12 @@ case "$action" in
     scripts/verify-rust-toolchain.sh lint >/dev/null
     PYTHONPATH="$ROOT/scripts" exec python3 -u -m test_lanes.focused "$@"
     ;;
+  sample)
+    scripts/verify-rust-toolchain.sh lint >/dev/null
+    PYTHONPATH="$ROOT/scripts" exec python3 -u -m test_lanes.sample "$@"
+    ;;
   *)
-    echo "usage: scripts/check-lay-tests.sh self-test|fetch|manifest|write-manifest|correctness|package|all|performance|focused|live" >&2
+    echo "usage: scripts/check-lay-tests.sh self-test|fetch|manifest|write-manifest|correctness|package|all|performance|focused|sample|live" >&2
     exit 2
     ;;
 esac

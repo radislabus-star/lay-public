@@ -50,18 +50,15 @@ def main():
         if args.command == "report":
             compact = {k: data[k] for k in ("schema", "coverage", "counts", "warnings",
                        "causal_evidence", "rapid_timing", "analysis_elapsed_ms")}
-            compact["failure_groups"] = [g for g in data["groups"] if g["status"] == "FAIL"]
-            compact["blocked_by_assertion"] = {}
-            for group in data["groups"]:
-                if group["status"] == "BLOCKED":
-                    key = group["assertion"]
-                    compact["blocked_by_assertion"][key] = compact["blocked_by_assertion"].get(key, 0) + group["count"]
+            compact.update(receipts.compact_groups(data))
+            if args.xrdp:
+                compact.update({k: data[k] for k in ("stages_ms", "stage_coverage", "measured_union_ms")})
         else:
             compact = {k: v for k, v in data.items() if k != "comparison"}
         if "comparison" in data:
             compact["comparison"] = {k: v for k, v in data["comparison"].items() if k != "changed_cases"}
         compact["report"] = str(args.output / "report.json")
-        print(json.dumps(compact, ensure_ascii=False, indent=2))
+        print(json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
         return 3 if data.get("pairing") == "INCOMPLETE" or data.get("comparison", {}).get("pairing_complete") is False else 0
     except (receipts.EvidenceError, OSError, ValueError) as error:
         print(json.dumps({"status": "INVALID_EVIDENCE_OR_OUTPUT", "error": str(error)}))

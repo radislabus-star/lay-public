@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import io
 import json
@@ -22,6 +23,8 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from field_integration_scope import build_receipt, verify_snapshot_receipt
 from test_lanes.compact import diagnostic
+from test_lanes.contracts import ContractError
+from test_lanes import reuse, sample
 CONFIG = Path.home() / ".config/lay/development.json"
 SAFE_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*\Z")
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
@@ -107,6 +110,120 @@ def write_json(path: Path, payload: dict) -> None:
         stream.write("\n")
 
 
+def inventory(rows):
+    result = {}
+    for row in rows:
+        name, mode, fingerprint = row["path"], row["mode"], row["sha256"]
+        if (not isinstance(name, str) or not name or name in result
+                or type(mode) is not int or not 0 <= mode <= 0o777
+                or not re.fullmatch("[0-9a-f]{64}", fingerprint)):
+            raise ValueError("invalid input inventory")
+        result[name] = f"{mode}:{fingerprint}"
+    if not result:
+        raise ValueError("empty input inventory")
+    return result
+
+
+def check_all(result, registry):
+    """Require the exact manifest partition even when the child process exited zero."""
+    commands = result["commands"]
+    mode = "--no-reuse-confirmed" if result["plan"].get("fresh") else "--reuse-confirmed"
+    expected = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+                ["scripts/check-lay-tests.sh", "self-test"], ["scripts/check-lay-tests.sh", "all", mode]]
+    if (len(commands) != 3 or any(row["returncode"] != 0 or row["argv"][:len(prefix)] != prefix
+                                  for row, prefix in zip(commands, expected))):
+        raise ValueError("incomplete command sequence")
+    selected = [t for t in registry["tests"] if t["lane"] in ("correctness", "package")]
+    counts = Counter(t["target"] for t in selected)
+    units = Counter(t["target"] for t in selected if t["lane"] == "correctness"
+                    and t["target"].startswith(("bin:", "lib:")))
+    coverage, tests = result["coverage"], result["tests"]
+    reused = coverage["reused_by_target"]
+    ran = coverage["executed_targets"]
+    if (not selected or coverage["verdict"] != "PASS" or coverage["infrastructure_failures"] != 0
+            or coverage["selected_by_lane"] != dict(Counter(t["lane"] for t in selected))
+            or not isinstance(reused, dict) or ran != sorted(set(counts) - set(reused))
+            or any(type(n) is not int or n <= 0 or n != units[t] or n != counts[t]
+                   for t, n in reused.items())
+            or (mode == "--no-reuse-confirmed" and reused)
+            or not all(type(tests[k]) is int for k in ("selected", "passed", "executed", "reused", "failed"))
+            or tests["selected"] != len(selected) or tests["failed"] != 0
+            or tests["reused"] != sum(reused.values()) or tests["passed"] != tests["executed"]
+            or tests["executed"] != len(selected) - sum(reused.values())):
+        raise ValueError("incomplete or inconsistent test coverage")
+
+
+def verified_run(directory, root):
+    request, result, transport = [json.loads((directory / f"{name}.json").read_text())
+                                  for name in ("request", "RESULT", "transport")]
+    files = inventory(request["files"])
+    path = "scripts/test-lanes/manifest.json"
+    registry = (root / path).read_bytes()
+    if (request["schema"] != "lay.development-snapshot.v1" or request["action"] != "check"
+            or request["plan"]["mode"] != "all" or result["plan"] != request["plan"]
+            or request["source_head"] != result["source_head"]
+            or request["archive_sha256"] != result["archive_sha256"]
+            or result["inventory_sha256"] != reuse.digest(request["files"])
+            or transport["result_fetched"] is not True or transport["returncode"] != 0
+            or result["returncode"] != 0 or result["verdict"] != "PASS"
+            or files[path].split(":")[1] != hashlib.sha256(registry).hexdigest()):
+        raise ValueError("missing completed all-target evidence")
+    check_all(result, json.loads(registry))
+    plan = request["plan"]
+    review = plan.get("review", {})
+    prior = review.get("prior_changes", [])
+    diff = review.get("changes", {})
+    if diff is None and review.get("basis") == "unknown":
+        diff = {}
+    if not isinstance(diff, dict):
+        raise ValueError("invalid review delta")
+    for paths in (plan["changed"], prior, list(diff)):
+        if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
+            raise ValueError("invalid scope in completed check")
+    return files, sorted(set(plan["changed"]) | set(prior) | set(diff))
+
+
+def read_sample(path, plan):
+    """Validate the selected identities. A diagnostic never qualifies for --since-pass."""
+    data = json.loads(path.read_bytes())
+    stats = data["stats"]
+    registry = ROOT / "scripts/test-lanes/manifest.json"
+    expected = list(sample.representatives(json.loads(registry.read_bytes()), plan["round"]))
+    rows = data["groups"]
+    if (data["schema"] != "lay.development-sample.v1" or data["release_credit"] is not False
+            or data["manifest_sha256"] != digest(registry)
+            or stats["jobs"] != plan["jobs"] or stats["round"] != plan["round"]
+            or len(rows) != len(expected) or len(rows) != stats["selected"]
+            or any(r["status"] not in ("ok", "FAILED") or any(r[k] != v for k, v in e.items())
+                   for r, e in zip(rows, expected))):
+        raise ValueError("unexpected sample scope")
+    failures = [dict(target=r["target"], test=r["name"]) for r in rows if r["status"] == "FAILED"]
+    if (len(failures) != stats["failed"] or len(rows) - len(failures) != stats["passed"]
+            or stats["eligible"] != sum(r["size"] for r in expected)
+            or stats["unsampled_units"] != stats["eligible"] - len(rows)
+            or stats["serial"] != sum(map(sample.serial, expected))):
+        raise ValueError("inconsistent sample counts")
+    return stats, failures
+
+
+def after_review(root, directory):
+    """Only choose how to *ask* the worker. Never use a local report to grant a hit."""
+    try:
+        before, prior = verified_run(directory, root)
+    except (OSError, AttributeError, KeyError, TypeError, ValueError):
+        return {"basis": "unknown", "changes": None}
+    current = {}
+    for name in file_list(root):
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("unsupported snapshot member")
+        current[name] = f"{path.stat().st_mode & 0o777}:{digest(path)}"
+    changes = reuse.input_diff(before, current)
+    basis = ("unchanged" if not changes else "notes" if changes.keys() <= reuse.NOTES
+             else "verify_dependencies")
+    return {"basis": basis, "changes": changes, "prior_changes": prior, "inventory": reuse.digest(current)}
+
+
 def snapshot(root: Path, archive: Path, selected: dict) -> dict:
     def assert_plan_current():
         if (git("rev-parse", "HEAD", root=root).strip() != selected["source_head"]
@@ -137,6 +254,9 @@ def snapshot(root: Path, archive: Path, selected: dict) -> dict:
                                           for row in rows):
             raise ValueError("source changed during snapshot; do not execute this archive")
         assert_plan_current()
+        review = selected.get("review")
+        if review and review["changes"] is not None and review["inventory"] != reuse.digest(inventory(rows)):
+            raise ValueError("source changed after review planning")
     provenance = {"schema": "lay.development-snapshot.v1", "source_head": selected["source_head"],
                   "archive_sha256": digest(archive), "files": rows, "plan": selected}
     if field_scope is not None:
@@ -235,12 +355,21 @@ def run_remote(args, selected: dict) -> int:
                "result_fetched": fetched.returncode == 0,
                "elapsed_seconds": time.monotonic() - started})
     receipt = json.loads((result / "RESULT.json").read_text()) if fetched.returncode == 0 else None
+    if (args.action == "check" and selected["mode"] == "all" and completed.returncode == 0
+            and receipt and receipt.get("verdict") == "PASS"):
+        try:
+            verified_run(result, ROOT)
+        except (OSError, AttributeError, KeyError, TypeError, ValueError):
+            receipt = dict(receipt, verdict="BLOCKED", error="unable to verify all-target completion")
     if args.compact:
         status = (receipt.get("verdict", "FAIL") if completed.returncode == 0 else "FAIL") if receipt else "BLOCKED"
         summary = {"status": status, "scope": "development_only_not_release",
                    "tests": receipt.get("tests") if receipt else None,
                    "seconds": round(time.monotonic() - started, 1),
                    "report": str(result / "RESULT.json"), "log": str(result / "run.log")}
+        if args.action == "sample":
+            summary.update(scope="unit_sample_only", release_credit=False,
+                           sample=remote_run + "/tests/SAMPLE.json")
         if args.action == "self-test" and status == "PASS":
             with (result / "run.log").open("rb") as log:
                 log.seek(max(0, log.seek(0, os.SEEK_END) - 1024))
@@ -326,11 +455,17 @@ def worker(request_path: Path) -> int:
                        cwd=ROOT, check=True)
     selected = req["plan"]
     result = {"scope": "development_only_not_release", "source_head": req["source_head"],
+              "inventory_sha256": reuse.digest(req["files"]),
               "archive_sha256": req["archive_sha256"], "plan": selected,
               "runtime_authority_changed": False, "commands": []}
     started = time.monotonic()
     if req["action"] == "self-test":
         commands = [["python3", "-m", "unittest", "-v", *SELF_TESTS]]
+    elif req["action"] == "sample":
+        commands = [["scripts/check-lay-tests.sh", "sample", "--jobs", str(selected["jobs"]),
+                     "--round", str(selected["round"]), "--target-dir", req["target_dir"],
+                     "--results-dir", str(run / "tests")]]
+        result.update(scope="unit_sample_only", release_credit=False)
     elif req["action"] == "client":
         commands = [["python3", "scripts/proof/ime-client/run.py", "--remote-worker", "--config",
                      req["client_config"], "--output", str(run / "client")]]
@@ -357,7 +492,9 @@ def worker(request_path: Path) -> int:
             if status:
                 break
         for row in req["files"]:
-            if digest(ROOT / row["path"]) != row["sha256"]:
+            path = ROOT / row["path"]
+            if (path.is_symlink() or digest(path) != row["sha256"]
+                    or path.stat().st_mode & 0o777 != row["mode"]):
                 raise ValueError(f"source changed during execution: {row['path']}")
     except (OSError, ValueError) as error:
         result["error"] = str(error)
@@ -365,24 +502,44 @@ def worker(request_path: Path) -> int:
     result.update(returncode=status, verdict="PASS" if status == 0 else "FAIL",
                   elapsed_seconds=time.monotonic() - started)
     summary_path = run / "tests/SUMMARY.json"
-    if summary_path.is_file():
-        summary = json.loads(summary_path.read_text())
-        result["tests"] = {key: summary[key] for key in
-                           ("selected", "executed", "reused", "passed", "failed")
-                           if type(summary.get(key)) is int}
-        result["test_failures"] = summary.get("failures", [])[:8]
-        if isinstance(summary.get("reuse_reason"), str):
-            result["tests"]["reuse_reason"] = summary["reuse_reason"]
+    try:
+        if req["action"] == "sample":
+            stats, failures = read_sample(run / "tests/SAMPLE.json", selected)
+            result.update(tests=stats, test_failures=failures[:8])
+            if failures and not status:
+                raise ValueError("sample failures despite zero exit")
+        elif summary_path.is_file():
+            summary = json.loads(summary_path.read_text())
+            result["tests"] = {key: summary[key] for key in
+                               ("selected", "executed", "reused", "passed", "failed")
+                               if type(summary.get(key)) is int}
+            result["test_failures"] = summary.get("failures", [])[:8]
+            if isinstance(summary.get("reuse_reason"), str):
+                result["tests"]["reuse_reason"] = summary["reuse_reason"]
+            if "reuse_changes" in summary:
+                result["reuse_changes"] = summary["reuse_changes"]
+            if req["action"] == "check" and selected["mode"] == "all" and not status:
+                result["coverage"] = {k: summary[k] for k in (
+                    "verdict", "infrastructure_failures", "selected_by_lane", "reused_by_target")}
+                result["coverage"]["executed_targets"] = sorted(summary["elapsed_by_target_seconds"])
+        if req["action"] == "check" and selected["mode"] == "all" and not status:
+            check_all(result, json.loads((ROOT / "scripts/test-lanes/manifest.json").read_bytes()))
+    except (OSError, AttributeError, KeyError, TypeError, ValueError, ContractError) as error:
+        status = status or 1
+        result.update(returncode=status, verdict="FAIL", error=f"invalid summary: {error}")
     write_json(run / "RESULT.json", result)
     return status
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["plan", "check", "self-test", "client", "_worker"])
+    parser.add_argument("action", choices=["plan", "check", "sample", "self-test", "client", "_worker"])
+    parser.add_argument("--jobs", type=int, help="sample only: 1..20 sandbox processes")
+    parser.add_argument("--round", type=int, help="sample only: zero-based rotation")
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--base", help="also include committed changes since this Git ref")
     parser.add_argument("--fresh", action="store_true", help="execute all selected Rust tests again")
+    parser.add_argument("--since-pass", type=Path, help="compare a completed run and recheck via Cargo")
     parser.add_argument("--target", action="append", default=[], help="explicit development scope, not affected-closure proof")
     parser.add_argument("--client-config", help="absolute configuration path on the remote host")
     output = parser.add_mutually_exclusive_group()
@@ -400,6 +557,22 @@ def main(argv=None) -> int:
         if head != git("rev-parse", "HEAD").strip():
             raise ValueError("HEAD changed during planning")
         selected.update(source_head=head, base=args.base)
+        if args.action == "sample":
+            jobs = sample.DEFAULT_JOBS if args.jobs is None else args.jobs
+            if (args.target or args.since_pass or args.fresh or args.client_config
+                    or not 1 <= jobs <= 20 or (args.round or 0) < 0):
+                raise ValueError("sample accepts --jobs 1..20 and --round >= 0 only for selection")
+            selected.update(mode="sample", targets=[], jobs=jobs, round=args.round or 0,
+                            reason="one unit test per target, module and isolation, no release credit")
+        elif args.jobs is not None or args.round is not None:
+            raise ValueError("--jobs and --round are sample options")
+        if args.since_pass:
+            if args.target or args.action not in {"check", "plan"}:
+                raise ValueError("--since-pass requires a complete check or plan without --target")
+            comparison = after_review(ROOT, args.since_pass)
+            selected.update(mode="all", targets=[], review=comparison,
+                            reason="verify review delta against actual worker dependencies")
+            args.fresh |= comparison["basis"] == "unknown"
         if selected["mode"] == "all":
             selected["fresh"] = args.fresh or any(os.environ.get(key) for key in
                                                 ("LAY_FORCE_FRESH", "CI", "GITHUB_ACTIONS"))

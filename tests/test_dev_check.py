@@ -16,6 +16,44 @@ SPEC.loader.exec_module(dev)
 
 
 class PlannerTests(unittest.TestCase):
+    def test_sample_is_explicit_and_never_uses_changed_or_full_selection(self):
+        with mock.patch.object(dev, "git", return_value="head"), \
+                mock.patch.object(dev, "changed_paths", return_value=[]), \
+                mock.patch.object(dev, "run_remote", return_value=0) as remote, \
+                mock.patch("sys.stdout", new=io.StringIO()):
+            for args in (["sample"], ["sample", "--jobs", "20", "--round", "4"]):
+                self.assertEqual(dev.main(args), 0)
+                plan = remote.call_args.args[1]
+                self.assertEqual(plan["mode"], "sample")
+                self.assertEqual((plan["jobs"], plan["round"]), (5, 0) if len(args) == 1 else (20, 4))
+            for args in (["sample", "--jobs", "0"], ["sample", "--jobs", "21"],
+                         ["sample", "--round", "-1"], ["sample", "--target", "lib:lay"],
+                         ["sample", "--since-pass", "anything"], ["check", "--jobs", "5"]):
+                self.assertNotEqual(dev.main(args), 0)
+            self.assertEqual(remote.call_count, 2)
+
+    def test_sample_report_is_bound_to_named_representatives_and_counts(self):
+        registry = self.root / "scripts/test-lanes/manifest.json"
+        registry.parent.mkdir(parents=True)
+        registry.write_text(json.dumps({"tests": [
+            dict(target="lib:x", name="module::" + name, lane="correctness", isolation="target")
+            for name in ("first", "second")]}))
+        path = self.root / "SAMPLE.json"
+        plan = dict(jobs=5, round=1)
+        group = dict(target="lib:x", module="module", isolation="target", name="module::second",
+                     size=2, status="ok")
+        body = dict(schema="lay.development-sample.v1", release_credit=False, groups=[group],
+                    manifest_sha256=dev.digest(registry),
+                    stats=dict(**plan, eligible=2, unsampled_units=1, selected=1, passed=1, failed=0, serial=0))
+        with mock.patch.object(dev, "ROOT", self.root):
+            path.write_text(json.dumps(body))
+            self.assertEqual(dev.read_sample(path, plan), (body["stats"], []))
+            for delta in (dict(groups=[]), dict(groups=[dict(group, name="module::first")]),
+                          dict(release_credit=True), dict(stats=dict(body["stats"], passed=2))):
+                path.write_text(json.dumps(dict(body, **delta)))
+                with self.assertRaises(ValueError):
+                    dev.read_sample(path, plan)
+
     def test_full_selection_can_force_fresh_execution_on_worker(self):
         for flags, ci, fresh in (([], "", False), (["--fresh"], "", True), ([], "true", True)):
             with mock.patch.object(dev, "git", return_value="head"), \
@@ -34,6 +72,26 @@ class PlannerTests(unittest.TestCase):
         (self.root / "Cargo.toml").write_text('[package]\nname="lay"\n')
         (self.root / "tests/one.rs").write_text("#[test] fn one() {}")
         (self.root / "tests/dynamic.rs").write_text("// dynamic source contract")
+
+    def test_worker_zero_exit_without_evidence_cannot_pass(self):
+        (self.root / ".git").mkdir()
+        request = self.root / "request.json"
+        request.write_text(json.dumps(dict(origin_machine_id="other", target_dir="cache",
+            plan=dict(mode="all", changed=[]), action="check", source_head="a", archive_sha256="b", files=[])))
+        env = dict(LAY_RESOURCE_GUARD_ACTIVE="1", LAY_RESOURCE_LEASE_HELD="1",
+                   LAY_RESOURCE_PROFILE="dedicated-20cpu", CARGO_BUILD_JOBS="20",
+                   RUST_TEST_THREADS="1", CARGO_TARGET_DIR="cache")
+        registry = self.root / "scripts/test-lanes/manifest.json"
+        registry.parent.mkdir(parents=True)
+        registry.write_text('{"tests":[]}')
+        with mock.patch.object(dev, "ROOT", self.root), mock.patch.dict(dev.os.environ, env), \
+                mock.patch.object(dev, "assert_remote"), mock.patch.object(dev, "prepare_workspace"), \
+                mock.patch.object(dev, "verify_snapshot_receipt"), \
+                mock.patch.object(dev.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+            self.assertEqual(dev.worker(request), 1)
+        saved = json.loads((self.root / "RESULT.json").read_text())
+        self.assertEqual(saved["verdict"], "FAIL")
+        self.assertIn("invalid summary", saved["error"])
 
     def test_replacing_with_older_source_does_not_restore_stale_cargo_mtime(self):
         folder = self.root / "mirror"
@@ -111,6 +169,72 @@ class PlannerTests(unittest.TestCase):
 
     def test_no_changes_is_not_a_test_pass(self):
         self.assertEqual("none", dev.plan([], self.root)["mode"])
+
+    def test_since_pass_requires_success_and_compares_bytes_modes_and_renames(self):
+        names = ["tests/one.rs", "tests/dynamic.rs", "Cargo.toml", "DEVELOPMENT.md"]
+        (self.root / names[-1]).write_text("first")
+        registry = self.root / "scripts/test-lanes/manifest.json"
+        registry.parent.mkdir(parents=True)
+        registry.write_text(json.dumps(dict(tests=[
+            dict(target="test:one", lane="package"), dict(target="lib:lay", lane="correctness")])))
+        names.append(str(registry.relative_to(self.root)))
+        rows = [dict(path=n, mode=(self.root / n).stat().st_mode & 0o777,
+                     sha256=dev.digest(self.root / n)) for n in names]
+        identity = dict(source_head="a" * 40, archive_sha256="b" * 64,
+                        plan=dict(mode="all", changed=["src/one.rs"], review={
+                            "prior_changes": ["src/two.rs"], "changes": {"src/three.rs": "content"}}))
+        def save(name, value):
+            (self.root / (name + ".json")).write_text(json.dumps(value))
+        save("request", dict(**identity, schema="lay.development-snapshot.v1", action="check", files=rows))
+        save("transport", dict(returncode=0, result_fetched=True))
+        commands = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+                    ["scripts/check-lay-tests.sh", "self-test"],
+                    ["scripts/check-lay-tests.sh", "all", "--reuse-confirmed"]]
+        coverage = dict(verdict="PASS", infrastructure_failures=0, selected_by_lane=dict(correctness=1, package=1),
+                        reused_by_target={"lib:lay": 1}, executed_targets=["test:one"])
+        receipt = dict(**identity, inventory_sha256=dev.reuse.digest(rows), verdict="PASS", coverage=coverage,
+                       commands=[dict(argv=cmd, returncode=0) for cmd in commands],
+                       tests=dict(selected=2, executed=1, passed=1, failed=0, reused=1), returncode=0)
+        with mock.patch.object(dev, "file_list", return_value=names):
+            def compare():
+                return dev.after_review(self.root, self.root)
+            self.assertEqual(compare()["basis"], "unknown")
+            save("RESULT", receipt)
+            self.assertEqual(compare()["basis"], "unchanged")
+            self.assertEqual(compare()["prior_changes"], ["src/one.rs", "src/three.rs", "src/two.rs"])
+            (self.root / "DEVELOPMENT.md").write_text("second")
+            self.assertEqual(compare()["basis"], "notes")
+            (self.root / "Cargo.toml").chmod(0o700)
+            (self.root / "tests/dynamic.rs").write_text("v2")
+            (self.root / "tests/one.rs").rename(self.root / "tests/two.rs")
+            names[0] = "tests/two.rs"
+            delta = compare()
+            self.assertEqual(delta["basis"], "verify_dependencies")
+            self.assertEqual(delta["changes"], {"DEVELOPMENT.md": "content",
+                "tests/one.rs": "removed", "tests/two.rs": "added",
+                "tests/dynamic.rs": "content", "Cargo.toml": "mode"})
+            for change in (dict(verdict="FAIL"), dict(inventory_sha256="x"), dict(commands=[]),
+                           dict(coverage=None), dict(coverage=dict(coverage, executed_targets=[])),
+                           dict(coverage=dict(coverage, verdict="PASS_WITH_EXACT_KNOWN_FAILURES")),
+                           dict(coverage=dict(coverage, reused_by_target={"test:one": 1},
+                                              executed_targets=["lib:lay"])),
+                           dict(tests=dict(selected=1, executed=0, passed=0, reused=1, failed=0)),
+                           dict(tests=dict(receipt["tests"], selected=3))):
+                save("RESULT", {**receipt, **change})
+                self.assertEqual(compare()["basis"], "unknown")
+            save("RESULT", receipt)
+            registry.write_text("{}")
+            self.assertEqual(compare()["basis"], "unknown")
+
+    def test_failed_prior_broadens_even_a_private_edit_to_a_fresh_check(self):
+        with mock.patch.object(dev, "git", return_value="head"), \
+                mock.patch.object(dev, "plan", return_value=dict(mode="focused", targets=["bin:x"])), \
+                mock.patch.object(dev, "run_remote", return_value=0) as remote:
+            self.assertEqual(dev.main(["check", "--since-pass", str(self.root)]), 0)
+        selected = remote.call_args.args[1]
+        self.assertEqual(selected["mode"], "all")
+        self.assertTrue(selected["fresh"])
+        self.assertFalse(selected["targets"])
 
     def test_git_change_detection_preserves_both_sides_and_nul_names(self):
         with mock.patch.object(dev, "git", side_effect=["old.rs\0new.rs\0with\nnewline.rs\0", "added.rs\0"] ) as call:

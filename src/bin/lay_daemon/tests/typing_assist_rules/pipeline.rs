@@ -31,6 +31,8 @@ fn typing_assist_pipeline_priority_changes_first_match() {
 
 #[test]
 fn typing_assist_each_default_rule_has_isolated_positive_case() {
+    // This test also exercises learned donors when run alone with --exact.
+    seed_test_replacements();
     struct Case {
         id: String,
         input: String,

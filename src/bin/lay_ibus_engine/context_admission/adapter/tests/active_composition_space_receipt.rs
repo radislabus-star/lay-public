@@ -1133,6 +1133,8 @@ fn firefox_first_committed_letter_can_only_reflow_its_own_previous_space() {
             assert!(legacy_key(&mut h, &mut e, serial, 'd' as u32, 32, 0).await);
             serial += 1;
             let (_, commits) = drain_output_to_text_proof(&mut h).await;
+            // The text marker can precede the detached key reply. Finish it before Reset.
+            bounded(complete_absent_manual_dispatch(&mut h.peer)).await;
             if backend == "gnome" {
                 // This client keeps the following letter in preedit. A
                 // committed-letter observation must not take ownership.

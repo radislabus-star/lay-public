@@ -17,7 +17,95 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from test_lanes import cli, contracts, discovery, execution, focused, reuse
+from test_lanes import cli, contracts, discovery, execution, focused, reuse, sample
+
+
+class SampleTests(unittest.TestCase):
+    @staticmethod
+    def cases():
+        return [dict(name=name, target=target, isolation=isolation, lane=lane)
+                for name, target, isolation, lane in (
+                    ("m::b", "lib:x", "target", "correctness"),
+                    ("m::a", "lib:x", "target", "correctness"),
+                    ("m::a", "bin:y", "target", "correctness"),
+                    ("m::n::a", "lib:x", "target", "correctness"),
+                    ("m::c", "lib:x", "process", "correctness"),
+                    ("skipped", "test:z", "target", "correctness"),
+                    ("skipped", "lib:x", "target", "performance"),
+                    ("skipped", "lib:x", "target", "ignored"),
+                    ("skipped", "lib:x", "target", "package"))]
+
+    def test_one_per_unit_module_and_isolation_rotates_deterministically(self):
+        def choices(index):
+            cases = self.cases()
+            return list(sample.representatives({"tests": cases if index else cases[::-1]}, index))
+        first = choices(0)
+        self.assertEqual(len(first), 4)
+        self.assertEqual(sum(r["size"] for r in first), 5)
+        self.assertEqual(first, choices(2))
+        self.assertEqual([r["name"] for r in first if r["size"] > 1], ["m::a"])
+        self.assertEqual([r["name"] for r in choices(1) if r["size"] > 1], ["m::b"])
+        with self.assertRaises(contracts.ContractError):
+            list(sample.representatives({"tests": []}, 0))
+
+    def test_failure_retained_serial_after_parallel_no_reuse_or_overwrite(self):
+        executed = []
+        def harness(artifact, command, names, sandbox, log):
+            name, = names
+            self.assertEqual(command, ["exe", "--exact", name, "--test-threads=1"])
+            executed.append((name, sandbox))
+            log.parent.mkdir(exist_ok=True)
+            status = "FAILED" if name == "m::c" else "ok"
+            log.write_text(f"test {name} ... {status}\n")
+            return ([dict(test=name)] if status == "FAILED" else []), 0.1
+        prepared = {"tests": self.cases()}, [{"target": t, "executable": "exe"} for t in ("bin:y", "lib:x")]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cli, "prepare", return_value=prepared), \
+                mock.patch.object(cli, "source_closure_identity", return_value={}), \
+                mock.patch.object(execution, "run_harness", side_effect=harness), \
+                mock.patch.object(reuse, "publish") as publish:
+            path = pathlib.Path(d) / "run"
+            args = ["--jobs", "5", "--results-dir", str(path)]
+            self.assertEqual(sample.main(args), 1)
+            self.assertEqual(sample.main(args), 2)
+            self.assertEqual(len(set(p for _, p in executed)), 4)
+            self.assertEqual(executed[-1][0], "m::c")
+            self.assertFalse((path / "SUMMARY.json").exists())
+            data = json.loads((path / "SAMPLE.json").read_text())
+            self.assertEqual(data["stats"]["failed"], 1)
+            self.assertEqual(data["stats"]["unsampled_units"], 1)
+            self.assertFalse(data["release_credit"])
+            publish.assert_not_called()
+
+    def test_unexpected_and_ignored_status_block_sampling(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(execution, "run_harness", return_value=([], 0)):
+            for output in ("", "test a ... ignored", "test a ... ok\ntest b ... ok"):
+                (pathlib.Path(d) / "log").write_text(output)
+                with self.assertRaises(execution.ExecutionError):
+                    sample.check_one(dict(target="lib:x", name="a", log="log"),
+                                     {"executable": "exe"}, pathlib.Path(d))
+
+    def test_isolated_and_ime_checks_run_on_caller_after_pool_shutdown(self):
+        import threading
+        caller = threading.current_thread()
+        completed = []
+        rows = self.cases() + [dict(target="bin:lay-ibus-engine", isolation="target",
+                                    name="ime", lane="correctness"),
+                               dict(target="lib:x", isolation="process", name="p::a", lane="correctness")]
+        def verify(row, artifact, root):
+            if row["name"] in ("m::c", "p::a", "ime"):
+                self.assertIs(threading.current_thread(), caller)
+                self.assertGreaterEqual(len(completed), 3)
+            else:
+                self.assertIsNot(threading.current_thread(), caller)
+            row.update(status="ok")
+            completed.append(row["name"])
+        prepared = {"tests": rows}, [{"target": t} for t in ("bin:y", "lib:x", "bin:lay-ibus-engine")]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cli, "prepare", return_value=prepared), \
+                mock.patch.object(cli, "source_closure_identity", return_value={}), \
+                mock.patch.object(sample, "check_one", side_effect=verify):
+            self.assertEqual(sample.main(["--jobs", "20", "--results-dir", d + "/run"]), 0)
+        self.assertEqual(set(completed[3:]), {"m::c", "p::a", "ime"})
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -703,6 +791,57 @@ class ReuseTests(unittest.TestCase):
         self.assertEqual(len(self.execute()), 3)
         self.assertEqual(self.summary["reuse_reason"], "worker")
 
+    def test_explanation_uses_each_candidate_origin_without_granting_a_hit(self):
+        self.execute()
+        self.assertEqual(self.summary["reuse_changes"][0]["cause"], "missing_record")
+        initial = self.summary["unit_evidence"]
+        self.put("src/bin/ime.rs", "changed")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.assertEqual(self.summary["reuse_changes"], [
+            {"cause": "sources", "paths": {"src/bin/ime.rs": "content"},
+             "targets": {"bin:ime": initial["bin:ime"]["origin"]}}])
+        origins = {k: v["origin"] for k, v in self.summary["unit_evidence"].items()}
+        (self.root / "src/lib.rs").chmod(0o700)
+        self.put("unknown", "a")
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_changes"], [
+            {"cause": "shared", "paths": {"src/lib.rs": "mode", "unknown": "added"},
+             "targets": origins}])
+        (self.root / "unknown").unlink()
+        reuse.environment.return_value = "other"
+        self.assertEqual(len(self.execute()), 3)
+        reasons = {e["cause"]: e["paths"] for e in self.summary["reuse_changes"]}
+        self.assertEqual(reasons, {"shared": {"unknown": "removed"}, "worker": {}})
+
+    def test_older_evidence_has_unknown_paths_and_unchanged_selection(self):
+        self.execute()
+        path = reuse.store_path(self.root, self.args.target_dir)
+        entries, _ = reuse.take(path)
+        reuse.publish(path, entries)
+        self.assertFalse(self.execute())
+        entries, _ = reuse.take(path)
+        reuse.publish(path, entries)
+        self.put("src/bin/ime.rs", "changed")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.assertIsNone(self.summary["reuse_changes"][0]["paths"])
+
+    def test_experiment_note_is_neutral_only_for_nonconsumers(self):
+        note = "docs/development/td121-core-experiments.md"
+        self.put(note, "baseline")
+        self.execute()
+        self.put(note, "observation")
+        self.assertEqual(self.execute(), set())
+        self.put("src/bin/ime.rs", "localized change")
+        self.put(note, "new observation")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        dep = self.args.target_dir / "other.d"
+        dep.write_text("".join(line + " " + note + "\n" for line in dep.read_text().splitlines()))
+        self.assertEqual(self.execute(), {"bin:other"})
+        self.put(note, "compiler input now")
+        self.assertEqual(self.execute(), {"bin:other"})
+        self.put("docs/development/td121-core-experiments-copy.md", "unknown")
+        self.assertEqual(len(self.execute()), 3)
+
     def test_selects_all_consumers_and_keeps_integration_fresh(self):
         self.assertEqual(len(self.execute()), 3)
         self.put("docs/development/lay2-handoff.md", "new notes")
@@ -720,6 +859,8 @@ class ReuseTests(unittest.TestCase):
         self.execute()
         (self.args.target_dir / "ime").write_bytes(b"new")
         self.assertEqual(self.execute(), {"bin:ime"})
+        self.assertEqual(self.summary["reuse_changes"][0]["paths"],
+                         {str(self.args.target_dir / "ime"): "content"})
         self.register_rows(self.manifest["tests"], toolchain="2")
         self.assertEqual(len(self.execute()), 3)
         reuse.environment.return_value = "other"

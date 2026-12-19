@@ -349,6 +349,7 @@ pub(crate) mod preedit_readout_contract {
     #[test]
     fn cached_projection_preserves_shared_order_and_declined_targets() {
         assert!(TypingCpu::warm_l2_for_ime());
+        TypingCpu::refresh_usage_memory_for_live_worker();
         let mut input = completion_input("про", "", "про");
         let ordinary = materialize_precognition_candidates(&input);
         assert!(!ordinary.is_empty());
@@ -372,6 +373,7 @@ pub(crate) mod preedit_readout_contract {
     fn cached_projection_cannot_omit_applicable_semantic_source() {
         assert!(TypingCpu::warm_l2_for_ime());
         TypingCpu::warm_l3_phrase_memory();
+        TypingCpu::refresh_usage_memory_for_live_worker();
         let mut input = completion_input("на улице опять идёт д", "на улице опять идёт ", "д");
         let _ = materialize_precognition_candidates(&input);
         assert!(cached_precognition_candidates(&input).is_some());

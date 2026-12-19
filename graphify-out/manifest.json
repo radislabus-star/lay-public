@@ -625,8 +625,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/tests/typing_assist_harness.rs": {
-    "mtime": 1797629353.801085,
-    "ast_hash": "a476f2446735e9a8cb92d4ec2875f408",
+    "mtime": 1797677018.0,
+    "ast_hash": "516ff7a7936a17d67e3fb2933adc52ae",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/tests/typing_assist_rules.rs": {
@@ -640,8 +640,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/tests/typing_assist_rules/pipeline.rs": {
-    "mtime": 1797629353.8012316,
-    "ast_hash": "655b42247d2402104837c865077eba70",
+    "mtime": 1797677018.0,
+    "ast_hash": "8ab1ca146760a96b8d07805a6274078e",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/tests/typing_assist_rules/safety_regression.rs": {
@@ -1460,8 +1460,8 @@
     "semantic_hash": ""
   },
   "src/nanda_wave/candidate_gate.rs": {
-    "mtime": 1797629353.8208404,
-    "ast_hash": "e0e161716ad7ebf42e6eb968152a4c0a",
+    "mtime": 1797677902.0,
+    "ast_hash": "2c7037fc75a08285cc0d380c83b68cf4",
     "semantic_hash": ""
   },
   "src/nanda_wave/cell32.rs": {
@@ -3065,8 +3065,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/preedit_readout.rs": {
-    "mtime": 1797629353.810323,
-    "ast_hash": "8fba66c734ded65a9152768327775132",
+    "mtime": 1797677902.0,
+    "ast_hash": "41035ece8b5f845e3dee87ba960fac40",
     "semantic_hash": ""
   },
   "src/nanda_wave/l2/surface.rs": {
@@ -3210,8 +3210,8 @@
     "semantic_hash": ""
   },
   "scripts/architecture_graph_gate.py": {
-    "mtime": 1797629353.783874,
-    "ast_hash": "8ade3359ce0f6ec1c05a6d1b751098cc",
+    "mtime": 1797677238.0,
+    "ast_hash": "e5ab6cddeda9f29350c69bd28cb4e384",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/typing_assist_worker_tests.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797670261.0,
-    "ast_hash": "19f38c749283125dfc86bd9fb08942ca",
+    "mtime": 1797678348.0,
+    "ast_hash": "d09125f36b03ddf1c89c70f82dae27bb",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797669244.0,
-    "ast_hash": "1962d2a9dc04f94158624fc5367533d8",
+    "mtime": 1797678177.0,
+    "ast_hash": "99bc23d5f479e2c45e11ffe0b41ffb13",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5005,8 +5005,8 @@
     "semantic_hash": ""
   },
   "scripts/check-lay-tests.sh": {
-    "mtime": 1797629353.783874,
-    "ast_hash": "53069bf7b1faebefabdf157124b9de4c",
+    "mtime": 1797678589.0,
+    "ast_hash": "159db4a17636b0fb473f0478992ccedc",
     "semantic_hash": ""
   },
   "scripts/test-lanes.py": {
@@ -5030,8 +5030,8 @@
     "semantic_hash": ""
   },
   "scripts/test_lanes/cli.py": {
-    "mtime": 1797629462.5455093,
-    "ast_hash": "56926966af8f94685c5d1d2cfac1c06f",
+    "mtime": 1797674551.0,
+    "ast_hash": "008af50c2c71f8ca4d91af524b18f0c3",
     "semantic_hash": ""
   },
   "scripts/test_lanes/contracts.py": {
@@ -5050,8 +5050,8 @@
     "semantic_hash": ""
   },
   "tests/test_test_lanes.py": {
-    "mtime": 1797658808.0,
-    "ast_hash": "c5dc8b318d7b0b2761439c04477a26b5",
+    "mtime": 1797677252.0,
+    "ast_hash": "55c68decbf69b37fc20981f76db3c8e0",
     "semantic_hash": ""
   },
   "docs/test-lanes.md": {
@@ -5460,8 +5460,8 @@
     "semantic_hash": ""
   },
   "scripts/dev-check.py": {
-    "mtime": 1797629462.5455093,
-    "ast_hash": "3eeb52652fb8c7d06b45f6521f840099",
+    "mtime": 1797677434.0,
+    "ast_hash": "2e07516c5c457d32607560027ac7dd26",
     "semantic_hash": ""
   },
   "scripts/install-live-release-1.0.66.sh": {
@@ -5500,8 +5500,8 @@
     "semantic_hash": ""
   },
   "tests/test_dev_check.py": {
-    "mtime": 1797629353.8697865,
-    "ast_hash": "cb27c8f5399d536222764a13d7481beb",
+    "mtime": 1797677322.0,
+    "ast_hash": "cf41d04a0ce1c0af7c5c7a8e9be1a8c5",
     "semantic_hash": ""
   },
   "tests/test_focused_lanes.py": {
@@ -5515,8 +5515,8 @@
     "semantic_hash": ""
   },
   "DEVELOPMENT.md": {
-    "mtime": 1797658072.0,
-    "ast_hash": "1963143f7eecb990544aedbcf662bb74",
+    "mtime": 1797677434.0,
+    "ast_hash": "f63527d84fd74be9fba4470945b5f227",
     "semantic_hash": ""
   },
   "scripts/proof/ime-client/README.md": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797669388.0,
-    "ast_hash": "5bf47b2efcac9362e9295288c138526b",
+    "mtime": 1797674489.0,
+    "ast_hash": "d80d2df349a1dc7e0e8fa95fed10c02d",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797671094.0,
-    "ast_hash": "df742fe2fa121b0e391687fa8c041d86",
+    "mtime": 1797678177.0,
+    "ast_hash": "4d92c08da5847d5378bacd4d31f6bacf",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7450,8 +7450,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs": {
-    "mtime": 1797663838.0,
-    "ast_hash": "d72e1e1847c32377be15fb568bd0d0bd",
+    "mtime": 1797678055.0,
+    "ast_hash": "972d03a6f71916fc40bfedfee126083d",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-19-revoked-native-acquisition-retirement.json": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797669244.0,
-    "ast_hash": "0adb8ae664a17f3bf236f020fcadf55f",
+    "mtime": 1797677701.0,
+    "ast_hash": "ae158706d73be84fa33120505b37b86f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797669388.0,
-    "ast_hash": "b998bdaa9154c8afe8c2014f28825720",
+    "mtime": 1797678046.0,
+    "ast_hash": "a5cd6934c8f4611e996e80d3ad284805",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9445,8 +9445,8 @@
     "semantic_hash": ""
   },
   "scripts/lay-diagnose.py": {
-    "mtime": 1797629700.036501,
-    "ast_hash": "572674047f7603053047fd369be94565",
+    "mtime": 1797675395.0,
+    "ast_hash": "855e5463385a3b8c6c84e8231110d6e1",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/__init__.py": {
@@ -9455,8 +9455,8 @@
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/receipts.py": {
-    "mtime": 1797629353.7919972,
-    "ast_hash": "5c3b92c7dc1fbe1e91e12188eecb3b91",
+    "mtime": 1797675395.0,
+    "ast_hash": "a96a8e6e20a1fe2252e3520aab5300dd",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/wire.py": {
@@ -9470,8 +9470,8 @@
     "semantic_hash": ""
   },
   "docs/development/native-diagnostics-workflow.md": {
-    "mtime": 1797655948.0,
-    "ast_hash": "862dfa2f030ce4f669822a5e94b436b0",
+    "mtime": 1797677463.0,
+    "ast_hash": "3bd925b90ff41a3f0b4afa3360f47332",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-29-kde-firefox-acknowledged-closed-word-pacing.json": {
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1797650968.0,
-    "ast_hash": "8f53c4de3ee60bd485a963a2e719d332",
+    "mtime": 1797678188.0,
+    "ast_hash": "f9db353558dc316d9d900538c13e4736",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {
@@ -11155,8 +11155,8 @@
     "semantic_hash": ""
   },
   "scripts/test_lanes/reuse.py": {
-    "mtime": 1797658816.0,
-    "ast_hash": "2195412927605be6eeb4e0dec4a3eb77",
+    "mtime": 1797675211.0,
+    "ast_hash": "d7685c2a6cb0c11402635b1748e9a9a7",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-18-gnome-empty-field-layout.json": {
@@ -11200,13 +11200,13 @@
     "semantic_hash": ""
   },
   "scripts/lay-work.py": {
-    "mtime": 1797659494.0,
-    "ast_hash": "dc7bd0efc96d19da83e742c460e8ab3e",
+    "mtime": 1797676492.0,
+    "ast_hash": "b491cd07c1ed6bfaef08fba2c67cd464",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/xrdp.py": {
-    "mtime": 1797630430.06087,
-    "ast_hash": "85519de8bbdaf983c307110060897363",
+    "mtime": 1797676019.0,
+    "ast_hash": "18c82243339ddd03d407098ae600a008",
     "semantic_hash": ""
   },
   "tests/manual/xrdp_desktop.sh": {
@@ -11215,13 +11215,13 @@
     "semantic_hash": ""
   },
   "tests/manual/xrdp_focus.py": {
-    "mtime": 1797632822.746079,
-    "ast_hash": "c087e7054cd8aa11e74557b6ac77a6c5",
+    "mtime": 1797676019.0,
+    "ast_hash": "97d3a29509cad40ec900cef65883f316",
     "semantic_hash": ""
   },
   "tests/manual/xrdp_focus.sh": {
-    "mtime": 1797631289.6677687,
-    "ast_hash": "b184ce0627a727f93194f65357a3868f",
+    "mtime": 1797675395.0,
+    "ast_hash": "4fcea45debeb278a455edc3731c96582",
     "semantic_hash": ""
   },
   "tests/manual/xrdp_session.sh": {
@@ -11230,13 +11230,13 @@
     "semantic_hash": ""
   },
   "tests/test_lay_work.py": {
-    "mtime": 1797659479.0,
-    "ast_hash": "ed617291bd01db6f7b9f3c014425702c",
+    "mtime": 1797677018.0,
+    "ast_hash": "b8a1a1f2de0afc5378f46dfbf1ce1522",
     "semantic_hash": ""
   },
   "tests/test_xrdp_diagnostics.py": {
-    "mtime": 1797630430.06087,
-    "ast_hash": "bc5c1c637e95f058a623771223baa725",
+    "mtime": 1797676019.0,
+    "ast_hash": "0f96c749b3488c3b0a1efd1fee11ed1a",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-firefox-spelling-return.json": {
@@ -11342,6 +11342,26 @@
   "docs/architecture/decisions/2026-12-19-firefox-rich-second-word-tab-replay.json": {
     "mtime": 1797669388.0,
     "ast_hash": "d1557cd884bd183ec82b5ff05456ffaa",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-19-development-evidence-228-237.json": {
+    "mtime": 1797678177.0,
+    "ast_hash": "67ea4616ab94660c6fe307c640d98ee6",
+    "semantic_hash": ""
+  },
+  "scripts/lay_progress.py": {
+    "mtime": 1797676492.0,
+    "ast_hash": "e0b73f5a4abdccfb93cfb77b56bece6e",
+    "semantic_hash": ""
+  },
+  "scripts/lay_usage.py": {
+    "mtime": 1797675237.0,
+    "ast_hash": "19e27da9d2b3d6f3c131ff50ccf92da2",
+    "semantic_hash": ""
+  },
+  "scripts/test_lanes/sample.py": {
+    "mtime": 1797677238.0,
+    "ast_hash": "d627d6a93273003d9f42ec42797fb95e",
     "semantic_hash": ""
   }
 }
