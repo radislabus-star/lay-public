@@ -20,8 +20,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/metadata.json": {
-    "mtime": 1797629353.6990614,
-    "ast_hash": "11283a57d778b5783b61e7b22fcc6457",
+    "mtime": 1797713526.0,
+    "ast_hash": "f9f75211907f0c4618529cf430f04f9c",
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/prefs.js": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797712525.8140419,
-    "ast_hash": "eb8d74729450effe2ec72f0da14a3459",
+    "mtime": 1797713471.0,
+    "ast_hash": "a30e77d939fbbc4e11e9c099b555ed67",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797712662.0,
-    "ast_hash": "448f6d41c99a4b89216f32eaa711d747",
+    "mtime": 1797713452.0,
+    "ast_hash": "a9aa831e46cea03c3c659d5b150a6954",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797712272.0,
-    "ast_hash": "4c38271ff1ec46a1df9549a0a36b50a7",
+    "mtime": 1797713452.0,
+    "ast_hash": "01a1ad2b34b56902002d89976de310a8",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
