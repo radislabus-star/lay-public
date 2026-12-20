@@ -1,11 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f3aae8144b41844c4d81b7c4d8c14206e588bb99",
+  "base": "bac9cc329a674accd086a0e2ad44e4fe61a84990",
   "components": [
-    "kde-focus"
+    "gnome",
+    "tooling"
   ],
   "shared_paths": [
-    "src/private_file.rs"
+    "Cargo.toml",
+    "Cargo.lock"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-kwin-serialized-script-lifetime.json"
+  "decision": "docs/architecture/decisions/2026-12-20-release-175.json"
 }

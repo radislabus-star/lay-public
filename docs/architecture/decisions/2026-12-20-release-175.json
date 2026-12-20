@@ -1,0 +1,43 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bac9cc329a674accd086a0e2ad44e4fe61a84990",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-release-175.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js"
+  ],
+  "reason": "Prepare the verified fixes since v1.0.174 (aa0d8757) for 1.0.175. The source at bac9cc32 contains the XRDP update, KDE, Firefox and launcher fixes. The displayed and package versions must agree.",
+  "decision": "Change only release metadata and evidence across Cargo, extension version and tray display constants. No alteration of GNOME behavior, input dispatch, services or installed files. Test the cumulative changes, including the KDE observer shared between the daemon and IME. Do not tag until final evidence is complete.",
+  "alternatives": [
+    "A version bump in Cargo alone leaves the extension displaying an older version.",
+    "Do not count test infrastructure or duplicate follow-up fixes as product fixes."
+  ],
+  "verification": "Apply the 6 to 10 distinct defect rule. Check ownership and renderer controls, release gates, actual candidate executables, private Plasma, affected fields on both desktops, keyboard acceptance, CI and updater discovery. Verify the added cross-login cases even if the updater is unchanged later.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/release-175-20261220-fFOqO1ka"
+  }
+}

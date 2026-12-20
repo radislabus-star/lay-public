@@ -8584,3 +8584,11 @@ Mini, private KWin X11 6.6.4. A second connection requesting the same plugin rec
 Active word 14/14, 17 observer tests per binary including the seven real private-bus cases, 3 private file tests, 3,727 changed-scope checks freshly executed in 538 s. Review 2 scored 9/10. Revision B before the two additional repairs passed 22/22 isolated Firefox XRDP cases in the four named groups. Repeat those checks using the final release candidate to establish the actual artifact result.
 
 Evidence /home/ubu/.cache/lay/development/td257kwin-20261220-TmNzOz3R/evidence/red-c.log, c-focused.log, c-private.log, c-changed.log, steps, peer257.log, probe-t79P4Wr7/kwin.py, fixed257.log, fixed257-test.sha, probe-5TDAEc1B, k/built.sha256, k-native.log and /home/ubu/.cache/lay/development/td257kwin-20261220-TmNzOz3R/native/. No repair of another process's plugins. No global installation, live input or publication.
+
+## 2026-12-20 · release-175 · preflight bac9cc32
+
+Prepare the verified fixes since v1.0.174 (aa0d8757) for 1.0.175. The source at bac9cc32 contains the XRDP update, KDE, Firefox and launcher fixes. The displayed and package versions must agree.
+
+Change only release metadata and evidence across Cargo, extension version and tray display constants. No alteration of GNOME behavior, input dispatch, services or installed files. Test the cumulative changes, including the KDE observer shared between the daemon and IME. Do not tag until final evidence is complete.
+
+Apply the 6 to 10 distinct defect rule. Check ownership and renderer controls, release gates, actual candidate executables, private Plasma, affected fields on both desktops, keyboard acceptance, CI and updater discovery. Verify the added cross-login cases even if the updater is unchanged later. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-release-175.json`.

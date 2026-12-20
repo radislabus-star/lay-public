@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.174`
+- `1.0.175`
+
+1.0.175 repairs stale Lay services during an interactive Plasma XRDP update, coordinates concurrent KWin focus checks and preserves the source of repeated Firefox corrections. It also repairs moved Kitty launchers and protects personal files when rendering desktop entries.
 
 1.0.174 improves Double Shift after autocorrection, Tab and input method changes in Firefox and Chrome on Plasma. It also improves empty field detection on GNOME and Plasma, checks matching model files before installation and updates WezTerm completion handling.
 
