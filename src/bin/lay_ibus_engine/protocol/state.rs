@@ -12,6 +12,7 @@ pub(crate) struct PendingImeAutoUndo {
     pub(crate) kde_pair: Option<Box<crate::kde::correction_return::boundary_return::PairReceipt>>,
     pub(crate) kde_projection: Option<Box<crate::kde::correction_return::ProjectionReceipt>>,
     pub(crate) kde_repeat: Option<crate::kde::correction_return::FieldReceipt>,
+    pub(crate) gnome_repeat: Option<Box<crate::window_interaction::GnomeSpelling>>,
     pub(crate) original: String,
     pub(crate) replacement: String,
     pub(crate) visible_tail: String,

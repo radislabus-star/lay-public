@@ -18,6 +18,8 @@ mod firefox_preedit_echo;
 mod firefox_presentation;
 #[path = "firefox/spelling_return.rs"]
 mod firefox_spelling_return;
+#[path = "../gnome/correction_return.rs"]
+pub(super) mod gnome_correction_return;
 #[path = "native_document/observer.rs"]
 mod observer;
 #[path = "native_document/preparation.rs"]

@@ -436,6 +436,7 @@ pub(crate) struct PendingSpaceBoundaryCommit {
 #[derive(Debug, Clone)]
 pub(crate) struct PendingVisiblePostcondition {
     pub(crate) kde_correction_return: Option<Box<crate::protocol::PendingImeAutoUndo>>,
+    pub(crate) gnome_spelling_return: Option<Box<crate::protocol::PendingImeAutoUndo>>,
     pub(crate) expected_suffix: String,
     /// Full client snapshot expected by a staged surrounding-text replacement.
     /// Legacy routes without an exact pre-dispatch snapshot keep suffix matching.

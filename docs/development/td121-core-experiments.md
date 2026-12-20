@@ -8939,3 +8939,145 @@ The only newly authorized terminal case uses the existing spelling record and a 
 Final source evidence in the same private proofs directory. The old diagnostic failed both new subcases in mixed/red.log. After repair 15/15 passed in mixed/green.log. Replay of the prefixed line stayed indeterminate while the normal two-turn line kept its event evidence. Independent review of the diagnostic found no blocking issue. Active-word 14/14, WezTerm 14/14, correction return 2/2 and the Chrome native document controls 4/4. The architecture graph refresh completed. See mixed/refresh.log. The final development run complete/SUMMARY.json reports 3,702 correctness and 36 package passes, 3,738 executed, zero reused, zero failures, 499.303 seconds. complete/check.log has the check of library and binaries and 235 of 236 Python self-checks passed with one opt-in skipped. No recent actions were available for the separate replay.
 
 TD-265. Compare gate2/SUMMARY.json (500.685 s, missing_record) to complete/SUMMARY.json. In the second run reuse_changes records scripts/native_diagnostics/xrdp.py and tests/test_xrdp_diagnostics.py as shared inputs. The change to generated evidence also affects consumers through their executable or source. Investigate these causes separately and preserve exact dependencies. No test selection rules changed. The new tests retain all previous cases and zero allowed failures. Keep the two source runs, auxiliary diagnostics, earlier images and publication checks separate.
+
+### TD-283 · GNOME browser spelling return
+
+Baseline `cc899075`, branch `codex/lay-model-repair-20261220`. Scope and protected
+paths are fixed by [the GNOME decision](../architecture/decisions/2026-12-20-gnome-browser-spelling-return.json).
+Private Mini run `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td283-20261220-5FOaXXji/prior` reproduces both original and
+shorter typos in Chrome and Firefox. All four first undos succeed. The next gesture
+falls through to layout delegation with no inverse. All four ordinary layout
+controls pass. Pre-edit active word passed 14/14. Firefox sometimes omits the
+same-length callback. Check whether a field-bound observation can rearm the
+existing undo slot. No new mutation route or change to KDE, admission policy,
+verifier, ordinary typing, layout, services or installed files. Discard the private
+candidate on cross-field writes, lost controls or incomplete evidence.
+
+TD-283 first source attempt. The manifest initially refused discovery with
+exactly three new tests. Registered all three, checked all previous rows in
+order and retained zero allowed failures. Active word passed 14/14. The first
+GNOME stale-receipt test hung while consuming the stored inverse. Its shared
+validator called exact_replay_scope_pair under the same mutex. Terminated only
+that private test process. Move the shared replay check to the unlocked probe.
+See the Mini run above under `first`, `manifest/gnome.log` and `manifest/wait.txt`.
+
+TD-283 early risk review. The first unlocked source passed active word and
+three new tests. The neighboring source filters passed 2, 109, 44, 14 and
+7 tests respectively, with overlap. Two stronger tests then failed in
+`review-red/gnome.log`. A stale revision could delegate the same gesture and
+a selection followed by matching text could rearm the inverse. Capture the
+spelling-only disposition before deferral and require the very next observation.
+Also check a delayed second gesture in Firefox. Probe the pinned document inside
+the original observation deadline without extending it.
+
+TD-283 B. Both strengthened regressions now pass with the roundtrip and
+14 active-word checks. TD-285 came from the requested affected IME closure.
+`b/affected.log` rejects test:autocorrect_failure_groups with zero executable
+correctness/package rows. This target contains one ignored audit. Run the
+entire executable closure including the 25 other integration targets. Keep
+the normal full discovery and development gate.
+
+TD-283 B2. The protected IME closure aborted during
+`td121_repeated_closed_source_retains_scope_across_delayed_erasure_receipts`
+with stack overflow in the real delayed handoff test. See
+`b2/affected/logs/process/bin-lay-ibus-engine-926b545ffba8e461.log`.
+Keep the undo future off the enclosing async stack. Do not adjust thread
+limits, workload, test or runtime authority.
+
+TD-283 C. With the recorded undo future boxed at both calls, the default-stack
+delayed erasure case passes unchanged. The same candidate passed active word
+14/14, the three regression tests including both review cases, and all 1,401
+selected IME and integration checks in `c/affected` on Mini. These sets overlap.
+No browser or physical acceptance inferred from source.
+
+TD-283 C native verdict. In `cfirst` Chrome passed both typos and both
+layout controls. Firefox passed the transposition and all three controls.
+For the missing letter it sends an owner-matched Reset between dispatch
+and the exact callback, so the existing manual entry correctly refuses
+the unbound old token. After a two-second pause a same-length result can
+reach the stale postcondition deadline. Remain within the existing decision
+and file list. Bind at most one authenticated Firefox Reset to a staged
+receipt before observation, with no change to KnownStart. Require the exact
+field identity, text and caret before the recorded inverse. Recheck only
+an in-flight result in Firefox under the one existing transport deadline.
+No retry of any edit.
+
+TD-283 D. `d/affected` passed 1,401/1,401. Active-word 14/14 and the three
+expanded unit cases also passed. Synthetic reset coverage starts at the
+owner-matched hook, with single, repeated and unrelated tokens. Private GNOME
+Wayland browser run `dfirst` with development IME `7df771f34a1705cb18033179dc7236fecf852451349ea24aeb4d64126ae582e5`
+passed 10/10 including the two previously failing second gestures. Preserve
+these results separately from the optimized candidate and wider controls.
+
+TD-283 D optimized and second review. On GNOME the text, original length
+change, delayed return, four gestures, prefix, textarea and iframe runs
+passed 28/28 including ordinary controls. Both extra Tab trials expected
+«проверка » but already showed «проверить» before Tab. Keep these two FAIL
+results intact in `webD` and check against the actual suggestion independently.
+The second reviewer found native_selection_present returns before the snapshot
+exists. The new negative control failed on D with the extracted result handler
+in `selectionRed/gnome.log`. E retires the pin on every refused result except
+a transport deadline. No additional timeout, input method or text route.
+
+Map @cc899075 src/bin/lay_ibus_engine/committed_tail.rs → undo_recorded_ime_autocorrect → src/bin/lay_ibus_engine/gnome/correction_return.rs → src/bin/lay_ibus_engine/window_interaction/observation.rs → src/bin/lay_ibus_engine/tail_memory.rs → src/bin/lay_ibus_engine/shift.rs → src/bin/lay_ibus_engine/gnome/correction_return/tests.rs
+The same undo slot survives only observation of the exact inverse in the original
+field. No candidate generation, new write or change to the gesture detector.
+
+TD-283 E. Final Mini source checks `gateE/SUMMARY.json` 3,741 executed and
+passed, 0 reused, 0 failures, 500.21 s, including 3,705 correctness and
+36 package checks. Missing previous record. All three strengthened tests pass.
+Optimized IME `76ff021b5becc75879b0891800bfda0821950318c6c092a64871ca7357cef187`.
+In GNOME Wayland `webE` the transposition, omission, 2.05 s delayed gesture,
+four gestures, prefix, textarea and iframe-input all passed in Firefox and
+Chrome. Across both, 14/14 correction rows and 14/14 ordinary DS02 controls.
+`plasmaE` 5/6. Chrome refused DS04 before the changed code. Diagnostic
+`bridge_admission` marker unsettled_callbacks with 18,453 μs left. The fixed
+paired follow-up on the previous and current images passed 6/6 per image,
+including the unchanged KDE Tab and DS02 controls. Keep the earlier refusal
+as TD-286. TD-287 concerns the first gesture during a live suggestion, where
+the projected text arrives with the desktop source and input mode disagreeing.
+
+TD-283 separate hint controls. In each GNOME browser the fixed TAB01
+expects «проверка» when «проверить» is offered. Keep FAIL. An independent
+comparison against the actual first-word preedit confirmed the accepted
+text, two inversions and next character. TAB03 passed in each. DS15
+changed «пров» to `ghjd`, but CurrentLayout and IBus still showed
+`lay-ime-ru` while the input mode showed US. DS16 and TAB02 remained
+BLOCKED per browser because the preedit trace ended with clearing the
+first word. Separate diagnostics in `witnessE` preserved these statuses.
+All six diagnostic text sequences completed, with the mode discrepancy
+also seen on the second word. Check TD-263, TD-273 and TD-287 separately.
+These runs neither prove visual hint quality nor count towards DS04.
+
+TD-283 ordinary switches. First fixture `normalE` admitted 12 rows and
+blocked 68 at setup after odd bursts left the previous field and mode
+active. Preserve this run. In `normalX` the fixture clears prior text and
+verifies the starting RU state between independent cases. No change to a
+gesture, assertion or runtime. First private Chrome attempt in `modesX`
+produced zero rows before input. Chrome exported the command line as a
+single string. The fresh `incogE` fixture checks whole tokens in that
+representation as well as native argv, matching the foreground PID,
+executable, private profile and exact `--incognito` argument.
+
+TD-283 final private verdict on E. Each GNOME browser passed 40/40 normal,
+40/40 private and 40/40 fullscreen DS controls. Ten fields, active or
+Space-terminated text and two gestures or five per burst give 120 unique
+rows per browser. All 180 decoder checks per browser also passed. Over
+120 ordinary gesture intervals per browser the recorded median and p95
+were 61.2 and 97.3 ms for Firefox, 88.1 and 108.3 ms for Chrome. The 300
+burst intervals per browser gave 37.4 and 89.2 ms for Firefox, 79.4 and
+89.3 ms for Chrome. These are fixture observations, not end-user timings.
+No double counting of setup attempts, diagnostic retries or adaptive rows.
+
+Accept one GNOME browser spelling-return fix for the batch. The same
+four DS04 reproductions went from 0/4 to 4/4. The extended verification
+covers 14/14 DS04 rows including those four. The implementation uses the
+existing pending inverse after confirming the edit in the same field.
+No new text writer, verifier authority, learning policy or desktop
+dispatch. Private synthetic input in real applications on Mini, no
+physical keyboard acceptance, working installation or public release.
+Receipts on t480 in `/home/ubu/.cache/lay/development/td283-20261220-5FOaXXji/evidence` include
+`summary-283.json`, `gateE/SUMMARY.json`, `optE/source.sha256`, `prior`,
+`webE`, `plasmaE`, `paired`, `witnessE`, `normalE`, `normalX`, `modesX`
+and `incogE`. The Mini fixture and binary hashes remain under
+`/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td283-20261220-5FOaXXji`.

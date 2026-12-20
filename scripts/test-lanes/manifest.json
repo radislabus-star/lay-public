@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3702,
+    "correctness": 3705,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 518,
-    "target": 3277
+    "target": 3280
   },
   "package_fixtures": [
     {
@@ -25198,6 +25198,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::firefox_hint_geometry::tests::typed_prefix_covers_committed_and_owned_text_without_changing_case",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_spelling_does_not_consume_a_stale_receipt",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_spelling_rejects_an_inexact_result_or_a_changed_focus",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_spelling_round_trip_requires_observed_text_for_each_turn",
       "target": "bin:lay-ibus-engine"
     },
     {

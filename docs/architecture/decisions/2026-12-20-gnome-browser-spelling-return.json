@@ -1,0 +1,52 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc899075b51de923ee2b2c409d2d1445cc1b7b9d",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-gnome-browser-spelling-return.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "tests/manual/window_checklist.md",
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-283. The first manual undo consumes a recorded one-word correction. Only KDE stages an inverse for a later gesture. On GNOME Chrome confirms the undo but the next gesture delegates the original typo as layout input. Firefox may also omit the same-length IBus result.",
+  "decision": "Under the existing pending visible postcondition, stage a GNOME browser inverse only on an explicit spelling undo. Require the same focus, admission, layout, exact text, caret and selection. Use the existing bounded read-only field observer to confirm missing Firefox results for the same accessible. Only a verified receipt can rearm the existing pending undo. Keep one detector and executor. The native document module registers the isolated GNOME adapter alongside existing adapters. No KDE runtime branch changes.",
+  "alternatives": [
+    "Remembering a spelling based on the sent text would let stale or unobserved edits arm the next gesture.",
+    "Removing KDE checks would leak client-specific authority into other desktop adapters."
+  ],
+  "verification": "Active word first, two real GNOME clients and two typos, unchanged layout controls, stale field negatives, KDE neighbors, scoped checks, independent review and development gate.",
+  "not_tested": "No installation, release or hardware acceptance. Do not equate private browser coverage with the user's desktop.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td283-20261220-5FOaXXji"
+  }
+}

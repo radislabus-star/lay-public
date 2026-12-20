@@ -100,6 +100,16 @@ impl LayIbusEngine {
                 self.context_admission.as_ref().zip(self.context_token.as_ref()).is_some_and(|(admission, token)| admission.revalidate(token)),
             ));
         }
+        if origin.is_manual()
+            && self
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .is_some_and(|p| p.gnome_spelling_return.is_some())
+            && !Box::pin(self.observe_pending_gnome_spelling()).await
+        {
+            return Ok((None, ExecutionReceipt::Rejected));
+        }
         // A staged KDE spelling return owns its result until observed.
         // A missing snapshot, selection or focus timeout never authorizes
         // a second edit through the old word buffer or an exact-tail handoff.
@@ -112,8 +122,14 @@ impl LayIbusEngine {
         {
             return Ok((None, ExecutionReceipt::Rejected));
         }
+        // Deferral may discard a stale spelling record. That must never
+        // reinterpret the very same gesture as a layout conversion.
+        let gnome_spelling_only = origin.is_manual() && self.has_gnome_repeat();
         let unknown_manual =
             origin.is_manual() && !self.context_word_is_known() && !owned_preedit_at_entry;
+        if unknown_manual && gnome_spelling_only && !self.gnome_spelling_inverse_is_current() {
+            return Ok((None, ExecutionReceipt::Rejected));
+        }
         let inverse_only = unknown_manual
             && (self.reset_projection_inverse_is_current()
                 || self.stock_spelling_repeat_is_current()
@@ -121,7 +137,7 @@ impl LayIbusEngine {
         if inverse_only && !self.kde_firefox_xrdp_projection_client() {
             return Ok((None, ExecutionReceipt::Rejected));
         }
-        if unknown_manual && !inverse_only {
+        if unknown_manual && !inverse_only && !gnome_spelling_only {
             self.clear_preedit_completion_state();
             if self.context_allows_manual_toggle() {
                 // An explicit request uses a proved terminal suffix or a
@@ -213,7 +229,8 @@ impl LayIbusEngine {
             ));
         }
         let spelling_only = origin.is_manual()
-            && (self.has_manual_spelling_line()
+            && (gnome_spelling_only
+                || self.has_manual_spelling_line()
                 || (self.current_closed_manual_document()
                     && self.owned_spelling_inverse().is_some()));
         if origin.is_manual() {

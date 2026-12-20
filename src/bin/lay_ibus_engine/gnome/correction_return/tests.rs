@@ -1,0 +1,275 @@
+use super::*;
+use crate::context_admission::{ActivationOutcome, ContextAdmissionAdapter, WordCompleteness};
+use crate::output::{EngineOutput, TestEngineOutput};
+use crate::state::CommittedTailReplaceRequest;
+use crate::window_interaction::{ExecutionReceipt, IBUS_CAP_SURROUNDING_TEXT};
+use lay::config::LayConfig;
+use lay::text_edit::VisibleTailSnapshot;
+use std::sync::{Arc, Mutex};
+
+const TYPO: &str = "кторое ";
+const CORRECTED: &str = "которое ";
+
+fn snapshot(word: &str) -> SurroundingTextSnapshot {
+    let cursor = 4 + word.chars().count() as u32;
+    SurroundingTextSnapshot::new(format!("До: {word}после"), cursor, cursor)
+}
+
+fn corrected_engine(original: &str, corrected: &str) -> (LayIbusEngine, zbus::Connection) {
+    let path = "/test/gnome_spelling_return";
+    let (adapter, grant, peer) = ContextAdmissionAdapter::test_established(
+        path,
+        "/org/freedesktop/IBus/InputContext_gnome_spelling_return",
+        WordCompleteness::KnownStart,
+        17,
+    );
+    let mut engine = LayIbusEngine::new_from_component(
+        path.into(),
+        Arc::new(Mutex::new(Default::default())),
+        Some(adapter),
+        "lay-ime-us",
+        true,
+        LayConfig {
+            layout_backend: "gnome".into(),
+            trigger: "double-lshift".into(),
+            text_backend: "ime".into(),
+            auto_switch_layout: false,
+            ..Default::default()
+        },
+    );
+    assert!(engine.install_context_activation(ActivationOutcome::SourceFree(grant)));
+    engine.set_layout_is_ru(true);
+    engine.set_client_capabilities(IBUS_CAP_SURROUNDING_TEXT);
+    engine.committed_tail.buffer = corrected.into();
+    engine.observe_external_surrounding_text(Some(snapshot(corrected)));
+    engine.remember_pending_ime_auto_undo(
+        original.into(),
+        corrected.into(),
+        ObservedSystemTransition::Correction,
+    );
+    (engine, peer)
+}
+
+fn window() -> FocusedWindow {
+    FocusedWindow {
+        identity: "gnome-test-window".into(),
+        pid: 321,
+    }
+}
+
+fn firefox_field() -> NativeFieldIdentity {
+    NativeFieldIdentity {
+        desktop: window(),
+        bus: ":1.43".into(),
+        owner: ":1.44".into(),
+        application: "/org/a11y/atspi/accessible/root".try_into().unwrap(),
+        field: "/org/a11y/atspi/accessible/42".try_into().unwrap(),
+    }
+}
+
+fn dispatch_spell_change(
+    engine: &mut LayIbusEngine,
+    before: &str,
+    after: &str,
+    field: Option<NativeFieldIdentity>,
+) {
+    let record = engine
+        .take_pending_ime_auto_undo()
+        .expect("recorded spelling change");
+    assert_eq!(record.replacement, before);
+    assert_eq!(record.original, after);
+    let pin = GnomeSpelling::capture(engine, &record, window(), field).expect("live browser field");
+    let before_chars = before.chars().count() as u32;
+    let request = CommittedTailReplaceRequest::ime_auto_undo(before_chars, after.into())
+        .with_expected_tail(VisibleTailSnapshot::new(
+            VisibleTailSource::ImeCommittedTail,
+            before,
+            Some(engine.path.clone()),
+            engine.committed_tail.epoch,
+        ));
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    assert!(zbus::block_on(
+        engine.replace_committed_tail(&mut EngineOutput::test(&mut output), request)
+    )
+    .unwrap());
+    assert_eq!(
+        output.surrounding_deletes,
+        [(-(before_chars as i32), before_chars)]
+    );
+    assert_eq!(output.committed_texts, [after]);
+    engine.stage_gnome_spelling(record, pin);
+
+    let pending = engine
+        .committed_tail
+        .pending_visible_postcondition
+        .as_ref()
+        .unwrap();
+    assert_eq!(pending.expected_external_snapshot, Some(snapshot(after)));
+    assert!(pending.gnome_spelling_return.is_some());
+    assert!(!engine.has_gnome_repeat());
+}
+
+fn apply_reset_successor(engine: &mut LayIbusEngine, successor: AdmissionToken) {
+    // Install the adapter's current token at the matched Reset hook boundary.
+    engine.context_word_scope = Some(successor.word_scope());
+    engine.context_token = Some(successor.clone());
+    assert_eq!(engine.live_context_token().as_ref(), Some(&successor));
+    assert!(!engine.context_word_is_known());
+    engine.record_gnome_spelling_reset(&successor);
+    engine.reset_for_ibus_soft_reset();
+}
+
+#[test]
+fn gnome_spelling_round_trip_requires_observed_text_for_each_turn() {
+    for (original, corrected, field) in [
+        (TYPO, CORRECTED, None),
+        ("сегондя ", "сегодня ", Some(firefox_field())),
+    ] {
+        let (mut engine, _peer) = corrected_engine(original, corrected);
+        assert!(engine.layout_gesture.layout_is_ru);
+        let layout = engine.layout_gesture.layout_generation;
+        for (before, after) in [(corrected, original), (original, corrected)] {
+            dispatch_spell_change(&mut engine, before, after, field.clone());
+            assert!(engine.take_pending_ime_auto_undo().is_none());
+            if field.is_some() {
+                engine.observe_document_snapshot(Some(snapshot(after)));
+            } else {
+                engine.observe_external_surrounding_text(Some(snapshot(after)));
+            }
+            assert_eq!(
+                engine.observe_visible_postcondition(),
+                OutcomeProof::ExistingPostconditionConfirmed
+            );
+            assert!(engine.has_gnome_repeat());
+            assert_eq!(engine.committed_tail.buffer, after);
+            assert_eq!(engine.layout_gesture.layout_generation, layout);
+        }
+    }
+
+    for (resets, unrelated) in [(1, false), (2, false), (1, true)] {
+        let (mut engine, _peer) = corrected_engine(TYPO, CORRECTED);
+        dispatch_spell_change(&mut engine, CORRECTED, TYPO, Some(firefox_field()));
+        let original = engine.live_context_token().unwrap();
+        let _other_peer = if unrelated {
+            let (other, _, peer) = ContextAdmissionAdapter::test_established(
+                &engine.path,
+                "/org/freedesktop/IBus/InputContext_unrelated_spelling",
+                WordCompleteness::UnknownStart,
+                engine.committed_tail.epoch,
+            );
+            let successor = other.current_token().unwrap();
+            assert!(!successor.shares_input_activation(&original));
+            engine.context_admission = Some(other);
+            apply_reset_successor(&mut engine, successor);
+            Some(peer)
+        } else {
+            for _ in 0..resets {
+                let previous = engine.live_context_token().unwrap();
+                let adapter = engine.context_admission.as_ref().unwrap();
+                assert!(adapter.revoke_current_owner(engine.context_owner.as_ref().unwrap()));
+                let successor = adapter.current_token().unwrap();
+                assert_ne!(successor, previous);
+                assert!(successor.shares_input_activation(&previous));
+                apply_reset_successor(&mut engine, successor);
+            }
+            None
+        };
+        assert!(!engine.gnome_spelling_inverse_is_current());
+        engine.observe_external_surrounding_text(Some(snapshot(TYPO)));
+        assert_eq!(
+            engine.observe_visible_postcondition(),
+            OutcomeProof::ExistingPostconditionConfirmed
+        );
+        let inverse_allowed = resets == 1 && !unrelated;
+        assert_eq!(
+            engine.gnome_spelling_inverse_is_current(),
+            inverse_allowed,
+            "resets={resets}, unrelated={unrelated}"
+        );
+        assert_eq!(
+            engine.take_pending_ime_auto_undo().is_some(),
+            inverse_allowed
+        );
+    }
+}
+
+#[test]
+fn gnome_spelling_rejects_an_inexact_result_or_a_changed_focus() {
+    for change in [
+        "selected",
+        "different caret",
+        "different prefix",
+        "different focus",
+    ] {
+        let (mut engine, _peer) = corrected_engine(TYPO, CORRECTED);
+        dispatch_spell_change(&mut engine, CORRECTED, TYPO, None);
+        let mut actual = snapshot(TYPO);
+        match change {
+            "selected" => actual.anchor_pos -= 1,
+            "different caret" => {
+                actual.cursor_pos -= 1;
+                actual.anchor_pos = actual.cursor_pos;
+            }
+            "different prefix" => actual.text = format!("По: {TYPO}после"),
+            "different focus" => engine.client_context.focus_serial += 1,
+            _ => unreachable!(),
+        }
+        engine.observe_external_surrounding_text(Some(actual));
+        engine.observe_visible_postcondition();
+        assert!(engine.take_pending_ime_auto_undo().is_none(), "{change}");
+
+        engine.observe_external_surrounding_text(Some(snapshot(TYPO)));
+        engine.observe_visible_postcondition();
+        assert!(!engine.has_gnome_repeat(), "exact snapshot after {change}");
+    }
+
+    let typo = "сегондя ";
+    let corrected = "сегодня ";
+    let (mut engine, _peer) = corrected_engine(typo, corrected);
+    dispatch_spell_change(&mut engine, corrected, typo, Some(firefox_field()));
+    assert!(!engine.finish_gnome_observation(Err("native_selection_present")));
+    engine.observe_external_surrounding_text(Some(snapshot(typo)));
+    engine.observe_visible_postcondition();
+    assert!(!engine.has_gnome_repeat());
+    assert!(engine.take_pending_ime_auto_undo().is_none());
+}
+
+#[test]
+fn gnome_spelling_does_not_consume_a_stale_receipt() {
+    for change in ["observation", "layout", "backend", "admission"] {
+        let (mut engine, _peer) = corrected_engine(TYPO, CORRECTED);
+        dispatch_spell_change(&mut engine, CORRECTED, TYPO, None);
+        engine.observe_external_surrounding_text(Some(snapshot(TYPO)));
+        assert_eq!(
+            engine.observe_visible_postcondition(),
+            OutcomeProof::ExistingPostconditionConfirmed
+        );
+        assert!(engine.has_gnome_repeat());
+        match change {
+            "observation" => {
+                engine.observe_external_surrounding_text(Some(snapshot(TYPO)));
+                let mut output = TestEngineOutput {
+                    legacy_transport: true,
+                    ..Default::default()
+                };
+                let result =
+                    zbus::block_on(engine.manual_toggle_active_text_target_with_disposition(
+                        &mut EngineOutput::test(&mut output),
+                    ))
+                    .unwrap();
+                assert_eq!(result, (None, ExecutionReceipt::Rejected));
+                assert!(output.effects.is_empty(), "{:?}", output.effects);
+                assert_eq!(engine.committed_tail.buffer, TYPO);
+                continue;
+            }
+            "layout" => engine.set_layout_is_ru(false),
+            "backend" => engine.config.layout_backend = "kde".into(),
+            "admission" => engine.context_token = None,
+            _ => unreachable!(),
+        }
+        assert!(engine.take_pending_ime_auto_undo().is_none(), "{change}");
+    }
+}

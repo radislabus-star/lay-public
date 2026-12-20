@@ -60,9 +60,9 @@
     },
     {
       "evidence": [
-        "src/bin/lay_ibus_engine/engine/types.rs:L467:PendingSystemOutcomeFeedback",
-        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7588:.arm_visible_postcondition_from_surrounding_dispatch()",
-        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7664:.observe_visible_postcondition()"
+        "src/bin/lay_ibus_engine/engine/types.rs:L468:PendingSystemOutcomeFeedback",
+        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7589:.arm_visible_postcondition_from_surrounding_dispatch()",
+        "src/bin/lay_ibus_engine/window_interaction/observation.rs:L7666:.observe_visible_postcondition()"
       ],
       "id": "observed-outcome-feedback",
       "status": "PASS",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:78245",
-        "graph_nodes:31241"
+        "graph_links:78360",
+        "graph_nodes:31285"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "e6698c51f528ff358296c36adcf4d506eae36285276e7d716c9eb288f467af32",
-  "graph_fingerprint": "06f1553a6f642c04de16410a60c800ffd3922d9613a56980a5672a5ef0d660af",
-  "graph_links": 78245,
-  "graph_nodes": 31241,
+  "graph_binding_fingerprint": "69d1bde673d7342026110f8332bd138ee53ee7bc1729e1e4007c9be6f5ffdb0a",
+  "graph_fingerprint": "d74aee722765bfaf25288d8e86a841a030f8fe1488fc6a18d3347e8bc179d4e0",
+  "graph_links": 78360,
+  "graph_nodes": 31285,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "9241cd8ff0f985593406f8cf3c512c7f0460f06cfa78123fe4b2866791b3b9db",
+  "source_fingerprint": "8095d4474bc28af798954efe11beff56fa79e16083b359be7533210a1e601a58",
   "verdict": "PASS"
 }

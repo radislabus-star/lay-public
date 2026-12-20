@@ -1,18 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "f0b03abc223023492ef6993de705b9c45bb44c6c",
+  "base": "cc899075b51de923ee2b2c409d2d1445cc1b7b9d",
   "components": [
+    "gnome",
     "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/state.rs",
-    "scripts/native_diagnostics/xrdp.py",
-    "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
     "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
     "src/bin/lay_ibus_engine/shift.rs",
-    "src/bin/lay_ibus_engine/window_interaction/authority.rs"
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-wezterm-spelling-observation.json"
+  "decision": "docs/architecture/decisions/2026-12-20-gnome-browser-spelling-return.json"
 }

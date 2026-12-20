@@ -1978,7 +1978,7 @@ impl LayIbusEngine {
     /// A terminal can still project its complete observed suffix on an explicit
     /// manual request, using the same settled context and erase geometry.
     pub(crate) fn context_allows_manual_toggle(&self) -> bool {
-        if self.context_word_is_known() {
+        if self.context_word_is_known() || self.gnome_spelling_inverse_is_current() {
             return true;
         }
         if self.native_manual_word_is_current() {
@@ -7127,6 +7127,7 @@ impl WindowInteraction {
                 if let Some(current) = post_reset_token.as_ref() {
                     engine.record_kde_autocorrection_reset(current);
                     engine.record_firefox_pair_reset(current);
+                    engine.record_gnome_spelling_reset(current);
                     if let Some(effect) =
                         engine.client_context.managed_commit_snapshot_floor.as_mut()
                     {
@@ -7645,6 +7646,7 @@ impl LayIbusEngine {
         self.committed_tail.pending_visible_postcondition =
             Some(crate::engine::PendingVisiblePostcondition {
                 kde_correction_return: None,
+                gnome_spelling_return: None,
                 expected_suffix: self.committed_tail.buffer.clone(),
                 expected_external_snapshot,
                 native_document: self
@@ -7709,6 +7711,11 @@ impl LayIbusEngine {
             }
             if let Some(record) = pending.kde_correction_return.take() {
                 self.confirm_kde_correction_return(*record);
+            }
+            if observed == SurroundingSnapshotMatch::Exact {
+                if let Some(record) = pending.gnome_spelling_return.take() {
+                    self.confirm_gnome_spelling(*record);
+                }
             }
             if observed == SurroundingSnapshotMatch::TrailingBoundaryElided {
                 "observed_boundary_elided"

@@ -126,6 +126,7 @@ impl LayIbusEngine {
             kde_pair,
             kde_projection,
             kde_repeat: None,
+            gnome_repeat: None,
             original,
             replacement,
             visible_tail: self.committed_tail.buffer.clone(),
@@ -1948,6 +1949,7 @@ impl LayIbusEngine {
                 || undo.original.strip_suffix(' ') != Some(original)
                 || undo.replacement != replacement
                 || undo.kde_repeat.is_some()
+                || undo.gnome_repeat.is_some()
                 || undo.atomic_submission_proven
                 || undo.boundary_forward_action.is_some()
                 || undo.recorded_boundary_precondition.is_some()
@@ -3149,6 +3151,10 @@ pub(crate) fn pending_ime_auto_undo_invalid_reason(
         .kde_repeat
         .as_ref()
         .is_some_and(|receipt| !receipt.is_current(engine))
+        || pending
+            .gnome_repeat
+            .as_ref()
+            .is_some_and(|receipt| !receipt.is_current(engine))
     {
         return Some("changed_correction_field");
     }

@@ -1334,7 +1334,9 @@ impl LayIbusEngine {
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
     ) -> Result<Option<bool>, LocalExecutionFailure> {
-        self.undo_recorded_ime_autocorrect(emitter, false).await
+        // The inverse can contain an asynchronous browser observation.
+        // Keep its frame out of the enclosing IBus handoff state machine.
+        Box::pin(self.undo_recorded_ime_autocorrect(emitter, false)).await
     }
 
     pub(super) fn finish_ime_auto_undo_on_input(&mut self) {
@@ -1356,7 +1358,7 @@ impl LayIbusEngine {
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
     ) -> Result<Option<bool>, LocalExecutionFailure> {
-        self.undo_recorded_ime_autocorrect(emitter, true).await
+        Box::pin(self.undo_recorded_ime_autocorrect(emitter, true)).await
     }
 
     async fn undo_recorded_ime_autocorrect(
@@ -1373,7 +1375,9 @@ impl LayIbusEngine {
             return Ok(None);
         };
         // Backspace can undo the original correction, never a manual gesture.
-        if complete_manual_layout && pending.kde_repeat.is_some() {
+        if complete_manual_layout
+            && (pending.kde_repeat.is_some() || pending.gnome_repeat.is_some())
+        {
             return Ok(None);
         }
         let (rejected_context, accepted_context) = ime_auto_undo_contexts(
@@ -1430,6 +1434,17 @@ impl LayIbusEngine {
         if causal_precondition_snapshot {
             request = request.with_causal_precondition_external_snapshot(pending.original.clone());
         }
+        let gnome_origin = if !complete_manual_layout
+            && !fragment_word_mode
+            && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Gnome
+        {
+            Box::pin(self.gnome_spelling_origin(&pending)).await
+        } else {
+            None
+        };
+        if pending.gnome_repeat.is_some() && gnome_origin.is_none() {
+            return Ok(None);
+        }
         let handled = match self
             .replace_committed_tail_with_effect_progress(emitter, request)
             .await
@@ -1457,6 +1472,7 @@ impl LayIbusEngine {
                 self.sync_layout_after_manual_toggle(&pending.original);
             }
             if pending.kde_repeat.is_none()
+                && pending.gnome_repeat.is_none()
                 && (complete_manual_layout
                     || fragment_word_mode
                     || !self.defers_chrome_spelling_rejection(&pending))
@@ -1467,7 +1483,10 @@ impl LayIbusEngine {
                     pending.transition,
                 );
             }
-            if !complete_manual_layout && !fragment_word_mode {
+            if let Some(pin) = gnome_origin {
+                self.stage_gnome_spelling(pending, pin);
+                Box::pin(self.observe_gnome_result()).await;
+            } else if !complete_manual_layout && !fragment_word_mode {
                 self.stage_kde_correction_return(pending, pair_origin);
             }
             trace::record(r#"{"kind":"ibus_auto_undo","status":"restored_exact_original"}"#);
