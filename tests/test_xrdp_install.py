@@ -1,6 +1,7 @@
 """XRDP lifecycle regressions. All processes, login data and files are private fixtures."""
 
 from contextlib import ExitStack, nullcontext
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -114,6 +115,44 @@ class XrdpInstallTests(unittest.TestCase):
             ("undo", self.daemon, "new"), ("undo", self.ime, "new"),
             ("start", self.ime, "old"), ("start", self.daemon, "old"),
             ("select", "lay-ime-ru", "old")])
+        self.assertEqual(self.settings.read_text(), "private settings")
+
+    def test_late_confirmation_failure_restores_model_before_previous_ime_start(self):
+        self.lifecycle()
+        models = self.home / ".local/share/lay/nanda_wave/l2"
+        models.mkdir(parents=True)
+        base = b"fixture"
+        (models / "LAY-L2-RU-FULL-v13.bin").write_bytes(base)
+        os.environ.update(LAY_L2_OFFLINE="1", LAY_L2_PACKAGE_BYTES=str(len(base)),
+                          LAY_L2_PACKAGE_SHA256=hashlib.sha256(base).hexdigest())
+        model = models / "LAY-L2-PRODUCTIVE-PARADIGM-v90.p2m"
+        recovery = model.with_suffix(".p2r")
+        model.write_bytes(b"old")
+        recovery.write_bytes(b"old-index")
+        previous = (model.stat().st_ino, recovery.stat().st_ino)
+
+        def pin(path):
+            data = (ROOT / "data/l2" / path.name).read_bytes()
+            return f"{len(data)}:{hashlib.sha256(data).hexdigest()}"
+
+        def observe(unit, name):
+            if name == install.ENGINE:
+                seen.append((self.old.read_text(), (model.stat().st_ino, recovery.stat().st_ino),
+                             model.read_bytes()[:3], recovery.read_bytes()[:9]))
+
+        seen = []
+        self.mock("prepare", return_value=[(self.new, self.old)])
+        install.start.side_effect = observe
+        install.confirm.side_effect = [install.confirm.return_value, RuntimeError("late failure")]
+        with patch.object(sys, "path", [str(ROOT / "scripts/compat"), *sys.path]):
+            with self.assertRaisesRegex(RuntimeError, "late failure"):
+                refresh.run(install=True, repair_v90=(model.name, pin(model), pin(recovery)))
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0][0], "new")
+        for new_inode, original in zip(seen[0][1], previous):
+            self.assertNotEqual(new_inode, original)
+        self.assertEqual(seen[1], ("old", previous, b"old", b"old-index"))
+        self.assertEqual(install.confirm.call_count, 2)
         self.assertEqual(self.settings.read_text(), "private settings")
 
     def test_failed_stage_never_stops_the_old_runtime(self):

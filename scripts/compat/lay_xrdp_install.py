@@ -287,7 +287,7 @@ def stop_replacement(unit, name):
         return
 
 
-def activate(units, files):
+def activate(units, files, *, model_change=None):
     window_manager, bus = verify_session()
 
     def restore(action, *args):
@@ -302,33 +302,35 @@ def activate(units, files):
             or original != output("ibus", "engine")):
         raise RuntimeError("сеанс изменился во время проверки")
 
-    # Unwind in reverse order: new processes, files, old services, engine.
-    with replay_repeat(), ExitStack() as rollback:
+    # Unwind new processes and files first, then the model, then previous services.
+    with replay_repeat(), ExitStack() as restart:
         if before[ENGINE] and original in HANDOFF:
-            rollback.callback(restore, select_engine, original)
+            restart.callback(restore, select_engine, original)
             select_engine(HANDOFF[original])
         for unit, name in units.items():
             if before[name]:
                 stop(name, before[name], bus)
-                rollback.callback(restore, start, unit, name)
-        install_files(files, rollback)
-        for unit, name in reversed(units.items()):
-            start(unit, name)
-            rollback.callback(stop_replacement, unit, name)
-        confirm(units)
-        if verify_session() != (window_manager, bus):
-            raise RuntimeError("сеанс XRDP изменился перед восстановлением IBus")
-        if output("ibus", "engine") != original:
-            select_engine(original)
-        confirmed = confirm(units)
-        if verify_session() != (window_manager, bus):
-            raise RuntimeError("сеанс XRDP изменился при запуске служб")
-        if confirmed != {name: inspect_unit(unit, name) for unit, name in units.items()}:
-            raise RuntimeError("состав служб XRDP изменился при проверке")
-        rollback.pop_all()
+                restart.callback(restore, start, unit, name)
+        with (model_change or nullcontext()), ExitStack() as rollback:
+            install_files(files, rollback)
+            for unit, name in reversed(units.items()):
+                start(unit, name)
+                rollback.callback(stop_replacement, unit, name)
+            confirm(units)
+            if verify_session() != (window_manager, bus):
+                raise RuntimeError("сеанс XRDP изменился перед восстановлением IBus")
+            if output("ibus", "engine") != original:
+                select_engine(original)
+            confirmed = confirm(units)
+            if verify_session() != (window_manager, bus):
+                raise RuntimeError("сеанс XRDP изменился при запуске служб")
+            if confirmed != {name: inspect_unit(unit, name) for unit, name in units.items()}:
+                raise RuntimeError("состав служб XRDP изменился при проверке")
+            rollback.pop_all()
+        restart.pop_all()
 
 
-def replace_session(units, *, install):
+def replace_session(units, *, install, model_change=None):
     os.environ.pop("IBUS_ADDRESS", None)
     root = Path.home() / ".local/lib/lay"
     root.mkdir(parents=True, exist_ok=True)
@@ -342,6 +344,6 @@ def replace_session(units, *, install):
         staging = tempfile.TemporaryDirectory(prefix=".install-", dir=root) if install else nullcontext()
         with staging as directory:
             files = prepare(Path(directory)) if install else []
-            activate(units, files)
+            activate(units, files, model_change=model_change)
     print("✓ демон и IME Lay запущены из установленных файлов в текущем сеансе XRDP")
     return True

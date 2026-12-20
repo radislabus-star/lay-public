@@ -1,5 +1,6 @@
 """Isolated update-mode install and actual frontend command adapters."""
 import configparser
+import hashlib
 import importlib.util
 import json
 import os
@@ -52,7 +53,10 @@ class UpdateInstallTests(unittest.TestCase):
         for forbidden in ("sudo", "ibus", "gnome-extensions"):
             self.shell(self.bin / forbidden, 'echo forbidden >> "$HOME/forbidden"; exit 94')
         scripts = {
-            "resolve-l2-package.sh": 'echo resolve >> "$HOME/calls"; echo unused-package',
+            "resolve-l2-package.sh": (
+                'test "$#" = 1 && test "$1" = --plan-installed-v90 || exit 95\n'
+                'echo resolve >> "$HOME/calls"; echo unused-package'
+            ),
             "build-release-binaries.sh": 'echo build >> "$HOME/calls"; mkdir -p target/release; touch target/release/lay target/release/lay-daemon',
             "install-l2-transition-phase.sh": 'echo transition >> "$HOME/calls"',
             "install-l2-lexical-phase.sh": 'echo lexical >> "$HOME/calls"',
@@ -197,6 +201,50 @@ class UpdateInstallTests(unittest.TestCase):
         self.assertEqual(["resolve"], (self.home / "calls").read_text().splitlines())
         for path in paths:
             self.assertEqual("previous " + path.name, path.read_text())
+
+    def test_v90_repair_survives_build_and_component_retries(self):
+        scripts = self.source / "scripts"
+        for name in ("resolve-l2-package.sh", "l2-package-contract.sh", "compat/lay_l2_repair.py"):
+            shutil.copy2(ROOT / "scripts" / name, scripts / name)
+        shutil.copytree(ROOT / "data/l2", self.source / "data/l2")
+        for name in list(self.env):
+            if name.startswith(("LAY_L2_", "LAY_L11_")):
+                del self.env[name]
+        models = self.personal.parent / "nanda_wave/l2"
+        models.mkdir(parents=True)
+        base = b"fixture"
+        (models / "LAY-L2-RU-FULL-v13.bin").write_bytes(base)
+        self.env.update(LAY_L2_OFFLINE="1", LAY_L2_PACKAGE_BYTES=str(len(base)),
+                        LAY_L2_PACKAGE_SHA256=hashlib.sha256(base).hexdigest())
+        model = models / "LAY-L2-PRODUCTIVE-PARADIGM-v90.p2m"
+        model.write_bytes(b"old")
+        previous = models.stat().st_ino
+        build = scripts / "build-release-binaries.sh"
+        original = build.read_bytes()
+        self.shell(build, "exit 68")
+        self.assertEqual(self.install().returncode, 68)
+        self.assertEqual(models.stat().st_ino, previous)
+        build.write_bytes(original)
+        self.env.update(XDG_CURRENT_DESKTOP="KDE", XRDP_SESSION="5012",
+                        XDG_SESSION_ID="c12", XDG_SESSION_TYPE="x11", DISPLAY=":22")
+        (scripts / "compat/lay_xrdp_refresh.py").write_text(
+            "import sys\nfrom pathlib import Path\nfrom lay_l2_repair import repair\n"
+            "assert sys.argv[1:3] == ['--install', '--repair-v90']\n"
+            f"assert Path({str(model)!r}).read_bytes() == b'old'\n"
+            "with repair(*sys.argv[3:]):\n"
+            f"    assert Path({str(model)!r}).read_bytes() != b'old'\n"
+            "    raise SystemExit(75)\n"
+        )
+        self.assertEqual(self.install().returncode, 75)
+        self.assertEqual(models.stat().st_ino, previous)
+        self.assertEqual(model.read_bytes(), b"old")
+        self.assertFalse(model.with_suffix(".p2r").exists())
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", XRDP_SESSION="")
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in (model, model.with_suffix(".p2r")):
+            self.assertEqual(path.read_bytes(), (ROOT / "data/l2" / path.name).read_bytes())
+        self.assertEqual(self.personal.read_text(), '{"manual_corrections": 3}')
 
     def test_directory_at_menu_command_refuses_install_before_replacing_binaries(self):
         destination = self.bin / "lay-update"

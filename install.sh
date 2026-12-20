@@ -239,7 +239,17 @@ fi
 
 echo ""
 echo "=== canonical L2 model ==="
-LAY_L2_PACKAGE_SOURCE="$(scripts/resolve-l2-package.sh)"
+resolution=()
+repair_v90=false
+if [[ "$UPDATE_EXISTING" == 1 ]]; then
+    resolution+=(--plan-installed-v90)
+fi
+LAY_L2_PACKAGE_SOURCE="$(scripts/resolve-l2-package.sh "${resolution[@]}")" || {
+    status=$?
+    # 76 is the resolver's verified V13 with a repairable optional pair.
+    [[ $status == 76 && $UPDATE_EXISTING == 1 && -f "$LAY_L2_PACKAGE_SOURCE" ]] || exit "$status"
+    repair_v90=true
+}
 export LAY_L2_PACKAGE_SOURCE
 
 mkdir -p "$HOME/.config/systemd/user"
@@ -287,9 +297,19 @@ if [[ -d "$HOME/.local/bin/lay-update" ]]; then
     exit 1
 fi
 if [[ "$install_session" == xrdp ]]; then
-    /usr/bin/python3 -B "$DIR/scripts/compat/lay_xrdp_refresh.py" --install
+    install_command=(/usr/bin/python3 -B "$DIR/scripts/compat/lay_xrdp_refresh.py" --install)
 else
-    scripts/install-release-binaries.sh
+    install_command=(scripts/install-release-binaries.sh)
+fi
+if "$repair_v90"; then
+    # XRDP must restore the model before restarting the old services.
+    repair_args=(--repair-installed-v90)
+    if [[ "$install_session" == xrdp ]]; then
+        repair_args+=(--installer-rollback)
+    fi
+    scripts/resolve-l2-package.sh "${repair_args[@]}" "${install_command[@]}" >/dev/null
+else
+    "${install_command[@]}"
 fi
 ln -sf "$DIR/scripts/lay-runtime-control.sh" ~/.local/bin/lay-runtime-control
 ln -sf "$DIR/scripts/lay-ime-client-setup.py" ~/.local/bin/lay-ime-setup

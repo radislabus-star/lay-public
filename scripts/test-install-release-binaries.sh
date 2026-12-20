@@ -13,6 +13,21 @@ jq -e --arg model "$LAY_PRODUCTIVE_V90_NAME" --arg main "$LAY_PRODUCTIVE_V90" \
     .productive_sidecar.relative_path == ("l2/" + ($model|rtrimstr(".p2m")) + ".p2r") and
     (.productive_v90|pin) == $main and (.productive_sidecar|pin) == $sidecar and
     (.l11_package|pin) == $lex' "$ROOT/tests/fixtures/td007-package-set-v1.json" >/dev/null
+
+verify_bundled_v90() {
+    local path="$ROOT/data/l2/$1" pin="$2" hash
+    if [[ -f "$path" && ! -L "$path" ]]; then
+        hash="$(sha256sum <"$path")"
+        if [[ "$(stat -c %s -- "$path"):${hash%% *}" == "$pin" ]]; then
+            return 0
+        fi
+    fi
+    printf 'bundled V90 package failed verification: %s\n' "$path" >&2
+    return 1
+}
+verify_bundled_v90 "$LAY_PRODUCTIVE_V90_NAME" "$LAY_PRODUCTIVE_V90"
+verify_bundled_v90 "${LAY_PRODUCTIVE_V90_NAME%.p2m}.p2r" "$LAY_RECOVERY_V90"
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -294,4 +309,5 @@ fi
 grep -q 'canonical L2 package failed verification' "$TMP/bad.log"
 test ! -e "$HOME_BAD/libexec/lay"
 
+python3 -B "$ROOT/tests/test_l2_productive_repair.py"
 echo "release installer canonical L2 regressions: PASS"

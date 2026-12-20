@@ -183,7 +183,7 @@ def refresh():
     return True
 
 
-def run(*, install, existing_only=False):
+def run(*, install, existing_only=False, repair_v90=None):
     if existing_only:
         return refresh()
     if not install:
@@ -192,14 +192,20 @@ def run(*, install, existing_only=False):
         except IncompletePair:
             pass
     from lay_xrdp_install import replace_session
+    if repair_v90:
+        from lay_l2_repair import repair
+        return replace_session(session_units(), install=True, model_change=repair(*repair_v90))
     return replace_session(session_units(), install=install)
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] not in ([], ["--install"], ["--existing"]):
-            raise SystemExit("usage: lay_xrdp_refresh.py [--install | --existing]")
-        run(install=sys.argv[1:] == ["--install"], existing_only=sys.argv[1:] == ["--existing"])
+        if sys.argv[1:3] == ["--install", "--repair-v90"] and len(sys.argv) == 6:
+            run(install=True, repair_v90=sys.argv[3:])
+        elif sys.argv[1:] in ([], ["--install"], ["--existing"]):
+            run(install=sys.argv[1:] == ["--install"], existing_only=sys.argv[1:] == ["--existing"])
+        else:
+            raise SystemExit("usage: lay_xrdp_refresh.py [--install [--repair-v90 model pin recovery-pin] | --existing]")
     except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Обновление Lay в сеансе XRDP отложено. {error}", file=sys.stderr)
         sys.exit(75)

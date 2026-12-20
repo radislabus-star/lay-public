@@ -1,13 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "bac9cc329a674accd086a0e2ad44e4fe61a84990",
+  "base": "a7f6bd1fdb29f5932e2ffc680f8bc8fe2193a7dd",
   "components": [
-    "gnome",
     "tooling"
   ],
   "shared_paths": [
-    "Cargo.toml",
-    "Cargo.lock"
+    "install.sh",
+    "scripts/resolve-l2-package.sh",
+    "scripts/compat/lay_l2_repair.py",
+    "scripts/test-install-release-binaries.sh",
+    "tests/test_auto_update.py",
+    "tests/test_l2_productive_repair.py",
+    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2m",
+    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2r",
+    "scripts/compat/lay_xrdp_install.py",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "tests/test_xrdp_install.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-release-175.json"
+  "decision": "docs/architecture/decisions/2026-12-20-repair-productive-package.json"
 }

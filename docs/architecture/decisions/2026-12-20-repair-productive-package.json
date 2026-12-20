@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "a7f6bd1fdb29f5932e2ffc680f8bc8fe2193a7dd",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-repair-productive-package.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "install.sh",
+    "scripts/resolve-l2-package.sh",
+    "scripts/compat/lay_l2_repair.py",
+    "scripts/test-install-release-binaries.sh",
+    "tests/test_auto_update.py",
+    "tests/test_l2_productive_repair.py",
+    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2m",
+    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2r",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "scripts/compat/lay_xrdp_install.py",
+    "scripts/compat/lay_xrdp_refresh.py",
+    "tests/test_xrdp_install.py"
+  ],
+  "reason": "TD-266, user-requested installer recovery. On Mini Plasma X11 c1, Lay 1.0.173 updating to b3c292d5 stopped before the build. The optional pair called V90 was the old generation (9fd8c950, 44a20f7a). TD-223 refused it correctly but offered no supply path. The current generation is pinned by TD-007 and scripts/l2-package-contract.sh. No V90 assets in the public releases inspected on 2026-12-20.",
+  "decision": "Distribute both immutable production files with the release source. This gives verified Git, archive and local resume the same pair. Only install.sh --update requests repair from the resolver. An absent optional generation stays absent. Explicit overrides and non-owned locations remain read-only. Validate lexical identity, V13, and both production payloads before replacement. Replace the broken default pair together, verify at its final location, preserve unrelated files and roll back on a failed postcondition. Keep standalone verification strict. No global restart, configuration, training, scoring, field integration or release-policy change. Review refinement. Preflight validates the release pair before compilation without writing. After the build the original XRDP or ordinary component installer runs under the model rollback boundary. The resolver rechecks the live binding before handing off. Only an installation with no L1.1 directory and no explicit L1.1 path can repair without a V9 receipt. Refuse links from the home directory down to the managed pair. TD-266 revision after two review passes. The first implementation returned the old model after XRDP had already restarted the previous IME. It could also skip a V9 receipt lost between validations. The existing XRDP activation stack must own model rollback between restoring files and starting previous services. Keep its process identity, guards, order, language and focus checks unchanged. Pass only the verified model contract to the existing installer. Revalidate the live pair with the strict repair binding. Extend the installer scope by scripts/compat/lay_xrdp_install.py, scripts/compat/lay_xrdp_refresh.py and tests/test_xrdp_install.py. Move the new repair code to scripts/compat/lay_l2_repair.py to share the same transaction. Test a late confirmation failure by recording the model inode and bytes seen when each IME starts. Test lost receipt after the initial check.",
+  "alternatives": [
+    "Suppressing the rejection silently keeps a known incompatible model. Deleting the installed directory first can destroy the last working package on download failure."
+  ],
+  "verification": "Use temporary homes on Mini for a prior-generation pair, one missing member, bad bytes, clean V13 alone, explicit paths, V9 incompatibility, damaged source and retained neighboring files. Exercise the update caller, strict standalone resolver, repeat update, package staging, architecture and changed checks. Confirm the real c1 installation separately. No production input-route changes. No need to rerun the browser gesture matrix. Include missing receipts, a symlink ancestor, interrupted compilation, a failing live check, a failed XRDP component install and a successful retry. The later menu and tray phases still use the existing resume mechanism.",
+  "not_tested": "No claim of live use of the new code from a published release.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td266"
+  }
+}
