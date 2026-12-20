@@ -1720,8 +1720,8 @@
     "semantic_hash": ""
   },
   "src/private_file.rs": {
-    "mtime": 1797629353.8410883,
-    "ast_hash": "a390f2db13ef8ee6dc1733701852b204",
+    "mtime": 1797735047.0,
+    "ast_hash": "a2d8a1298ae7de9a3bc2291c98b9469b",
     "semantic_hash": ""
   },
   "src/quality.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797733960.2138302,
-    "ast_hash": "3fe26756c44b73ddd03cb78a3a75e961",
+    "mtime": 1797736299.7978923,
+    "ast_hash": "2688a8f8df8334f8c3894f685e209682",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797734678.0,
-    "ast_hash": "492fffacb490b6f1167176d24d2241e7",
+    "mtime": 1797736134.0,
+    "ast_hash": "66061b145733eee2ad1126b0c8142ef0",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797734734.0,
-    "ast_hash": "497c695f996050229c00b862abc76838",
+    "mtime": 1797736909.0,
+    "ast_hash": "fbf27feefbc78057f2803dde633eb1f2",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797734734.0,
-    "ast_hash": "c7dd1bfb8edcb940dda9d838248b8d75",
+    "mtime": 1797736909.0,
+    "ast_hash": "bc54a6e8464655bdd146c502ddaf98ae",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797732548.0,
-    "ast_hash": "9f1a6ed0e37188bfcc3532f11d563373",
+    "mtime": 1797734755.0,
+    "ast_hash": "f35062fd90b51496cc1c5048235c658f",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797732626.0,
-    "ast_hash": "9a366a92739f6e40b900a59d857c63d9",
+    "mtime": 1797735030.0,
+    "ast_hash": "51b038167237f158a21ed266734a7f3d",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -9935,8 +9935,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/focus_observer.rs": {
-    "mtime": 1797629353.7982268,
-    "ast_hash": "72caa7da4e03391203b2e7fb01082156",
+    "mtime": 1797736203.0,
+    "ast_hash": "3e00303b7122b68609564426482e3697",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/focus_observer/foreground.js": {
@@ -9945,8 +9945,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/focus_observer/tests.rs": {
-    "mtime": 1797714692.0,
-    "ast_hash": "0f66fb2c57fc75ef2086b6ca5f6b668d",
+    "mtime": 1797736203.0,
+    "ast_hash": "0dd42dc3bece64f3d6ef3f4412efa33e",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/kde/layout.rs": {
@@ -11457,6 +11457,11 @@
   "docs/architecture/decisions/2026-12-20-desktop-upgrade-regression-and-launchers.json": {
     "mtime": 1797733809.0,
     "ast_hash": "f9673a654be269acd1754751640ee5df",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-20-kwin-serialized-script-lifetime.json": {
+    "mtime": 1797736134.0,
+    "ast_hash": "6376277632e27b24bad98bcc132b9190",
     "semantic_hash": ""
   }
 }

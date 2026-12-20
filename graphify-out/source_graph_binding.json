@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "29598674dd9dd6e62c02aabd85462554f64860c2e2a5479072ebcb9a9ea89afc",
-  "manifest_fingerprint": "01ffa89dee793870a4b15065606de73673e2dcd640dfb07481dcf300abaee8fd",
+  "graph_fingerprint": "b01e77574351d7c141366d59188a557a2c4cc91048903542ca702d07244788bb",
+  "manifest_fingerprint": "887c23b2bea7b89eef60f8e80536235272cc4e472df7f0804bb1b539d13b8017",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -42,8 +42,8 @@
     "src/bin/lay_daemon/kde/exact_replay_diagnostics.rs": "4bea39d188fcd7ac7ef6ec600083e531eaa24120a35034fb9b770942e9accaff",
     "src/bin/lay_daemon/kde/firefox_replay_pacing.rs": "6c817f71228e8f0fee1da86e74160ebc105dac84c311c95e3056dc10a9678ae0",
     "src/bin/lay_daemon/kde/firefox_replay_receipt.rs": "56fa07bb555c6ae8380eb2695b4e118c18fbbebe3c9aab53277b1633281b7946",
-    "src/bin/lay_daemon/kde/focus_observer.rs": "3182abdb13c9526003b209102639d8a4761501701c309d785c85d5d0b28ac8ce",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "bffcf582606363ac9a96cf19013d49842c24ec31dbd9fb3998712cb39cb48ee7",
+    "src/bin/lay_daemon/kde/focus_observer.rs": "be77f7bea2cc04f35533e409e5f4e7bffc16a5e6db9e1a58b92ac9c462c1cc2e",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs": "db464f5d6563c13696fccb06376f2208ee24267e04c043f834233c51c03cc08c",
     "src/bin/lay_daemon/kde/focus_policy.rs": "0e4401d558ad8b931f61792ae6669881c04d4bd10f4b0b96ae4b78e60d47bc0c",
     "src/bin/lay_daemon/kde/layout.rs": "36fdd179985213cdbe1ff6ba93e0a81dae6203d20b7098fc286dc1ee50c18831",
     "src/bin/lay_daemon/kde/layout_handoff.rs": "6bcf33bac9d593b59ad0949ec4b341f6d222ae0152034081865f7e2a586087c3",
@@ -662,7 +662,7 @@
     "src/phrase_reader/verb_guard.rs": "efc289a6ea1632381f9fbf61d411e79f9993cab22d7b71346728dbfe3cc4b388",
     "src/phrase_reader_tests.rs": "75af50119e7eb79400ab3bb7ba62f0dfa447f4359b069d6fbddd8317eba74ccc",
     "src/phrase_score.rs": "07807edd7a413331cb132daa1681a2c573a7052a14d5babf70fe192ebc3d5c34",
-    "src/private_file.rs": "02636178286dabf29762445aa8610755560a7ba223c0ae12654f30b62adbf354",
+    "src/private_file.rs": "742d29b2ac180903ca0fa54ed102f667729c5ad7798d4eeb0dda9909bdaca0dd",
     "src/quality.rs": "aa9ce4e61fb1c074a984916b1b7d825d93021e004ea0d868891ffc525273ebca",
     "src/quality_tests.rs": "d080d65c1d8e759d38bd24c02bdd504650e7027f14ecaa433e991d5f8436d9ad",
     "src/ru_typo.rs": "9977695829bb6ef5d507b8577b108e84673c84ce6e984afda1f9588f7e399498",

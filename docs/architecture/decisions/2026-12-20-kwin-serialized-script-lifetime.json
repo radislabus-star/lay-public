@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f3aae8144b41844c4d81b7c4d8c14206e588bb99",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-kwin-serialized-script-lifetime.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_daemon/kde/focus_observer.rs",
+    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
+    "src/private_file.rs"
+  ],
+  "reason": "TD-257. The Plasma XRDP Firefox replay of a Tab completion was acknowledged and then cancelled after the KWin focus query lost its script object. Private KWin X11 reproduces id reuse at 0,1,1. With the actual daemon and IME observers the controls pass 4/4 but only 6/12 concurrent callers finish. Each process already has its own CLIENT mutex. Neither can exclude the other. Evidence /home/ubu/.cache/lay/development/td252desktop-20261220-OS0nzPaU/evidence/before257.log. Active-word baseline 14/14.",
+  "decision": "Keep the existing single observer included in both KDE callers. Hold a private advisory file lock keyed by the session bus GUID from before pending cleanup and load through run, unload, confirmation and bounded cleanup on error. Use the existing absolute deadline. An expired wait never loads a script or provides a focus result. No new IPC endpoint, focus authority, retry of a failed read or modification of GNOME, correction, layout, delivery, service launch or desktop settings. The empty lock file lives only in the user runtime directory. Revert the guard if the overlap reproducer or a foreground check regresses. Revision B after open-options and sleep rejected A. Add a private, nonblocking, regular file opener in src/private_file.rs, used only by the two KDE observers. Existing blocking transaction callers remain unchanged. Deliver bounded backoff on contention by the existing observer timer and deadline. Never sleep unconditionally, wait for a new snapshot or extend the read. Revision C. Preserve the shared lease through bounded cleanup. Reject duplicate KWin registrations using a single Lay plugin key per bus so an earlier failed unload cannot leave two active scripts. Preserve each caller's unique authenticated destination. Invalidate the connection on failed admission as on other failed observations.",
+  "alternatives": [
+    "A process-local lock already failed to exclude the other process.",
+    "A second lookup following UnknownObject would authorize a different snapshot after the original transaction failed.",
+    "A single broad lock would stall unrelated graphical sessions."
+  ],
+  "verification": "Exercise a held same-bus lease, independent buses, release, invalid paths and no RPC on expired admission. Run the existing private KWin IPC tests on both binaries, reproduce the concurrent KWin test, then replay the affected rich-text, pair, delayed and repeated Firefox cases. Require independent review, a guarded full check and physical verification before release. Include private file tests. Keep both architecture restrictions unchanged. Include a second client after failed cleanup in the real private bus test, and assert retirement after a lock timeout.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td257kwin-20261220-TmNzOz3R"
+  }
+}

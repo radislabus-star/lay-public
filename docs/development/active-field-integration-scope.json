@@ -1,14 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "97a7746226f09ed0a3b6790eb2187f46ed2cc19e",
+  "base": "f3aae8144b41844c4d81b7c4d8c14206e588bb99",
   "components": [
-    "tooling"
+    "kde-focus"
   ],
   "shared_paths": [
-    "scripts/check-lay-changed.sh",
-    "scripts/lay-ime-client-setup.py",
-    "install.sh",
-    "extension/lay-settings.desktop"
+    "src/private_file.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-desktop-upgrade-regression-and-launchers.json"
+  "decision": "docs/architecture/decisions/2026-12-20-kwin-serialized-script-lifetime.json"
 }

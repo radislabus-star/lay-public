@@ -199,6 +199,7 @@ struct PeerState {
     bad_request: bool,
     run_error: bool,
     unload_error: bool,
+    loaded: std::collections::HashSet<String>,
     wrong_sender: Option<zbus::Connection>,
     pid: Option<i32>,
 }
@@ -207,7 +208,7 @@ struct PeerScripting(Arc<Mutex<PeerState>>);
 #[zbus::interface(name = "org.kde.kwin.Scripting")]
 impl PeerScripting {
     #[zbus(name = "loadScript")]
-    fn load_script(&self, path: &str, _plugin: &str) -> i32 {
+    fn load_script(&self, path: &str, plugin: &str) -> i32 {
         let source = std::fs::read_to_string(path).unwrap();
         let first = source.lines().next().unwrap();
         let config = serde_json::from_str(
@@ -220,17 +221,21 @@ impl PeerScripting {
         .unwrap();
         let mut state = self.0.lock().unwrap();
         state.calls.push("load".into());
+        // KWin refuses a second load of a plugin name that is still registered.
+        if !state.loaded.insert(plugin.to_owned()) {
+            return -1;
+        }
         state.config = config;
         0
     }
     #[zbus(name = "unloadScript")]
-    fn unload_script(&self, _plugin: &str) -> zbus::fdo::Result<bool> {
+    fn unload_script(&self, plugin: &str) -> zbus::fdo::Result<bool> {
         let mut state = self.0.lock().unwrap();
         state.calls.push("unload".into());
         if state.unload_error {
             Err(zbus::fdo::Error::Failed("controlled unload failure".into()))
         } else {
-            Ok(true)
+            Ok(state.loaded.remove(plugin))
         }
     }
 }
@@ -325,6 +330,18 @@ fn peer_with_script_paths(
     let bus = PrivateBus::start();
     let state = Arc::new(Mutex::new(PeerState::default()));
     let server = service(&bus.address, state.clone(), script_paths);
+    let client = client_on(&bus);
+    (
+        client,
+        PeerService {
+            connection: server,
+            bus,
+        },
+        state,
+    )
+}
+
+fn client_on(bus: &PrivateBus) -> Client {
     let mailbox = Mailbox::default();
     let conn = bounded(
         Instant::now() + Duration::from_secs(3),
@@ -336,29 +353,45 @@ fn peer_with_script_paths(
     )
     .unwrap()
     .unwrap();
-    let client = Client {
+    Client {
         connection: Some(conn),
         lifetime: serial().unwrap(),
         mailbox,
         cleanup: None,
-    };
-    (
-        client,
-        PeerService {
-            connection: server,
-            bus,
-        },
-        state,
-    )
+    }
 }
 
 #[test]
 fn actual_ipc_reads_the_modern_kwin_script_object() {
-    let (mut client, _server, state) = peer_with_script_paths(&["/Scripting/Script0"]);
+    let (mut client, server, state) = peer_with_script_paths(&["/Scripting/Script0"]);
     let runtime = PrivateRuntime::new();
+    let bus = server.connection.server_guid().as_str();
+    let lock = runtime.0.join(format!("lay-kwin-focus-{bus}.lock"));
+    let held = lock_script_bus(&runtime.0, bus, Instant::now() + READ_BUDGET).unwrap();
+    let blocked = client.read_scoped(
+        Instant::now() + Duration::from_millis(5),
+        false,
+        Some(&runtime.0),
+    );
+    assert_eq!(
+        blocked.err().as_deref(),
+        Some("KWin script lock deadline exceeded")
+    );
+    assert!(state.lock().unwrap().calls.is_empty());
+    assert!(client.cleanup.is_none());
+    drop(held);
+
+    let invalidated = client.connection.is_none();
+    let mut client = client_on(&server.bus);
     let result = client
-        .read_in(Instant::now() + READ_BUDGET, &runtime.0)
+        .read_scoped(Instant::now() + READ_BUDGET, false, Some(&runtime.0))
         .expect("modern KWin script returns its active window");
+    drop(lock_script_bus(&runtime.0, bus, Instant::now() + READ_BUDGET).unwrap());
+    std::fs::remove_file(lock).unwrap();
+    assert!(
+        invalidated,
+        "a timed-out lock must retire the old connection"
+    );
 
     assert!(result.identity.ends_with(WINDOW_A));
     let state = state.lock().unwrap();
@@ -471,7 +504,29 @@ fn actual_ipc_failed_cleanup_blocks_new_load_and_wrong_sender_refuses() {
         ["load", "run", "unload", "unload"]
     );
     client.mailbox.clear();
+
+    // A different connection cannot run its script while A's unload is failing.
+    let mut other = client_on(&server.bus);
+    let failed = other.read_scoped(Instant::now() + READ_BUDGET, true, Some(&runtime.0));
+    let bus = server.connection.server_guid().as_str();
+    std::fs::remove_file(runtime.0.join(format!("lay-kwin-focus-{bus}.lock"))).unwrap();
+    assert_eq!(
+        failed.err().as_deref(),
+        Some("KWin refused foreground script load")
+    );
+    assert!(other.connection.is_none());
+    assert_eq!(state.lock().unwrap().loaded.len(), 1);
+    assert_eq!(
+        state.lock().unwrap().calls,
+        ["load", "run", "unload", "unload", "load", "unload"]
+    );
     state.lock().unwrap().unload_error = false;
+    let recovered = client
+        .read_in(Instant::now() + READ_BUDGET, &runtime.0)
+        .unwrap();
+    assert!(recovered.identity.ends_with(WINDOW_A));
+    assert!(state.lock().unwrap().loaded.is_empty());
+    client.mailbox.clear();
     let intruder = bounded(
         Instant::now() + READ_BUDGET,
         zbus::connection::Builder::address(server.bus.address.as_str())
@@ -519,6 +574,23 @@ fn runtime_script_rejects_shared_directory_and_never_overwrites_existing_file() 
     assert!(RuntimeScript::create_in(&runtime.0, "replacement", "one").is_err());
     assert_eq!(std::fs::read_to_string(&script.0).unwrap(), "source");
     drop(script);
+    let deadline = Instant::now() + READ_BUDGET;
+    let a = "a".repeat(32);
+    let b = "b".repeat(32);
+    let first = runtime.0.join(format!("lay-kwin-focus-{a}.lock"));
+    let second = runtime.0.join(format!("lay-kwin-focus-{b}.lock"));
+    let held = lock_script_bus(&runtime.0, &a, deadline).unwrap();
+    drop(lock_script_bus(&runtime.0, &b, deadline).unwrap());
+    drop(held);
+    std::fs::remove_file(&second).unwrap();
+    std::os::unix::fs::symlink(&first, &second).unwrap();
+    assert!(lock_script_bus(&runtime.0, &b, deadline).is_err());
+    std::fs::remove_file(&second).unwrap();
+    std::fs::hard_link(&first, &second).unwrap();
+    assert!(lock_script_bus(&runtime.0, &b, deadline).is_err());
+    std::fs::remove_file(&second).unwrap();
+    std::fs::remove_file(first).unwrap();
     std::fs::set_permissions(&runtime.0, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(RuntimeScript::create_in(&runtime.0, "source", "two").is_err());
+    assert!(lock_script_bus(&runtime.0, &a, deadline).is_err());
 }

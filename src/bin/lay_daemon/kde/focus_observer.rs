@@ -2,8 +2,9 @@
 //! The embedded script is code only; no observation is read from a file.
 use std::future::{poll_fn, Future};
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, TryLockError};
@@ -244,20 +245,45 @@ impl Client {
         deadline: Instant,
         extra_cleanup_budget: bool,
     ) -> Result<Observation, String> {
-        let result = self.read_until(deadline);
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+        self.read_scoped(deadline, extra_cleanup_budget, runtime.as_deref())
+    }
+
+    fn read_scoped(
+        &mut self,
+        deadline: Instant,
+        extra_cleanup_budget: bool,
+        runtime: Option<&Path>,
+    ) -> Result<Observation, String> {
+        let result = match runtime {
+            Some(runtime) => self.read_locked(deadline, extra_cleanup_budget, runtime),
+            None => Err("XDG_RUNTIME_DIR unavailable".into()),
+        };
         self.mailbox.clear();
+        // Every failed observation retires this lifetime, including lock timeout.
         if result.is_err() {
-            // Do not load another script until the one cleanup obligation is discharged.
-            if let Some(conn) = self.connection.clone() {
-                let cleanup_deadline = if extra_cleanup_budget {
-                    Instant::now() + CLEANUP_BUDGET
-                } else {
-                    deadline
-                };
-                let _ = self.cleanup_on(&conn, cleanup_deadline);
-            }
-            // A fresh connection/lifetime is required after every failed observation.
             self.connection = None;
+        }
+        result
+    }
+
+    fn read_locked(
+        &mut self,
+        deadline: Instant,
+        extra_cleanup_budget: bool,
+        runtime: &Path,
+    ) -> Result<Observation, String> {
+        let conn = self.connect(deadline)?;
+        let _guard = lock_script_bus(runtime, conn.server_guid().as_str(), deadline)?;
+        let result = self.read_in(deadline, runtime);
+        if result.is_err() {
+            self.mailbox.clear();
+            let cleanup_deadline = if extra_cleanup_budget {
+                Instant::now() + CLEANUP_BUDGET
+            } else {
+                deadline
+            };
+            let _ = self.cleanup_on(&conn, cleanup_deadline);
         }
         result
     }
@@ -276,18 +302,7 @@ impl Client {
         Ok(conn)
     }
 
-    fn read_until(&mut self, deadline: Instant) -> Result<Observation, String> {
-        let runtime = PathBuf::from(
-            std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR unavailable")?,
-        );
-        self.read_in(deadline, &runtime)
-    }
-
-    fn read_in(
-        &mut self,
-        deadline: Instant,
-        runtime: &std::path::Path,
-    ) -> Result<Observation, String> {
+    fn read_in(&mut self, deadline: Instant, runtime: &Path) -> Result<Observation, String> {
         let conn = self.connect(deadline)?;
         self.cleanup_on(&conn, deadline)?;
         let owner = kwin_owner(&conn, deadline)?;
@@ -296,7 +311,9 @@ impl Client {
             .unique_name()
             .ok_or("session bus has no unique name")?
             .as_str();
-        let plugin = format!("lay-exact-focus-{}", destination.replace([':', '.'], "_"));
+        // An earlier peer may have failed to unload. KWin refuses a second
+        // live registration of this name. Never run the stale script or its ID.
+        let plugin = format!("lay-exact-focus-bus-{}", conn.server_guid());
         let script =
             RuntimeScript::create_in(runtime, &script_source(destination, &request), &request)?;
         self.mailbox.arm(&owner, &request, deadline)?;
@@ -474,18 +491,51 @@ fn script_source(destination: &str, request: &str) -> String {
     )
 }
 
+fn validate_runtime(runtime: &Path) -> Result<(), String> {
+    let metadata = runtime.metadata().map_err(|e| e.to_string())?;
+    if !runtime.is_absolute()
+        || !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::getuid() }
+        || metadata.mode() & 0o077 != 0
+    {
+        return Err("KWin script requires private owned XDG_RUNTIME_DIR".into());
+    }
+    Ok(())
+}
+
+// The daemon and IME have separate CLIENT mutexes. KWin can reuse a live script
+// ID if their load/run/unload sequences interleave. Serialize only on this bus.
+// Keep the inode in XDG_RUNTIME_DIR so a waiter cannot lock a different file.
+fn lock_script_bus(runtime: &Path, bus: &str, deadline: Instant) -> Result<std::fs::File, String> {
+    validate_runtime(runtime)?;
+    if bus.len() != 32 || !bus.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid KWin bus GUID".into());
+    }
+    let path = runtime.join(format!("lay-kwin-focus-{bus}.lock"));
+    let file = lay::private_file::open_private_lock_file(&path).map_err(|e| e.to_string())?;
+    while Instant::now() < deadline {
+        // The returned descriptor owns the lock through cleanup, including errors.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(file);
+        }
+        let error = std::io::Error::last_os_error();
+        match error.kind() {
+            std::io::ErrorKind::Interrupted => continue,
+            std::io::ErrorKind::WouldBlock => {
+                bounded(deadline, async_io::Timer::after(Duration::from_micros(250)))
+                    .map_err(|_| "KWin script lock deadline exceeded")?;
+            }
+            _ => return Err(error.to_string()),
+        }
+    }
+    Err("KWin script lock deadline exceeded".into())
+}
+
 struct RuntimeScript(PathBuf);
 
 impl RuntimeScript {
-    fn create_in(runtime: &std::path::Path, source: &str, request: &str) -> Result<Self, String> {
-        let metadata = runtime.metadata().map_err(|e| e.to_string())?;
-        if !runtime.is_absolute()
-            || !metadata.is_dir()
-            || metadata.uid() != unsafe { libc::getuid() }
-            || metadata.mode() & 0o077 != 0
-        {
-            return Err("KWin script requires private owned XDG_RUNTIME_DIR".into());
-        }
+    fn create_in(runtime: &Path, source: &str, request: &str) -> Result<Self, String> {
+        validate_runtime(runtime)?;
         let path = runtime.join(format!(
             "lay-kwin-focus-{}-{request}.js",
             std::process::id()

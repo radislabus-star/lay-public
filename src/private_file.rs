@@ -20,6 +20,34 @@ pub fn create_private_file_new(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
+/// Open a reusable private lock inode without blocking on a FIFO or following
+/// a link. The caller validates the runtime directory and owns lock timing.
+#[cfg(unix)]
+pub fn open_private_lock_file(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::MetadataExt;
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file()
+        || meta.uid() != unsafe { libc::getuid() }
+        || meta.mode() & 0o077 != 0
+        || meta.nlink() != 1
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unsafe private lock file",
+        ));
+    }
+    Ok(file)
+}
+
 /// Hold a separate lock file for a complete read/modify/rename transaction.
 pub(crate) fn lock_private_file(path: &Path) -> std::io::Result<std::fs::File> {
     ensure_parent(path)?;
