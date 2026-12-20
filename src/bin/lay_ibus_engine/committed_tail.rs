@@ -1424,7 +1424,7 @@ impl LayIbusEngine {
             // cause a Reset. This is not permission to execute the request.
             if !complete_manual_layout && !fragment_word_mode && self.stock_pair_client() {
                 pair_origin =
-                    self.checked_pair_return_origin(&pending, Self::firefox_spelling_origin)?;
+                    self.checked_pair_return_origin(&pending, Self::probe_firefox_spelling_origin)?;
             }
         }
         if causal_precondition_snapshot {

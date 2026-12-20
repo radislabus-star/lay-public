@@ -1,11 +1,13 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ffb7f49664f344f2ec0f575db4ee8d6233a6c8bb",
+  "base": "521c4db13dcb63b1276c85a26eb5694ce93ad6c9",
   "components": [
-    "tooling"
+    "kde-common"
   ],
   "shared_paths": [
-    "update.sh"
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-xrdp-stale-active-upgrade.json"
+  "decision": "docs/architecture/decisions/2026-12-20-firefox-pair-window-before-focusout.json"
 }

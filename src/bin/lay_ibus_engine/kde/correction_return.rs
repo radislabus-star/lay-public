@@ -631,7 +631,10 @@ impl LayIbusEngine {
     pub(crate) fn checked_pair_return_origin(
         &self,
         record: &PendingImeAutoUndo,
-        read: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+        read: impl FnOnce(
+            &Self,
+            &PendingImeAutoUndo,
+        ) -> Result<Option<Box<FirefoxReturn>>, &'static str>,
     ) -> zbus::fdo::Result<Option<Box<FirefoxReturn>>> {
         let changed = || zbus::fdo::Error::Failed("Firefox correction field changed".into());
         let token = self.context_token.as_ref().ok_or_else(changed)?;
@@ -639,7 +642,7 @@ impl LayIbusEngine {
         if !admission.revalidate_bridge(token) {
             return Err(changed());
         }
-        let pin = read(self, record);
+        let pin = read(self, record).map_err(|_| changed())?;
         if !admission.revalidate_bridge(token)
             || pin.as_ref().is_some_and(|p| {
                 &p.token != token

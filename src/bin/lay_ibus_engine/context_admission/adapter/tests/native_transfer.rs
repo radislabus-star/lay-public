@@ -303,16 +303,16 @@ async fn pending_transfer_late_native_case(native_context: &str) {
         .adapter
         .bind_factory_target(&factory_callback, engine_path(TARGET_PATH)));
 
+    // This test holds the property Get, then delivers FocusInId. Observe each
+    // real callback first so the scheduler cannot consume the 1 ms stamp wait.
+    // The p121_2_rendezvous tests cover callback-first ordering and timeouts.
     let focus_out = focus_out_id_message(7_202);
-    send_manually_dispatched_callback(&mut harness.peer, &focus_out, SOURCE_PATH, ENGINE_INTERFACE)
-        .await;
-    let (accepted, observed) = bounded(future::zip(
-        source.observe_context_focus_out(&focus_out.header(), Instant::now()),
-        harness.observer.process_next(),
-    ))
-    .await;
-    assert!(observed.unwrap());
-    assert!(accepted);
+    send_manually_observed_callback(&mut harness, &focus_out, SOURCE_PATH, ENGINE_INTERFACE).await;
+    assert!(
+        source
+            .observe_context_focus_out(&focus_out.header(), Instant::now())
+            .await
+    );
 
     let disable = method_message(
         DISPATCH_SENDER,
@@ -321,15 +321,12 @@ async fn pending_transfer_late_native_case(native_context: &str) {
         ENGINE_INTERFACE,
         "Disable",
     );
-    send_manually_dispatched_callback(&mut harness.peer, &disable, SOURCE_PATH, ENGINE_INTERFACE)
-        .await;
-    let (accepted, observed) = bounded(future::zip(
-        source.observe_context_disable(&disable.header(), Instant::now()),
-        harness.observer.process_next(),
-    ))
-    .await;
-    assert!(observed.unwrap());
-    assert!(accepted);
+    send_manually_observed_callback(&mut harness, &disable, SOURCE_PATH, ENGINE_INTERFACE).await;
+    assert!(
+        source
+            .observe_context_disable(&disable.header(), Instant::now())
+            .await
+    );
 
     let mut target = LayIbusEngine::new_from_component(
         TARGET_PATH.to_string(),
@@ -346,15 +343,12 @@ async fn pending_transfer_late_native_case(native_context: &str) {
         ENGINE_INTERFACE,
         "FocusIn",
     );
-    send_manually_dispatched_callback(&mut harness.peer, &focus_in, TARGET_PATH, ENGINE_INTERFACE)
-        .await;
-    let (started, observed) = bounded(future::zip(
-        target.activate_context_from_header(&focus_in.header(), Instant::now(), None),
-        harness.observer.process_next(),
-    ))
-    .await;
-    assert!(observed.unwrap());
-    assert!(started);
+    send_manually_observed_callback(&mut harness, &focus_in, TARGET_PATH, ENGINE_INTERFACE).await;
+    assert!(
+        target
+            .activate_context_from_header(&focus_in.header(), Instant::now(), None)
+            .await
+    );
 
     let held_get = bounded(next_peer_message(&mut harness.peer)).await;
     assert_eq!(held_get.header().member().unwrap().as_str(), "Get");
@@ -377,23 +371,15 @@ async fn pending_transfer_late_native_case(native_context: &str) {
         ENGINE_INTERFACE,
         "FocusInId",
     );
-    send_manually_dispatched_callback(
-        &mut harness.peer,
-        &focus_in_id,
-        TARGET_PATH,
-        ENGINE_INTERFACE,
-    )
-    .await;
-    let ((), observed) = bounded(future::zip(
-        target.focus_in_id(
+    send_manually_observed_callback(&mut harness, &focus_in_id, TARGET_PATH, ENGINE_INTERFACE)
+        .await;
+    target
+        .focus_in_id(
             focus_in_id.header(),
             native_context.to_string(),
             "controlled-client".to_string(),
-        ),
-        harness.observer.process_next(),
-    ))
-    .await;
-    assert!(observed.unwrap());
+        )
+        .await;
     {
         let reducer = harness.adapter.shared.reducer.lock().unwrap();
         let request = reducer.request.as_ref().expect("same enriched request");

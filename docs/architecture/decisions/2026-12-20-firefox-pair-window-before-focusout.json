@@ -1,0 +1,44 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "521c4db13dcb63b1276c85a26eb5694ce93ad6c9",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-firefox-pair-window-before-focusout.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs"
+  ],
+  "reason": "Follow-up to TD-249 review 2, no new fix count. The previous token guard rejects observed Reset and FocusOut. A second KWin result can already identify a different window while IBus still has a settled token. The original Option erased a known conflict as a missing observation. TD-256. The private full gate also failed native_transfer.rs at the FocusIn started assertion. Seven isolated tests passed including this one. Its joint callback/observer future is sensitive to the 1 ms real deadline.",
+  "decision": "Propagate a confirmed conflicting KWin identity as an error before a recorded pair reversal. Preserve an optional observation for unavailable metadata and the old post-dispatch return for other actions. No extra reads, new owner, text executor, desktop settings or live deployment. Revert this local follow-up as one change and withhold the pending pair candidate if necessary. Instrument only the existing pending-transfer test. Keep actual bus messages, one held property Get, identity and same/foreign field assertions. If observer delay alone reproduces this failure, establish observer order explicitly using the adjacent helper. Production rendezvous, deadline, transfers and rejection stay unchanged.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Use the existing same-field pair test for different window IDs under one PID, PID change and the stable case, while the IBus token is still valid. Keep FocusOut, revoked token and unknown-field controls. Run the sealed-pair helper through its registered firefox_equal_width_spelling_return_requires_a_fresh_exact_field test, run active-word and the full affected scope, then reproduce paired reversals and adjacent controls with the private client. Preserve the first failure and controlled observer delay, run the seven transfer cases, the five callback ordering and timeout cases and the full affected gate. Do not count this fixture as a product fix.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl"
+  }
+}

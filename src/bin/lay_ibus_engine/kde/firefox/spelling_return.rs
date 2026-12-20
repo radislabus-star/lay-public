@@ -31,6 +31,23 @@ impl LayIbusEngine {
         &self,
         record: &PendingImeAutoUndo,
     ) -> Option<Box<FirefoxReturn>> {
+        self.probe_firefox_spelling_origin(record).ok().flatten()
+    }
+
+    pub(crate) fn probe_firefox_spelling_origin(
+        &self,
+        record: &PendingImeAutoUndo,
+    ) -> super::NativeResult<Option<Box<FirefoxReturn>>> {
+        let Some((field, current)) = self.firefox_spelling_observation(record) else {
+            return Ok(None);
+        };
+        self.pin_observed_firefox_return(field, &current)
+    }
+
+    fn firefox_spelling_observation(
+        &self,
+        record: &PendingImeAutoUndo,
+    ) -> Option<(NativeFieldIdentity, super::FocusedWindow)> {
         if record.original.chars().count() != record.replacement.chars().count()
             || self.config.trigger != "double-lshift"
             || !self.client_context.surrounding_text_callback_observed
@@ -52,12 +69,19 @@ impl LayIbusEngine {
         let field =
             async_io::block_on(bounded(deadline, bus::focused_document_identity(window))).ok()?;
         let current = kde::observe_focused_window_until(deadline).ok()?;
-        if !kde::native_window_continues(&field.desktop, &current)
-            || self.live_context_token().as_ref() != Some(&token)
-        {
-            return None;
+        (self.live_context_token().as_ref() == Some(&token)).then_some((field, current))
+    }
+
+    pub(super) fn pin_observed_firefox_return(
+        &self,
+        field: NativeFieldIdentity,
+        current: &super::FocusedWindow,
+    ) -> super::NativeResult<Option<Box<FirefoxReturn>>> {
+        if !kde::native_window_continues(&field.desktop, current) {
+            // KWin may observe the change before IBus delivers FocusOut.
+            return Err("changed_window");
         }
-        self.pin_firefox_return(field)
+        Ok(self.pin_firefox_return(field))
     }
 
     pub(super) fn pin_firefox_return(

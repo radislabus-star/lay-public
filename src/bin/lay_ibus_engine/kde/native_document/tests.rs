@@ -2319,18 +2319,29 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         } else if valid {
             let returned = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
             assert!(e
-                .checked_pair_return_origin(&returned, |_, _| None)
+                .checked_pair_return_origin(&returned, |_, _| Ok(None))
                 .unwrap()
                 .is_none());
-            assert!(e
-                .checked_pair_return_origin(&returned, |e, _| e
-                    .pin_firefox_return(identity.clone()))
-                .unwrap()
-                .is_some());
+            let probe = |window: &FocusedWindow| {
+                e.checked_pair_return_origin(&returned, |e, _| {
+                    e.pin_observed_firefox_return(identity.clone(), window)
+                })
+            };
+            assert!(probe(&identity.desktop).unwrap().is_some());
+            let mut other_window = identity.desktop.clone();
+            other_window.identity.push_str("-other");
+            assert!(
+                probe(&other_window).is_err(),
+                "different KWin window before FocusOut"
+            );
+            let mut other_process = identity.desktop.clone();
+            other_process.pid += 1;
+            assert!(probe(&other_process).is_err());
+            assert!(e.live_context_token().is_some());
             let mut other = identity.clone();
             other.field = "/adjacent".try_into().unwrap();
             assert!(e
-                .checked_pair_return_origin(&returned, |e, _| e.pin_firefox_return(other))
+                .checked_pair_return_origin(&returned, |e, _| Ok(e.pin_firefox_return(other)))
                 .is_err());
             assert_eq!(
                 zbus::block_on(e.undo_last_ime_autocorrect(&mut emitter)).unwrap(),

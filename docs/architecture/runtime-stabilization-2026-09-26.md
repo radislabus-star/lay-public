@@ -5530,3 +5530,31 @@ Installed updater digest 4142e979, desktop c1, both binaries in memory 1.0.172, 
 ### TD-245 · menu, file and session results
 
 Independent review 9/10. Mini confirmed 3/3 ownership/language checks. Changed suite passed 3727 fresh Rust tests and public issue suites including 126 menu checks, plus 18 runtime, 32 auto-update and 5 installer checks. Installed GNOME menu now verifies 1.0.174 and its four running files. Plasma tray still offers 1.0.173 to 1.0.174 with the pending older pair. No installed file or service was changed. A verified standalone copy for a user-confirmed update is staged at /home/e/.cache/lay/upgrade-245-NLM411pf/update.sh. Success after interactive y is verified in private fixtures, not the live session. Skipped display checks ran separately in Xvfb, 19/20 with TD-252 registered on a captured-output timeout. No input-route dependency. Evidence /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/{evidence,gnome-td245v2.log,plasma-td245v2.log,user-c1-before}.
+
+## 2026-12-20 · firefox-pair-window-before-focusout · preflight 521c4db1
+
+Follow-up to TD-249 review 2, no new fix count. The previous token guard rejects observed Reset and FocusOut. A second KWin result can already identify a different window while IBus still has a settled token. The original Option erased a known conflict as a missing observation.
+
+Propagate a confirmed conflicting KWin identity as an error before a recorded pair reversal. Preserve an optional observation for unavailable metadata and the old post-dispatch return for other actions. No extra reads, new owner, text executor, desktop settings or live deployment. Revert this local follow-up as one change and withhold the pending pair candidate if necessary.
+
+Use the existing same-field pair test for different window IDs under one PID, PID change and the stable case, while the IBus token is still valid. Keep FocusOut, revoked token and unknown-field controls. Verify the previously omitted sealed pair test in the focused set, run active-word and the full affected scope, then reproduce paired reversals and adjacent controls with the private client. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-firefox-pair-window-before-focusout.json`.
+
+### TD-249 · different KWin observation
+
+The first filter selected zero tests. The sealed pair is a helper of window_interaction::native_document::tests::firefox_equal_width_spelling_return_requires_a_fresh_exact_field. Its registered parent reached the new explicit assertion and failed with different KWin window before FocusOut on the prior None disposition (red.log). Keep the same KWin and AT-SPI read count. Only the pre-write probe propagates a conflicting result. Existing post-write readers still have Option semantics. Target the original four two-word sequences, the adjacent second-word TAB02, DS05 controls and the previous 22-row set. Do not retry a refused update or infer any effect from a missed field read.
+
+### TD-256 · prearm fixture and receipt ordering
+
+Mini, preflight 521c4db1, TD-249 source under test. The changed gate failed at the pending FocusIn started assertion before any spelling return. The same native transfer group passed 7/7 when isolated. This does not invalidate the failure. Preserve w-failed-full.log and w-isolate.log under /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/evidence. Separate scheduler order from the held Get and subsequent FocusInId for the same and a different context, without changing program logic or deadlines. See the expanded test scope in [the decision](decisions/2026-12-20-firefox-pair-window-before-focusout.json).
+
+### TD-256 · controlled order
+
+In the original fixture, a temporary 4 ms delay solely before processing the FocusIn stamp reproduced the same failed started assertion (late-observer.log). The normal deadline for an absent stamp is 1 ms. The precise delay during the first failure was not recorded. For the prearm test, deliver each expected callback through send_manually_observed_callback before processing its header. The observer still reads the actual messages. The Get stays held across FocusInId. Keep the existing five timing and revocation tests and the two native identity controls. No runtime change.
+
+### TD-249 · window guard before the first write, TD-256 and TD-257 evidence
+
+Mini isolated Plasma X11, XRDP input. Source based on 521c4db1, active 14/14, focused 17/17 including five callback timing controls, x-changed 3727 executed, 0 reused. Window guard review 9/10. The negative KWin ID and PID cases inject the second observation before the write, without racing a physical focus change. The source change is limited to the pair path. TD-256 is only a fixture change.
+
+Engine e60f4effda85bf7b1ec78acfcd68f7535dd061b6b8944496e7f5c4440335128d. Firefox 22/22 with the real field, selection, cursor, repeated text and next-key checks. Four pair cycles, six rich Tab runs, eight delayed runs and four double activations. Median and p95 for eighteen rich gestures 91.69 and 105.41 ms. Evidence /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/native/audit-x249.json and /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/evidence/x-native.log. No installed desktop, global services, Chrome or release claim.
+
+The earlier rich failure in td219-rich-b249 row 3 remains an independent issue. The engine acknowledged epoch 223 at #840, KWin returned UnknownObject for /1 and the daemon cancelled the suppression at #848. The next Reset lacked a predecessor and the second gesture was refused. In a separate Xvfb and private bus with kwin-x11 4:6.6.4-0ubuntu1, serial loads 0/0/0 succeeded, overlapping A/B, removal of A, load C and removal of B issued 0/1/1 and running C failed with UnknownObject. Serial control succeeded again. KWin [loads scripts using list size](https://github.com/KDE/kwin-x11/blob/v6.6.4/src/scripting/scripting.cpp#L748-L763). See /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/evidence/kwin257.log. This does not establish which process overlapped in the original event. Keep TD-257 open and do not infer that the full-field delay in TD-251 was the same failure.

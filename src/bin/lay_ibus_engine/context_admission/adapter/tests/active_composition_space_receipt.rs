@@ -2645,7 +2645,7 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                         // survives for handoff, but may no longer authorize edits.
                         assert_eq!(engine.live_context_token().is_some(), event == "FocusOut");
                         assert!(!admission.revalidate_bridge(&token));
-                        None
+                        Ok(None)
                     });
                     assert!(rejected.is_err(), "{variant}");
                     assert_eq!(e.committed_tail.buffer, before);
