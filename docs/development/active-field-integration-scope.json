@@ -1,14 +1,12 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "d47a28814a3f85f48aa2aa36c5a890c7c7477e97",
+  "base": "dc949208d7d44ac424c7f0ddafb8703680c68ac2",
   "components": [
-    "tooling"
+    "kde-common"
   ],
   "shared_paths": [
-    "src/bin/lay_daemon.rs",
-    "src/bin/lay_ibus_engine.rs",
-    "src/bin/lay_daemon/kde/focus_observer/tests.rs",
-    "src/bin/lay_ibus_engine/server.rs"
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-release-174-private-bus.json"
+  "decision": "docs/architecture/decisions/2026-12-20-firefox-closed-replay-erasure.json"
 }

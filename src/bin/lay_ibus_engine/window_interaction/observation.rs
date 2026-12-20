@@ -44,6 +44,9 @@ pub(crate) struct ContextResetRereceiptCandidate {
 pub(crate) struct CompletedSpaceObservation {
     pub(crate) deadline: Instant,
     pub(crate) original_revision: u64,
+    // None before the first deletion. Zero spends this replay's one
+    // separator observation, including across subsequent Reset calls.
+    pub(crate) remaining_old_bytes: Option<usize>,
     observed: bool,
 }
 
@@ -4180,6 +4183,30 @@ impl LayIbusEngine {
             .map(|deadline| CompletedSpaceObservation {
                 deadline,
                 original_revision: candidate.armed_revision,
+                // Firefox can coalesce any number of deletes. A missing,
+                // repeated or older report cannot renew a shrinking suffix.
+                remaining_old_bytes: previous.as_ref().and_then(|old| {
+                    let d = old.delivered_space?;
+                    if old.confirmed
+                        || old.tail_epoch != tail_epoch
+                        || old.armed_revision != candidate.armed_revision
+                        || old.token_text != candidate.token_text
+                        || d.deadline != deadline
+                    {
+                        return None;
+                    }
+                    if d.observed || d.original_revision.checked_add(1) != Some(old.armed_revision)
+                    {
+                        return d.remaining_old_bytes.map(|_| 0);
+                    }
+                    // A replacement prefix spends the deletion phase too.
+                    let limit = d.remaining_old_bytes.unwrap_or(usize::MAX);
+                    Some(
+                        self.kde_closed_replay_partial_deletion()
+                            .filter(|&n| n < limit)
+                            .unwrap_or(0),
+                    )
+                }),
                 observed: false,
             })
         } else {
@@ -4831,6 +4858,16 @@ impl LayIbusEngine {
             trace::record(
                 r#"{"kind":"ibus_context_reset_rereceipt","stage":"retained_unconfirmed","reason":"zero_width_right_boundary"}"#,
             );
+            return;
+        }
+        if pending.delivered_space.is_some()
+            && self.kde_closed_replay_deletion_regressed(
+                firefox_presentation_client,
+                previous_snapshot,
+                previous_revision,
+            )
+        {
+            self.discard_context_reset_rereceipt();
             return;
         }
         let delayed_source = firefox_presentation_client
@@ -6206,7 +6243,10 @@ impl LayIbusEngine {
                 .client_context
                 .surrounding_text_snapshot
                 .as_ref()
-                .is_some_and(|s| self.kde_firefox_first_replacement_progress(previous_revision, s));
+                .is_some_and(|s| {
+                    self.kde_firefox_first_replacement_progress(previous_revision, s)
+                        || self.kde_closed_replay_erased_separator(previous_revision, s)
+                });
         // A native replay invalidates current client text on every key. Keep
         // its last actual observation only as an inert adjacent-progress proof;
         // never restore it as the current snapshot or an authorized edit range.

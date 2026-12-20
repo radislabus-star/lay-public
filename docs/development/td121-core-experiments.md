@@ -8416,3 +8416,39 @@ Receipts in /home/ubu/.cache/lay/development/release-174-20261219-yKVPYRmV. See 
 20 December 2026 on t480. The focused GTK window recorded four physical left Shift edges over 255 ms in p174u020855. The isolated Plasma X11 XRDP Firefox field on Mini changed привет to ghbdtn once with the caret at 6. The next physical position decoded z. One daemon action, four unhandled IME edges, one exact plan. As in TD-172 the legacy factory-name assertion failed. Its raw verdict is retained. The independent physical observer and separate eight-step InputMode and decoder records passed under C10.
 
 Annotated tag v1.0.174 points to aa0d87571bcbeb9b054cb0d61fb3e439fec961ef. GitHub latest returned release 489512123. Both installed menu entrypoints on GNOME and Plasma XRDP c1 returned code 0 and offered 1.0.173 → 1.0.174. This proves discovery only. No installation, no service restart. Per the register, unconfirmed clients and TD-245 and TD-248 remain open. Receipts under /home/ubu/.cache/lay/development/release-174-20261219-yKVPYRmV, keyboard-result.json, mode-proof.json, verified-latest.json and {gnome,plasma}-released.log.
+
+## 2026-12-20 · firefox-closed-replay-erasure · preflight dc949208
+
+TD-248. Field integration on Mini Plasma X11 XRDP for Firefox. Candidate aa0d8757, documentation only through dc949208. The installed desktops stay on their own version. In final174 row 6 and cmp174 row 3 all 18 native presses preceded the 7/7 surrounding observation. The preceding 9/9 or 12/12 was retained, then the short observation failed while the local replay still existed. Row 1 lost it separately on daemon cancellation. Map @dc949208 src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs → kde_firefox_delayed_replacement_candidate → src/bin/lay_ibus_engine/window_interaction/observation.rs → observe_context_reset_rereceipt_surrounding_text. Verify the case where a genuine earlier deletion remains in the current snapshot after all native keys. The previous TD-219 tests concern ongoing key delivery. The actual character in the failed field is still unproven.
+
+Use the existing KDE Firefox stock client proof and the existing observation reducer only. Extend inert progress for an adjacent earlier partial deletion followed by the exact erased boundary once a closed replay finished. Do not retain contradictory text, stale focus, an expired or missing source, repeated erasure, selection or a session on another desktop. No selection, layout, Space handling, daemon or text executor edits. Only the exact later full actual receipt can permit the second gesture. Keep the shared observation call inert outside the existing Firefox classification. No installation, user session changes or runtime authority changes. Revert this local recognition if disproved.
+
+Mini active-word baseline 14/14. Prove the exact intermediate steps and a negative prefix, selection, stale source and other-client controls with the existing IBus callback fixture before changing code. Run active-word, focused source, canon, changed scope, independent review, private client control and delay checks. Preserve the observed denial on missing paired evidence, and separate the daemon cancellation. Original monitor series 11/12 plus one field preparation block and short control 20/20 did not capture a failed intermediate text. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-firefox-closed-replay-erasure.json`.
+
+### TD-248 · old text returns after a short observation
+
+Review of the first candidate raised a separate risk inside this scope. Once the old suffix has disappeared, an older report of that suffix followed by another Reset might renew the observation. Test the reverse sequence and a FocusInId transfer to a second field with the same prefix before accepting the change. The original source gate passed 3727/3727. No native verdict from that gate.
+
+### TD-248 · distinguish shrinking observations from a replayed stale report
+
+The regression test failed in A and passed with the direct renewal guard in B. The saved failing native sequences include 13 → 9 → 7 after key 18 in final174, while cmp174 has 12 → 7 → 10 after key 18. Preserve both orders, including Reset between each report. Reject equal or increasing old fragments and reversal after a second Reset. Only strictly decreasing lengths of the same original word may support the separator once.
+
+### TD-248 · revision guard and ordered suffix
+
+Mini reproduced the extra cycle in backward.log. The first proposed one-revision guard then lost a legitimate second partial observation in shrinks-b.log. In shrinks-c.log both real orders and the repeated, backward, changed-focus and other-client controls pass in the same private IME callback test with the X11 XRDP candidate check enabled. Store only the remaining length of a verified old suffix. A nondecreasing or interrupted sequence spends it. A later exact field still needs the original paired evidence. No output authority or timeout changed.
+
+### TD-248 · final review extension
+
+Review C found a missing adjacent control. A late new prefix, Reset, old prefix and then the short separator must not be accepted. An old fragment reappearing after the short separator must also invalidate the observation even when the next update is already the full word. These are negative controls for the same transition.
+
+### TD-248 · revoke before the next complete field
+
+late-c.log confirms progress revived after the target prefix. late-d.log confirms the old suffix after the short field remained armed. late-e.log passes both controls with the same paired source and Reset path. The Firefox branch rejects regression before retaining any earlier suffix. A previously observed separator is required to reject the unprobed immediate reversal. These observations cannot select a client, edit a field or extend the deadline. The separate TD-224 follow-up in td224-cycle-c248 row 2 used surrounding_text_immediate_delete_commit, not exact_replay_native. It lost the third gesture after an empty report and exact final receipt.
+
+### TD-248 · ordered deletion observations in Plasma Firefox
+
+Base dc949208. Private evidence /home/ubu/.cache/lay/development/td248-20261220-JS2VsbYo/evidence and native/audit-{a,c,e}248.json. In Mini XRDP Firefox, candidate E (IME ba287a166a888a2dfcd1674a85f448d40259ab55b49cd3a206b58714ac83bf3e) passed TD219-rich 6/6, TD227-delay 8/8 and TD226-double 4/4. The TD219 18 timed steps had median 94.06 ms and p95 98.91 ms. TD248-wire had 11/12 with one geometry block (TD-250, iframe-rich row 8). One complete late separator was observed after all 18 keys on A, row 9, with earlier deletion before the final key. E observed the separator before the last press on wire rows 4, 6, 9. Native checks exercise actual clients but did not force every ordering. The private callback fixture reproduced the original lost observation and the final two orders with all presses before the delayed report. The distinct daemon cancellation in final174 row 1 is still open.
+
+Each of A, C and E passed 3727 fresh checks in the development gate. The private X11 XRDP test enabled the real candidate predicate. Read-only review 7/10, then 8/10. The extra negative control proposed on C failed before E and passed on E. No third review. Revision, focus, exact field, expiry and source checks remain compulsory.
+
+Separate SPC03 control TD224-cycle A 4/4, C and E 3/4. Both failures used surrounding delete and commit, not the native replay path. The observer registered revocation immediately before restored_exact_original, at 564 in C and 583 in E. E row 3, Firefox text with prefix, reported four characters then the exact sixteen. The next gesture was rejected before writing. See TD-249. No public release, global installation or change to field writing authority in this step.

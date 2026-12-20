@@ -377,9 +377,10 @@ async fn delayed_full_boundary(case: &str) {
         assert!(e.context_reset_rereceipt.is_some());
         if case.starts_with("prior_") {
             let text = match case {
-                "prior_target_reset" => "привет ф",
+                "prior_target_reset" | "prior_erased_after_new" => "привет ф",
                 "prior_prefix" => "привез abc",
                 "prior_short" => "привет ab",
+                _ if case.starts_with("prior_erased_") => "привет ab",
                 _ => "привет abc",
             };
             let end = text.chars().count() as u32;
@@ -395,7 +396,126 @@ async fn delayed_full_boundary(case: &str) {
                 assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
             }
         }
-        if case == "prior_target_reset" {
+        if case.starts_with("prior_erased_") {
+            if matches!(
+                case,
+                "prior_erased_shrinks" | "prior_erased_stalls" | "prior_erased_after_new"
+            ) {
+                firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+                let text = if case == "prior_erased_shrinks" {
+                    "привет a"
+                } else {
+                    "привет ab"
+                };
+                let end = text.chars().count() as u32;
+                let next = crate::engine::SurroundingTextSnapshot::new(text.into(), end, end);
+                e.observe_external_surrounding_text_for_owned_erasure(Some(next), true);
+                assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            }
+            // The old suffix is still visible after the *last* native key.
+            // Firefox shrinks it once more before the complete field arrives.
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+            assert!(e.client_context.surrounding_text_snapshot.is_none());
+            assert!(e.client_context.native_replay_progress.is_none());
+            if matches!(case, "prior_erased_after_new" | "prior_erased_stalls") {
+                assert!(e.context_reset_rereceipt.is_none(), "{case}");
+                assert!(e.exact_replay_reset_provenance(true).is_none());
+            } else {
+                assert!(e
+                    .context_reset_rereceipt
+                    .as_ref()
+                    .unwrap()
+                    .delivered_space
+                    .is_some());
+                assert!(e.exact_replay_reset_provenance(true).is_some());
+            }
+            let mut short =
+                crate::engine::SurroundingTextSnapshot::new("привет\u{a0}".into(), 7, 7);
+            match case {
+                "prior_erased_foreign" => short.text = "привез\u{a0}".into(),
+                "prior_erased_selection" => short.anchor_pos = 0,
+                "prior_erased_caret" => {
+                    short.anchor_pos = 6;
+                    short.cursor_pos = 6;
+                }
+                "prior_erased_lost" => e.shared.lock().unwrap().autocorrect_suppression = None,
+                "prior_erased_focus" => {
+                    let focus = method_message(
+                        DISPATCH_SENDER,
+                        serial,
+                        &e.path,
+                        ENGINE_INTERFACE,
+                        "FocusInId",
+                    );
+                    send_manually_dispatched_callback(
+                        &mut h.peer,
+                        &focus,
+                        &e.path,
+                        ENGINE_INTERFACE,
+                    )
+                    .await;
+                    assert!(h.observer.process_next().await.unwrap());
+                    let config = e.config.clone();
+                    e.focus_in_id(
+                        focus.header(),
+                        "/org/freedesktop/IBus/InputContext_928".into(),
+                        "firefox".into(),
+                    )
+                    .await;
+                    e.config = config;
+                    e.set_client_capabilities(41);
+                }
+                _ => {}
+            }
+            if case == "prior_erased_reset" {
+                assert_eq!(
+                    e.kde_firefox_delayed_replacement_candidate(&short),
+                    std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+                        && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty())
+                );
+            }
+            e.observe_external_surrounding_text_for_owned_erasure(
+                Some(short.clone()),
+                case != "prior_erased_other",
+            );
+            if case == "prior_erased_repeat" {
+                e.observe_external_surrounding_text_for_owned_erasure(Some(short), true);
+            } else if case.starts_with("prior_erased_regression") {
+                assert!(e.context_reset_rereceipt.is_some());
+                if matches!(
+                    case,
+                    "prior_erased_regression_reset" | "prior_erased_regression_full_reset"
+                ) {
+                    firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+                }
+                let prior = crate::engine::SurroundingTextSnapshot::new("привет ab".into(), 9, 9);
+                e.observe_external_surrounding_text_for_owned_erasure(
+                    Some(prior),
+                    case.ends_with("_reset"),
+                );
+                firefox_replay_reset(&mut h, &mut e, &mut serial).await;
+                if !case.starts_with("prior_erased_regression_full") {
+                    e.observe_external_surrounding_text_for_owned_erasure(Some(short), true);
+                }
+            }
+            assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            assert!(!e.context_has_native_replay_reset_ack());
+            assert_eq!(
+                e.context_reset_rereceipt.is_some(),
+                matches!(
+                    case,
+                    "prior_erased_reset" | "prior_erased_shrinks" | "prior_erased_advances"
+                ),
+                "{case}"
+            );
+        }
+        if matches!(
+            case,
+            "prior_target_reset"
+                | "prior_erased_reset"
+                | "prior_erased_shrinks"
+                | "prior_erased_advances"
+        ) {
             let p = e
                 .context_reset_rereceipt
                 .as_ref()
@@ -419,6 +539,12 @@ async fn delayed_full_boundary(case: &str) {
             let delivery = next.delivered_space.unwrap();
             assert_eq!(delivery.original_revision, revision);
             assert_eq!(delivery.deadline, deadline);
+        }
+        if case == "prior_erased_advances" {
+            let next = crate::engine::SurroundingTextSnapshot::new("привет ф".into(), 8, 8);
+            e.observe_external_surrounding_text_for_owned_erasure(Some(next), true);
+            assert!(!e.context_reset_rereceipt_exact_manual_handoff_allowed());
+            firefox_replay_reset(&mut h, &mut e, &mut serial).await;
         }
         if case != "quick" {
             async_io::Timer::at(deadline + Duration::from_millis(1)).await;
@@ -465,7 +591,13 @@ async fn delayed_full_boundary(case: &str) {
         e.context_reset_rereceipt_exact_manual_handoff_allowed(),
         matches!(
             case,
-            "quick" | "late" | "prior_delete" | "prior_target_reset"
+            "quick"
+                | "late"
+                | "prior_delete"
+                | "prior_target_reset"
+                | "prior_erased_reset"
+                | "prior_erased_shrinks"
+                | "prior_erased_advances"
         ),
         "{case}"
     );
@@ -742,6 +874,22 @@ fn completed_native_replay_prior_receipt_refreshes_same_manual_gesture_without_e
         "prior_twice",
         "prior_delete",
         "prior_target_reset",
+        "prior_erased_reset",
+        "prior_erased_foreign",
+        "prior_erased_selection",
+        "prior_erased_caret",
+        "prior_erased_other",
+        "prior_erased_lost",
+        "prior_erased_focus",
+        "prior_erased_repeat",
+        "prior_erased_regression",
+        "prior_erased_shrinks",
+        "prior_erased_stalls",
+        "prior_erased_advances",
+        "prior_erased_regression_reset",
+        "prior_erased_after_new",
+        "prior_erased_regression_full",
+        "prior_erased_regression_full_reset",
     ] {
         zbus::block_on(bounded(delayed_full_boundary(case)));
     }

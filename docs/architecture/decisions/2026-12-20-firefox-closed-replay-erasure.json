@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "dc949208d7d44ac424c7f0ddafb8703680c68ac2",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-firefox-closed-replay-erasure.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_native_replay_refresh.rs"
+  ],
+  "reason": "TD-248. Field integration on Mini Plasma X11 XRDP for Firefox. Candidate aa0d8757, documentation only through dc949208. The installed desktops stay on their own version. In final174 row 6 and cmp174 row 3 all 18 native presses preceded the 7/7 surrounding observation. The preceding 9/9 or 12/12 was retained, then the short observation failed while the local replay still existed. Row 1 lost it separately on daemon cancellation. Map @dc949208 src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs → kde_firefox_delayed_replacement_candidate → src/bin/lay_ibus_engine/window_interaction/observation.rs → observe_context_reset_rereceipt_surrounding_text. Verify the case where a genuine earlier deletion remains in the current snapshot after all native keys. The previous TD-219 tests concern ongoing key delivery. The actual character in the failed field is still unproven.",
+  "decision": "Use the existing KDE Firefox stock client proof and the existing observation reducer only. Extend inert progress for an adjacent earlier partial deletion followed by the exact erased boundary once a closed replay finished. Do not retain contradictory text, stale focus, an expired or missing source, repeated erasure, selection or a session on another desktop. No selection, layout, Space handling, daemon or text executor edits. Only the exact later full actual receipt can permit the second gesture. Keep the shared observation call inert outside the existing Firefox classification. No installation, user session changes or runtime authority changes. Revert this local recognition if disproved.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Mini active-word baseline 14/14. Prove the exact intermediate steps and a negative prefix, selection, stale source and other-client controls with the existing IBus callback fixture before changing code. Run active-word, focused source, canon, changed scope, independent review, private client control and delay checks. Preserve the observed denial on missing paired evidence, and separate the daemon cancellation. Original monitor series 11/12 plus one field preparation block and short control 20/20 did not capture a failed intermediate text.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td248-20261220-JS2VsbYo"
+  }
+}

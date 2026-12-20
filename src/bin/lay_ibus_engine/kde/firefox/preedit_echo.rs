@@ -5,6 +5,32 @@ use super::{
 use lay::desktop::LayoutBackend;
 use std::time::Instant;
 
+fn partial_deletion_bytes(
+    scope: &crate::protocol::ExactManualToggleSuppression,
+    prior: &SurroundingTextSnapshot,
+) -> Option<usize> {
+    scope
+        .observed_external_prefix
+        .as_deref()
+        .and_then(|external| prior.text.strip_prefix(external))
+        .and_then(|tail| tail.strip_prefix(&scope.unchanged_prefix))
+        .filter(|&old| {
+            !old.is_empty()
+                && old.len() < scope.original_suffix.len()
+                && scope.original_suffix.starts_with(old)
+                && !scope.replacement.starts_with(old)
+        })
+        .map(str::len)
+}
+
+fn matches_erased_separator(prefix: &str, current: &SurroundingTextSnapshot) -> bool {
+    prefix.strip_suffix(' ').is_some_and(|body| {
+        !body.is_empty()
+            && !body.ends_with(char::is_whitespace)
+            && current.text.strip_suffix('\u{a0}') == Some(body)
+    })
+}
+
 impl LayIbusEngine {
     /// Two managed appends can precede one Reset. Only the penultimate
     /// whole-field receipt needs the extra foreground check on stock X11.
@@ -47,7 +73,11 @@ impl LayIbusEngine {
         } else {
             self.context_reset_rereceipt.is_some()
                 && self.client_context.surrounding_text_snapshot.is_none()
-                && self.kde_firefox_first_delayed_deletion(snapshot)
+                && (self.kde_firefox_first_delayed_deletion(snapshot)
+                    || self.kde_closed_replay_erased_separator(
+                        self.client_context.surrounding_observation_revision,
+                        snapshot,
+                    ))
         };
         candidate
             && self.config.active_layout_backend() == LayoutBackend::Kde
@@ -61,6 +91,81 @@ impl LayIbusEngine {
             && !snapshot.has_selection()
             && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
             && std::env::var_os("XRDP_SESSION").is_some_and(|s| !s.is_empty())
+    }
+
+    // A stock Firefox Reset can separate two deletion reports *after*
+    // the final Space. No later key will have cached the first report.
+    pub(crate) fn kde_closed_replay_partial_deletion(&self) -> Option<usize> {
+        let prior = self.client_context.surrounding_text_snapshot.as_ref()?;
+        let scope = self.exact_replay_reset_provenance(true)?;
+        let remaining = partial_deletion_bytes(&scope, prior)?;
+        (self.stock_pair_client()
+            && !prior.has_selection()
+            && prior.cursor_pos as usize == prior.text.chars().count()
+            && self.exact_replay_contains_prior_snapshot(prior))
+        .then_some(remaining)
+    }
+
+    pub(crate) fn kde_closed_replay_deletion_regressed(
+        &self,
+        firefox: bool,
+        previous: Option<&SurroundingTextSnapshot>,
+        previous_revision: u64,
+    ) -> bool {
+        let Some(delivery) = self
+            .context_reset_rereceipt
+            .as_ref()
+            .and_then(|p| p.delivered_space)
+        else {
+            return false;
+        };
+        let Some(limit) = delivery.remaining_old_bytes else {
+            return false;
+        };
+        // A second observation without Reset has no new foreground probe.
+        // The separator was already authenticated in the preceding callback.
+        let after_separator = delivery.original_revision.checked_add(1) == Some(previous_revision)
+            && previous.is_some_and(|s| {
+                self.kde_closed_replay_erased_separator(delivery.original_revision, s)
+            });
+        (firefox || after_separator)
+            && self
+                .kde_closed_replay_partial_deletion()
+                .is_some_and(|n| after_separator || n >= limit)
+    }
+
+    pub(crate) fn kde_closed_replay_erased_separator(
+        &self,
+        previous_revision: u64,
+        current: &SurroundingTextSnapshot,
+    ) -> bool {
+        let Some(delivery) = self
+            .context_reset_rereceipt
+            .as_ref()
+            .and_then(|p| p.delivered_space)
+        else {
+            return false;
+        };
+        if !matches!(delivery.remaining_old_bytes, Some(1..))
+            || delivery.original_revision != previous_revision
+            || current.has_selection()
+            || current.cursor_pos as usize != current.text.chars().count()
+            || !current.text.ends_with('\u{a0}')
+            || !self.stock_pair_client()
+        {
+            return false;
+        }
+        let Some(scope) = self.exact_replay_reset_provenance(true) else {
+            return false;
+        };
+        let Some(external) = scope.observed_external_prefix.as_deref() else {
+            return false;
+        };
+        let prefix = format!("{external}{}", scope.unchanged_prefix);
+        scope.expires_at == delivery.deadline
+            && scope.original_suffix.ends_with([' ', '\u{a0}'])
+            && scope.replacement.ends_with(' ')
+            && matches_erased_separator(&prefix, current)
     }
 
     // The first actual view can be a deletion from the old word after
@@ -81,18 +186,7 @@ impl LayIbusEngine {
         else {
             return false;
         };
-        let Some(old) = scope
-            .observed_external_prefix
-            .as_deref()
-            .and_then(|external| snapshot.text.strip_prefix(external))
-            .and_then(|rest| rest.strip_prefix(&scope.unchanged_prefix))
-        else {
-            return false;
-        };
-        !old.is_empty()
-            && old.len() < scope.original_suffix.len()
-            && scope.original_suffix.starts_with(old)
-            && !scope.replacement.starts_with(old)
+        partial_deletion_bytes(scope, snapshot).is_some()
             && scope.replacement.ends_with(char::is_whitespace)
             && (scope.source_token.is_none()
                 || self.completed_exact_replay_boundary_provenance().as_ref() == Some(scope))
@@ -134,11 +228,7 @@ impl LayIbusEngine {
         // Erasing the second word can make the separator nonbreaking.
         // A later final observation is still matched literally.
         let erased = current.cursor_pos as usize == current.text.chars().count()
-            && prefix.strip_suffix(' ').is_some_and(|body| {
-                !body.is_empty()
-                    && !body.ends_with(char::is_whitespace)
-                    && current.text.strip_suffix('\u{a0}') == Some(body)
-            });
+            && matches_erased_separator(&prefix, current);
         let advancing = current.text.strip_prefix(&prefix).is_some_and(|new| {
             // With an active word Firefox may replace the visible letters
             // in place before moving the caret from the edit origin. Keep
