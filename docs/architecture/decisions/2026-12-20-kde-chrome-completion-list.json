@@ -1,0 +1,58 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bf8289191ed5f24da73b5350a6d7b070d5cfae20",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-kde-chrome-completion-list.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/config/types.rs",
+    "src/config/defaults.rs",
+    "src/config_tests.rs",
+    "scripts/lay-kde-tray.py",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+    "src/bin/lay_ibus_engine/kde/chrome/completion_list.rs",
+    "tests/test_kde_menu_persistence.py"
+  ],
+  "reason": "TD-268. User requests default deferral to competing suggestions and an opt-in KDE checkbox. On a private Plasma X11 Chrome page the same search combo exposes autocomplete=list, haspopup=listbox in both states. Only the open list adds EXPANDED. With the list open both the page and Lay offer a completion. A terminal is a primary client and keeps the existing behavior.",
+  "decision": "Integration only for KDE Chrome at auxiliary completion publication. Use the existing live token, platform selector and authenticated desktop window and AT-SPI focus. Require positive editable, nonprivate, expanded web search combo metadata and revalidate the same window and field under one short deadline. No document text, generic GetAll, new cache or subscriptions. Retire only display candidates using the existing path so a hidden completion cannot be accepted by Tab. Add one opt-in KDE flag, false for legacy config. Keep fall-through behavior on missing, stale or conflicting evidence. Preserve GNOME, terminal input, all other client policy, existing field identity and normal editing, physical gestures, layout, keys, verifier, executor and model decisions. No installation or release. After pass 2, replan the first-visibility witness only. A pending navigation can cycle the first proposal before any publication. Commit the selected target of the first actual nonempty view publication, never the default selected earlier. Keep any published target across later vetoes. Do not change key routing or normal learning of typed words. Scope of this follow-up is preedit.rs, its existing regression and generated bindings. No new state owner. TD-268 C second release qualification hit the existing default-stack delayed-erasure test. Limit nested auxiliary futures at their existing two calls in preedit.rs. No stack size change, deadline change or I/O reordering. Keep empty clears as a no-op if no auxiliary was visible. Boxing the two calls in isolation failed the same exact test, discard it. B added a boolean to two owned strings in ObservedPrediction embedded in every engine clone. Use a fixed-size owned prefix, with no mutable capacity field, preserving the previous engine size. Prove with the same process test and add an upper bound to the existing focused regression.",
+  "alternatives": [
+    "Hide the label only. An invisible candidate would still capture Tab.",
+    "Suppress Chrome, a site or every autocomplete-capable field. This breaks valid completions on collapsed controls."
+  ],
+  "verification": "First run active-word on the isolated Mini. Focused metadata, candidate retirement and configuration controls, inventory, architecture and changed scope. Prove ordinary and closed inputs, expanded popup with actual Tab delivered to the page, closed recovery, opt-in and focus return. Recheck affected gesture and desktop controls. Keep the ambiguous address bar separate. Render evidence separate from accepted document text. No physical or live-session claim. Run the existing focused feedback test with the new pending navigation vector first on the previous candidate and then the repair. Preserve both proofs. Verify original direct veto, already visible first offer, selected second offer and subsequent withdrawal, ordinary input, legacy terminal and GNOME paths. Include the exact research-tools process-isolated delayed-erasure test and recheck all impacted tests, then native applications. Never raise RUST_MIN_STACK.",
+  "not_tested": "Preflight. No release, live profile change or physical-input claim.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist",
+    "prior": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td261c-nMA1ZWai/evidence/extra1/td268-list-ed268.fields",
+    "screens": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/chrome/shots"
+  },
+  "consequences": "This is a display veto on affirmative metadata only. False positives lose a completion, false negatives retain the old competing offer. A missed probe or late popup must not block input. No new mutation authority, context transfer, learning, model or stored text. Skip terminal, sensitive and isolated transports before extra native metadata reads. Bound the probe and check real usability. Diagnostics must not log user content. An independent change is required for unrelated clients or an event-driven popup watcher.",
+  "rollback": "Revert the isolated diff including its flag and generated bindings together if a control regresses. Preserve evidence and leave stable installed bytes untouched. Replace the probe if a native focus-bound popup signal becomes available."
+}

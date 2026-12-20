@@ -4,6 +4,8 @@
 //! desktop adapter, transition verifier and local executor retain authority.
 #[path = "native_document/bus.rs"]
 mod bus;
+#[path = "chrome/completion_list.rs"]
+mod chrome_completion_list;
 #[path = "chrome/observation.rs"]
 mod client_observation;
 #[path = "chrome/presentation.rs"]

@@ -465,6 +465,31 @@ pub(super) async fn focused_document_identity(
     Ok(identity)
 }
 
+/// This observation can only withhold a completion. Do not fetch a document,
+/// follow a popup to another accessible or install a document binding.
+pub(super) async fn chrome_search_list_open(
+    desktop: FocusedWindow,
+    bound: Option<&NativeFieldIdentity>,
+) -> NativeResult<bool> {
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    if !super::chrome_completion_list::matches_binding(bound, &identity) {
+        return Ok(false);
+    }
+    let owner = &identity.owner;
+    let field = identity.field.as_str();
+    const COMBO_BOX: u32 = 11;
+    if state_for(&connection, owner, field, FieldQuery::Document).await? != COMBO_BOX
+        || !chrome_search::offers_list(&connection, &identity).await?
+        || focused_field(&connection, owner, &identity.application).await? != identity.field
+    {
+        return Ok(false);
+    }
+    // Sample EXPANDED last. Chrome retains autocomplete=list after closing.
+    let reply = call(&connection, owner, field, ACCESSIBLE, "GetState", &()).await?;
+    let bits = empty_layout::state_bits(&reply)?;
+    Ok(super::chrome_completion_list::open_list_states(&bits))
+}
+
 /// A repeat is pinned to one accessible. Compare before GetText. The
 /// snapshot reader rechecks focus, selection and privacy after the read.
 pub(super) async fn read_same_document(

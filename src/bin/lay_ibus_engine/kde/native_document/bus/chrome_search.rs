@@ -8,11 +8,13 @@ use super::{
 
 const COMPONENT: &str = "org.a11y.atspi.Component";
 
-pub(super) async fn is_search_input(
+type Attributes = std::collections::HashMap<String, String>;
+
+async fn attributes(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-) -> NativeResult<bool> {
-    let attrs: std::collections::HashMap<String, String> = call(
+) -> NativeResult<Attributes> {
+    call(
         connection,
         &identity.owner,
         identity.field.as_str(),
@@ -23,9 +25,35 @@ pub(super) async fn is_search_input(
     .await?
     .body()
     .deserialize()
-    .map_err(|_| "native_attributes")?;
-    Ok(attrs.get("tag").map(String::as_str) == Some("input")
-        && attrs.get("text-input-type").map(String::as_str) == Some("search"))
+    .map_err(|_| "native_attributes")
+}
+
+fn search_input(attrs: &Attributes) -> bool {
+    attrs.get("tag").map(String::as_str) == Some("input")
+        && attrs.get("text-input-type").map(String::as_str) == Some("search")
+}
+
+pub(super) async fn is_search_input(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<bool> {
+    Ok(search_input(&attributes(connection, identity).await?))
+}
+
+pub(super) async fn offers_list(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<bool> {
+    Ok(search_list(&attributes(connection, identity).await?))
+}
+
+fn search_list(attrs: &Attributes) -> bool {
+    search_input(attrs)
+        && attrs.get("haspopup").map(String::as_str) == Some("listbox")
+        && matches!(
+            attrs.get("autocomplete").map(String::as_str),
+            Some("list" | "both")
+        )
 }
 
 pub(super) async fn refresh(
@@ -82,4 +110,34 @@ pub(super) async fn refresh(
         return checked_snapshot(text, count, caret, 0);
     }
     Err("native_search_changed")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chrome_search_list_requires_positive_search_and_popup_metadata() {
+        let mut attrs = Attributes::from([
+            ("tag".into(), "input".into()),
+            ("text-input-type".into(), "search".into()),
+            ("haspopup".into(), "listbox".into()),
+            ("autocomplete".into(), "list".into()),
+        ]);
+        assert!(search_list(&attrs));
+        attrs.insert("autocomplete".into(), "both".into());
+        assert!(search_list(&attrs));
+        for (key, value) in [
+            ("tag", "textarea"),
+            ("text-input-type", "text"),
+            ("haspopup", "menu"),
+            ("autocomplete", "inline"),
+        ] {
+            let mut other = attrs.clone();
+            other.remove(key);
+            assert!(!search_list(&other));
+            other.insert(key.into(), value.into());
+            assert!(!search_list(&other));
+        }
+    }
 }

@@ -47,8 +47,13 @@ pub(crate) struct PrecognitionInput {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ObservedPrediction {
-    typed_prefix: String,
+    // Immutable for this word. A slice leaves room for the publication
+    // witness without enlarging the engine embedded in input futures.
+    typed_prefix: Box<str>,
     target_surface: String,
+    // Candidate installation precedes the KDE view's publication decision.
+    // A later veto must preserve a prediction already shown for this word.
+    published_to_view: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,8 +184,9 @@ impl PreeditFastState {
                 target
                     .filter(|target| !target.is_empty())
                     .map(|target_surface| ObservedPrediction {
-                        typed_prefix: typed_prefix.to_lowercase(),
+                        typed_prefix: typed_prefix.to_lowercase().into_boxed_str(),
                         target_surface,
+                        published_to_view: false,
                     });
         }
     }
@@ -670,10 +676,9 @@ impl LayIbusEngine {
     async fn publish_auxiliary_hint(
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
-        hint: String,
+        mut hint: String,
     ) -> fdo::Result<()> {
-        let visible = !hint.is_empty();
-        if !visible && !self.composition.auxiliary_visible {
+        if hint.is_empty() && !self.composition.auxiliary_visible {
             return Ok(());
         }
         let inline_view = self
@@ -683,10 +688,20 @@ impl LayIbusEngine {
             .hint_view
             .is_some();
         if inline_view {
+            if !hint.is_empty() && Box::pin(self.kde_chrome_offers_completion()).await {
+                // Hiding only the frame would leave an invisible candidate
+                // selectable by Tab. Keep the user's text and caret intact.
+                self.withdraw_competing_hint();
+                hint.clear();
+            }
             Box::pin(self.prepare_inline_terminal_hint(emitter, &hint)).await?;
         }
+        let visible = !hint.is_empty();
         if let Some(result) = Box::pin(self.publish_inline_hint(hint.clone())).await {
             self.finish_inline_hint_publication(result)?;
+            if visible {
+                self.mark_view_prediction_published();
+            }
             self.composition.auxiliary_visible = visible;
             return Ok(());
         }
@@ -1005,6 +1020,37 @@ impl LayIbusEngine {
         self.composition.preedit_replacement_targets.clear();
         self.composition.preedit_candidate_index = 0;
         self.composition.preedit_display_only_pending = false;
+    }
+
+    fn mark_view_prediction_published(&mut self) {
+        let fast = &mut self.composition.preedit_fast;
+        let (Some(first), Some(selected)) = (&mut fast.observed_prediction, &fast.target_surface)
+        else {
+            return;
+        };
+        if first.published_to_view {
+            return;
+        }
+        // Up/Down can select another ending for the same prefix before
+        // this first publication. Only the selected ending reached the view.
+        if first.target_surface != *selected {
+            first.target_surface.clone_from(selected);
+        }
+        first.published_to_view = true;
+    }
+
+    fn withdraw_competing_hint(&mut self) {
+        self.clear_visible_precognition_candidates();
+        let fast = &mut self.composition.preedit_fast;
+        // A divergent next letter cannot decline an offer we withheld.
+        fast.clear_target();
+        if fast
+            .observed_prediction
+            .as_ref()
+            .is_some_and(|p| !p.published_to_view)
+        {
+            fast.observed_prediction = None;
+        }
     }
 
     async fn suppress_nonletter_precognition(
@@ -1806,8 +1852,9 @@ impl LayIbusEngine {
                 .unwrap_or(&observed_word)
                 .to_lowercase();
             fallback_prediction = ObservedPrediction {
-                typed_prefix,
+                typed_prefix: typed_prefix.into_boxed_str(),
                 target_surface,
+                published_to_view: false,
             };
             &fallback_prediction
         };

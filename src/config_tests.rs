@@ -91,6 +91,18 @@ fn legacy_config_without_force_hotkeys_gets_safe_defaults() {
 }
 
 #[test]
+fn kde_competing_hints_require_explicit_opt_in() {
+    for (profile, expected) in [
+        (r#"{"typing_assist":true}"#, false),
+        (r#"{"kde_allow_competing_hints":true}"#, true),
+        (r#"{"kde_allow_competing_hints":false}"#, false),
+    ] {
+        let cfg: LayConfig = serde_json::from_str(profile).unwrap();
+        assert_eq!(cfg.kde_allow_competing_hints, expected);
+    }
+}
+
+#[test]
 fn multi_tap_max_taps_is_clamped_to_runtime_range() {
     let too_low = LayConfig {
         multi_tap_max_taps: 1,

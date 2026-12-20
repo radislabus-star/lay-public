@@ -36,6 +36,7 @@ INSTALLED_SETTINGS_JS = (
 DEFAULTS: dict[str, Any] = {
     "text_backend": "uinput",
     "typing_assist": False,
+    "kde_allow_competing_hints": False,
     "fragment_layout_autoflip": False,
     "auto_replace": False,
     "nanda_precognition": False,
@@ -819,6 +820,8 @@ def main() -> int:
 
             self.menu.addSeparator()
             self._add_switch("Помощь при наборе", "typing_assist", cfg)
+            self._add_switch("Подсказки Lay при открытом списке поиска Chrome",
+                             "kde_allow_competing_hints", cfg)
             self._add_switch("Автозамена", "auto_replace", cfg)
             self._add_switch("Автопереворот по фрагментам", "fragment_layout_autoflip", cfg)
             self.menu.addSeparator()

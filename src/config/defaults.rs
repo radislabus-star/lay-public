@@ -39,6 +39,7 @@ impl Default for LayConfig {
             typing_assist_words: 2,
             auto_replace: false,
             typing_assist: false,
+            kde_allow_competing_hints: false,
             correction_safety: "normal".into(),
             enter_autocorrect: false,
             auto_switch_layout: true,

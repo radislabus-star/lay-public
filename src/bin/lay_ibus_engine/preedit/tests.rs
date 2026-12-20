@@ -196,6 +196,98 @@ fn inline_terminal_geometry_refresh_never_exposes_text_or_clears_owned_compositi
 }
 
 #[test]
+fn withdrawn_completion_keeps_the_prefix_and_leaves_tab_to_the_client() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+
+    for owned in [false, true] {
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            LayConfig {
+                layout_backend: "kde".into(),
+                ..LayConfig::default()
+            },
+        );
+        if owned {
+            engine.composition.buffer = "пров".into();
+            engine.composition.cursor = 4;
+            engine.composition.preedit_visible = true;
+        } else {
+            engine.committed_tail.buffer = "пров".into();
+        }
+        engine.composition.preedit_suffix = "ерка".into();
+        engine.composition.preedit_candidates = vec!["ерка".into(), "ерь".into()];
+        engine.composition.preedit_replacement_targets = vec![None, Some("проверь".into())];
+        engine.composition.preedit_display_only_pending = true;
+        engine.withdraw_competing_hint();
+        assert!(!engine.composition.preedit_display_only_pending);
+        assert!(engine.composition.preedit_suffix.is_empty());
+        assert!(engine.composition.preedit_replacement_targets.is_empty());
+        assert!(!engine.cycle_precognition_candidate(1));
+        let mut observed = TestEngineOutput::default();
+        assert!(!zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut observed), true)
+        )
+        .unwrap());
+        assert_eq!(engine.composition.preedit_visible, owned);
+        assert_eq!(engine.composition.buffer, if owned { "пров" } else { "" });
+        assert_eq!(engine.composition.cursor, if owned { 4 } else { 0 });
+        assert_eq!(
+            engine.committed_tail.buffer,
+            if owned { "" } else { "пров" }
+        );
+        assert!(observed.effects.is_empty());
+    }
+}
+
+#[test]
+fn competing_list_censors_only_unpublished_predictions() {
+    use lay::typing_cpu::ImeCandidateSource;
+    assert!(std::mem::size_of::<Option<ObservedPrediction>>() <= 2 * std::mem::size_of::<String>());
+    for first_visible in [None, Some("проверь"), Some("проверка")] {
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            LayConfig {
+                text_backend: "ime".into(),
+                layout_backend: "kde".into(),
+                nanda_precognition: true,
+                ..LayConfig::default()
+            },
+        );
+        for ch in "пров".chars() {
+            engine.push_tail_char(ch);
+        }
+        let candidate =
+            |suffix| ImeCandidateProposal::new(suffix, 1.0, ImeCandidateSource::L2Completion);
+        if first_visible.is_some() {
+            engine.install_precognition_candidates(vec![candidate("ерь"), candidate("ерка")]);
+            if first_visible == Some("проверка") {
+                // Pending navigation selects the second item before either
+                // suggestion has been sent to the client.
+                assert!(engine.cycle_precognition_candidate(1));
+            }
+            engine.mark_view_prediction_published();
+        }
+        engine.install_precognition_candidates(vec![candidate("од")]);
+        assert_eq!(
+            engine.composition.preedit_fast.target_surface(),
+            Some("провод")
+        );
+        engine.withdraw_competing_hint();
+        let fast = &mut engine.composition.preedit_fast;
+        assert_eq!(fast.target_surface(), None);
+        assert_eq!(fast.observed_prediction_target(), first_visible);
+        fast.push('а');
+        assert!(fast.declined_target_surfaces.is_empty());
+    }
+}
+
+#[test]
 fn inline_geometry_dispatch_failure_retires_tab_candidate_without_document_edits() {
     use crate::output::{EngineOutput, TestEngineOutput};
 

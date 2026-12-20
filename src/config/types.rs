@@ -60,6 +60,8 @@ pub struct LayConfig {
     pub typing_assist_words: usize,
     pub auto_replace: bool,
     pub typing_assist: bool,
+    /// Allow Lay hints alongside an open search completion list in Chrome on KDE.
+    pub kde_allow_competing_hints: bool,
     pub correction_safety: String,
     pub enter_autocorrect: bool,
     pub auto_switch_layout: bool,

@@ -304,11 +304,32 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     self.assertEqual(json.loads(tray.CONFIG_PATH.read_text())["text_backend"], "auto")
                     self.assertFalse(tray.load_config()["nanda_precognition"])
 
-                tray.save_config({"text_backend": "auto", "custom": 31})
+                chrome_hints = "Подсказки Lay при открытом списке поиска Chrome"
+                chrome_hints_key = "kde_allow_competing_hints"
+                legacy_profile = {"text_backend": "auto", "custom": 31}
+                tray.save_config(legacy_profile)
+                for enabled in (True, False):
+                    popup()
+                    checkbox = action(chrome_hints)
+                    self.assertTrue(checkbox.isCheckable())
+                    self.assertIs(checkbox.isChecked(), not enabled)
+                    before = len(commands)
+                    click(chrome_hints)
+                    self.assertIs(checkbox.isChecked(), enabled)
+                    profile = json.loads(tray.CONFIG_PATH.read_text())
+                    self.assertIs(profile.pop(chrome_hints_key), enabled)
+                    self.assertEqual(profile, legacy_profile)
+                    self.assertTrue(menu.isVisible())
+                    self.assertEqual(commands[before:], [])
+                    QtTest.QTest.keyClick(menu, key.Key_Escape)
+                    app.processEvents()
+                    self.assertEqual(commands[before:], ["restart"])
+
                 popup()
+                self.assertFalse(action(chrome_hints).isChecked())
                 click("Автозамена")
                 self.assertEqual(json.loads(tray.CONFIG_PATH.read_text()),
-                                 {"text_backend": "auto", "custom": 31, "auto_replace": True})
+                                 {**legacy_profile, chrome_hints_key: False, "auto_replace": True})
                 with patch.object(tray, "runtime_control", return_value=False), \
                         patch.object(QtWidgets.QMessageBox, "warning"):
                     click("Lay включён")
@@ -317,15 +338,21 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                 app.processEvents()
                 self.assertEqual(commands[before:], ["restart"], "failed control lost saved changes")
 
-                tray.CONFIG_PATH.write_text("{bad")
-                popup()
-                with patch.object(QtWidgets.QMessageBox, "warning") as warn:
-                    click("Автозамена")
-                    warn.assert_called_once()
-                    self.assertFalse(action("Автозамена").isChecked())
-                self.assertEqual(tray.CONFIG_PATH.read_text(), "{bad")
-                QtTest.QTest.keyClick(menu, key.Key_Escape)
-                app.processEvents()
+                for label, invalid_profile in (
+                    ("Автозамена", "{bad"),
+                    (chrome_hints, json.dumps({chrome_hints_key: "false"})),
+                ):
+                    tray.CONFIG_PATH.write_text(invalid_profile)
+                    popup()
+                    before = len(commands)
+                    with patch.object(QtWidgets.QMessageBox, "warning") as warn:
+                        click(label)
+                        warn.assert_called_once()
+                        self.assertFalse(action(label).isChecked())
+                    self.assertEqual(tray.CONFIG_PATH.read_text(), invalid_profile)
+                    QtTest.QTest.keyClick(menu, key.Key_Escape)
+                    app.processEvents()
+                    self.assertEqual(commands[before:], [])
                 tray.save_config({"typing_assist": True})
                 popup()
                 with patch.object(tray, "save_config", side_effect=PermissionError("read-only")), \

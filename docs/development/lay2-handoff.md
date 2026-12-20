@@ -1,3 +1,12 @@
+## 2026-12-20 · TD-268 · Пауза по просьбе пользователя
+Branch codex/lay-model-repair-20261220 base bf828919 in /home/ubu/projects/lay-model-repair-176-20261220
+
+Частично. В KDE Chrome список поиска при показе окончания получает приоритет. Обе настройки 10/10, с поздним списком 10/11. TD-271 открыт.
+Mini, отдельный IME eab84327bea2. 3 734/3 734 заново. По окнам 45 PASS, 10 FAIL, 2 BLOCKED из 57. Терминалы 25/30 (TD-272), браузерный контроль 10/16 (TD-183, TD-273).
+Рабочий Plasma XRDP c1 остался на 1.0.175. Кандидат не установлен, не опубликован. [Границы проверки](td121-core-experiments.md#td-268--plasma-chrome-publication-decision).
+Отчёт /home/ubu/Документы/Lay/TD-268-20261220-nO3wMv8F/Отчёт-KDE.html
+По просьбе продолжить сверить python3 -B scripts/lay-work.py resume --compare /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/pause.json. Начать с TD-271, не повторять доказанные случаи без изменения зависимостей.
+
 ## 2026-12-20 · TD-261 C · Вставка внутри слова
 Branch codex/lay-model-repair-20261220 base 22d9fb14 in /home/ubu/projects/lay-model-repair-176-20261220
 

@@ -1,17 +1,20 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "22d9fb14e7ec5c44f1e0696ec7baddf4bc3e08a5",
+  "base": "bf8289191ed5f24da73b5350a6d7b070d5cfae20",
   "components": [
+    "kde-chrome",
     "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/engine/state_groups.rs",
-    "src/bin/lay_ibus_engine/fragment_layout.rs",
-    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/config/types.rs",
+    "src/config/defaults.rs",
+    "src/config_tests.rs",
+    "scripts/lay-kde-tray.py",
     "scripts/test-lanes/known_failures.json",
     "scripts/test-lanes/manifest.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-chrome-cursor-word-interior.json"
+  "decision": "docs/architecture/decisions/2026-12-20-kde-chrome-completion-list.json"
 }
