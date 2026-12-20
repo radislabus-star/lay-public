@@ -127,6 +127,113 @@ diff when a mismatch requires it. On pause save a resume snapshot and the
 last accepted state, rejected hypotheses, next discriminating check and
 evidence. Resume from that record and the latest user request.
 
+### Compact assignments
+
+Start with the exact current checkout. The registry owns TD status. Use
+`card` for the registry row, map and short references. Expand only the first
+unresolved transition or changed source. Retain the TD number when it reopens.
+Keep private inputs outside Git, including any code review locations.
+
+```bash
+umask 077
+series=$(mktemp -d)
+work=(python3 -B scripts/lay-work.py)
+"${work[@]}" card TD-272
+"${work[@]}" card TD-272 --draft > "$series/terminal.json"
+"${work[@]}" card TD-271 --draft > "$series/search.json"
+# Fill the two declarations from the actual investigation before continuing.
+"${work[@]}" card TD-272 --plan "$series/terminal.json"
+"${work[@]}" parallel "$series/terminal.json" "$series/search.json"
+```
+
+A draft records checkout, branch, head and worktree. Supply distinct
+`implementer` and `reviewer` identities, `first_failure`, two `controls`
+(second example and neighboring control), `invariants`, `acceptance`,
+`evidence` references and `next_step`. Give the exact `allowed_files` for
+writing, `read_files` for dependencies, TDs in `depends_on` and exclusive
+`resources`, even when empty. Use canonical relative files and stable resource
+names such as `gui:mini/c1`, `target:mini/dev` and `lease:mini`. Keep each
+private plan under 16 KiB. No credentials, full logs or personal field contents.
+
+1. Give one Sol implementer the verified task and its negative controls through
+   implementation, focused tests and fixes. Check model availability once.
+   Reuse task completion notifications. Let the lease holder run tests for
+   separate authors when the same worker is needed. Keep risky decisions with
+   Astra. Use a direct command when a separate model would only forward a result.
+2. Compare plans on the same baseline before splitting work. A nonzero
+   `parallel` result blocks simultaneous execution. Shared read-only files
+   are allowed. A compatible result covers declared conflicts only. Check
+   transitive dependencies and real files independently. Separate editing
+   worktrees need their own fresh bindings. Serialize the Mini lease, timing
+   measurements and interacting desktop fixtures. Check the combined diff.
+3. For each discarded approach keep an entry in `rejected_hypotheses` with
+   `hypothesis`, `evidence` and `revisit_when`. Check the recorded condition
+   before repeating an investigation. Carry it into the owning experiment
+   paragraph so it remains discoverable after a private file is retired.
+4. Send independent review findings as `feedback` entries with `finding`,
+   `evidence` and `required_check`. Use `return_to` to continue the existing
+   implementer. Record replacement authors explicitly if unavailable. Add
+   `fix_evidence` as a list of proof references. The reviewer rechecks the
+   actual changes. A filled evidence field cannot sign off the review.
+   On drift, compare the diff to the declared scope before refreshing the
+   draft. Carry forward unresolved items and rejected approaches.
+
+### One development dispatch
+
+```bash
+python3 -B scripts/lay-work.py next TD-277
+python3 -B scripts/lay-work.py run TD-277 > "$series/check.json"
+# Only if a prior check exists, supply the directory containing RESULT.json.
+python3 -B scripts/lay-work.py run TD-277 --run "$prior_directory" --review-fix
+```
+
+`next` stays read-only. `run` dispatches the fixed `dev-check.py check` once
+when eligible and waits for completion. An optional `--config` names the same
+private worker configuration as dev-check. Use the original command's session
+handle for a long wait. Preserve the completion packet and the first failure.
+Only the official worker checks run. A paused or inactive task, missing
+prerequisite, ambiguous job, lost connection or drift needs inspection.
+Supply `--run` on resumption. An earlier verified unchanged result gives
+`ALREADY_CHECKED` with zero dispatches. Native evidence, release checks and
+the single worker lease remain separate. Do not pipe commands from reports.
+When the first action is an input check, follow the existing component and
+client workflow. Do not pass an unrelated TD to bypass it.
+
+### Series report
+
+Reuse the private marks and explicit role paths from the usage example.
+Include every assigned child, even a rejected implementation. Do not add a
+subtotal to an overlapping series. For continuous measurement preserve the
+gaps as `unassigned` or `pause`. Keep a single combined TD label for shared
+work. A missing child path cannot be inferred from aggregate counters.
+
+```bash
+# Use exact rates valid for the measured period from a separate private file.
+python3 -B scripts/lay-work.py report "$marks" "$MAIN_ROLLOUT" \
+  --implementation "TD-218=$IMPLEMENTATION_ROLLOUT" \
+  --review "TD-218=$REVIEW_ROLLOUT" --rates "$rates" \
+  --outcomes "$outcomes" --run "$completed_dev_check" > "$series/report.json"
+```
+
+Rates JSON maps each exact model ID to three credits-per-million values in
+new input, cached input, output order. Omit rates for counters only. Unknown
+model, rate or coverage leaves the total price unknown. `usage --rates FILE`
+keeps the per-model rows. The context counters measure input size and direct
+agent-control calls. They cannot establish avoidable cost or subscription
+savings. Compare comparable accepted tasks and include returns and reopenings.
+
+For quality metrics supply an optional JSON object keyed by individual TD,
+for example `{"TD-218":{"class":"input","status":"accepted","returns":1,"reinvestigations":0}}`.
+Record one declared status per task (`accepted`, `reopened`, `pending` or
+`rejected`). Use a separate `tooling` class and reserve `release` for overhead.
+Count returns for fixes after review and repeated investigations. Evidence
+stays in the owning TD. Missing or mixed class assignments withhold affected
+unit costs. Keep unassigned cost visible. Marked time measures elapsed time,
+including waits. Repeat `--run` for distinct, verified comparable all-target
+runs. These counters describe source test reuse only. Record partial or
+failed runs separately, retaining the original verdict. Neither a report
+nor a card grants release eligibility.
+
 ### Order of work
 
 1. Record the complaint class and affected dependency tree. Verify the
@@ -488,6 +595,10 @@ guide triage. Do not treat different field ownership or expected effects as
 duplicates.
 
 ## Release checklist
+
+At release handoff save the private [series report](#series-report) with all
+roles, quality declarations and verified checks. Record any missing evidence.
+Keep this accounting separate from approval and publication.
 
 Reconcile the [register](tech_debt/README.md) with the candidate diff, new
 findings and open issues. Cite the TD numbers and evidence for each fix.

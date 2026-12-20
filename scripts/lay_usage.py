@@ -14,8 +14,11 @@ def stamp(value):
 
 
 def label(value):
-    if not re.fullmatch(r"TD-\d+(?:\+TD-\d+)*", value):
-        raise ValueError("expected TD number or shared TD numbers")
+    if not re.fullmatch(r"TD-[1-9][0-9]*(?:\+TD-[1-9][0-9]*)*", value):
+        raise ValueError("expected canonical positive ASCII TD numbers")
+    parts = value.split("+")
+    if len(set(parts)) != len(parts):
+        raise ValueError("duplicate TD number in shared label")
     return value
 
 
@@ -38,7 +41,7 @@ def counters():
     return dict(calls=0, new_input=0, cached_input=0, output=0, compactions=0)
 
 
-def aggregate(ledger, main, reviews=(), *, implementations=()):
+def aggregate(ledger, main, reviews=(), *, implementations=(), _observe=None):
     """Use (start, end] for each event. Deduplicate across roles before summing."""
     times, tasks = intervals(ledger)
     totals, seen, threads = counters(), {}, set()
@@ -68,18 +71,31 @@ def aggregate(ledger, main, reviews=(), *, implementations=()):
                 continue
             threads.add(thread)
             start_count = totals["calls"]
+            context = None
             for line in stream:
-                # The rollout is large. Only decode the two accounting record types.
-                if b"token_usage_record" not in line and b"compacted" not in line:
+                # Extra observations are opt-in. Avoid decoding other response items.
+                accounting = b"token_usage_record" in line or b"compacted" in line
+                context_line = _observe is not None and b'"turn_context"' in line
+                function_line = (_observe is not None and role == "main"
+                                 and b'"response_item"' in line and b'"function_call"' in line)
+                if not (accounting or context_line or function_line):
                     continue
                 try:
                     record = json.loads(line)
                     kind = record["type"]
-                    if kind not in {"token_usage_record", "compacted"}:
+                    if context_line and kind == "turn_context":
+                        context = _observe.turn_context(record)
+                        continue
+                    function = (function_line and kind == "response_item"
+                                and record["payload"]["type"] == "function_call")
+                    if not function and kind not in {"token_usage_record", "compacted"}:
                         continue
                     instant = stamp(record["timestamp"])
                     index = bisect.bisect_left(times, instant) - 1
                     if index < 0 or index >= len(times) - 1:
+                        continue
+                    if function:
+                        _observe.function_call(record["payload"])
                         continue
                     task = tasks[index]
                     if task == "pause":
@@ -98,20 +114,31 @@ def aggregate(ledger, main, reviews=(), *, implementations=()):
                     if (item["thread_id"] != thread or not isinstance(ident, str) or not ident
                             or any(type(v) is not int or v < 0 for v in values) or cached > incoming):
                         raise ValueError("inconsistent usage")
+                    model = _observe.model(key, item) if _observe is not None else None
                     if ident in seen:
-                        if seen[ident] != (key, values):
+                        previous_key, previous_values, previous_model = seen[ident]
+                        if previous_key != key or previous_values != values:
                             warnings.add(tag + "/conflicting_usage")
+                        elif model != previous_model:
+                            _observe.conflicting_model(key)
                         continue
-                    seen[ident] = (key, values)
+                    seen[ident] = (key, values, model)
                     if role == "main":
                         observed_main.add(index)
+                    if _observe is not None:
+                        _observe.usage(key, model, instant, item, values, context)
                     for group in (totals, bucket):
                         group["calls"] += 1
                         group["new_input"] += incoming - cached
                         group["cached_input"] += cached
                         group["output"] += outgoing
                 except (KeyError, ValueError, TypeError, AttributeError):
-                    warnings.add(tag + "/invalid_record")
+                    if accounting:
+                        warnings.add(tag + "/invalid_record")
+                    if context_line:
+                        context = None
+                    if function_line:
+                        _observe.unreliable_function_calls = True
             if totals["calls"] == start_count:
                 warnings.add(tag + "/no_usage")
     for i, task in enumerate(tasks[:-1]):

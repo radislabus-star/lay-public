@@ -32,7 +32,8 @@ SNAPSHOT_EXCLUDES = ("graphify-out/memory/", "graphify-out/reflections/")
 SELF_TESTS = ["tests.test_dev_check", "tests.test_focused_lanes",
               "tests.test_ime_client_harness", "tests.test_test_lanes",
               "tests.test_resource_guard", "tests.test_field_integration_scope",
-              "tests.test_component_checks"]
+              "tests.test_component_checks", "tests.test_lay_work", "tests.test_lay_cost",
+              "tests.test_lay_cards", "tests.test_lay_batch", "tests.test_lay_report"]
 
 
 def git(*args: str, root: Path = ROOT) -> str:

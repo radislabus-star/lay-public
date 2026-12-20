@@ -141,6 +141,16 @@ Track the main, implementation and review counters locally, including cache.
 Keep results compact and apply lessons to the next TD. Preserve mandatory
 verification, scope boundaries and the single remote execution lease.
 
+Use the [compact assignment workflow](DEVELOPMENT.md#compact-assignments)
+for each bounded task. Start with `lay-work.py card TD-N`. Hand one implementer
+the whole scoped change through focused checks and fixes. Send outstanding
+review items back to that implementer. Keep the independent reviewer separate.
+Before simultaneous work compare declared writes, reads, TD dependencies and
+exclusive resources with `lay-work.py parallel`. Validate the actual diff too.
+Batch commands and wait on the original job. Use `lay-work.py run` only for an
+eligible development check. Record a private `report` at handoff and release.
+No agent quota or cost target can replace a required check.
+
 ## Automated checks and compact evidence
 
 - Start a resumed task with `python3 -B scripts/lay-work.py resume`, then

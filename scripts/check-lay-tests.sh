@@ -25,7 +25,12 @@ case "$action" in
       tests.test_ime_client_harness \
       tests.test_resource_guard \
       tests.test_field_integration_scope \
-      tests.test_component_checks
+      tests.test_component_checks \
+      tests.test_lay_work \
+      tests.test_lay_cost \
+      tests.test_lay_cards \
+      tests.test_lay_batch \
+      tests.test_lay_report
     ;;
   live)
     if [[ "${LAY_RUNTIME_SMOKE_MANAGED_DESKTOP:-0}" != "1" ]]; then

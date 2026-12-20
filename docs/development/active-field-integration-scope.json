@@ -1,20 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "bf8289191ed5f24da73b5350a6d7b070d5cfae20",
+  "base": "e4543ebb0405052c8e04ea79d24273f6ddd41a1c",
   "components": [
-    "kde-chrome",
-    "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/preedit.rs",
-    "src/bin/lay_ibus_engine/preedit/tests.rs",
-    "src/config/types.rs",
-    "src/config/defaults.rs",
-    "src/config_tests.rs",
-    "scripts/lay-kde-tray.py",
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json"
+    "scripts/lay-work.py",
+    "scripts/lay_usage.py",
+    "scripts/lay_cost.py",
+    "scripts/lay_cards.py",
+    "scripts/lay_batch.py",
+    "scripts/lay_report.py",
+    "scripts/check-lay-tests.sh",
+    "scripts/dev-check.py",
+    "scripts/lay_progress.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-kde-chrome-completion-list.json"
+  "decision": "docs/architecture/decisions/2026-12-20-task-evidence-and-cost.json"
 }

@@ -164,6 +164,16 @@ class WorkTests(unittest.TestCase):
             self.assertEqual(result["next"], "paused")
             run.assert_not_called()
 
+    def test_scoped_pause_in_actual_handoff_heading(self):
+        state = work.resume()
+        state["note"] = ["## 2026-12-20 · TD-268 · Пауза по просьбе пользователя"]
+        with patch("lay_progress.subprocess.check_output",
+                   return_value=b'{"changed":["scripts/lay-work.py"]}') as planner:
+            self.assertEqual(guide(self.root, "TD-268", state, [], False, False)["next"], "paused")
+            planner.assert_not_called()
+            self.assertEqual(guide(self.root, "TD-26", state, [], False, False)["next"], "affected_check")
+            planner.assert_called_once()
+
     def test_next_does_not_skip_input_proof_or_accept_changed_results(self):
         state = work.resume()
         job = self.root / "verified"
@@ -228,6 +238,15 @@ class WorkTests(unittest.TestCase):
         work.git("checkout", "-qb", "other")
         self.assertEqual(work.resume()["warnings"], ["BRANCH_CHANGED", "HEAD_MOVED_SINCE_HANDOFF"])
         self.assertEqual(work.inspect_task("TD-171")["recheck_count"], 1)
+
+    def test_baseline_with_checkout_path_and_malformed_suffix(self):
+        def warnings(suffix):
+            self.put(work.HANDOFF, f"## TD-268\nBranch trial base {self.base}{suffix}\n")
+            return work.resume()["warnings"]
+        self.assertNotIn("MISSING_BASELINE", warnings(" in " + str(self.root)))
+        self.assertNotIn("MISSING_BASELINE", warnings(""))
+        self.assertIn("MISSING_BASELINE", warnings("x in /checkout"))
+        self.assertIn("MISSING_BASELINE", warnings(" in ../other"))
 
     def test_map_inputs_beyond_excerpt_and_snapshot_content(self):
         self.put(work.HISTORY, f"### TD-171\nMap @{self.base} src/shared.rs\nnext\nmore\nnotes/file.md `Cargo.toml`\n")

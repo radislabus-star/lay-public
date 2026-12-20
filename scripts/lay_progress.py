@@ -1,5 +1,6 @@
 """Read-only handoff. No command from a receipt is executed."""
 import json
+import re
 import subprocess
 import sys
 
@@ -79,7 +80,11 @@ def next_step(task, state, plan, runs, paused=False, feedback=False):
 def guide(root, task, state, runs, paused, feedback):
     # The only automatic transition is planning. Neither re-run nor override a
     # paused, interrupted or ambiguous operation, even after losing its SSH link.
-    suspended = paused or any(line.startswith(("ПАУЗА", "PAUSED")) for line in state["note"])
+    note = state["note"]
+    heading = note[0] if note else ""
+    suspended = paused or any(line.startswith(("ПАУЗА", "PAUSED")) for line in note)
+    if re.search(rf"\b{re.escape(task)}\b", heading) and re.search(r"\b(?:пауза|paused)\b", heading, re.I):
+        suspended = True
     plan = {}
     if not suspended and (not runs or len(runs) == 1 and run_state(runs[0]) == "compare"):
         cmd = [sys.executable, "-B", str(root / "scripts/dev-check.py"), "plan"]

@@ -1,0 +1,49 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "e4543ebb0405052c8e04ea79d24273f6ddd41a1c",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "AGENTS.md",
+    "DEVELOPMENT.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-20-task-evidence-and-cost.json",
+    "scripts/lay-work.py",
+    "scripts/lay_usage.py",
+    "scripts/lay_cost.py",
+    "scripts/lay_cards.py",
+    "scripts/lay_batch.py",
+    "scripts/lay_report.py",
+    "scripts/check-lay-tests.sh",
+    "scripts/dev-check.py",
+    "tests/test_lay_work.py",
+    "tests/test_lay_cost.py",
+    "tests/test_lay_cards.py",
+    "tests/test_lay_batch.py",
+    "tests/test_lay_report.py",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "scripts/lay_progress.py"
+  ],
+  "reason": "TD-274 through TD-282. Manual coordination loses task marks, repeats context and hides rework. Only developer workflows are in scope. TD-265 also showed the Python workflow tests are absent from both self-test entry points.",
+  "decision": "Extend the current role ledger, resume reader, task registry and dev-check front end. Use explicit offline price inputs and separate reported outcomes. Compare declared assignment footprints before concurrent editing. Dispatch only an eligible fixed development check and verify the resulting snapshot. Include workflow tests in both self-test paths without removing any check.",
+  "alternatives": [
+    "A new scheduler would compete with admission and stale work detection.",
+    "Manual pricing plus copying whole task history repeats context and prevents consistent gap checks."
+  ],
+  "verification": "Use synthetic and existing redacted local aggregate data, a private Mini for regression and development checks, current-source verification and independent review. Reject incomplete accounting, non-authoritative success, stale snapshots and overlapping edits.",
+  "not_tested": "No comparison against another model on duplicate tasks. No physical input, desktop, delivery or release authority changes.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td274-282-20261220-LwjwY3WF"
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, bounded first look at a Lay change or a recorded investigation."""
+"""Compact Lay workflow. Only the explicit run action may dispatch a remote check."""
 import argparse
 import hashlib
 import json
@@ -142,7 +142,7 @@ def resume(previous=None, show_all=False):
         elif path.is_file():
             state.update(str(path.stat().st_mode).encode())
             state.update(git("hash-object", "--no-filters", "--", entry[3:]).encode())
-    recorded = re.search(r"^Branch (\S+) base ([a-f0-9]{8,40})$", "\n".join(note), re.M)
+    recorded = re.search(r"^Branch (\S+) base ([a-f0-9]{8,40})(?: in /[^\n]+)?$", "\n".join(note), re.M)
     warnings = []
     if previous:
         saved = json.loads(previous.read_text())
@@ -165,6 +165,29 @@ def resume(previous=None, show_all=False):
                 warnings=warnings, note=note)
 
 
+def cards(args):
+    from lay_cards import card, load_plan, parallel, template
+
+    state = dict(resume(), checkout=str(ROOT))
+    if args.action == "parallel":
+        if not 2 <= len(args.plans) <= 16:
+            raise ValueError("compare 2 to 16 task plans at once")
+        plans = [load_plan(path) for path in args.plans]
+        if any(not isinstance(plan.get("task"), str) for plan in plans):
+            raise ValueError("each plan must name a TD")
+        result = parallel([card(inspect_task(plan["task"]), state, plan) for plan in plans])
+    else:
+        current = inspect_task(args.number)
+        if args.draft:
+            return template(current["task"], state)
+        result = card(current, state, load_plan(args.plan) if args.plan else None)
+    # Never authorize parallel work from a moving registry or file tree.
+    final = resume()
+    if any(state[key] != final[key] for key in ("head", "branch", "worktree")):
+        raise ValueError("checkout changed during card preparation")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -178,25 +201,48 @@ def main():
     task = sub.add_parser("task")
     task.add_argument("number")
     task.add_argument("--index", action="store_true")
-    guide_cmd = sub.add_parser("next", help="read-only next check, never starts a test")
-    guide_cmd.add_argument("number")
-    guide_cmd.add_argument("--compare", type=Path)
-    guide_cmd.add_argument("--run", type=Path, action="append", default=[], help="specific dev-check directory")
-    guide_cmd.add_argument("--paused", action="store_true")
-    guide_cmd.add_argument("--review-fix", action="store_true")
+    packet = sub.add_parser("card", help="small current TD brief or private assignment")
+    packet.add_argument("number")
+    mode = packet.add_mutually_exclusive_group()
+    mode.add_argument("--draft", action="store_true")
+    mode.add_argument("--plan", type=Path)
+    sub.add_parser("parallel", help="compare explicit plans without starting agents").add_argument(
+        "plans", type=Path, nargs="+")
+    for action, help_text in (("next", "read-only next check, never starts a test"),
+                              ("run", "dispatch one eligible dev-check and wait for checked evidence")):
+        guide_cmd = sub.add_parser(action, help=help_text)
+        guide_cmd.add_argument("number")
+        guide_cmd.add_argument("--compare", type=Path)
+        guide_cmd.add_argument("--run", type=Path, action="append", default=[], help="specific dev-check directory")
+        guide_cmd.add_argument("--paused", action="store_true")
+        guide_cmd.add_argument("--review-fix", action="store_true")
+        if action == "run":
+            guide_cmd.add_argument("--config", type=Path, help="existing private dev-check worker configuration")
     mark = sub.add_parser("mark", help="emit one local task boundary for a private JSONL ledger")
     mark.add_argument("number")
-    usage = sub.add_parser("usage", help="read local rollout counters for marked intervals")
-    usage.add_argument("ledger", type=Path)
-    usage.add_argument("main", type=Path)
-    usage.add_argument("--review", action="append", default=[], metavar="TD-N=FILE")
-    usage.add_argument("--implementation", action="append", default=[], metavar="TD-N=FILE")
+    for action in ("usage", "report"):
+        usage = sub.add_parser(action, help="rollout counters" if action == "usage" else "cost and quality summary")
+        usage.add_argument("ledger", type=Path)
+        usage.add_argument("main", type=Path)
+        usage.add_argument("--review", action="append", default=[], metavar="TD-N=FILE")
+        usage.add_argument("--implementation", action="append", default=[], metavar="TD-N=FILE")
+        usage.add_argument("--rates", type=Path, help="private model rates per million tokens")
+        if action == "report":
+            usage.add_argument("--outcomes", type=Path, help="declared TD outcomes for this series")
+            usage.add_argument("--run", type=Path, action="append", default=[], help="completed dev-check directory")
     args = parser.parse_args()
+    ok = True
     if args.action == "review":
         result = review(args.base, args.tip, args.patch)
     elif args.action == "task":
         result = inspect_task(args.number, args.index)
-    elif args.action == "next":
+    elif args.action in {"card", "parallel"}:
+        result = cards(args)
+        if args.action == "parallel":
+            ok = result["compatible"]
+        elif args.plan:
+            ok = result["ready"]
+    elif args.action in {"next", "run"}:
         from lay_progress import guide
         current = inspect_task(args.number)
         state = resume(args.compare)
@@ -207,6 +253,10 @@ def main():
             result = dict(task=current["task"], next="inspect_drift", command=None, host=None,
                           completed=[], warnings=after["warnings"] + ["CHANGED_DURING_PLAN"])
         result["register_status"] = current["register"].split("|")[2].strip()
+        if args.action == "run":
+            from lay_batch import dispatch
+            result = dispatch(ROOT, state, result, runs, resume, config=args.config)
+            ok = result["status"] in {"PASS", "ALREADY_CHECKED"}
     elif args.action == "mark":
         from datetime import datetime, timezone
         from lay_usage import label
@@ -215,13 +265,24 @@ def main():
                 inspect_task(name)
         result = dict(task=args.number, at=datetime.now(timezone.utc).isoformat(),
                       head=revision("HEAD"))
-    elif args.action == "usage":
-        from lay_usage import aggregate
-        result = aggregate(args.ledger, args.main, args.review, implementations=args.implementation)
+    elif args.action in {"usage", "report"}:
+        if args.rates:
+            from lay_cost import priced
+            result = priced(args.ledger, args.main, args.review, args.implementation, args.rates)
+            ok = result["pricing"]["complete"]
+        else:
+            from lay_usage import aggregate
+            result = aggregate(args.ledger, args.main, args.review, implementations=args.implementation)
+        if args.action == "report":
+            from lay_report import summary
+            result = summary(result, args.ledger, args.outcomes, args.run)
+            ok = ok and result["complete"]
     else:
         result = resume(args.compare, args.all)
     if result is not None:
         print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    if not ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
