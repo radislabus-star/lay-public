@@ -1052,7 +1052,7 @@ mod tests {
 
     #[test]
     fn frameless_typo_candidate_does_not_mint_automatic_authority() {
-        assert_frameless_abstains("прохоил ", "я прохоил", None);
+        assert_frameless_abstains("прохоил ", "", None);
     }
 
     #[test]

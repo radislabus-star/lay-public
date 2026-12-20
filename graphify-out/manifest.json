@@ -1220,8 +1220,8 @@
     "semantic_hash": "e6fdbc6001da80e49fd905fe306afbac"
   },
   "src/ime_correction.rs": {
-    "mtime": 1797765826.8422399,
-    "ast_hash": "c9a3a879b1ee5b3f1270205ab4b58e4b",
+    "mtime": 1797766993.2059646,
+    "ast_hash": "4260be208565c67e24080b5ca203e919",
     "semantic_hash": ""
   },
   "src/input_gate.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797765826.8422399,
-    "ast_hash": "31cb063d1e21d1d3684da39ec420b9ec",
+    "mtime": 1797766000.737908,
+    "ast_hash": "59224ea37a9477286bc06d739fdf9adf",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797765770.0,
-    "ast_hash": "0881e04673415df397c442cbc0aec009",
+    "mtime": 1797766731.0,
+    "ast_hash": "0e6c891f10ecacf0dd5ca589620d7015",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5515,8 +5515,8 @@
     "semantic_hash": ""
   },
   "DEVELOPMENT.md": {
-    "mtime": 1797765904.0,
-    "ast_hash": "18728b50493c9954a38ec795881a2b94",
+    "mtime": 1797766034.0,
+    "ast_hash": "9d6e4f7c7af22fe3a9b7649bcfc0680d",
     "semantic_hash": ""
   },
   "scripts/proof/ime-client/README.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797765946.0,
-    "ast_hash": "c086eaa0100e413b07d3accda10e6ccf",
+    "mtime": 1797766731.0,
+    "ast_hash": "d280bf24aee2aae80837da8d3e2fe436",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -11472,6 +11472,11 @@
   "docs/architecture/decisions/2026-12-20-short-layout-lexical-context.json": {
     "mtime": 1797765826.6552422,
     "ast_hash": "f517f1ec0af97aff6ca39304432a0df7",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-20-task-roles-and-context.json": {
+    "mtime": 1797766106.0,
+    "ast_hash": "1cb4faa13a6006de6a1967ce0944c9e0",
     "semantic_hash": ""
   }
 }

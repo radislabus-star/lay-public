@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "196ea3e8fbe1a2ca223a58f057988a45aa7bca69c2cec3dc215f197c44930e0e",
-  "manifest_fingerprint": "8026a052b450e5edc38f8e07eca7d4802ffa9d59c89e7a80ce9e8f0afcb461b5",
+  "graph_fingerprint": "3593cdf32905c446a32baa97f7093d4c4f503088a39a724af6ee1a0a1baa582b",
+  "manifest_fingerprint": "7771cef12410e298bd4ad10ae7aa18f67db71488731a4cfaf875bc3d1565e6f5",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -379,7 +379,7 @@
     "src/exact_layout_authority.rs": "c424577d7f8369a2663aa90d968ac8beda04439c8beba5a45ba6a275b9ea53d0",
     "src/exact_layout_authority/proof.rs": "20b6ef04d650a417c6ed72c23cdbe7932411b060fa7e6062b76da71144c67197",
     "src/hot_field.rs": "b45c5ed943f24d1fd05129f19c8052ec2be114fd91baca188f00417db0869ae9",
-    "src/ime_correction.rs": "5b27f02f4cc1e706fdf2db58a7e6d9ee7890719420610f389c0a65075f38765c",
+    "src/ime_correction.rs": "a89586ef547902caea7450503de1918d64bb1404032fd575748be36ea0ee3fa7",
     "src/input_gate.rs": "04d55926696377ac9b2b39996370ece615564d98931f61a3ea7342df0bbcc775",
     "src/keyboard.rs": "42039b247ae99635f02b07fdb349da9735661e2a88544b0dab4ee0a536a40418",
     "src/keyboard/event_words.rs": "ea250abf16587d5313a6c8535b4d71cd2c36dec1033bdbdfd02f401c7edaae0f",
