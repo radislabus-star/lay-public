@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b3c292d52849c0d410f658f14b9b387355a80f80",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-short-layout-lexical-context.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/word_recognizer.rs",
+    "src/word_recognizer/lexicon.rs",
+    "src/typing_context/layout_signal.rs",
+    "src/typing_context/layout_signal/candidate.rs",
+    "src/typing_context_tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "reason": "TD-243 · correction-only on b3c292d5. Observation and text permission are unchanged. The full-field normal candidate source drops a frequent Russian reading at an empty left edge when only an unflagged Hunspell entry matches. The same source can turn two real English words into a mixed-language pair. The exact certificate refuses the ambiguous word in all positions and must keep doing so.",
+  "decision": "Rejected after field verification. Restore the complete runtime and test change to b3c292d5. Chrome Plasma applied a new correction inside an existing word after focus return. The failed experiment was to compare the source spelling and its direct common Russian projection at the existing contextual rule selector. Preserve every negative for user protection, technical strings, case and two-letter inventory. Only consider a lowercase short spelling with no independent English support as a weaker competitor without a prefix. A lone English context supplies no support for changing a dictionary word. Keep the existing Russian context, word boundaries, all authority snapshots and verifier, field observation, shift, Space, layout, installation and execution untouched. Roll back this scope together if the clean controls deteriorate.",
+  "alternatives": [
+    "Always enabling the rule would alter normal English words and commands.",
+    "Dropping the Hunspell entry would weaken independent recognition and the exact layout guard."
+  ],
+  "verification": "Reproduce both errors before edits. Check synthetic lexical controls and dictionary provenance, first position, Russian and English context, title and technical tokens, independent short-word sweeps and the actual Space decision on both sides. Check active-word and affected source gates. No product acceptance based on a selector alone.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td243first-20261220-FRjuY4vP"
+  }
+}

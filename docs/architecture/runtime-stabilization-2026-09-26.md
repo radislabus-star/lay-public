@@ -5628,3 +5628,31 @@ Prepare the verified fixes since v1.0.174 (aa0d8757) for 1.0.175. The source at 
 Change only release metadata and evidence across Cargo, extension version and tray display constants. No alteration of GNOME behavior, input dispatch, services or installed files. Test the cumulative changes, including the KDE observer shared between the daemon and IME. Do not tag until final evidence is complete.
 
 Apply the 6 to 10 distinct defect rule. Check ownership and renderer controls, release gates, actual candidate executables, private Plasma, affected fields on both desktops, keyboard acceptance, CI and updater discovery. Verify the added cross-login cases even if the updater is unchanged later. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-release-175.json`.
+
+## 2026-12-20 · TD-243 · reject broader correction at an unproven start
+
+Base b3c292d5. The correction-only candidate compared English dictionary
+support and short Russian projections. It passed 3,729 checks and changed
+22 of 725 distinct token and prefix pairs. The enlarged private field run
+had 56 passes, seven failures and one block in 64 rows. Plasma Chrome
+changed text inside an existing word after focus return. Original and
+candidate also missed a new line in Plasma after Enter. See the
+[controls, traces and rejection](../development/td121-core-experiments.md#td-243-c--short-latin-prefix-and-focus-control)
+and [decision](decisions/2026-12-20-short-layout-lexical-context.json).
+The selector has no separate evidence of the client word boundary.
+The full change was removed from both working trees. Runtime authority
+is unchanged. There was no deployment or physical acceptance. The
+private comparison is in /home/ubu/.cache/lay/development/td243first-20261220-FRjuY4vP/evidence/diagnostic243.json.
+
+## 2026-12-20 · TD-245 · cross-login recovery in a private Konsole
+
+Compared the loaded 1.0.172 and installed 1.0.173 files on c1. In a private
+Plasma X11 display, the existing repair helper switched both executables
+through 1.0.173 and 1.0.174. Both RU and US modes were restored. Current
+pairs stayed running, and a passive buffer without a foreground terminal
+blocked both Russian attempts. Login and service supervision were simulated.
+The working login remains unchanged. This adds evidence to the
+[updater decision](stable-auto-update-2026-10-19.md#td-245--cross-login-recovery-before-checkout)
+without changing any authority. See the
+[procedure and limitations](../development/td121-core-experiments.md#td-245--real-binaries-in-a-private-konsole-on-plasma-x11)
+and /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/lab/{result,result-ru}.json.

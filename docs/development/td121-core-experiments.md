@@ -8592,3 +8592,211 @@ Prepare the verified fixes since v1.0.174 (aa0d8757) for 1.0.175. The source at 
 Change only release metadata and evidence across Cargo, extension version and tray display constants. No alteration of GNOME behavior, input dispatch, services or installed files. Test the cumulative changes, including the KDE observer shared between the daemon and IME. Do not tag until final evidence is complete.
 
 Apply the 6 to 10 distinct defect rule. Check ownership and renderer controls, release gates, actual candidate executables, private Plasma, affected fields on both desktops, keyboard acceptance, CI and updater discovery. Verify the added cross-login cases even if the updater is unchanged later. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-release-175.json`.
+
+## 2026-12-20 · short-layout-lexical-context · preflight b3c292d5
+
+TD-243 · correction-only on b3c292d5. Observation and text permission are unchanged. The full-field normal candidate source drops a frequent Russian reading at an empty left edge when only an unflagged Hunspell entry matches. The same source can turn two real English words into a mixed-language pair. The exact certificate refuses the ambiguous word in all positions and must keep doing so.
+
+Compare the source spelling and its direct common Russian projection at the existing contextual rule selector. Preserve every negative for user protection, technical strings, case and two-letter inventory. Only consider a lowercase short spelling with no independent English support as a weaker competitor without a prefix. A lone English context supplies no support for changing a dictionary word. Keep the existing Russian context, word boundaries, all authority snapshots and verifier, field observation, shift, Space, layout, installation and execution untouched. Roll back this scope together if the clean controls deteriorate.
+
+Reproduce both errors before edits. Check synthetic lexical controls and dictionary provenance, first position, Russian and English context, title and technical tokens, independent short-word sweeps and the actual Space decision on both sides. Check active-word and affected source gates. No product acceptance based on a selector alone. Scope, exact paths, rollback and evidence are recorded in `docs/architecture/decisions/2026-12-20-short-layout-lexical-context.json`.
+
+### TD-243 A · selection and field evidence
+
+The old contextual rule failed at the empty start in a focused test and
+admitted "the tot" in both Plasma browsers. With two inventories in agreement
+the English spelling remains protected. On b3c292d5 plus the correction-only
+candidate, 14 active-word and 25 selected library checks passed. In two orders
+754 indexed cases per order included two copies of the empty prefix.
+Of the 725 unique token and prefix pairs, 12 changed (4 empty-start
+recoveries and 8 English controls). No fragment-mode disagreement. In the wider selector
+sweep, 3 of 95,512 decisions changed. Only two surfaces changed. A warm
+isolated selector is insufficient proof of an application result.
+
+Mini baseline on b3c292d5, 5/8 in each browser in private Plasma XRDP. First
+optimized pair c243, 6/8 each on Plasma and on private GNOME Wayland. The
+first-word conversion succeeds. Both English prefix controls still fail in
+both browsers. On Plasma the loaded engine matched 69b1652d5d39. The exact
+certificate was absent. The full-field calculation published an apply decision.
+Standalone release library with the private fixture policy kept both controls.
+The first GNOME setup had a stale version assertion before input. A separate
+run pinned the current version. The first changed test self-check caught two
+new manifest entries without summary count changes. The counters were
+recomputed and the failing self-check passed.
+
+Before another correction, log only lengths and language predicates inside
+the permitted layout_signal.rs selector in an isolated diagnostic overlay.
+Distinguish a prior confident-pair admission from the short-tail rule or a
+different producer. No user fields, source installation, delivery or
+authority changes. Compare the same typed positions and the decision timing
+in the fixed frame. Receipts on Mini under /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td243first, including
+first-243.json, red-focused.log, scan-v2, compare2, defaults, relprofile and
+the private observations in ../seq/td243-*.fields. Retain all failed controls.
+
+### TD-243 B · pair admission under the live vocabulary
+
+The private selector diagnostic in Mini td243first/signal243 reproduced
+6/8 in Firefox. In rows 2 and 4, two three-letter words had previous_en,
+previous_clean, last_known, phrase and prev_admits all true. The isolated
+short-tail rule was reached too late to reject this pair. No exact layout
+certificate authorized either change. The trace contained flags and lengths,
+no field contents. Discard the diagnostic overlay, verify its source digest
+was restored. Keep the two-letter inventory unchanged. Test a known English
+prefix with a valid projection before the phrase path, preserve recent
+Russian context and a non-English prefix. Recheck all four clients in the
+original isolated sessions.
+
+### TD-243 B · source inventory
+
+Mini enumerated 3,693 correctness tests plus 36 package tests, then stopped at the stale digest of the test inventory. Include scripts/test-lanes/known_failures.json as a metadata dependency of the two new cases. Change only manifest_sha256 after checking the base digest. Keep failure_count at zero and the empty failure list. No test selection rules or production changes.
+
+### TD-243 B · selector, complete frames and observed fields
+
+The baseline is b3c292d5. The private evidence directory is
+/home/ubu/.cache/lay/development/td243first-20261220-FRjuY4vP/evidence.
+Two new tests exercise source provenance and short words in context.
+Active-word 14/14, focused library checks 25/25. See p243b-active.log and
+p243b-focus.log. Both p243b/built.sha256 binaries for daemon and IME were
+built in release mode. The comparison used the same coherent dictionaries
+and models. Exact layout authority stayed 4467147453684285492.
+
+* In scan-v3, 23,878 inputs each as first word and after the, скажи and
+  API changed two distinct selector rows. The new first-position positive
+  was ult. Both the ult and the tot stayed English. No other selector
+  changes in the sweep. These are selection differences, not an estimate
+  of accuracy on a population.
+* In the full normal Space decision, 754 indexed cases per order included
+  a repeated empty prefix. The 725 distinct token and prefix pairs agreed
+  with fragments on and off. Of 17 differences per order, 4 restore the
+  same word at a whitespace or line start, 8 keep
+  the short English words after open or the. Five more than the first
+  experiment also keep words after abc. The actual bank lists ABC in both
+  English sources, and the previous clean projection had bypassed that
+  evidence. Verified all five extra spellings separately. No delta in the
+  controls for Russian prefixes, max, fps or ULT. The two-source English
+  word tot is deliberately preserved when alone and converts in Russian
+  context. The exact layout certificate remains distinct from this rule.
+  See observed-final-243.json, before and boundB. The initial c243 result
+  is in first-243.json.
+* Private Plasma X11 with the XRDP keyboard. Firefox and Chrome each
+  advanced 5/8 on the original, 6/8 in A, then 8/8 in B. Private GNOME
+  Wayland, both 6/8 in A and 8/8 in B. See td243-*.fields and
+  gnome-243.json. The GNOME evidence uses the GNOME mode and decoder
+  directly, never the XRDP analyzer. The 32 final results include text,
+  focus, no selection, caret after a single separator, input mode and a
+  decoded key. Wait to first target observation in ms, median and maximum,
+  eight rows per cell. Plasma Firefox 13.615 and 14.13, Chrome 12.845
+  and 13.15. GNOME Firefox 13.19 and 13.69, Chrome 12.455 and 12.68.
+  These private runs concern normal Space in a single text field. They do
+  not qualify a physical keyboard, an unknown position after a focus
+  transfer, other safety levels, installations or arbitrary client fields.
+  No desktop transport or mutation authority was changed.
+* The changed check passed with 3,729 executed and zero reused, zero
+  known semantic failures. No extra entry was added to the skip lists.
+  See p243b-changed2.log. The earlier stale digest remains in the first
+  log. The native diagnostic preceded the fixed metadata gate.
+
+### TD-243 · independent review of B and follow-up controls
+
+Prefix 16 in boundB shows I followed by ult, tot, their title forms or dbl
+still loses the English tail. The same defect was present on b3c292d5.
+compile_english_words deliberately excludes single characters. Do not
+change that inventory or the general previous-token test. In the existing
+narrow three-letter branch, an isolated ASCII letter alone should not be
+treated as positive Russian evidence over a known English spelling. Keep
+the nearby Russian context check, Cyrillic single-letter words and unknown
+non-English prefixes separate. Add I and another single letter to the
+selector checks. Test the original controls after focus returns separately
+on both desktops. No input, punctuation or transport change.
+
+### TD-243 C · short Latin prefix and focus control
+
+The selector regression test failed at I ult on B, then passed with the
+one-letter guard. With both fragment settings, the five additional changes
+in full frames all keep the English source after I. No further changes
+among 725 unique pairs. The final delta against b3c292d5 is 22 pairs, four
+empty or whitespace starts corrected and 18 English-context inputs kept.
+The 23,878 inputs by four contexts were identical to the B selection.
+On the final Rust code, active-word passed 14/14, the focused checks
+25/25, and all 3,729 checks in the affected build ran fresh with no
+failures. Scope and canonical link checks passed. See the same evidence
+directory, shortprefix-red-focused.log, p243c-*.log and classesC-243.json.
+
+**Field verdict · reject C.** Private text fields gave Firefox 14/16 on
+Plasma XRDP and 15/16 on GNOME Wayland, Chrome 14/16 and 13/16 respectively.
+There were seven failed rows and one Firefox/XRDP geometry block. In two
+Chrome Wayland rows, the expected text was present at Space but the z probe
+showed a continuation and could not confirm a committed letter. The GNOME
+diagnostic lost some earlier preedit events. Keep those as observations
+of the final text only. Do not equate the raw 56/64 with full acceptance.
+
+A. Start with `testing ` in the first field. Tab to search, Shift+Tab back.
+Place the caret at offset four. In Plasma Chrome, type `ult` and Space.
+The verified base b3c292d5 leaves `testult ing `. Candidate C produces
+`testгде ing `. The same experiment with `rfr` already produced
+`testкак ing ` on the base. The legacy preedit received an empty local
+tail after cursor movement. `exact_owned_legacy_preedit_is_current` in
+`preedit.rs` tests equality with the owned composition. This does not by
+itself prove a word boundary in the client. The layout selector has no
+client caret or owner evidence and cannot distinguish this example from
+a real first word. Do not promote the broader first-position rule.
+
+B. In a textarea, type `строка`, Return, switch to US, type `ult` and
+Space. In four private clients C kept `ult`, while the empty line followed
+by `ult` passed. Firefox XRDP trace for trial 16 in td243-xfirefox-p243c
+has enter_commit_passthrough, six local characters and seven observed
+characters. The first US character followed printable_managed_commit with
+a tail length of seven, then the Space handler fell back to the ordinary
+commit. The nonempty Enter branch of `managed.rs` keeps the committed
+word. The empty branch closes it. A pass-through Return is not proof of
+a newline. Do not synthesize a newline or remove the ownership check.
+The control with `rfr` also fails after a nonempty line on Plasma before
+the change. Treat this as a separate field-boundary issue.
+
+Both field issues need independent scoping before integration. No change
+to composition, admission, verification, writing or desktop settings in
+this experiment. Do not count TD-243 as a release fix. No installation.
+
+See diagnostic243.json, td243-x*.fields, td243-t*.fields, the matching
+scripts and cprior-contrast.log and ccandidate-contrast.log in the evidence
+directory. The XRDP analyzer reports 14 unknown trace rows for each main
+browser. It cannot analyze GNOME. The GNOME observations come from the
+separate focused field, layout, decoder and IBus checks. Eleven successful
+GNOME field outcomes lack a full preedit trace. Do not treat them as
+verified hint rendering. The six-row comparison in Plasma Firefox resolved
+the blocked geometry in a fresh session. Plasma Chrome went from 3/6 to
+2/6. Plasma Firefox stayed 4/6, GNOME Chrome stayed 2/6. All three of the
+latter decoder-only failures on each build lack a preedit witness. Retain
+these results separately from the 64 trials above and the release matrix.
+
+Rejected experiment archived as rejected-c/source-and-tests.patch in the
+parent directory of the evidence. Both working copies are byte-identical
+to b3c292d5 for src, scripts, graphify-out and active integration scope.
+Keep all failing controls for the next field integration decision.
+
+### TD-245 · real binaries in a private Konsole on Plasma X11
+
+Installed files on Mini c1 were 1.0.173, daemon and IME were still mapped
+to deleted 1.0.172 files. The read-only check reproduced the disagreement.
+A private run used copies of these two executable pairs and the checked
+1.0.174 artifacts. The verifier and refresh sources were compared with
+the installed helper and its pinned dependencies. Both verifications of
+the stale pair failed before refresh, as expected. With the foreground
+Konsole and a passive buffer, the actual refresh helper changed both
+PIDs, verified both loaded files, returned to the original IBus engine
+and kept the XKB group. An immediate additional check did not restart
+the processes. The X11 server used the XRDP keyboard. English y, 1223 and
+1251 ms. Russian да, 1241 and 1242 ms. In Russian the same caller with
+non-terminal input was refused before either restart. The two measured
+steps per run are the 172 to 173 and 173 to 174 component transitions.
+
+The private fixture simulated the logind record, systemd unit metadata,
+cgroup label and process launch supervision. KWin, Konsole, IBus, the
+two pairs of processes, executable file identities and input state were
+real. This exercises the helper, separately from the shell transition
+tests. It does not certify download, rebuild or a live update on c1. In
+the first trial the fixture failed to reap children on its second step.
+The successful rerun waits for terminated children before counting them.
+The working login was left intact. Raw evidence and checksums are in
+/home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/lab
+(a.log, b.log, c.log, result.json, result-ru.json and blobs.sha).
