@@ -21,7 +21,9 @@ class SettingsUiTests(unittest.TestCase):
         # Measure actual mapped windows rather than just the child exit code.
         module = ROOT / 'extension/lay@radislabus-star.github.io/settings.js'
         with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, HOME=directory, XDG_CURRENT_DESKTOP='KDE',
+            # The private bus also needs its own portal and VFS sockets.
+            env = dict(os.environ, HOME=directory, XDG_RUNTIME_DIR=directory,
+                       XDG_CURRENT_DESKTOP='KDE',
                        XDG_SESSION_TYPE='x11', GSK_RENDERER='cairo', GTK_A11Y='none')
             env.pop('GDK_BACKEND', None)
             env.pop('WAYLAND_DISPLAY', None)
@@ -49,10 +51,15 @@ open_settings c1 second
 XDG_SESSION_ID=c1 LAY_CONFIG_PATH="$HOME/second.json" timeout 4 gjs -m "$module"
 xdotool search --onlyvisible --all --pid "$child" --name '^Настройки Lay$'
 """
-            result = subprocess.run(['dbus-run-session', '--', 'bash', '-c', case, 'case', module],
-                                    env=env, text=True, capture_output=True, timeout=22)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+            # D-Bus helpers can outlive the private bus and inherit its output
+            # descriptors. Wait for the process, without waiting for pipe EOF.
+            with tempfile.TemporaryFile(mode='w+') as out, tempfile.TemporaryFile(mode='w+') as err:
+                result = subprocess.run(['dbus-run-session', '--', 'bash', '-c', case, 'case', module],
+                                        env=env, stdout=out, stderr=err, timeout=22)
+                out.seek(0)
+                err.seek(0)
+                self.assertEqual(result.returncode, 0, err.read())
+                self.assertRegex(out.read(), r'\A[1-9][0-9]*\n\Z')
 
     def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False):
         with tempfile.TemporaryDirectory(prefix='lay-preferences-') as directory:

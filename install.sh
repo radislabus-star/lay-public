@@ -19,14 +19,49 @@ is_kde_available() {
     is_kde_session || command -v plasmashell >/dev/null 2>&1 || [ -d /usr/share/plasma ]
 }
 
+# Desktop entries decode backslashes twice, first as key-file strings,
+# then as quoted Exec arguments. Keep user paths out of shell and sed syntax.
+render_desktop_entry() {
+    python3 -c '
+import os, stat, sys, tempfile
+from pathlib import Path
+dest = Path(sys.argv[1])
+mode = 0o644
+try:
+    info = dest.lstat()
+except FileNotFoundError:
+    pass
+else:
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()):
+        sys.exit(f"Небезопасный файл запуска, оставлен без изменений: {dest}")
+    mode = stat.S_IMODE(info.st_mode) & 0o777
+home = os.environ["HOME"]
+if not home.startswith("/") or "\n" in home or "\r" in home:
+    sys.exit("Invalid HOME for a desktop entry")
+escaped = "".join("\\" + c if c in "\\\"`$" else c for c in home)
+escaped = escaped.replace("\\", "\\\\").replace("%", "%%")
+content = sys.stdin.read().replace("@HOME@", escaped)
+with tempfile.NamedTemporaryFile(mode="w", dir=dest.parent, delete=False) as out:
+    try:
+        out.write(content)
+        out.close()
+        os.chmod(out.name, mode)
+        os.replace(out.name, dest)
+    finally:
+        Path(out.name).unlink(missing_ok=True)
+' "$1"
+}
+
 install_kde_autostart() {
     mkdir -p "$HOME/.config/autostart"
-    cat > "$HOME/.config/autostart/lay-kde-tray.desktop" <<EOF
+    # GIO checks the executable before expanding %% field codes, so keep
+    # a path containing a literal percent in the argument position.
+    render_desktop_entry "$HOME/.config/autostart/lay-kde-tray.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Lay
 Comment=RU/EN layout helper tray
-Exec=$HOME/.local/bin/lay-kde-tray
+Exec=/usr/bin/env "@HOME@/.local/bin/lay-kde-tray"
 Icon=input-keyboard
 Terminal=false
 X-KDE-autostart-after=panel
@@ -296,8 +331,8 @@ echo "✓ lay-host-vm-guard → ~/.local/bin/lay-host-vm-guard"
 echo ""
 echo "=== desktop entry для окна настроек ==="
 mkdir -p "$HOME/.local/share/applications"
-sed "s|/home/ubu|$HOME|g" "$DIR/extension/lay-settings.desktop" \
-    > "$HOME/.local/share/applications/io.github.radislabus_star.LaySettings.desktop"
+render_desktop_entry "$HOME/.local/share/applications/io.github.radislabus_star.LaySettings.desktop" \
+    < "$DIR/extension/lay-settings.desktop"
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 echo "✓ settings launcher: ~/.local/share/applications/io.github.radislabus_star.LaySettings.desktop"
 

@@ -431,6 +431,15 @@ the original release reference if the defect recurs.
    desktop separately. Skip unrelated window runs with a scope reason.
 4. Require the existing release gates and verify stable updater discovery
    after publication. Start counting again from that published tag.
+   In the release check, cover the XRDP upgrade with a pending activation
+   in another login and a still-running pair from the previous version.
+   The combined command selects five focused checks if the installer suite
+   has not already run. Keep both the successful repair and the refusals
+   for busy input, changed ownership and unverified files.
+   Record discovery, file installation and running processes separately.
+   A live Plasma upgrade requires the current session's daemon and IME to
+   match the installed files and the IME to own the bus name. Preserve the
+   pending activation in the other desktop. Record any untested stage.
 
 ## Existing opt-in diagnostics
 

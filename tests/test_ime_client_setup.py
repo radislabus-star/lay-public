@@ -58,6 +58,123 @@ class ClientSetupTests(unittest.TestCase):
         self.env["PATH"] = os.pathsep.join((str(command.parent), str(binary.parent), self.env["PATH"]))
         return command, binary
 
+    def test_owned_kitty_command_after_package_move(self):
+        command, old = self.command_fixture()
+        self.run_setup()
+        original = command.read_bytes()
+        new = self.home / "other package" / "kitty"
+        new.parent.mkdir()
+        old.rename(new)
+        self.run_setup(ok=False)
+        self.assertEqual(command.read_bytes(), original)
+        alias = self.home / "other bin"
+        alias.mkdir()
+        (alias / "kitty").symlink_to(command)
+        self.env["PATH"] += os.pathsep + str(alias) + os.pathsep + str(new.parent)
+        self.run_setup()
+        result = subprocess.run([command, "--title", "туда и обратно"], env=self.env,
+                                text=True, capture_output=True, check=True, timeout=3)
+        self.assertEqual(json.loads(result.stdout), ["ibus", ["--title", "туда и обратно"]])
+        self.assertTrue(json.loads(self.run_setup('--json').stdout)["kitty_command_configured"])
+        self.run_setup("--remove")
+        self.assertFalse(command.exists())
+        self.assertTrue(new.is_file())
+
+    def test_moved_package_updates_only_its_original_absolute_launcher(self):
+        self.check_moved_package("")
+
+    def test_moved_package_updates_absolute_try_exec(self):
+        self.check_moved_package("TryExec={}\n")
+
+    def test_remove_immediately_after_package_move(self):
+        self.check_moved_package("", remove_only=True)
+
+    def test_remove_immediately_after_try_exec_move(self):
+        self.check_moved_package("TryExec={}\n", remove_only=True)
+
+    def check_moved_package(self, extra, *, remove_only=False):
+        command, old = self.command_fixture()
+        new = self.home / "other package" / "kitty"
+        new.parent.mkdir()
+        self.env["PATH"] += os.pathsep + str(new.parent)
+        original = DESKTOP.replace("Exec=kitty", f'Exec="{old}"') + extra.format(old)
+        self.source.write_text(original)
+        self.run_setup()
+        old.rename(new)
+        self.source.write_text(original.replace(str(old), str(new)))
+        if remove_only:
+            self.run_setup("--remove")
+            self.assertFalse(self.desktop.exists())
+            self.assertFalse(command.exists())
+            self.assertTrue(new.is_file())
+            self.assertEqual(self.source.read_text(), original.replace(str(old), str(new)))
+            return
+        self.assertFalse(json.loads(self.run_setup('--json').stdout)["kitty_launcher_configured"])
+        self.run_setup()
+        report = json.loads(self.run_setup('--json').stdout)
+        self.assertTrue(report["kitty_launcher_configured"] and report["kitty_command_configured"])
+        argv = next(line[5:] for line in self.desktop.read_text().splitlines() if line.startswith("Exec="))
+        result = subprocess.run(shlex.split(argv), env=self.env, text=True,
+                                capture_output=True, check=True, timeout=3)
+        self.assertEqual(json.loads(result.stdout), ["ibus", ["--title", "my terminal"]])
+        self.run_setup("--remove")
+        self.assertFalse(self.desktop.exists())
+        self.assertFalse(command.exists())
+
+    def test_moved_package_does_not_replace_custom_arguments(self):
+        command, old = self.command_fixture()
+        new = self.home / "tools" / "kitty"
+        self.source.write_text(DESKTOP.replace("Exec=kitty", f'Exec="{old}"'))
+        self.run_setup()
+        original = command.read_bytes()
+        custom = self.desktop.read_text().replace("my terminal", "personal")
+        self.desktop.write_text(custom)
+        old.rename(new)
+        self.source.write_text(self.source.read_text().replace(str(old), str(new)))
+        self.run_setup(ok=False)
+        self.assertEqual(self.desktop.read_text(), custom)
+        self.assertEqual(command.read_bytes(), original)
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_text(), DESKTOP.replace("Exec=kitty", f'Exec="{old}"')
+                         .replace("my terminal", "personal"))
+
+    def test_owned_kitty_command_refuses_new_relative_target(self):
+        command, old = self.command_fixture()
+        self.run_setup()
+        original = command.read_bytes()
+        new = self.home / "local folder" / "kitty"
+        new.parent.mkdir()
+        old.rename(new)
+        self.env["PATH"] += os.pathsep + new.parent.name
+        result = subprocess.run([sys.executable, str(SCRIPT)], cwd=self.home, env=self.env,
+                                text=True, capture_output=True, timeout=3)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("relative", result.stderr)
+        self.assertEqual(command.read_bytes(), original)
+
+    def test_lost_target_of_user_link_does_not_authorize_another_package(self):
+        command, old = self.command_fixture(existing_link=True)
+        self.run_setup()
+        original = command.read_bytes()
+        old.rename(self.home / 'tools' / 'kitty')
+        self.run_setup(ok=False)
+        self.assertEqual(command.read_bytes(), original)
+        self.run_setup("--remove")
+        self.assertTrue(command.is_symlink())
+        self.assertEqual(command.resolve(), old)
+
+    def test_package_launcher_not_shadowed_after_removal_with_duplicate_data_root(self):
+        self.env["XDG_DATA_DIRS"] = os.pathsep.join((str(self.data), str(self.system)))
+        self.run_setup()
+        self.run_setup()
+        self.run_setup("--remove")
+        self.assertFalse(self.desktop.exists())
+        self.assertEqual(self.source.read_text(), DESKTOP)
+        self.desktop.write_text(DESKTOP)
+        self.run_setup()
+        self.run_setup("--remove")
+        self.assertEqual(self.desktop.read_text(), DESKTOP)
+
     def test_release_regression_private_wrapper_recovers_user_execute_permission(self):
         command, _ = self.command_fixture()
         self.run_setup()

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -78,7 +79,7 @@ class UpdateInstallTests(unittest.TestCase):
         (extension / "metadata.json").write_text("{}")
         (extension / "extension.js").write_text("// entry")
         (extension / "tray_support.js").write_text("// helper")
-        (self.source / "extension/lay-settings.desktop").write_text("[Desktop Entry]\n")
+        shutil.copy2(ROOT / "extension/lay-settings.desktop", self.source / "extension")
         self.personal = self.home / ".local/share/lay/personal.json"
         self.personal.parent.mkdir(parents=True)
         self.personal.write_text('{"manual_corrections": 3}')
@@ -91,6 +92,81 @@ class UpdateInstallTests(unittest.TestCase):
     def install(self):
         return subprocess.run(["bash", str(self.source / "install.sh"), "--update"],
                               env=self.env, text=True, capture_output=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which("gio"), "requires a desktop entry launcher")
+    def test_desktop_entries_preserve_a_literal_home(self):
+        home = self.base / 'Иван & 100%u | $USER "Lab"'
+        self.home.rename(home)
+        commands = home / ".local/bin"
+        self.env.update(HOME=str(home), PATH=str(commands) + os.pathsep + os.environ["PATH"],
+                        XDG_DATA_HOME=str(home / ".local/share"),
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=" + str(self.base / "no-bus"))
+        self.env.pop("DISPLAY", None)
+        self.env.pop("WAYLAND_DISPLAY", None)
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        settings = home / ".local/share/applications/io.github.radislabus_star.LaySettings.desktop"
+        module = home / ".local/share/gnome-shell/extensions" / UUID / "settings.js"
+        self.shell(commands / "gjs", 'printf "%s\\n" "$@" > "$HOME/argv"')
+        self.assert_desktop_command(settings, ["-m", str(module)])
+
+        result = self.autostart()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry = home / ".config/autostart/lay-kde-tray.desktop"
+        self.shell(self.source / "scripts/lay-kde-tray.py",
+                   'printf "%s\\n" "$0" "$#" > "$HOME/argv"')
+        self.assert_desktop_command(entry, [str(commands / "lay-kde-tray"), "0"])
+
+    def autostart(self):
+        # Use the actual Plasma autostart writer without the fresh install
+        # operations on system packages, IBus and session services.
+        installer = (self.source / "install.sh").read_text()
+        writer = installer[:installer.index("detect_package_manager()")]
+        script = self.source / "autostart.sh"
+        script.write_text(writer + "\ninstall_kde_autostart\n")
+        return subprocess.run(["bash", script], env=self.env, timeout=5,
+                              capture_output=True, text=True)
+
+    def test_desktop_entries_preserve_linked_files(self):
+        for entry, action in (
+                (".local/share/applications/io.github.radislabus_star.LaySettings.desktop", self.install),
+                (".config/autostart/lay-kde-tray.desktop", self.autostart)):
+            dest = self.home / entry
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            for link in ("symlink", "hardlink"):
+                with self.subTest(entry=entry, link=link):
+                    target = self.base / "untouched"
+                    target.write_text("original")
+                    if link == "symlink":
+                        dest.symlink_to(target)
+                    else:
+                        os.link(target, dest)
+                    try:
+                        result = action()
+                        self.assertEqual(target.read_text(), "original")
+                        self.assertTrue(dest.samefile(target))
+                        self.assertNotEqual(result.returncode, 0)
+                    finally:
+                        dest.unlink()
+
+            dest.write_text("previous")
+            dest.chmod(0o600)
+            result = action()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
+            self.assertIn("[Desktop Entry]", dest.read_text())
+
+    def assert_desktop_command(self, desktop, expected):
+        path = Path(self.env["HOME"]) / "argv"
+        path.unlink(missing_ok=True)
+        result = subprocess.run(["gio", "launch", desktop], env=self.env, timeout=5,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and (not path.exists() or path.stat().st_size == 0):
+            time.sleep(0.01)
+        self.assertTrue(path.is_file(), desktop)
+        self.assertEqual(path.read_text().splitlines(), expected)
 
     def test_update_reuses_install_owners_without_initial_setup_or_learning_cleanup(self):
         result = self.install()

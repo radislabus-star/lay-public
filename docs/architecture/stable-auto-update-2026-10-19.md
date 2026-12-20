@@ -587,3 +587,21 @@ The current red fixture reproduced both failures, the new-tag group passed
 5/5 after the fix. See /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/user-c1-before
 and /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/evidence/{red,green}.log.
 The running desktop was verified read-only. Installation is unconfirmed.
+
+### TD-245 · release coverage across logins
+
+Discovery can succeed while the first interactive upgrade fails. The files
+in a shared home can change independently of either graphical session.
+`scripts/check-lay-changed.sh --release` includes the XRDP transition even
+on a clean tree. With installer changes, the full public installer suite
+already runs those tests. Otherwise the release explicitly selects five
+named cases. A missing or failing named case fails that path. The test
+fixtures use local tags and simulated service control. They do not prove
+that a particular desktop loaded the new processes. See the [release
+checklist](../../DEVELOPMENT.md#release-checklist) and [decision](decisions/2026-12-20-desktop-upgrade-regression-and-launchers.json).
+
+The user-facing error was reproduced in Plasma c1. A fixed updater
+downloaded after the old menu has already stopped cannot change that
+invocation. A one-time launch of the corrected updater in the same terminal
+is needed for installations still running the older update script. Verify
+the active session and the helper manifest before refreshing any process.

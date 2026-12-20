@@ -661,6 +661,20 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertEqual(len(p.stdout.splitlines()), 1)
         self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
 
+    def test_release_checks_stale_xrdp_pair_even_without_installer_changes(self):
+        p = self.invoke("--release")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        checks = [line for line in calls if line.startswith("python3 tests/test_update_menu.py ")]
+        self.assertEqual(len(checks), 1)
+        self.assertIn("UpdateMenuTests.test_xrdp_new_tag_repairs_only_existing_stale_pair_before_checkout",
+                      checks[0].split())
+        self.assertIn("UpdateMenuTests.test_xrdp_new_tag_stops_if_pair_stays_stale_or_owner_changes_during_repair",
+                      checks[0].split())
+        p = self.invoke("--release", failure=checks[0].removeprefix("python3 "))
+        self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
+        self.assertEqual(json.loads(p.stdout)["status"], "FAIL")
+
     def test_inconsistent_or_missing_reuse_counts_do_not_pass(self):
         script = self.root / "scripts/check-lay-tests.sh"
         code = script.read_text()
@@ -677,6 +691,7 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         p = self.invoke("--release")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         self.assertEqual((self.root / ".git/calls").read_text().count("test-public-issues.sh "), 1)
+        self.assertNotIn("tests/test_update_menu.py", (self.root / ".git/calls").read_text())
 
     def test_release_checks_committed_whitespace_before_heavy_work(self):
         (self.root / "example.txt").write_text("trailing spaces  \n")
@@ -707,6 +722,7 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         p = self.invoke("--compact")
         self.assertEqual(p.returncode, 0)
         self.assertEqual(json.loads(p.stdout)["status"], "NO_CHANGES")
+        self.assertNotIn("tests/test_update_menu.py", (self.root / ".git/calls").read_text())
         self.assertNotIn("check-lay-tests.sh all", (self.root / ".git/calls").read_text())
 
     def test_full_alone_keeps_all_tests(self):

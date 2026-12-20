@@ -1,0 +1,48 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "97a7746226f09ed0a3b6790eb2187f46ed2cc19e",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-desktop-upgrade-regression-and-launchers.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "scripts/check-lay-changed.sh",
+    "tests/test_resource_guard.py",
+    "DEVELOPMENT.md",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "tests/test_settings_ui.py",
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "install.sh",
+    "extension/lay-settings.desktop",
+    "tests/test_auto_update.py"
+  ],
+  "reason": "TD-245. Release discovery and 124 menu tests in v1.0.174 missed two interacting causes. A desktop step was outstanding in a different login and the active XRDP pair used previously unlinked files. The added coverage also needs to run when the package diff is empty. TD-252. Plasma control windows complete, but descendants hold open capture pipes. TD-253 to TD-255. Check the existing terminal wrapper after a package move, removal with a repeated data directory, and literal desktop launch paths.",
+  "decision": "Require the five named interactive XRDP and ownership tests once in the combined release check unless the installer suite already runs. No change to development selection. Keep the four window assertions, isolate subprocess output from child lifetime. Reuse the current Kitty command manager only for a pristine Lay wrapper whose vendor target disappeared, retain custom links and user settings, and exclude the local override from candidate package originals. Render literal desktop entry arguments for the settings window and KDE startup from the existing installer. No user service, real install, session selection, global IME environment, executable routing, authority or input runtime edits. Rollback is reverting this scoped change. Review pass 1 identified two additional cases within the same declared files. An old Lay-managed Kitty menu copy with absolute Exec and TryExec must move only if its restored package metadata and arguments still match the new package. Preserve modified or pre-existing user launchers. Render owned desktop entries atomically without following, truncating or replacing user links or non-regular files (TD-258).",
+  "alternatives": [
+    "A release discovery check alone cannot certify installation or active processes.",
+    "Do not overwrite a custom terminal command, change the selected keyboard or restart an unrelated desktop."
+  ],
+  "verification": "Check a failed and successful release child, clean release, installer change, and ordinary clean development path. Use real argv and removal controls in temporary homes and an isolated X11 window run with private D-Bus. Retain the full affected source checks. Earlier TD-249 native cases remain required for the release, not for these packaging-only edits. Run absolute package move with and without TryExec, protect customized arguments, and verify both desktop entry writers with foreign symlink and hard-link targets.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td252desktop-20261220-OS0nzPaU"
+  }
+}

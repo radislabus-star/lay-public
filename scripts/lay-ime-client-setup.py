@@ -130,6 +130,17 @@ def kitty_command_plan(home):
         record = owned_kitty_command(path)
         if record is None or path.stat().st_nlink != 1:
             raise RuntimeError(f"preserving existing custom Kitty command: {path}")
+        if record["previous_link"] is None and not Path(record["target"]).exists():
+            # A package move can strand our own wrapper first on PATH.
+            # Never redirect a user's original symlink or persist a cwd lookup.
+            for directory in os.get_exec_path():
+                candidate = shutil.which("kitty", path=directory or ".")
+                if not candidate or path.samefile(candidate):
+                    continue
+                if not Path(candidate).is_absolute():
+                    raise RuntimeError("refusing a relative replacement for the Kitty command")
+                record["target"] = candidate
+                break
     else:
         found = shutil.which("kitty")
         if not found:
@@ -229,10 +240,55 @@ def sets_ibus(command):
             continue
         key, sep, value = word.partition("=")
         if not sep or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", key):
-            return selected == "ibus" and Path(word).name == "kitty"
+            return (selected == "ibus" and Path(word).name == "kitty"
+                    and (not Path(word).is_absolute() or shutil.which(word) is not None))
         if key == "GLFW_IM_MODULE":
             selected = value
     return False
+
+
+def original_launcher(original, markers):
+    lines = []
+    for index, line in enumerate(original):
+        if markers[index] in (DESKTOP_MARKER, LOCAL_COPY):
+            continue
+        if (markers[index] == EXEC_MARKER and index + 1 < len(original)
+                and original[index + 1].startswith("Exec=" + EXEC_PREFIX)):
+            continue
+        if (index and markers[index - 1] == EXEC_MARKER
+                and line.startswith("Exec=" + EXEC_PREFIX)):
+            line = "Exec=" + line[len("Exec=" + EXEC_PREFIX):]
+        lines.append(line)
+    # A legacy global marker cannot prove ownership of each Exec prefix.
+    return "".join(lines)
+
+
+def moved_package_copy(text, package):
+    """Match only absolute program path changes in a Lay-generated copy."""
+    lines = text.splitlines(keepends=True)
+    markers = [line.rstrip("\r\n") + "\n" for line in lines]
+    if LOCAL_COPY in markers or DESKTOP_MARKER not in markers or EXEC_MARKER not in markers:
+        return False
+    old = original_launcher(lines, markers).splitlines(keepends=True)
+    new = package.splitlines(keepends=True)
+    if old == new or len(old) != len(new):
+        return False
+    for before, after in zip(old, new):
+        if before == after:
+            continue
+        if before.startswith("TryExec=") and after.startswith("TryExec="):
+            former, current = before[8:].rstrip("\r\n"), after[8:].rstrip("\r\n")
+        else:
+            pattern = r'Exec=("[^"]+"|[^\s"]+)([\s\S]*)'
+            left, right = re.fullmatch(pattern, before), re.fullmatch(pattern, after)
+            if not left or not right or left[2] != right[2]:
+                return False
+            former, current = left[1].strip('"'), right[1].strip('"')
+        if not (Path(former).is_absolute() and Path(current).is_absolute()
+                and Path(former).name == Path(current).name == "kitty"
+                and not Path(former).exists() and shutil.which(current)):
+            return False
+    return True
 
 
 def configure(remove=False):
@@ -241,9 +297,12 @@ def configure(remove=False):
     data = user_dir("XDG_DATA_HOME", ".local/share")
     search = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
     roots = [Path(p) for p in search.split(":") if Path(p).is_absolute()]
-    source = next((p / "applications/kitty.desktop" for p in roots
-                   if (p / "applications/kitty.desktop").is_file()), None)
     desktop = data / "applications/kitty.desktop"
+    # XDG_DATA_DIRS can also list the user data root. A managed local copy
+    # cannot serve as its own package original when removing the override.
+    launchers = (root / "applications/kitty.desktop" for root in roots)
+    source = next((entry for entry in launchers
+                   if entry.is_file() and entry.resolve() != desktop.resolve()), None)
     envs = session_files(config)
     previous = previous_session_files(config)
     for path in (desktop, *envs):
@@ -254,23 +313,13 @@ def configure(remove=False):
         # Read all inputs before changing an already working profile.
         owned = [path for path, content in envs.items()
                  if path.is_file() and path.read_text() in (content, previous[path])]
-        original = desktop_text(desktop).splitlines(keepends=True) if desktop.is_file() else []
+        marked = desktop_text(desktop) if desktop.is_file() else ""
+        original = marked.splitlines(keepends=True)
         markers = [line.rstrip("\r\n") + "\n" for line in original]
         if DESKTOP_MARKER in markers:
-            lines = []
-            for index, line in enumerate(original):
-                if markers[index] in (DESKTOP_MARKER, LOCAL_COPY):
-                    continue
-                if (markers[index] == EXEC_MARKER and index + 1 < len(original)
-                        and original[index + 1].startswith("Exec=" + EXEC_PREFIX)):
-                    continue
-                if (index and markers[index - 1] == EXEC_MARKER
-                        and line.startswith("Exec=" + EXEC_PREFIX)):
-                    line = "Exec=" + line[len("Exec=" + EXEC_PREFIX):]
-                lines.append(line)
-            # A legacy global marker cannot prove ownership of each Exec prefix.
-            text = "".join(lines)
-            if LOCAL_COPY not in markers and source and text == desktop_text(source):
+            text = original_launcher(original, markers)
+            package = desktop_text(source) if source and LOCAL_COPY not in markers else None
+            if package is not None and (text == package or moved_package_copy(marked, package)):
                 desktop.unlink()
             else:
                 write(desktop, text, mode=mode)
@@ -284,6 +333,10 @@ def configure(remove=False):
         raise RuntimeError("another input method is selected: " + ", ".join(conflicts))
     local = desktop.is_file()
     text = desktop_text(desktop) if local else desktop_text(source) if source else ""
+    if local and source and DESKTOP_MARKER.strip() in text.splitlines():
+        package = desktop_text(source)
+        if moved_package_copy(text, package):
+            text, local = package, False
     command = kitty_command_plan(home)
     restoring = bool(command and str(command[0].parent) in os.get_exec_path())
     active = launcher_commands(text, restoring_command=restoring)

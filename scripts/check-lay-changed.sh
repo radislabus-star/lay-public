@@ -40,8 +40,20 @@ else
   python3 -m unittest discover -s tests -p test_architecture_canon.py
 fi
 
+installer_checked=false
 finish() {
   if "$release"; then
+    # Another login can replace the installed files between releases even
+    # when this revision has no installer changes. Name each test explicitly.
+    if ! "$installer_checked"; then
+      echo "== XRDP cross-login upgrade and session ownership =="
+      python3 tests/test_update_menu.py \
+        UpdateMenuTests.test_xrdp_new_tag_repairs_only_existing_stale_pair_before_checkout \
+        UpdateMenuTests.test_xrdp_new_tag_stops_if_pair_stays_stale_or_owner_changes_during_repair \
+        UpdateMenuTests.test_xrdp_refresh_is_bounded_to_the_proven_pair_and_checks_reloaded_files \
+        UpdateMenuTests.test_xrdp_refuses_missing_or_ambiguous_live_input \
+        UpdateMenuTests.test_xrdp_new_tag_refuses_unverified_pair_files_and_incomplete_other_login
+    fi
     LAY_AUDIT_50=1 LAY_CHECK_PERFORMANCE=1 scripts/check-lay-full.sh --base "$base"
   fi
   echo "== lay changed check OK =="
@@ -144,6 +156,7 @@ if has_file_matching '(^install\.sh$|^update\.sh$|^uninstall\.sh$|^scripts/(inst
    has_file_matching '(^scripts/compat/lay_xrdp_(install|refresh|xkb)\.py$|^tests/test_(auto_update|update_menu|xrdp_install|public_release_build)\.py$)'; then
   echo "== public install/update/uninstall issue regressions =="
   scripts/test-public-issues.sh
+  installer_checked=true
 fi
 
 if has_file_matching '^scripts/(install-l2-transition-phase-package|install-release-binaries|test-install-l2-transition-phase-package)\.sh$'; then
