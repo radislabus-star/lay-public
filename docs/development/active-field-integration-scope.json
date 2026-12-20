@@ -1,21 +1,17 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "a7f6bd1fdb29f5932e2ffc680f8bc8fe2193a7dd",
+  "base": "22d9fb14e7ec5c44f1e0696ec7baddf4bc3e08a5",
   "components": [
+    "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "install.sh",
-    "scripts/resolve-l2-package.sh",
-    "scripts/compat/lay_l2_repair.py",
-    "scripts/test-install-release-binaries.sh",
-    "tests/test_auto_update.py",
-    "tests/test_l2_productive_repair.py",
-    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2m",
-    "data/l2/LAY-L2-PRODUCTIVE-PARADIGM-v90.p2r",
-    "scripts/compat/lay_xrdp_install.py",
-    "scripts/compat/lay_xrdp_refresh.py",
-    "tests/test_xrdp_install.py"
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/engine/state_groups.rs",
+    "src/bin/lay_ibus_engine/fragment_layout.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-repair-productive-package.json"
+  "decision": "docs/architecture/decisions/2026-12-20-chrome-cursor-word-interior.json"
 }

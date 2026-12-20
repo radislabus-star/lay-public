@@ -3,13 +3,51 @@ use std::time::Instant;
 use zbus::fdo;
 
 use super::composition_commit::ActiveCompositionCommit;
-use super::engine::{LayIbusEngine, WordInputMode, IBUS_INPUT_PURPOSE_TERMINAL};
+use super::engine::{
+    LayIbusEngine, SurroundingTextSnapshot, WordInputMode, IBUS_INPUT_PURPOSE_TERMINAL,
+};
 use super::protocol::{
     has_command_modifier, has_only_control_modifier, KEY_BACKSPACE, KEY_DOWN, KEY_ENTER,
     KEY_KP_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
 };
 
+impl SurroundingTextSnapshot {
+    pub(crate) fn at_preedit_boundary(&self) -> bool {
+        let cursor = self.cursor_pos as usize;
+        let chars = self.text.chars().count();
+        !self.has_selection()
+            && cursor <= chars
+            && (cursor == 0
+                || self
+                    .text
+                    .chars()
+                    .nth(cursor - 1)
+                    .is_some_and(crate::preedit::is_observed_word_boundary))
+            && (cursor == chars
+                || self
+                    .text
+                    .chars()
+                    .nth(cursor)
+                    .is_some_and(crate::preedit::is_observed_word_boundary))
+    }
+}
+
 impl LayIbusEngine {
+    /// This veto applies only to automatic changes. The literal composition
+    /// keeps its identity for display, explicit Tab and manual gestures.
+    pub(super) fn legacy_insertion_blocks_autocorrect(&self) -> bool {
+        self.composition.legacy_word_preedit_active && self.composition.legacy_preedit_joins_word
+    }
+
+    fn finish_legacy_insertion(&mut self, recheck_boundary: bool) {
+        self.retire_legacy_word_preedit_ownership_if_empty();
+        if recheck_boundary && self.composition.buffer.is_empty() {
+            // Space and Tab insert on the left of the caret. Text to its
+            // right may still be part of a word. Never reuse the old verdict.
+            self.composition.preedit_cursor_epoch = Some(self.committed_tail.epoch);
+        }
+    }
+
     /// The managed input owner finishes ordinary user Space before an already
     /// selected boundary action may use the existing client postcondition.
     pub(super) async fn commit_space_boundary_continuation(
@@ -103,6 +141,8 @@ impl LayIbusEngine {
         }
         self.finish_ime_auto_undo_on_input();
         if keyval == KEY_BACKSPACE {
+            let recheck_boundary = self.legacy_insertion_blocks_autocorrect()
+                || self.composition.preedit_cursor_epoch == Some(self.committed_tail.epoch);
             let owned_backspace = self.prepare_owned_preedit_local_backspace();
             self.revoke_managed_word_start_before_client_key();
             self.begin_pending_ime_completion_edit_before_backspace();
@@ -111,12 +151,24 @@ impl LayIbusEngine {
             if handled {
                 self.finish_owned_preedit_local_backspace(owned_backspace);
             }
+            // Backspace can erase the last local letter or reach the client
+            // directly. Its new caret needs a fresh read on the next letter.
+            if recheck_boundary && self.composition.buffer.is_empty() {
+                self.composition.preedit_cursor_epoch = Some(self.committed_tail.epoch);
+            }
             self.trace_key("backspace", keyval, keycode, handled, None);
             return Ok(handled);
         }
         if keyval == KEY_LEFT || keyval == KEY_RIGHT {
             self.revoke_managed_word_start_before_client_key();
             let handled = self.move_composition_cursor(emitter, keyval).await?;
+            if !handled
+                && emitter.is_legacy()
+                && !self.client_context.surrounding_text_supported
+                && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            {
+                self.composition.preedit_cursor_epoch = Some(self.committed_tail.epoch);
+            }
             self.trace_key("cursor", keyval, keycode, handled, None);
             return Ok(handled);
         }
@@ -129,11 +181,12 @@ impl LayIbusEngine {
             return Ok(handled);
         }
         if keyval == KEY_TAB {
+            let insertion = self.legacy_insertion_blocks_autocorrect();
             let handled = self.accept_completion(emitter, true).await?;
             if !handled {
                 self.revoke_managed_word_start_before_client_key();
             }
-            self.retire_legacy_word_preedit_ownership_if_empty();
+            self.finish_legacy_insertion(handled && insertion);
             self.trace_key("tab", keyval, keycode, handled, None);
             return Ok(handled);
         }
@@ -193,6 +246,7 @@ impl LayIbusEngine {
             self.preserve_manual_autocorrection_restoration();
             let space_started = Instant::now();
             if self.composition.legacy_word_preedit_active {
+                let insertion = self.legacy_insertion_blocks_autocorrect();
                 if self.take_manual_toggle_autocorrect_suppression() {
                     super::trace::record(
                         r#"{"kind":"ibus_space_autocorrect","status":"manual_toggle_suppressed"}"#,
@@ -200,7 +254,7 @@ impl LayIbusEngine {
                     self.cancel_precognition_display_generation();
                     self.commit_active_composition(emitter, ActiveCompositionCommit::with_space())
                         .await?;
-                    self.retire_legacy_word_preedit_ownership_if_empty();
+                    self.finish_legacy_insertion(insertion);
                     super::trace::record_space_key_timing(
                         "legacy_preedit_manual_toggle_suppressed",
                         0,
@@ -217,7 +271,11 @@ impl LayIbusEngine {
                     );
                     return Ok(true);
                 }
-                let frame = self.capture_space_autocorrect_frame_identity();
+                let frame = if insertion {
+                    None
+                } else {
+                    self.capture_space_autocorrect_frame_identity()
+                };
                 let lookup = frame
                     .as_ref()
                     .map(|identity| self.take_space_autocorrect_lease(identity));
@@ -237,7 +295,7 @@ impl LayIbusEngine {
                 if !autocorrected {
                     self.commit_active_composition(emitter, ActiveCompositionCommit::with_space())
                         .await?;
-                    self.retire_legacy_word_preedit_ownership_if_empty();
+                    self.finish_legacy_insertion(insertion);
                 }
                 self.trace_key(
                     if autocorrected {
@@ -498,6 +556,10 @@ impl LayIbusEngine {
                 return Ok(false);
             }
             if self.should_start_legacy_word_preedit(emitter, mode, ch) {
+                self.composition.legacy_preedit_joins_word =
+                    self.composition.preedit_cursor_epoch.take() == Some(self.committed_tail.epoch)
+                        && !self.client_context.surrounding_text_supported
+                        && self.kde_cursor_joins_word().await;
                 self.composition.legacy_preedit_start_boundary =
                     self.capture_legacy_preedit_start_boundary();
                 // This word has not entered the widget. Retire any projected
@@ -628,24 +690,7 @@ impl LayIbusEngine {
                 .client_context
                 .surrounding_text_snapshot
                 .as_ref()
-                .is_some_and(|snapshot| {
-                    let cursor = snapshot.cursor_pos as usize;
-                    let chars = snapshot.text.chars().count();
-                    !snapshot.has_selection()
-                        && cursor <= chars
-                        && (cursor == 0
-                            || snapshot
-                                .text
-                                .chars()
-                                .nth(cursor - 1)
-                                .is_some_and(crate::preedit::is_observed_word_boundary))
-                        && (cursor == chars
-                            || snapshot
-                                .text
-                                .chars()
-                                .nth(cursor)
-                                .is_some_and(crate::preedit::is_observed_word_boundary))
-                });
+                .is_some_and(SurroundingTextSnapshot::at_preedit_boundary);
         // Stock IBus clients may advertise SurroundingText even when their
         // widget never supplies it. Newly consumed letters may enter the same
         // literal preedit while admission is pending. Ready preserves it only

@@ -70,6 +70,11 @@ pub(crate) struct CompositionState {
     /// The unfinished word is owned as legacy IBus preedit, so its boundary
     /// may commit a verified replacement without editing application text.
     pub(crate) legacy_word_preedit_active: bool,
+    /// Single-use prompt to check the client after a passive horizontal move.
+    /// A new tail epoch invalidates it. No client text is retained.
+    pub(crate) preedit_cursor_epoch: Option<u64>,
+    /// Negative evidence only, replaced on each legacy preedit start.
+    pub(crate) legacy_preedit_joins_word: bool,
     /// Already-consumed literal input, bound to its still-pending acquisition
     /// and local focus serial. This is preservation evidence, not edit authority.
     pub(crate) pending_activation_preedit: Option<PendingActivationLiteralInput>,

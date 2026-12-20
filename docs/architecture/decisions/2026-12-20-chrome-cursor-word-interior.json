@@ -1,0 +1,52 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "22d9fb14e7ec5c44f1e0696ec7baddf4bc3e08a5",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-chrome-cursor-word-interior.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/engine/state_groups.rs",
+    "src/bin/lay_ibus_engine/fragment_layout.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json"
+  ],
+  "reason": "TD-261 C on 22d9fb14. Isolated Plasma X11 Chrome, SPC01. The old branch at 34a87b2f has identical input sources. Its 10-case original result was Chrome 5/10, Firefox 10/10. In test|ing after horizontal navigation the owned preedit proves exactly the typed rfr, not that those letters form an independent word. The actual field contains adjacent letters. On Space the resulting unwanted testкак ing is visible. The same issue can occur on a fragment before Space. Variant A exceeded the default stack. B fixed the basic ten but took away the display identity used by connected preedit and lost the navigation epoch at an unhandled Backspace. Prior five-case repeat rprior261 was 3 PASS and 2 FAIL. The repeat rpost261 with B was 2 PASS, 2 FAIL, 1 BLOCKED. The blocked row failed to obtain the z suggestion for Tab. Reanalysis of both saved receipts is diagnostic only.",
+  "decision": "Retain B's boxed, bounded, read-only observer after passive navigation. Preserve the epoch for a client Backspace on that exact lineage, and reacquire on the next legacy word after local erasure. Only deny automatic actions at the Space application and fragment letter gates. No veto in preedit.rs or frames also used for display, Tab and explicit gestures. Treat all missing or rejected observations as unknown. Selection and oversized-text errors precede revalidation of the window and cannot supply negative evidence. No new authority, snapshot, writer, retry, timing budget or layout setting. Existing backend dispatch, active owner, observation identity, regular typing, held Shift, focus, hints, Tab, manual toggles, layout, verifier and executor stay in place. Shared integration is limited to the four declared engine source files and test, effective only on the KDE observer's negative evidence. Restore the exact 22d9fb14 code and bindings on rejection. No live install or publication. After a confirmed insertion recheck the next word after literal Space or successful Tab. Do not carry the verdict across words.",
+  "alternatives": [
+    "Block every UnknownStart. This also suppresses valid first words and genuine positions after a separator.",
+    "Read every key or install a full native document. Both increase latency and the latter changes delivery and observer lifetime for opaque clients.",
+    "Handle only the commit on Space. The second failing case has already changed before Space."
+  ],
+  "verification": "Start with isolated active-word, explicit regression controls including the previous stack abort, test inventory and scope. Check Space, live fragment, held ownership and Tab, negative selection and text boundaries. Reuse 261-rchrome (5), 261-bchrome and 261-bfirefox (10 each) plus unaffected GNOME controls. Include Backspace and a true boundary. Follow dependencies for native gesture checks. Keep release and physical evidence separate. Stop changing this mechanism if it fails its controls and preserve all results. Include four repeat rows before ing, a true end, lost focus and the existing native document size and selection rejection tests.",
+  "not_tested": "Pending at preflight. No release or live-input acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td261c-nMA1ZWai",
+    "prior": "/home/ubu/.cache/lay/development/td261return-20261220-68JZez3w/evidence",
+    "worker": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/task-td264-20261220-VRnc5sZC/td261c-nMA1ZWai"
+  },
+  "consequences": "A negative observation only withholds automatic layout and spelling frame preparation and execution. Candidate retention, scores, L1–L4 packages and reloads remain untouched. No new cache, model, input path, telemetry text or learning signal. Existing literal learning remains a risk to check. Process only a fresh cursor epoch and one short-lived immutable Text read under the existing 80 ms deadline, with the original KWin, app, privacy, field, admission and tail checks. Adds two scalar fields and a bounded future only for the first relevant key. No full-field copy retained. No work on normal analysis hot paths beyond a scalar check. A missed, timed out or ineligible read supplies no new evidence; legacy behavior remains unverified there. A stale alarm could suppress valid corrections, so test fresh fields, fresh words and boundaries separately. If a valid control regresses, restore these paths together, preserve receipts and reopen. Remove the local negative flag if authoritative pre-typing IBus context becomes available for this path.",
+  "rollback": "Reject this candidate as a unit without touching prior commits or installations. Preserve diagnostic and source receipts."
+}

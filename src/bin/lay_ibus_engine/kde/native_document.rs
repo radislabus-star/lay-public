@@ -849,6 +849,33 @@ impl LayIbusEngine {
         })
     }
 
+    /// Chrome can turn off surrounding callbacks while the caret moves.
+    /// Inspect its actual neighbors once, before the first letter. Never
+    /// install this observation or use it to authorize an edit.
+    pub(crate) fn kde_cursor_joins_word(&self) -> impl Future<Output = bool> + '_ {
+        // Keep the native read out of the enclosing key handler's stack frame.
+        Box::pin(async move {
+            let start = Instant::now();
+            let observed = self
+                .read_native_document_until(start + OBSERVATION_BUDGET, bus::DocumentRead::Text)
+                .await;
+            // Early size and selection failures do not revalidate the
+            // focused field. Only a fully verified observation can veto.
+            let joins = observed
+                .as_ref()
+                .is_ok_and(|document| !document.snapshot.at_preedit_boundary());
+            if crate::trace::enabled() && !self.content_is_sensitive() {
+                crate::trace::record(format!(
+                    r#"{{"kind":"ibus_native_document","stage":"cursor_word_boundary","ok":{},"elapsed_us":{},"reason":"{}","joins_word":{joins}}}"#,
+                    observed.is_ok(),
+                    start.elapsed().as_micros(),
+                    observed.err().unwrap_or("actual_document"),
+                ));
+            }
+            joins
+        })
+    }
+
     async fn read_native_document_until(
         &self,
         deadline: Instant,

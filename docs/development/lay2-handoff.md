@@ -1,3 +1,11 @@
+## 2026-12-20 · TD-261 C · Вставка внутри слова
+Branch codex/lay-model-repair-20261220 base 22d9fb14 in /home/ubu/projects/lay-model-repair-176-20261220
+
+При подтверждённой вставке в слово автоматическая замена не применяется. Подсказка, Tab и прямое управление сохранены.
+Mini, отдельная сборка 863e87fb. 3 728/3 728 заново. Plasma X11, вставки 29/29. GNOME 10/10 по тексту и контрольной букве. Жесты Plasma 239/240 и один BLOCKED по TD-269, дополнительно 25/25. [Границы проверки](td121-core-experiments.md#td-261-c--qualification-on-mini).
+Доказательства /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td261c-nMA1ZWai. Искать исходные отказы в validation.md. Не брать вариант B из старой ветки.
+TD-267 и TD-268 воспроизведены. TD-270 отдельно от оформления. 25/40 последовательностей, принятие Tab 10/10. Снимки в /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS. Дальше TD-262, затем TD-243. Стабильная версия остаётся 1.0.175. Рабочие программы не заменяли.
+
 ## 2026-12-20 · TD-266 · Автовосстановление модели при обновлении
 Branch codex/lay-model-repair-20261220 base a7f6bd1f in /home/ubu/projects/lay-model-repair-176-20261220
 

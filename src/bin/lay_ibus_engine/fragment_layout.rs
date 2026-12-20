@@ -266,6 +266,7 @@ impl LayIbusEngine {
         self.config.fragment_layout_autoflip
             && self.config.auto_switch_layout
             && letter.is_alphabetic()
+            && !self.legacy_insertion_blocks_autocorrect()
             && self.content_allows_text_assistance()
             && self.committed_tail.autocorrect_suppression.is_none()
             && !self.layout_gesture.pending_manual_toggle
@@ -438,6 +439,13 @@ mod tests {
 
     #[test]
     fn fragment_request_reuses_verified_commit_in_both_desktops_and_directions() {
+        let mut inserted = composing("kde", true, "ghbdtn", false);
+        inserted.composition.legacy_word_preedit_active = true;
+        assert!(inserted.fragment_layout_letter_request('n').is_some());
+        inserted.composition.legacy_preedit_joins_word = true;
+        assert!(inserted.fragment_layout_letter_request('n').is_none());
+        assert_eq!(inserted.composition.buffer, "ghbdtn");
+
         for backend in ["gnome", "kde"] {
             for (input, expected, is_ru) in [("ghbdtn", "привет", false), ("руддщ", "hello", true)]
             {

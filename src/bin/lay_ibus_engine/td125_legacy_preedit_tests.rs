@@ -58,6 +58,134 @@ fn observed_literal_prefix_keeps_desktop_presentation_isolated() {
     }
 }
 
+#[test]
+fn cursor_insertions_need_word_boundaries_for_automatic_frames() {
+    for (text, cursor, anchor, boundary) in [
+        ("", 0, 0, true),
+        ("testing ", 4, 4, false),
+        ("testing ", 7, 7, false),
+        ("testing ", 8, 8, true),
+        (" дом", 1, 1, false),
+        ("дом  текст", 4, 4, true),
+        ("дом  текст", 4, 5, false),
+        ("дом ", 5, 5, false),
+    ] {
+        let snapshot = SurroundingTextSnapshot::new(text.into(), cursor, anchor);
+        assert_eq!(snapshot.at_preedit_boundary(), boundary, "{snapshot:?}");
+    }
+
+    lay::exact_layout_authority::warm_up_exact_layout_authority_for_ibus()
+        .expect("warm exact-layout authority");
+    for (backend, cursor, expected) in
+        [("kde", 4, "rfr "), ("kde", 8, "как "), ("gnome", 8, "как ")]
+    {
+        let mut engine = legacy_engine(
+            &format!("/td261/cursor/{backend}/{cursor}"),
+            IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS,
+        );
+        engine.config.layout_backend = backend.into();
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let probes_cursor = backend == "kde";
+        assert!(!press(&mut engine, &mut output, KEY_LEFT));
+        let moved_epoch = engine.committed_tail.epoch;
+        assert_eq!(
+            engine.composition.preedit_cursor_epoch,
+            probes_cursor.then_some(moved_epoch)
+        );
+        assert!(!press(&mut engine, &mut output, KEY_BACKSPACE));
+        assert_ne!(engine.committed_tail.epoch, moved_epoch);
+        assert_eq!(
+            engine.composition.preedit_cursor_epoch,
+            probes_cursor.then_some(engine.committed_tail.epoch)
+        );
+        assert!(press(&mut engine, &mut output, 'r' as u32));
+        assert!(engine.composition.preedit_cursor_epoch.is_none());
+        assert!(!engine.legacy_insertion_blocks_autocorrect());
+
+        // The disconnected adapter cannot perform the browser read. Supply
+        // only its boundary result for the caret after the client Backspace.
+        let snapshot = SurroundingTextSnapshot::new("testing ".into(), cursor, cursor);
+        let joins_word = probes_cursor && !snapshot.at_preedit_boundary();
+        engine.composition.legacy_preedit_joins_word = joins_word;
+        if joins_word {
+            let before_erase = engine.committed_tail.epoch;
+            assert!(press(&mut engine, &mut output, KEY_BACKSPACE));
+            assert!(engine.composition.buffer.is_empty());
+            assert_ne!(engine.committed_tail.epoch, before_erase);
+            assert_eq!(
+                engine.composition.preedit_cursor_epoch,
+                Some(engine.committed_tail.epoch)
+            );
+            assert!(press(&mut engine, &mut output, 'r' as u32));
+            assert!(engine.composition.preedit_cursor_epoch.is_none());
+            assert!(!engine.legacy_insertion_blocks_autocorrect());
+            engine.composition.legacy_preedit_joins_word = joins_word;
+        }
+        for ch in "fr".chars() {
+            assert!(press(&mut engine, &mut output, ch as u32));
+        }
+        assert!(output.committed_texts.is_empty());
+        assert!(engine.exact_owned_legacy_preedit_is_current());
+        assert_eq!(engine.legacy_insertion_blocks_autocorrect(), joins_word);
+        let identity = engine
+            .capture_space_autocorrect_frame_identity()
+            .expect("owned insertion retains its frame for display");
+        assert!(engine.precognition_identity_matches(&identity));
+        install_exact_lease(&identity, &engine.config);
+
+        assert!(press(&mut engine, &mut output, KEY_SPACE));
+        assert_eq!(output.committed_texts, [expected]);
+        assert!(output.surrounding_deletes.is_empty());
+        assert!(engine.composition.buffer.is_empty());
+        assert_eq!(
+            engine.composition.preedit_cursor_epoch,
+            joins_word.then_some(engine.committed_tail.epoch)
+        );
+        assert!(press(&mut engine, &mut output, 'z' as u32));
+        assert!(engine.composition.preedit_cursor_epoch.is_none());
+        assert_eq!(engine.composition.buffer, "z");
+        assert!(!engine.legacy_insertion_blocks_autocorrect());
+        assert!(engine.capture_space_autocorrect_frame_identity().is_some());
+    }
+
+    let mut engine = legacy_engine("/td261/fragment", IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS);
+    engine.config.layout_backend = "kde".into();
+    engine.config.fragment_layout_autoflip = true;
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    for ch in "ghbdtn".chars() {
+        assert!(press(&mut engine, &mut output, ch as u32));
+    }
+    engine.composition.legacy_preedit_joins_word = true;
+    assert!(engine.capture_fragment_layout_frame().is_some());
+    assert!(lay::layout_fragments::on_letter("ghbdtn", 'n', false).is_some());
+    zbus::block_on(
+        engine.consider_fragment_layout_letter(&mut EngineOutput::test(&mut output), 'n'),
+    );
+    assert_eq!(engine.composition.buffer, "ghbdtn");
+    assert!(output.committed_texts.is_empty());
+    assert!(!engine.layout_gesture.layout_is_ru);
+
+    // An explicitly selected append candidate can still be accepted.
+    engine.composition.preedit_candidates = vec!["o".into()];
+    engine.composition.preedit_replacement_targets = vec![None];
+    engine.composition.preedit_candidate_index = 0;
+    engine.composition.preedit_display_only_pending = false;
+    assert!(press(&mut engine, &mut output, KEY_TAB));
+    assert_eq!(output.committed_texts, ["ghbdtno "]);
+    assert_eq!(
+        engine.composition.preedit_cursor_epoch,
+        Some(engine.committed_tail.epoch)
+    );
+    assert!(output.surrounding_deletes.is_empty());
+    assert!(engine.composition.buffer.is_empty());
+}
+
 fn legacy_engine(path: &str, caps: u32) -> LayIbusEngine {
     let mut engine = LayIbusEngine::new(
         path.to_string(),
