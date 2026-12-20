@@ -190,6 +190,7 @@ def main():
     usage.add_argument("ledger", type=Path)
     usage.add_argument("main", type=Path)
     usage.add_argument("--review", action="append", default=[], metavar="TD-N=FILE")
+    usage.add_argument("--implementation", action="append", default=[], metavar="TD-N=FILE")
     args = parser.parse_args()
     if args.action == "review":
         result = review(args.base, args.tip, args.patch)
@@ -216,7 +217,7 @@ def main():
                       head=revision("HEAD"))
     elif args.action == "usage":
         from lay_usage import aggregate
-        result = aggregate(args.ledger, args.main, args.review)
+        result = aggregate(args.ledger, args.main, args.review, implementations=args.implementation)
     else:
         result = resume(args.compare, args.all)
     if result is not None:

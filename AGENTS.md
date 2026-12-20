@@ -130,6 +130,17 @@
   client-verification requirements. Source evidence is not live acceptance.
   Historical Harness2 reports remain evidence only, never a required next step.
 
+## Lay task ownership — 2026-12-20
+
+Follow [task roles and context](DEVELOPMENT.md#task-roles-and-context) for
+every TD. Astra 6.3 Max owns decisions, risky input work and acceptance.
+Use Sol 6.2 Max for bounded implementation and a separate Astra 6.3 Max
+for review. Start both without inherited chat history. Pass the TD, exact
+scope, contract and proof paths. No model trials or duplicate implementations.
+Track the main, implementation and review counters locally, including cache.
+Keep results compact and apply lessons to the next TD. Preserve mandatory
+verification, scope boundaries and the single remote execution lease.
+
 ## Automated checks and compact evidence
 
 - Start a resumed task with `python3 -B scripts/lay-work.py resume`, then

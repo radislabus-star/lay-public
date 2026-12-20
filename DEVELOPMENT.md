@@ -63,7 +63,7 @@ evidence. Read `reuse_changes` and `reuse_reason` before repeating work.
 For a pure history note in a real worker Git checkout use
 `scripts/check-lay-changed.sh --compact`. It can skip Rust entirely.
 
-For optional local counters, create a private JSONL ledger outside Git.
+For each TD series, create a private JSONL ledger outside Git when local counters are available.
 Append a mark at each boundary, including the final one.
 
 ```bash
@@ -76,13 +76,97 @@ python3 -B scripts/lay-work.py mark pause >>"$marks"
 python3 -B scripts/lay-work.py mark TD-218 >>"$marks"
 # ... review, fix and verify ...
 python3 -B scripts/lay-work.py mark end >>"$marks"
-python3 -B scripts/lay-work.py usage "$marks" "$MAIN_ROLLOUT" --review "TD-218=$REVIEW_ROLLOUT"
+python3 -B scripts/lay-work.py usage "$marks" "$MAIN_ROLLOUT" \
+  --implementation "TD-218=$IMPLEMENTATION_ROLLOUT" \
+  --review "TD-218=$REVIEW_ROLLOUT"
 ```
 
+Supply only roles used. Repeat their flags for separate workers.
 Keep the main and verified child logs local. The interval includes its right
-endpoint. Pauses are unassigned. Report each review separately with its finding,
+endpoint. Main-session pauses are unassigned. Each verified child keeps its
+explicit TD label across the entire measurement window, including those
+pauses. Use each child for its assigned scope only.
+Report each review separately with its finding,
 fix and test. A rework interval inside the main session is already included.
 Keep missing counters unknown, and retain only the aggregate report.
+
+## Task roles and context
+
+Apply this workflow to current and future TDs. Skip comparative model trials
+and retrospective reimplementation. Use one implementation per change.
+
+- GPT-6.3 Astra Max decides the cause, architecture, allowed files and
+  acceptance. It owns changes to input authority, Double Shift, Tab, Space,
+  IBus, GNOME/KDE integration, concurrency, final acceptance and releases.
+- Give GPT-6.2 Sol Max a bounded implementation, regression tests or developer
+  tooling when the contract is clear. Use Sol High for simple scripts. Prefer
+  a deterministic local command for counts and log filtering. If a separate
+  summary needs a model, GPT-6 Luna High may use sanitized extracts only.
+- An independent GPT-6.3 Astra Max reviews the actual diff against the contract
+  and tests. The author cannot sign off their own change. Respect available
+  tools and session permissions. If a role is unavailable, state the gap and
+  keep the existing acceptance requirements. Never bill a substitute as the
+  requested model.
+
+### Keep the task small
+
+Start the implementer and reviewer without inherited history (`fork_turns=none`).
+Supply the checkout, TD, baseline, first mismatch, permitted files, invariants,
+negative control, acceptance criteria and relevant evidence paths. Assign one
+owner per connected change. Do not copy the whole conversation, private logs
+or another agent's analysis. Request only the changed paths, findings, proof
+and unresolved points. Give the reviewer the requirements and diff, without
+the author's proposed verdict.
+
+Use `resume`, `task`, `next` and `review` above. Reopen earlier code only for
+changed bytes or a specific unresolved question. Batch independent reads.
+For a long command wait for completion or a meaningful milestone. Return the
+first failure, changed counts and log path. Keep full logs on disk. Inspect
+generated files by hash, scope and generator verification, expanding the
+diff when a mismatch requires it. On pause save a resume snapshot and the
+last accepted state, rejected hypotheses, next discriminating check and
+evidence. Resume from that record and the latest user request.
+
+### Order of work
+
+1. Record the complaint class and affected dependency tree. Verify the
+   original failure, a second case, and a neighboring control. For affected
+   input start with isolated `active-word`. Precheck affected test inventory,
+   registration, version and changed modules before a long run.
+2. Seek independent review after focused checks, before expensive verification.
+   For protected paths that require prior affected coverage, use an early
+   design or risk review and retain the mandatory formal review in its required
+   order. Respect the two-pass limit. Fix the cause before repeating a gate.
+3. Group independent checks on the Mini. Keep the existing guard, worker
+   lease and serial timing controls. Inspect `reuse_reason` and save
+   `reuse_changes` for each repeat, including changed targets and shared paths.
+   Use `--since-pass` where applicable. Missing evidence stays unknown.
+4. Run all required affected checks and actual clients before acceptance.
+   Reuse a prepared window only after validating identity, focus, layout,
+   selection, text, caret and isolation. Capture setup, focus, gesture and
+   observation times separately where available. Record unmeasured stages.
+   Keep mandatory release gates and verify the installed runtime separately.
+5. On each TD record the decision, failed attempts, rework and remaining
+   coverage. Apply the smallest supported process improvement to the next
+   TD. Never count a tooling change as a product fix.
+
+### Cost per accepted change
+
+Use the private ledger above. Keep implementation, review and main counts
+separate. Record the actual model and effort alongside the aggregates for
+each role. Separate periods when models change. Count uncached input,
+cached input, output, compactions and calls. Keep release overhead separate.
+A shared interval has one combined label. Do not charge it once per TD.
+For each model multiply the three counts by their respective current rates
+and sum across roles, including rejected work and retries. Divide the total
+by accepted independent fixes in the same class. If pricing, roles or
+coverage are incomplete, report observed counters and the gap. A credit
+estimate does not measure remaining subscription allowance.
+
+Compare first-pass acceptance, reopened defects, repeated reads and costly
+reruns for similar changes. A 20% saving is a target, never a pass condition.
+Return a class to Astra if quality repeatedly declines. Do not reduce test
+coverage, fabricate a baseline or start duplicate implementations to measure it.
 
 ## Mandatory field-isolation preflight and completion check
 

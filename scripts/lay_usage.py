@@ -38,16 +38,19 @@ def counters():
     return dict(calls=0, new_input=0, cached_input=0, output=0, compactions=0)
 
 
-def aggregate(ledger, main, reviews=()):
+def aggregate(ledger, main, reviews=(), *, implementations=()):
     """Use (start, end] for each event. Deduplicate across roles before summing."""
     times, tasks = intervals(ledger)
     totals, seen, threads = counters(), {}, set()
     rows, warnings = {}, set()
     observed_main = set()
     parent = None
-    for role, assigned, path in [("main", None, main), *(
-            ("review", label(name), Path(file)) for name, file in
-            (arg.split("=", 1) for arg in reviews))]:
+    sources = [("main", None, main)]
+    for role, args in (("review", reviews), ("implementation", implementations)):
+        for arg in args:
+            name, file = arg.split("=", 1)
+            sources.append((role, label(name), Path(file)))
+    for role, assigned, path in sources:
         tag = role + ("/" + assigned if assigned else "")
         if not path.is_file():
             warnings.add(tag + "/missing_source")

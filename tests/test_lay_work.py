@@ -54,6 +54,45 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(data["rows"]["review/TD-8"]["calls"], 1)
         self.assertNotIn("other", json.dumps(data))
 
+    def test_usage_cli_reports_implementation_and_review(self):
+        second = self.agent.with_name("second")
+        reviewer = self.agent.with_name("reviewer")
+        self.write(self.main, "root", None, [(1, "a"), (3, "b")])
+        self.write(self.agent, "worker", "root", [(0, "x"), (2, "c"), (3, ""), (4, "z")])
+        self.write(second, "second", "root", [(3, "d")])
+        self.write(reviewer, "reviewer", "root", [(1, "e")])
+        command = [sys.executable, "-B", work.__file__, "usage", str(self.ledger),
+                   str(self.main), "--implementation", f"TD-8={self.agent}"]
+        one_call = dict(calls=1, new_input=3, cached_input=10, output=2, compactions=0)
+        single = json.loads(subprocess.check_output(command))
+        self.assertTrue(single["complete"])
+        self.assertEqual(single["rows"], {
+            "main/TD-8": one_call, "main/TD-9+TD-10": one_call,
+            "implementation/TD-8": dict(one_call, compactions=1),
+        })
+        data = json.loads(subprocess.check_output([
+            *command, "--implementation", f"TD-9={second}", "--review", f"TD-8={reviewer}",
+        ]))
+        self.assertTrue(data["complete"])
+        self.assertEqual(data["rows"], {
+            **single["rows"], "implementation/TD-9": one_call, "review/TD-8": one_call,
+        })
+        self.assertEqual(data["total"], dict(calls=5, new_input=15, cached_input=50,
+                                             output=10, compactions=1))
+
+    def test_implementation_excludes_duplicate_role_and_foreign_parent(self):
+        foreign = self.agent.with_name("foreign")
+        self.write(self.main, "root", None, [(1, "a"), (3, "b")])
+        self.write(self.agent, "worker", "root", [(1, "c")])
+        self.write(foreign, "foreign", "unrelated", [(1, "d")])
+        data = aggregate(self.ledger, self.main, [f"TD-8={self.agent}"],
+                         implementations=[f"TD-8={self.agent}", f"TD-9={foreign}"])
+        self.assertFalse(data["complete"])
+        self.assertEqual(data["total"]["calls"], 3)
+        self.assertEqual(set(data["rows"]), {"main/TD-8", "main/TD-9+TD-10", "review/TD-8"})
+        self.assertEqual(data["warnings"], ["implementation/TD-8/duplicate_source",
+                                           "implementation/TD-9/unverified_parent"])
+
     def test_missing_counters_unknown_and_unrelated_reviews_excluded(self):
         self.write(self.main, "root", None, [(1, "")])
         self.write(self.agent, "other", "unknown", [(1, "d")])

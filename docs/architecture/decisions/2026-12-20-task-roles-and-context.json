@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "34a87b2f593c2a1f835b73f163e0f9ba9bf34689",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "AGENTS.md",
+    "DEVELOPMENT.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "scripts/lay-work.py",
+    "scripts/lay_usage.py",
+    "tests/test_lay_work.py"
+  ],
+  "reason": "TD-264. The previous developer command labels every child as review. Attributing implementation to review misstates the cost of verification. The user requested immediate role separation without model trials.",
+  "decision": "Follow the bounded task roles in DEVELOPMENT.md. Keep implementation and review in fresh contexts with a shared scope and distinct accounting. Extend the existing local aggregate under the same evidence checks. Keep release and native verification unchanged.",
+  "alternatives": "Treating all child sessions as reviewers loses attribution. Separate sums could count the same response twice. Do not copy raw histories or introduce global Codex configuration.",
+  "verification": "The old tool failed the two new role cases on Mini. With the new option 13/13 focused tests passed. Check the independent review, canonical change record and affected development gate on the isolated worker.",
+  "not_tested": "No model comparison, speedup, measured savings, runtime input behavior or installation is claimed. No change to authority or desktop services.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC"
+  }
+}
