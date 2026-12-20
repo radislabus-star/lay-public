@@ -2185,11 +2185,11 @@ fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
 }
 
 impl LayIbusEngine {
-    pub(crate) fn stage_test_firefox_pair(&mut self, record: crate::protocol::PendingImeAutoUndo) {
+    pub(crate) fn pin_test_firefox_pair(
+        &self,
+    ) -> Option<Box<crate::kde::correction_return::FirefoxReturn>> {
         let (_, binding) = observed_native_engine();
-        self.stage_kde_return_with_origin(record, |engine, _| {
-            engine.pin_firefox_return(binding.identity)
-        });
+        self.pin_firefox_return(binding.identity)
     }
 }
 
@@ -2318,6 +2318,20 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             );
         } else if valid {
             let returned = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+            assert!(e
+                .checked_pair_return_origin(&returned, |_, _| None)
+                .unwrap()
+                .is_none());
+            assert!(e
+                .checked_pair_return_origin(&returned, |e, _| e
+                    .pin_firefox_return(identity.clone()))
+                .unwrap()
+                .is_some());
+            let mut other = identity.clone();
+            other.field = "/adjacent".try_into().unwrap();
+            assert!(e
+                .checked_pair_return_origin(&returned, |e, _| e.pin_firefox_return(other))
+                .is_err());
             assert_eq!(
                 zbus::block_on(e.undo_last_ime_autocorrect(&mut emitter)).unwrap(),
                 Some(true)
@@ -2631,7 +2645,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 expected.clone(),
             );
             assert!(e.defers_chrome_spelling_rejection(&record));
-            e.stage_kde_correction_return(record);
+            e.stage_kde_correction_return(record, None);
             if case == "literal" {
                 assert!(e.pending_closed_manual_return());
                 // A transient native read can keep the binding for a later
@@ -2774,7 +2788,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                     None,
                     snapshot.clone(),
                 );
-                e.stage_kde_correction_return(repeat);
+                e.stage_kde_correction_return(repeat, None);
                 assert!(e.install_native_document(Observation {
                     binding: binding.for_result(&e),
                     snapshot

@@ -626,10 +626,55 @@ impl LayIbusEngine {
             }
     }
 
+    /// AT-SPI can yield to the observer. Check edit authority on both sides
+    /// of the read, including a FocusOut waiting for its transfer callback.
+    pub(crate) fn checked_pair_return_origin(
+        &self,
+        record: &PendingImeAutoUndo,
+        read: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+    ) -> zbus::fdo::Result<Option<Box<FirefoxReturn>>> {
+        let changed = || zbus::fdo::Error::Failed("Firefox correction field changed".into());
+        let token = self.context_token.as_ref().ok_or_else(changed)?;
+        let admission = self.context_admission.as_ref().ok_or_else(changed)?;
+        if !admission.revalidate_bridge(token) {
+            return Err(changed());
+        }
+        let pin = read(self, record);
+        if !admission.revalidate_bridge(token)
+            || pin.as_ref().is_some_and(|p| {
+                &p.token != token
+                    || p.layout != self.layout_gesture.layout_generation
+                    || record.kde_repeat.as_ref().is_some_and(|r| {
+                        r.firefox_origin_at_current_revision(self)
+                            .is_none_or(|old| old.field != p.field)
+                    })
+            })
+        {
+            return Err(changed());
+        }
+        Ok(pin)
+    }
+
     /// Preserve the first correction's expiry across every turn. Document
     /// clients still need a separate exact post-edit observation.
-    pub(crate) fn stage_kde_correction_return(&mut self, record: PendingImeAutoUndo) {
-        self.stage_kde_return_with_origin(record, Self::firefox_spelling_origin);
+    pub(crate) fn stage_kde_correction_return(
+        &mut self,
+        record: PendingImeAutoUndo,
+        pair_origin: Option<Box<FirefoxReturn>>,
+    ) {
+        self.stage_kde_return_with_origin(record, |engine, record| {
+            if record.boundary_forward_action.is_none() {
+                return engine.firefox_spelling_origin(record);
+            }
+            // The observer can already have received the Reset generated
+            // by our edit. Stage only the exact old field. The callback
+            // must still match that activation and the client must report
+            // the complete replacement before another gesture is allowed.
+            pair_origin.filter(|pin| {
+                engine.context_token.as_ref() == Some(&pin.token)
+                    && engine.layout_gesture.layout_generation == pin.layout
+            })
+        });
     }
 
     pub(crate) fn stage_kde_return_with_origin(

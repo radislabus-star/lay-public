@@ -1,0 +1,42 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "1aec871e69a47757b1e113d3539ef87389a59867",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-firefox-pair-reset-in-flight.json",
+    "docs/architecture/runtime-stabilization-2026-09-26.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs"
+  ],
+  "reason": "TD-249. Mini Plasma XRDP, Firefox text. In td224-cycle-c248 row 2 the third undo of a moved boundary failed. The IBus observer saw Reset after dispatch and before restored_exact_original. The callback was handled after staging. No pair reset was bound. Verify if the earlier revocation invalidates the late field identification even though the same dispatched pair receives its exact result. Compare the public baseline and the local TD-248 fix.",
+  "decision": "Only the existing verified KDE Firefox two-word correction may pin the current Firefox field before the existing mutation. Keep the same observer, owner, lease, epoch, sealed forward action, matching Reset and complete actual result. No text executor, gate, timeout, model, Chrome, GNOME, installation, service or active desktop change. Roll back by reverting this pin and its tests if disproved.",
+  "alternatives": [
+    "Broadening the edit range would put surrounding user text at risk.",
+    "A second detector or an unconditional replay would lose the existing gesture and owner checks."
+  ],
+  "verification": "Use a private Reset callback between observation and staging, a double Reset, missing field, selection and changed lease. Confirm text and layout through all three gestures with and without a preceding word on the private worker. Record unrelated outcomes separately.",
+  "not_tested": "No installation, user desktop, publication or claim of physical acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td249-20261220-m0n6DlgC"
+  }
+}

@@ -1667,7 +1667,7 @@ fn kde_projected_space_requires_exact_current_observed_word_and_inverse() {
                     None,
                     requested,
                 );
-                e.stage_kde_correction_return(undo);
+                e.stage_kde_correction_return(undo, None);
                 let mut events = crate::output::TestEngineOutput {
                     legacy_transport: true,
                     ..Default::default()
@@ -2578,6 +2578,14 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
         "prefix_empty_sentinel",
         "manual_prefix",
         "manual_prefix_twice",
+        "manual_early",
+        "manual_early_prefix",
+        "manual_early_prefix_twice",
+        "manual_early_prefix_lost",
+        "manual_early_prefix_layout",
+        "manual_early_prefix_no_pin",
+        "manual_read_reset",
+        "manual_read_blur",
         "other_prefix",
         "partial_prefix",
         "no_reset",
@@ -2621,6 +2629,30 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
             e.remember_pending_ime_boundary_undo(forward.clone());
             if variant.starts_with("manual_") {
                 let record = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
+                if variant.starts_with("manual_read_") {
+                    let before = e.committed_tail.buffer.clone();
+                    let event = if variant.ends_with("_blur") {
+                        "FocusOut"
+                    } else {
+                        "Reset"
+                    };
+                    let rejected = e.checked_pair_return_origin(&record, |engine, _| {
+                        let token = engine.live_context_token().unwrap();
+                        let admission = engine.context_admission.as_ref().unwrap();
+                        assert!(admission.revalidate_bridge(&token));
+                        zbus::block_on(receive(&mut h, 177006, event));
+                        // FocusOut opens a transfer ticket. The previous token
+                        // survives for handoff, but may no longer authorize edits.
+                        assert_eq!(engine.live_context_token().is_some(), event == "FocusOut");
+                        assert!(!admission.revalidate_bridge(&token));
+                        None
+                    });
+                    assert!(rejected.is_err(), "{variant}");
+                    assert_eq!(e.committed_tail.buffer, before);
+                    cycle09_assert_no_local_text_effect(&mut h).await;
+                    return;
+                }
+                let mut pin = e.pin_test_firefox_pair();
                 let inverse = lay::text_edit::plan_recorded_boundary_inverse(&forward).unwrap();
                 e.committed_tail.buffer = format!("{prefix}{}", inverse.to_text());
                 assert!(e.publish_tail_handoff());
@@ -2638,7 +2670,52 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                         cursor,
                     ),
                 );
-                e.stage_test_firefox_pair(record);
+                let early = if variant.starts_with("manual_early") {
+                    let reset = method_message(
+                        DISPATCH_SENDER,
+                        177003,
+                        TARGET_PATH,
+                        ENGINE_INTERFACE,
+                        "Reset",
+                    );
+                    send_manually_dispatched_callback(
+                        &mut h.peer,
+                        &reset,
+                        TARGET_PATH,
+                        ENGINE_INTERFACE,
+                    )
+                    .await;
+                    assert!(h.observer.process_next().await.unwrap());
+                    assert!(e.live_context_token().is_none());
+                    Some(reset)
+                } else {
+                    None
+                };
+                match variant {
+                    "manual_early_prefix_lost" => e.context_token = None,
+                    "manual_early_prefix_layout" => e.layout_gesture.layout_generation += 1,
+                    "manual_early_prefix_no_pin" => pin = None,
+                    _ => {}
+                }
+                e.stage_kde_correction_return(record, pin);
+                if matches!(
+                    variant,
+                    "manual_early_prefix_lost"
+                        | "manual_early_prefix_layout"
+                        | "manual_early_prefix_no_pin"
+                ) {
+                    assert!(
+                        e.committed_tail
+                            .pending_visible_postcondition
+                            .as_ref()
+                            .unwrap()
+                            .kde_correction_return
+                            .is_none(),
+                        "{variant}"
+                    );
+                    assert!(!e.stock_boundary_inverse_is_current());
+                    return;
+                }
                 assert!(e
                     .committed_tail
                     .pending_visible_postcondition
@@ -2646,17 +2723,28 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                     .unwrap()
                     .kde_correction_return
                     .is_some());
-                actual_reset(&mut h, &mut e, 177003, false).await;
-                if variant == "manual_prefix_twice" {
+                if let Some(reset) = early {
+                    e.reset(
+                        reset.header(),
+                        zbus::object_server::SignalEmitter::new(&h.connection, e.path.clone())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                } else {
+                    actual_reset(&mut h, &mut e, 177003, false).await;
+                }
+                if variant.ends_with("_twice") {
                     actual_reset(&mut h, &mut e, 177004, false).await;
                 }
-                cycle09_surrounding_receipt(&mut h, &mut e, prefix, 4, 4).await;
+                let len = prefix.chars().count() as u32;
+                cycle09_surrounding_receipt(&mut h, &mut e, prefix, len, len).await;
                 assert!(!e.stock_boundary_inverse_is_current());
                 let expected = format!("{prefix}{}", inverse.to_text());
                 cycle09_surrounding_receipt(&mut h, &mut e, &expected, cursor, cursor).await;
                 assert_eq!(
                     e.stock_boundary_inverse_is_current(),
-                    variant == "manual_prefix",
+                    !variant.ends_with("_twice"),
                     "{variant}"
                 );
                 return;

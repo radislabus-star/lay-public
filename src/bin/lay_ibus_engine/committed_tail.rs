@@ -1406,6 +1406,7 @@ impl LayIbusEngine {
         {
             request = request.with_ime_projection_return();
         }
+        let mut pair_origin = None;
         if let Some(forward) = pending.boundary_forward_action.as_ref() {
             let action = if pending.kde_repeat.is_some() {
                 self.firefox_pair_repeat_action(&pending)
@@ -1419,6 +1420,12 @@ impl LayIbusEngine {
                 return Ok(None);
             }
             request = request.with_winner_action(action);
+            // Capture the existing field identity before the first write can
+            // cause a Reset. This is not permission to execute the request.
+            if !complete_manual_layout && !fragment_word_mode && self.stock_pair_client() {
+                pair_origin =
+                    self.checked_pair_return_origin(&pending, Self::firefox_spelling_origin)?;
+            }
         }
         if causal_precondition_snapshot {
             request = request.with_causal_precondition_external_snapshot(pending.original.clone());
@@ -1461,7 +1468,7 @@ impl LayIbusEngine {
                 );
             }
             if !complete_manual_layout && !fragment_word_mode {
-                self.stage_kde_correction_return(pending);
+                self.stage_kde_correction_return(pending, pair_origin);
             }
             trace::record(r#"{"kind":"ibus_auto_undo","status":"restored_exact_original"}"#);
             self.trace_key("double_shift_auto_undo", 0, 0, true, None);
