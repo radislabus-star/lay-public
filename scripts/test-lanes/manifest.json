@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3698,
+    "correctness": 3702,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 518,
-    "target": 3273
+    "target": 3277
   },
   "package_fixtures": [
     {
@@ -25750,7 +25750,35 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_repeat_uses_the_settled_handoff_without_relocking_undo",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_row_proves_the_exact_word_separator_and_end_not_a_substring",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_spelling_deadline_includes_selection_dispatch_and_original_age",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_spelling_frame_requires_the_recorded_inverse_and_the_full_old_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_spelling_pin_rejects_another_shell_window_or_prefix",
       "target": "bin:lay-ibus-engine"
     },
     {

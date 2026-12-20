@@ -1,3 +1,15 @@
+## 2026-12-20 · TD-272 · Plasma X11, отмена и повтор в WezTerm
+Branch codex/lay-model-repair-20261220 base f0b03abc in /home/ubu/projects/lay-model-repair-176-20261220
+
+TD-272 проверен в изолированных сеансах на Mini. Отмена и повтор после исправления «првиет» в Bash 10/10 в пяти терминалах. Префикс, четыре жеста и разная длина проверены отдельно.
+KDE WezTerm сверяет текущую строку перед штатной операцией. Общие точки вызова перечислены в ADR 2026-12-20-wezterm-spelling-observation. Обычный жест отклоняется при изменении ширины панели между чтениями.
+Сборка IME e34f10b97001. Исходники 3 738/3 738 заново, active-word 14/14, диагностика 15/15. Без установки и публикации. Один продуктовый дефект для пакета.
+Доказательства /home/ubu/.cache/lay/development/td272-20261220-RCce022w/proofs. См. coverage-summary.json, final72.json, omiss72.json, complete/SUMMARY.json и [границы проверки](td121-core-experiments.md#td-272--plasma-spelling-and-separate-control-findings).
+TD-175 остаётся. Бывает создание XIM без FocusIn до набора. Сравнить повторный фокус в том же окне. При активной композиции проверять InputMode, а не только имя движка.
+Далее TD-283. Сначала card TD-283 и сравнение extra/*gbase.fields с final/*-web.fields. GNOME при повторе делегирует точный хвост, Firefox оставляет «првиет», Chrome даёт ghdbtn. На Plasma контроль 6/6.
+TD-265 и TD-284 открыты. Вторая проверка заняла 499 с. При смене двух Python-файлов потеряли весь кэш. Учёт до приёмки в /home/ubu/.cache/lay/development/td272-20261220-RCce022w/series.json.
+GitHub API 20.12.2026 21:14 +03. Открытых PR нет. Issues 73, 74, 81, 83, 84, 85, 86. Без внешних изменений. Снимок /home/ubu/.cache/lay/development/td272-20261220-RCce022w/pause.json.
+
 ## 2026-12-20 · TD-274 TD-275 TD-276 TD-277 TD-278 TD-279 TD-280 TD-281 TD-282 · Организация разработки
 Branch codex/lay-model-repair-20261220 base e4543ebb
 

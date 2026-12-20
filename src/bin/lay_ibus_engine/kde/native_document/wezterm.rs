@@ -2,6 +2,7 @@
 //! executor owns the edit. The temporary receipt never qualifies native typing.
 use super::{plasma_desktop, AdmissionToken, FocusedWindow, LayIbusEngine, OBSERVATION_BUDGET};
 use crate::window_interaction::desktop::kde::native_window_continues;
+use lay::text_edit::TextTransitionIntent;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -17,13 +18,14 @@ mod presentation;
 #[path = "wezterm/tests.rs"]
 mod tests;
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Pane {
     id: u64,
     tab: u64,
     window: u64,
     x: usize,
     y: usize,
+    cols: usize,
     tty: String,
 }
 
@@ -55,8 +57,17 @@ impl Pane {
             window: v["window_id"].as_u64()?,
             x: x.try_into().ok()?,
             y: y.try_into().ok()?,
+            cols: v["size"]["cols"].as_u64()?.try_into().ok()?,
             tty: tty.into(),
         })
+    }
+
+    fn after(&self, pair: &Spelling) -> Option<Pane> {
+        let x = self
+            .x
+            .checked_sub(pair.from.chars().count())?
+            .checked_add(pair.to.chars().count())?;
+        (x < self.cols && x <= 1024).then(|| Pane { x, ..self.clone() })
     }
 }
 
@@ -84,18 +95,56 @@ fn row_matches(row: &str, x: usize, old: &str) -> bool {
 }
 
 fn erase(old: &str, count: u32, insert: &str) -> Option<String> {
-    let n = usize::try_from(count).ok()?;
-    if suffix(old)? != old
-        || suffix(insert)? != insert
+    if suffix(insert)? != insert
         || old.ends_with(' ') != insert.ends_with(' ')
-        || old.chars().count() != n
-        || insert.chars().count() != n
+        || insert.chars().count() != old.chars().count()
     {
+        return None;
+    }
+    erase_cells(old, count)
+}
+
+fn erase_cells(old: &str, count: u32) -> Option<String> {
+    let n = usize::try_from(count).ok()?;
+    if suffix(old)? != old || old.chars().count() != n {
         return None;
     }
     // XCompoundText silently omits DEL and BS. Standard Bash Readline
     // accepts cursor-left and forward-delete in the same XIM CommitText.
     Some("\x1b[D".repeat(n) + &"\x1b[3~".repeat(n))
+}
+
+// Only the already recorded spelling pair can change the width of the
+// replacement. The number of erased cells is always the observed old width.
+#[derive(Clone)]
+struct Spelling {
+    from: String,
+    to: String,
+}
+
+impl Spelling {
+    fn new(from: &str, to: &str, ru: bool) -> Option<Self> {
+        if from == to
+            || [from, to].iter().any(|&s| {
+                !s.ends_with(' ')
+                    || suffix(s) != Some(s)
+                    || lay::keyboard::preferred_layout_for_text(s, ru) != ru
+            })
+        {
+            return None;
+        }
+        Some(Self {
+            from: from.into(),
+            to: to.into(),
+        })
+    }
+
+    fn erase(&self, old: &str, count: u32, insert: &str) -> Option<String> {
+        if old != self.from || insert != self.to {
+            return None;
+        }
+        erase_cells(old, count)
+    }
 }
 
 fn shell_start(stat: &str, gui: u32, shell: u32) -> Option<u64> {
@@ -224,6 +273,7 @@ struct Line {
     pane: Pane,
     shell: (u32, u64),
     row_digest: [u8; 32],
+    prefix_digest: [u8; 32],
 }
 
 fn read_pane(socket: &Path, until: Instant) -> Option<Pane> {
@@ -278,6 +328,7 @@ fn observe(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Option
         pane,
         shell,
         row_digest: Sha256::digest(row.as_bytes()).into(),
+        prefix_digest: Sha256::digest(row.strip_suffix(old)?.as_bytes()).into(),
     })
 }
 
@@ -312,6 +363,61 @@ pub(in crate::window_interaction) struct ManualLine {
     epoch: u64,
     line: Line,
     until: Instant,
+    spelling: Option<Spelling>,
+}
+
+pub(in crate::window_interaction) struct SpellingRequest {
+    start: FocusedWindow,
+    until: Instant,
+    recorded_at: Instant,
+}
+
+fn observation_deadline(
+    deadline: Instant,
+    recorded_at: Instant,
+    dispatch: Option<&crate::engine::PendingVisiblePostcondition>,
+) -> Option<Instant> {
+    let until = deadline.min(recorded_at + crate::tail_memory::IME_AUTO_UNDO_MAX_AGE);
+    match dispatch {
+        Some(p) if p.snapshot.selection.is_some() => None,
+        Some(p) => Some(until.min(p.dispatched_at + std::time::Duration::from_millis(1500))),
+        None => Some(until),
+    }
+}
+
+// A repeat pin only restricts the next observation. It is never a cached
+// editable line. Every gesture reads the pane and verifies it again at emit.
+#[derive(Clone, Debug)]
+pub(crate) struct XimSpellingReturn {
+    token: AdmissionToken,
+    layout: u64,
+    ru: bool,
+    desktop: FocusedWindow,
+    pane: Pane,
+    shell: (u32, u64),
+    prefix_digest: [u8; 32],
+}
+
+impl XimSpellingReturn {
+    pub(crate) fn current(&self, engine: &LayIbusEngine) -> bool {
+        // Called with the undo mutex held. Full replay/quarantine checks
+        // run outside that lock, at observation and again at execution.
+        engine.live_context_token().as_ref() == Some(&self.token)
+            && engine.layout_gesture.layout_generation == self.layout
+            && engine.layout_gesture.layout_is_ru == self.ru
+            && engine
+                .committed_tail
+                .pending_visible_postcondition
+                .is_none()
+            && engine.xim_field_profile()
+    }
+
+    fn matches(&self, desktop: &FocusedWindow, actual: &Line) -> bool {
+        self.desktop == *desktop
+            && self.pane == actual.pane
+            && self.shell == actual.shell
+            && self.prefix_digest == actual.prefix_digest
+    }
 }
 
 fn xim_session(session: Option<&str>, x_display: bool, wayland_display: bool) -> bool {
@@ -319,7 +425,7 @@ fn xim_session(session: Option<&str>, x_display: bool, wayland_display: bool) ->
 }
 
 impl LayIbusEngine {
-    fn manual_xim_profile(&self) -> bool {
+    fn xim_field_profile(&self) -> bool {
         let c = &self.client_context;
         self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
             && self.config.trigger == "double-lshift"
@@ -338,15 +444,23 @@ impl LayIbusEngine {
             && !self.has_live_composition_state()
             && !self.composition.legacy_word_preedit_active
             && !self.layout_gesture.pending_manual_toggle
-            && self.committed_tail.pending_visible_postcondition.is_none()
-            && !self.exact_replay_quarantine_active()
             && !self.exact_replay_tail_change_quarantined
             && !self.committed_tail.buffer.is_empty()
+    }
+
+    fn xim_line_profile(&self) -> bool {
+        self.xim_field_profile()
             && xim_session(
                 std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
                 std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()),
                 std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()),
             )
+            && !self.exact_replay_quarantine_active()
+    }
+
+    fn manual_xim_profile(&self) -> bool {
+        self.xim_line_profile()
+            && self.committed_tail.pending_visible_postcondition.is_none()
             && self
                 .shared
                 .lock()
@@ -361,17 +475,111 @@ impl LayIbusEngine {
         .then(|| token.clone())
     }
 
-    pub(in crate::window_interaction) async fn observe_kde_manual_line(&mut self) -> bool {
+    pub(super) fn xim_spelling_request(
+        &self,
+        start: FocusedWindow,
+        deadline: Instant,
+    ) -> Option<SpellingRequest> {
+        if !self.xim_line_profile() || plasma_desktop::terminal_class(start.pid, Some(0)).is_none()
+        {
+            return None;
+        }
+        let record = self.owned_spelling_record()?;
+        let dispatch = self.committed_tail.pending_visible_postcondition.as_ref();
+        if record.kde_repeat.is_some() == dispatch.is_some() {
+            return None;
+        }
+        let until = observation_deadline(deadline, record.recorded_at, dispatch)?;
+        (Instant::now() < until).then_some(SpellingRequest {
+            start,
+            until,
+            recorded_at: record.recorded_at,
+        })
+    }
+
+    pub(in crate::window_interaction) async fn observe_kde_manual_line(
+        &mut self,
+        request: Option<SpellingRequest>,
+    ) -> bool {
+        if let Some(request) = request {
+            let observed = self.observe_xim_spelling_line(request).await;
+            crate::trace::record(if observed {
+                r#"{"kind":"ibus_manual_terminal","stage":"spelling","reason":"observed"}"#
+            } else {
+                r#"{"kind":"ibus_manual_terminal","stage":"spelling","reason":"unproved_line"}"#
+            });
+            return observed;
+        }
         if !self.manual_xim_profile() {
             return true;
         }
-        let until = Instant::now() + OBSERVATION_BUDGET;
+        self.observe_manual_line(None, Instant::now() + OBSERVATION_BUDGET)
+            .await
+    }
+
+    async fn observe_xim_spelling_line(&mut self, request: SpellingRequest) -> bool {
+        let SpellingRequest {
+            start,
+            until,
+            recorded_at,
+        } = request;
+        if !self.xim_line_profile() || Instant::now() >= until {
+            return false;
+        }
+        let Some(record) = self.owned_spelling_record() else {
+            return false;
+        };
+        if record.recorded_at != recorded_at {
+            return false;
+        }
+        let Some(pair) = Spelling::new(
+            &record.replacement,
+            &record.original,
+            self.layout_gesture.layout_is_ru,
+        ) else {
+            return false;
+        };
+        let pin = match &record.kde_repeat {
+            Some(r) => {
+                let Some(pin) = r.xim_spelling() else {
+                    return false;
+                };
+                Some(pin)
+            }
+            None => None,
+        };
+        if !self.observe_manual_line(Some((start, pair)), until).await {
+            return false;
+        }
+        self.client_context
+            .manual_terminal_line
+            .as_ref()
+            .is_some_and(|p| {
+                pin.is_none_or(|pin| pin.matches(&p.desktop, &p.line))
+                    && (pin.is_some() || self.chrome_spelling_dispatch().is_some())
+                    && self.owned_spelling_record().is_some_and(|u| {
+                        u.recorded_at == record.recorded_at
+                            && u.original == record.original
+                            && u.replacement == record.replacement
+                    })
+            })
+    }
+
+    async fn observe_manual_line(
+        &mut self,
+        spelling: Option<(FocusedWindow, Spelling)>,
+        until: Instant,
+    ) -> bool {
         // A pending mutating key invalidates the bridge even while the
         // ordinary context token is still live. Never delegate on that loss.
         let Some(token) = self.manual_xim_token() else {
             return false;
         };
-        let old = suffix(&self.committed_tail.buffer).map(str::to_owned);
+        let old = if spelling.is_some() {
+            Some(self.committed_tail.buffer.clone())
+        } else {
+            suffix(&self.committed_tail.buffer).map(str::to_owned)
+        };
         let epoch = self.committed_tail.epoch;
         let result = super::bounded(
             until,
@@ -386,7 +594,9 @@ impl LayIbusEngine {
         )
         .await;
         let (desktop, line) = match result {
-            Ok(None) => return self.manual_xim_token().as_ref() == Some(&token),
+            Ok(None) => {
+                return spelling.is_none() && self.manual_xim_token().as_ref() == Some(&token)
+            }
             Ok(Some(witness)) => witness,
             Err(reason) => {
                 crate::trace::record(format!(
@@ -395,18 +605,90 @@ impl LayIbusEngine {
                 return false;
             }
         };
+        if spelling.as_ref().is_some_and(|(start, pair)| {
+            *start != desktop
+                || line.pane.after(pair).is_none()
+                || suffix(&self.committed_tail.buffer) != Some(pair.from.as_str())
+        }) {
+            return false;
+        }
         self.client_context.manual_terminal_line = Some(Box::new(ManualLine {
             token,
             desktop,
             line,
             epoch,
             until,
+            spelling: spelling.map(|(_, pair)| pair),
         }));
         self.manual_terminal_line_is_current()
     }
 
     pub(crate) fn has_manual_terminal_line(&self) -> bool {
         self.client_context.manual_terminal_line.is_some()
+    }
+
+    pub(crate) fn has_manual_spelling_line(&self) -> bool {
+        self.client_context
+            .manual_terminal_line
+            .as_ref()
+            .is_some_and(|p| p.spelling.is_some())
+    }
+
+    pub(crate) fn xim_spelling_return(
+        &mut self,
+        from: &str,
+        to: &str,
+    ) -> Option<Box<XimSpellingReturn>> {
+        let p = self.client_context.manual_terminal_line.as_ref()?;
+        let pair = p.spelling.as_ref()?;
+        // The text commit publishes the tail. Layout sync can publish that
+        // same tail again. Bind to the actual settled output of this bridge
+        // rather than predicting the number of handoffs.
+        if from != pair.from
+            || to != pair.to
+            || self.committed_tail.epoch == p.epoch
+            || self.manual_xim_token().as_ref() != Some(&p.token)
+            || !self.shared.lock().is_ok_and(|s| {
+                s.active_path.as_deref() == Some(self.path.as_str())
+                    && s.handoff_tail_epoch == self.committed_tail.epoch
+                    && s.handoff_tail_buffer == self.committed_tail.buffer
+            })
+        {
+            crate::trace::record(
+                r#"{"kind":"ibus_manual_terminal","stage":"pin_rejected","reason":"handoff"}"#,
+            );
+            return None;
+        }
+        let pane = p.line.pane.after(pair)?;
+        // The inverse replaced this exact dispatch. It must not be used
+        // for later feedback. Never settle an unrelated or newer receipt.
+        if let Some(pending) = &self.committed_tail.pending_visible_postcondition {
+            if pending.dispatched_epoch != p.epoch
+                || pending.snapshot.selection.is_some()
+                || pending.snapshot.focus_id.as_deref() != Some(self.path.as_str())
+                || pending.expected_suffix.strip_suffix(from).is_none()
+                || pending.expected_suffix.strip_suffix(from)
+                    != self.committed_tail.buffer.strip_suffix(to)
+            {
+                crate::trace::record(
+                    r#"{"kind":"ibus_manual_terminal","stage":"pin_rejected","reason":"dispatch"}"#,
+                );
+                return None;
+            }
+            self.committed_tail.pending_visible_postcondition = None;
+        }
+        crate::trace::record(
+            r#"{"kind":"ibus_manual_terminal","stage":"pin","reason":"recorded"}"#,
+        );
+        Some(Box::new(XimSpellingReturn {
+            token: p.token.clone(),
+            layout: self.layout_gesture.layout_generation,
+            ru: self.layout_gesture.layout_is_ru,
+            desktop: p.desktop.clone(),
+            pane,
+            shell: p.line.shell,
+            prefix_digest: p.line.prefix_digest,
+        }))
     }
 
     pub(in crate::window_interaction) fn manual_terminal_line_is_current(&self) -> bool {
@@ -416,34 +698,50 @@ impl LayIbusEngine {
             .is_some_and(|p| {
                 self.committed_tail.epoch == p.epoch
                     && Instant::now() < p.until
-                    && self.manual_xim_profile()
+                    && if p.spelling.is_some() {
+                        self.xim_line_profile()
+                    } else {
+                        self.manual_xim_profile()
+                    }
                     && self.manual_xim_token().as_ref() == Some(&p.token)
             })
     }
 
     pub(crate) async fn verified_manual_erase_prefix(
         &self,
+        intent: TextTransitionIntent,
         count: u32,
         insert: &str,
     ) -> Option<String> {
         let p = self.client_context.manual_terminal_line.as_ref()?;
         let old = suffix(&self.committed_tail.buffer)?.to_owned();
-        let prefix = erase(&old, count, insert)?;
+        let prefix = match (&p.spelling, intent) {
+            (None, TextTransitionIntent::ImeManualToggle) => erase(&old, count, insert)?,
+            (Some(pair), TextTransitionIntent::ImeAutoUndo) => pair.erase(&old, count, insert)?,
+            _ => return None,
+        };
         let until = p.until;
         if !self.manual_terminal_line_is_current() {
             return None;
         }
         let desktop = p.desktop.clone();
         let pinned = p.line.clone();
+        let spelling = p.spelling.is_some();
+        let old = if spelling {
+            self.committed_tail.buffer.clone()
+        } else {
+            old
+        };
         let actual = super::bounded(
             until,
             blocking::unblock(move || {
                 let start = window(until)?.ok_or("window")?;
-                if !native_window_continues(&desktop, &start) {
+                if !native_window_continues(&desktop, &start) || (spelling && desktop != start) {
                     return Err("window");
                 }
                 let line = observe(desktop.pid, &old, until, Some(&pinned)).ok_or("row")?;
-                if !native_window_continues(&start, &window(until)?.ok_or("window")?) {
+                let end = window(until)?.ok_or("window")?;
+                if !native_window_continues(&start, &end) || (spelling && start != end) {
                     return Err("window");
                 }
                 Ok(line)

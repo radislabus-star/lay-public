@@ -1,19 +1,18 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "e4543ebb0405052c8e04ea79d24273f6ddd41a1c",
+  "base": "f0b03abc223023492ef6993de705b9c45bb44c6c",
   "components": [
+    "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-work.py",
-    "scripts/lay_usage.py",
-    "scripts/lay_cost.py",
-    "scripts/lay_cards.py",
-    "scripts/lay_batch.py",
-    "scripts/lay_report.py",
-    "scripts/check-lay-tests.sh",
-    "scripts/dev-check.py",
-    "scripts/lay_progress.py"
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/native_diagnostics/xrdp.py",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-task-evidence-and-cost.json"
+  "decision": "docs/architecture/decisions/2026-12-20-wezterm-spelling-observation.json"
 }

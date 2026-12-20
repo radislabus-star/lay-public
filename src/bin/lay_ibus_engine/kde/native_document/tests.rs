@@ -2592,7 +2592,7 @@ fn chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space() 
                 };
                 let out = crate::output::EngineOutput::test(&mut events);
                 assert!(e.chrome_spelling_dispatch().is_some());
-                assert!(!zbus::block_on(e.observe_xrdp_closed_word(&out)));
+                assert!(!zbus::block_on(e.observe_xrdp_closed_word(&out, &mut None)));
                 assert!(events.committed_texts.is_empty() && events.surrounding_deletes.is_empty());
             });
         }

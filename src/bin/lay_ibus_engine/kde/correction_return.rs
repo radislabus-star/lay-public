@@ -185,6 +185,7 @@ pub(crate) struct FieldReceipt {
 #[derive(Clone, Debug)]
 enum FieldSource {
     Terminal(TerminalField),
+    Xim(Box<crate::window_interaction::XimSpellingReturn>),
     Surrounding(Option<Box<FirefoxReturn>>),
     // A transfer can carry this identity, never an editable snapshot.
     PendingProjection,
@@ -245,6 +246,13 @@ impl TerminalField {
 }
 
 impl FieldReceipt {
+    pub(crate) fn xim_spelling(&self) -> Option<&crate::window_interaction::XimSpellingReturn> {
+        match &self.source {
+            FieldSource::Xim(pin) => Some(pin),
+            _ => None,
+        }
+    }
+
     fn same_field(&self, engine: &LayIbusEngine) -> bool {
         engine.config.active_layout_backend() == LayoutBackend::Kde
             && self.focus == engine.client_context.focus_serial
@@ -296,6 +304,7 @@ impl FieldReceipt {
             FieldSource::Terminal(field) => {
                 self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
+            FieldSource::Xim(pin) => self.revision == revision && pin.current(engine),
             FieldSource::Surrounding(_) => {
                 self.revision == revision
                     && engine.current_external_snapshot_agrees_with_owned_tail()
@@ -725,26 +734,35 @@ impl LayIbusEngine {
             return;
         }
         std::mem::swap(&mut record.original, &mut record.replacement);
-        if self.uses_native_terminal_input() {
+        if self.uses_native_terminal_input() || self.has_manual_spelling_line() {
             // The one-frame terminal erase already completed locally. Keep
             // only its inverse for the same owned line, never a document
             // observation or evidence that the client accepted the edit.
-            let Some(terminal) = TerminalField::capture(self) else {
-                return;
-            };
             let Some(prefix) = record.visible_tail.strip_suffix(&record.original) else {
                 return;
             };
             if self.committed_tail.buffer.strip_suffix(&record.replacement) != Some(prefix) {
                 return;
             }
+            let source = if self.has_manual_spelling_line() {
+                let Some(pin) = self.xim_spelling_return(&record.original, &record.replacement)
+                else {
+                    return;
+                };
+                FieldSource::Xim(pin)
+            } else {
+                let Some(terminal) = TerminalField::capture(self) else {
+                    return;
+                };
+                FieldSource::Terminal(terminal)
+            };
             record.visible_tail.clone_from(&self.committed_tail.buffer);
             record.kde_repeat = Some(FieldReceipt {
                 focus: self.client_context.focus_serial,
                 lease: self.client_context.runtime_owner_lease_identity,
                 epoch: self.committed_tail.epoch,
                 revision: self.client_context.surrounding_observation_revision,
-                source: FieldSource::Terminal(terminal),
+                source,
             });
             self.restore_pending_ime_auto_undo(record);
             return;

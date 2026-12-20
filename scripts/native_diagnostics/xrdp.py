@@ -222,11 +222,67 @@ def _field_markers(row, events):
     return marks
 
 
+def _ds04_line(step, count, status):
+    """Summarize one line's counters without inferring visible intermediate text."""
+    events = step.get("events")
+    if not isinstance(events, dict):
+        events = {}
+    authorized = events.get("ibus_space_autocorrect///authorized", 0)
+    rank_skip = events.get("ibus_space_autocorrect/rank//full_no_apply", 0)
+    undo_events = events.get("double_shift_auto_undo", 0) if events else None
+    if type(undo_events) is not int or undo_events < 0:
+        undo_events = None
+
+    expected, actual = step.get("expected"), step.get("text")
+    final_matches = None
+    if isinstance(expected, str) and expected and isinstance(actual, str):
+        final_matches = actual == expected
+    mode = step.get("mode")
+    mode_matches = None
+    if isinstance(mode, list) and len(mode) == count and all(
+        isinstance(sample, list) and len(sample) == 2
+        and all(isinstance(value, str) for value in sample) for sample in mode
+    ):
+        mode_matches = all(sample == ["1", "lay-ime-ru"] for sample in mode)
+
+    # A rank skip can describe an earlier word. The counters have no ordering.
+    if (type(rank_skip) is int and rank_skip > 0 and type(authorized) is int and authorized == 0
+            and not (count == 0 and final_matches)):
+        finding = "MISSING_INITIAL_CORRECTION"
+    elif (type(authorized) is not int or authorized != 1 or type(rank_skip) is not int
+          or rank_skip != 0 or undo_events is None or final_matches is None):
+        finding = "MISSING_EVIDENCE"
+    elif status == "PASS" and count == 2 and undo_events == 0 and final_matches:
+        finding = "MISSING_INTERMEDIATE_TRANSITION"
+    elif mode_matches is None:
+        finding = "MISSING_EVIDENCE"
+    elif undo_events == count and mode_matches and final_matches:
+        finding = "EVENTS_CONSISTENT"
+    else:
+        finding = "INCONSISTENT_EVIDENCE"
+    return dict(count=count, finding=finding, undo_events=undo_events,
+                final_matches=final_matches, ru_mode_preserved=mode_matches if count else None)
+
+
+def _ds04_terminal_evidence(row):
+    steps = row.get("steps")
+    if row.get("name") != "DS04" or not isinstance(steps, list):
+        return []
+    lines = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        count = step.get("count")
+        if type(count) is int and count in (0, 1, 2):
+            lines.append(_ds04_line(step, count, row["status"]))
+    return lines
+
+
 def report(path):
     rows, traces, ends, declared, spans = _load(path)
     require(rows, "no XRDP rows")
     observed = collections.Counter()
-    groups, observations = {}, {}
+    groups, observations, ds04_evidence = {}, {}, {}
     warnings = ["DIAGNOSTIC_ONLY_ORIGINAL_VERDICTS_RETAINED"]
     if ends:
         require(len(ends) == 1 and isinstance(ends[0], str), "multiple XRDP endings")
@@ -241,6 +297,9 @@ def report(path):
         status = row["status"]
         observed[status] += 1
         gaps += not traces.get(i) or row.get("native_trace_complete") is not True
+        terminal_lines = _ds04_terminal_evidence(row)
+        if terminal_lines:
+            ds04_evidence[i] = terminal_lines
         if status not in ("BLOCKED", "FAIL"):
             continue
         assertion, phase, expected, actual = _first(row, traces.get(i))
@@ -268,5 +327,6 @@ def report(path):
                 "expected": sum(counts.values()) if ends else None}, counts=counts, warnings=warnings,
                 causal_evidence="REQUIRES_REVIEW", rapid_timing=None, source=str(path),
                 observations=observations, groups=list(groups.values()),
+                **({"ds04_terminal_evidence": ds04_evidence} if ds04_evidence else {}),
                 **(stage_times(rows, spans) if path.suffix != ".json" else
                    dict(stages_ms=None, measured_union_ms=None, stage_coverage=None)))

@@ -25,6 +25,7 @@ mod preparation;
 #[path = "native_document/wezterm.rs"]
 mod wezterm;
 pub(super) use wezterm::ManualLine;
+pub(crate) use wezterm::XimSpellingReturn;
 #[cfg(test)]
 #[path = "native_document/tests.rs"]
 mod tests;
@@ -647,9 +648,10 @@ impl LayIbusEngine {
     /// Chrome can advertise capability 9 even after accepting a complete
     /// word. Reuse its native reader for this explicit gesture only. The
     /// reader authenticates the foreground PID, field, privacy and token.
-    pub(crate) async fn kde_observe_closed_manual_word(
+    pub(super) async fn kde_observe_closed_manual_word(
         &mut self,
         output: &crate::output::EngineOutput<'_, '_>,
+        xim_spelling: &mut Option<wezterm::SpellingRequest>,
     ) -> bool {
         if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
             && self.client_context.surrounding_text_supported
@@ -688,15 +690,16 @@ impl LayIbusEngine {
         {
             return true;
         }
-        self.observe_xrdp_closed_word(output).await
+        self.observe_xrdp_closed_word(output, xim_spelling).await
     }
 
     async fn observe_xrdp_closed_word(
         &mut self,
         output: &crate::output::EngineOutput<'_, '_>,
+        xim_spelling: &mut Option<wezterm::SpellingRequest>,
     ) -> bool {
         let pending = self.committed_tail.pending_visible_postcondition.is_some();
-        let (inverse, spelling, repeat) = {
+        let (inverse, spelling, repeat, xim_repeat) = {
             let Ok(s) = self.shared.lock() else {
                 return false;
             };
@@ -714,7 +717,12 @@ impl LayIbusEngine {
                 && undo
                     .and_then(|u| u.kde_repeat.as_ref())
                     .is_some_and(|r| r.can_reobserve_chrome(self));
-            (undo.is_some(), spelling, repeat)
+            let xim_repeat = spelling
+                && !pending
+                && undo
+                    .and_then(|u| u.kde_repeat.as_ref())
+                    .is_some_and(|r| r.xim_spelling().is_some());
+            (undo.is_some(), spelling, repeat, xim_repeat)
         };
         let projection = if (pending || inverse) && !spelling {
             let Ok(Some(record)) = self.chrome_closed_projection() else {
@@ -729,7 +737,10 @@ impl LayIbusEngine {
         {
             return !spelling;
         }
-        if spelling && !repeat && self.chrome_spelling_dispatch().is_none() {
+        if spelling && !repeat && !xim_repeat && self.chrome_spelling_dispatch().is_none() {
+            crate::trace::record(
+                r#"{"kind":"ibus_native_document","stage":"closed_manual","reason":"spelling_dispatch"}"#,
+            );
             return false;
         }
         let deadline = Instant::now() + OBSERVATION_BUDGET;
@@ -737,7 +748,23 @@ impl LayIbusEngine {
             return !spelling;
         };
         if !crate::kde::chrome::supports_native_prefix(start.pid) {
-            return !spelling;
+            if !spelling {
+                return true;
+            }
+            // The bridge is not open yet. Carry no line or edit authority
+            // across this point. Only the guarded observation can acquire it.
+            if !repeat {
+                *xim_spelling = self.xim_spelling_request(start, deadline);
+            }
+            crate::trace::record(if xim_spelling.is_some() {
+                r#"{"kind":"ibus_manual_terminal","stage":"spelling","reason":"awaiting_bridge"}"#
+            } else {
+                r#"{"kind":"ibus_manual_terminal","stage":"spelling","reason":"unproved_origin"}"#
+            });
+            return xim_spelling.is_some();
+        }
+        if xim_repeat {
+            return false;
         }
         let read = Box::pin(
             self.read_native_document_until(deadline, bus::DocumentRead::ChromeClosedWord),

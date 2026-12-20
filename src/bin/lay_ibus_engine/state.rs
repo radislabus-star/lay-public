@@ -845,14 +845,13 @@ impl LayIbusEngine {
         // so the normal clear below dispatches no intermediate operation.
         let manual_prefix = if self.has_manual_terminal_line() {
             if !output_profile.uses_terminal_erase()
-                || intent != TextTransitionIntent::ImeManualToggle
                 || !emitter.is_legacy()
                 || authorized_plan.move_left != 0
             {
                 return Ok(false);
             }
             let Some(prefix) = self
-                .verified_manual_erase_prefix(physical_backspaces, &text)
+                .verified_manual_erase_prefix(intent, physical_backspaces, &text)
                 .await
             else {
                 return Ok(false);

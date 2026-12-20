@@ -1,0 +1,53 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f0b03abc223023492ef6993de705b9c45bb44c6c",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/native_diagnostics/xrdp.py",
+    "tests/test_xrdp_diagnostics.py",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "tests/manual/window_checklist.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-20-wezterm-spelling-observation.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs"
+  ],
+  "reason": "TD-272. On Plasma XRDP an owned spelling correction enters the closed-word Chrome check, which refuses a different client. WezTerm XIM observation also excludes the pending undo. A final-string-only check missed two no-op gestures. A prior manual rejection can prevent the next correction.",
+  "decision": "Limit this change to a fresh, exact terminal spelling observation on the existing WezTerm Bash profile and the existing verified terminal operation for its bound inverse. Retain the single detector, shared spelling owner, normal take and restore, intent and verifier. Pin and recheck the same active line, recorded pair, caret, mode and token. Observation failure cannot delegate or create an edit. Preserve all ordinary projections and browser behavior. Record separate offline DS04 evidence without altering source verdicts. The existing KDE repeat owner also binds the new observation to that same line. Re-export its opaque type in window_interaction/mod.rs. In shift.rs a pinned manual spelling attempt is inverse-only, even if the existing owner subsequently rejects it. No alternate projection or fallback. Review A. Pass only an inert optional KDE XIM origin on the stack through window_interaction/authority.rs. Observe the actual line after begin_context_bridge_output, under its existing cleanup guard. Adapt the existing negative test call only. Keep the existing authority and lifetime.",
+  "alternatives": [
+    "Global removal of the spelling veto would authorize unrelated fields.",
+    "Replaying gestures or clearing rejection history cannot prove correct behavior."
+  ],
+  "verification": "First isolated active-word, focused stale and negative checks, independent review, private Plasma XRDP tests including initial correction, each gesture, final shell line and controls, then dependency-selected source checks.",
+  "not_tested": "No installed runtime change or physical acceptance. No authorization to edit other desktops or terminal programs.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td272-20261220-RCce022w"
+  }
+}

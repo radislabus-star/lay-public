@@ -924,6 +924,7 @@ impl LayImeBridge {
         // Qualify the current field before testing UnknownStart eligibility;
         // otherwise an active terminal word is rejected before its probe runs.
         engine.refresh_terminal_focus_if_ready().await;
+        let mut xim_spelling = None;
         {
             let mut output = EngineOutput::legacy(emitter);
             if !WindowInteraction::refresh_native_document(&mut engine, &mut output).await? {
@@ -931,7 +932,9 @@ impl LayImeBridge {
             }
             if accept_editable_selection
                 && self.bridge_token_is_live(&engine, token.as_ref())
-                && !engine.kde_observe_closed_manual_word(&output).await
+                && !engine
+                    .kde_observe_closed_manual_word(&output, &mut xim_spelling)
+                    .await
             {
                 return Ok(ImeManualToggleOutcome::NotHandled);
             }
@@ -1032,7 +1035,7 @@ impl LayImeBridge {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
         engine.refresh_empty_tail_from_handoff();
-        if accept_editable_selection && !engine.observe_kde_manual_line().await {
+        if accept_editable_selection && !engine.observe_kde_manual_line(xim_spelling).await {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
         let target_authority = WindowInteraction::admit_manual_toggle(&engine);

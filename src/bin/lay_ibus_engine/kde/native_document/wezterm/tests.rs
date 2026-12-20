@@ -93,6 +93,177 @@ fn xim_frame_is_bounded_by_the_verified_edit_and_preserves_the_delimiter() {
 }
 
 #[test]
+fn xim_spelling_frame_requires_the_recorded_inverse_and_the_full_old_word() {
+    for (from, to) in [
+        ("привет ", "првиет "),
+        ("првиет ", "привет "),
+        ("привет ", "привт "),
+        ("привт ", "привет "),
+    ] {
+        let pair = Spelling::new(from, to, true).unwrap();
+        let n = from.chars().count() as u32;
+        assert_eq!(pair.erase(from, n, to), erase(from, n, from));
+        assert!(pair.erase(from, n - 1, to).is_none());
+        assert!(pair.erase(from, n, "ghbdtn ").is_none());
+        assert!(pair.erase("другое ", n, to).is_none());
+        assert!(pair.erase(from, n, to.trim_end()).is_none());
+    }
+    for bad in [
+        "",
+        "привет ",
+        "привт",
+        "привт  ",
+        "два слова ",
+        "hello ",
+        "прив\nт ",
+    ] {
+        assert!(Spelling::new("привет ", bad, true).is_none());
+        assert!(Spelling::new(bad, "привет ", true).is_none());
+    }
+    assert!(Spelling::new("hello ", "helo ", false).is_some());
+    let longer = Spelling::new("привт ", "привет ", true).unwrap();
+    let mut before = Pane::read(&pane()).unwrap();
+    before.x = 78;
+    assert_eq!(before.after(&longer).unwrap().x, 79);
+    before.x = 79;
+    assert!(before.after(&longer).is_none());
+    assert!(row_matches("Lay> дом привет ", 16, "дом привет "));
+    assert!(!row_matches("Lay> кот привет ", 16, "дом привет "));
+}
+
+#[test]
+fn xim_spelling_pin_rejects_another_shell_window_or_prefix() {
+    let (engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    let desktop = |lifetime| FocusedWindow {
+        identity: format!("kde-window:bus1::1.5:{lifetime}:window"),
+        pid: 19,
+    };
+    let line = Line {
+        pane: Pane::read(&pane()).unwrap(),
+        shell: (32, 7212),
+        row_digest: Sha256::digest("keep word ").into(),
+        prefix_digest: Sha256::digest("keep ").into(),
+    };
+    let pin = XimSpellingReturn {
+        token: engine.live_context_token().unwrap(),
+        layout: engine.layout_gesture.layout_generation,
+        ru: engine.layout_gesture.layout_is_ru,
+        desktop: desktop(7),
+        pane: line.pane.clone(),
+        shell: line.shell,
+        prefix_digest: line.prefix_digest,
+    };
+    assert!(pin.matches(&desktop(7), &line));
+    for changed in [
+        desktop(9),
+        desktop(8),
+        FocusedWindow {
+            pid: 20,
+            ..desktop(7)
+        },
+    ] {
+        assert!(!pin.matches(&changed, &line));
+    }
+    let mut changed = line.clone();
+    changed.pane.cols -= 1;
+    assert!(!pin.matches(&desktop(7), &changed));
+    let mut changed = line.clone();
+    changed.shell.1 += 1;
+    assert!(!pin.matches(&desktop(7), &changed));
+    let mut changed = line.clone();
+    changed.prefix_digest = Sha256::digest("lost ").into();
+    assert!(!pin.matches(&desktop(7), &changed));
+}
+
+#[test]
+fn xim_spelling_deadline_includes_selection_dispatch_and_original_age() {
+    use std::time::Duration;
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    let now = Instant::now();
+    let deadline = now + OBSERVATION_BUDGET;
+    engine.arm_active_composition_visible_postcondition_with_effects(
+        now - Duration::from_millis(1490),
+        None,
+        None,
+    );
+    let mut pending = engine
+        .committed_tail
+        .pending_visible_postcondition
+        .take()
+        .unwrap();
+    let until = observation_deadline(deadline, now, Some(&pending)).unwrap();
+    assert_eq!(until, now + Duration::from_millis(10));
+    pending.snapshot.selection = Some((0, 1));
+    assert!(observation_deadline(deadline, now, Some(&pending)).is_none());
+    let old = now - crate::tail_memory::IME_AUTO_UNDO_MAX_AGE;
+    assert_eq!(observation_deadline(deadline, old, None), Some(now));
+}
+
+#[test]
+fn xim_repeat_uses_the_settled_handoff_without_relocking_undo() {
+    use lay::typing_cpu::ObservedSystemTransition;
+    use std::time::Duration;
+    let (tx, rx) = std::sync::mpsc::channel();
+    // A repeat is validated by owned_spelling_record with shared already
+    // locked. A recursive lock must fail this test within a bounded time.
+    let handle = std::thread::spawn(move || {
+        for publications in [1, 2] {
+            let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+            engine.config.trigger = "double-lshift".into();
+            engine.set_client_capabilities(9);
+            engine.client_context.native_document_binding = None;
+            engine.client_context.surrounding_text_snapshot = None;
+            engine.committed_tail.buffer = "keep hello ".into();
+            assert!(engine.publish_tail_handoff());
+            engine.remember_pending_ime_auto_undo(
+                "helo ".into(),
+                "hello ".into(),
+                ObservedSystemTransition::Correction,
+            );
+            let record = engine.take_pending_ime_auto_undo().unwrap();
+            let token = engine.live_context_token().unwrap();
+            assert!(engine.manual_xim_token().is_none());
+            {
+                let mut out = engine.begin_context_bridge_output(Some(&token));
+                assert!(out.manual_xim_token().is_some());
+                out.client_context.manual_terminal_line = Some(Box::new(ManualLine {
+                    token: token.clone(),
+                    epoch: out.committed_tail.epoch,
+                    until: Instant::now() + OBSERVATION_BUDGET,
+                    desktop: FocusedWindow {
+                        identity: "test".into(),
+                        pid: 19,
+                    },
+                    line: Line {
+                        pane: Pane::read(&pane()).unwrap(),
+                        shell: (32, 7212),
+                        row_digest: Sha256::digest("keep hello ").into(),
+                        prefix_digest: Sha256::digest("keep ").into(),
+                    },
+                    spelling: Spelling::new("hello ", "helo ", false),
+                }));
+                out.committed_tail.buffer = "keep helo ".into();
+                for _ in 0..publications {
+                    assert!(out.publish_tail_handoff());
+                }
+                out.stage_kde_correction_return(record, None);
+                out.complete();
+            }
+            assert!(!engine.has_manual_terminal_line());
+            let repeat = engine.owned_spelling_record().expect("valid repeat");
+            assert_eq!(repeat.original, "hello ");
+            assert!(repeat.kde_repeat.unwrap().xim_spelling().is_some());
+            engine.client_context.focus_serial += 1;
+            assert!(engine.owned_spelling_record().is_none());
+        }
+        tx.send(()).unwrap();
+    });
+    rx.recv_timeout(Duration::from_secs(5))
+        .expect("bounded pin validation");
+    handle.join().unwrap();
+}
+
+#[test]
 fn xim_active_bash_must_be_the_direct_foreground_session_leader() {
     let ok = "32 (bash) S 31 32 32 34816 32 0 0 0 0 0 0 0 0 0 0 0 0 0 7212";
     assert_eq!(shell_start(ok, 31, 32), Some(7212));
@@ -125,6 +296,7 @@ fn xim_changed_left_context_cursor_or_shell_revokes_the_prior_line() {
         pane: Pane::read(&pane()).unwrap(),
         shell: (32, 7212),
         row_digest: Sha256::digest("keep word").into(),
+        prefix_digest: Sha256::digest("keep ").into(),
     };
     let mut other = line.clone();
     other.row_digest = Sha256::digest("lost word").into();
@@ -185,6 +357,7 @@ fn xim_expired_manual_observation_cannot_delegate_or_survive_the_gesture() {
         output.client_context.manual_terminal_line = Some(Box::new(ManualLine {
             token: token.clone(),
             epoch: output.committed_tail.epoch,
+            spelling: None,
             until: Instant::now(),
             desktop: FocusedWindow {
                 identity: "test".into(),
@@ -194,13 +367,19 @@ fn xim_expired_manual_observation_cannot_delegate_or_survive_the_gesture() {
                 pane: Pane::read(&pane()).unwrap(),
                 shell: (32, 7212),
                 row_digest: Sha256::digest("abc ").into(),
+                prefix_digest: Sha256::digest("").into(),
             },
         }));
         assert_eq!(
             WindowInteraction::admit_manual_toggle(&output),
             TextTargetAuthority::Reject(WindowRejectReason::MissingProvenDeleteCapability)
         );
-        assert!(zbus::block_on(output.verified_manual_erase_prefix(4, "фис ")).is_none());
+        assert!(zbus::block_on(output.verified_manual_erase_prefix(
+            TextTransitionIntent::ImeManualToggle,
+            4,
+            "фис "
+        ))
+        .is_none());
         output.complete();
     }
     assert!(!engine.has_manual_terminal_line());

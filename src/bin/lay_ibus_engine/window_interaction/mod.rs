@@ -15,7 +15,7 @@ pub(crate) use authority::{
     TextTargetCapabilityFacts, TextTargetDecision, TextTargetDecisionReason,
 };
 pub(crate) use execution::{ExecutionReceipt, LocalEffectProgress, LocalExecutionFailure};
-pub(crate) use native_document::{NativeDocumentBinding, NativeFieldIdentity};
+pub(crate) use native_document::{NativeDocumentBinding, NativeFieldIdentity, XimSpellingReturn};
 pub(crate) use observation::{
     ClientContextState, ManagedCommitSnapshotFloor, ManagedWordStartWitness,
     NativeReplayProgressReceipt, PendingContextResetRereceipt, SurroundingTextSnapshot,

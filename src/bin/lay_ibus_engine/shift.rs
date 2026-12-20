@@ -213,8 +213,9 @@ impl LayIbusEngine {
             ));
         }
         let spelling_only = origin.is_manual()
-            && self.current_closed_manual_document()
-            && self.owned_spelling_inverse().is_some();
+            && (self.has_manual_spelling_line()
+                || (self.current_closed_manual_document()
+                    && self.owned_spelling_inverse().is_some()));
         if origin.is_manual() {
             if let Some(target_layout_is_ru) = self
                 .undo_last_ime_autocorrect_with_effect_progress(emitter)

@@ -21,14 +21,93 @@ class XrdpTests(unittest.TestCase):
         self.row = dict(field="text", name="DS04", phase="shift2", expected="sample",
                         actual={"text": "private text"}, native_trace_complete=True, status="FAIL")
 
-    def log(self, trace=True):
+    def log(self, trace=True, rows=None):
         payload = base64.b64encode(gzip.compress(b'{"kind":"event"}\n')).decode()
+        rows = [self.row, self.row] if rows is None else rows
         text = "RDPSRC 7\n"
-        for i in (1, 2):
-            text += "RESULT " + json.dumps(self.row) + "\n"
+        for i, row in enumerate(rows, 1):
+            text += "RESULT " + json.dumps(row) + "\n"
             if trace:
                 text += f"QA-EVENTS {i} {payload}\n"
-        self.path.write_text(text + "LAY END 2 3 []\n")
+        self.path.write_text(text + f"LAY END {len(rows)} {len(rows) + 1} []\n")
+
+    def terminal_step(self, count, events):
+        value = "private typo " if count == 1 else "private correction "
+        return dict(count=count, events=events, text=value, expected=value,
+                    mode=[["1", "lay-ime-ru"] for _ in range(count)])
+
+    def test_terminal_ds04_final_only_pass_lacks_intermediate_transition(self):
+        authorized = {"ibus_space_autocorrect///authorized": 1}
+        steps = [self.terminal_step(0, authorized), self.terminal_step(2, authorized)]
+        self.log(rows=[dict(name="DS04", status="PASS", steps=steps)])
+        report = xrdp.report(self.path)
+        self.assertEqual(report["counts"], dict(PASS=1, FAIL=0, BLOCKED=0, NOT_TESTED=1))
+        self.assertEqual(report["groups"], [])
+        _, redo = report["ds04_terminal_evidence"][1]
+        self.assertEqual(redo["count"], 2)
+        self.assertEqual(redo["finding"], "MISSING_INTERMEDIATE_TRANSITION")
+        self.assertEqual(redo["undo_events"], 0)
+        self.assertTrue(redo["final_matches"])
+
+    def test_terminal_ds04_requires_initial_correction_on_each_line(self):
+        zero = self.terminal_step(0, {"ibus_space_autocorrect///authorized": 1})
+        one = self.terminal_step(1, {})
+        two = self.terminal_step(2, {"ibus_space_autocorrect/rank//full_no_apply": 1})
+        stale = self.terminal_step(2, {"double_shift_auto_undo": 2})
+        self.log(rows=[dict(self.row, steps=[zero, one, two]), dict(self.row, steps=[zero, stale])])
+        report = xrdp.report(self.path)
+        self.assertEqual(report["counts"], dict(PASS=0, FAIL=2, BLOCKED=0, NOT_TESTED=1))
+        lines = report["ds04_terminal_evidence"]
+        self.assertEqual([line["finding"] for line in lines[1]],
+                         ["EVENTS_CONSISTENT", "MISSING_EVIDENCE", "MISSING_INITIAL_CORRECTION"])
+        self.assertEqual(lines[2][1]["finding"], "MISSING_EVIDENCE")
+
+    def test_terminal_ds04_rank_counter_does_not_identify_the_corrected_word(self):
+        rank_skip = {"ibus_space_autocorrect/rank//full_no_apply": 1}
+        corrected = self.terminal_step(0, rank_skip)
+        mixed_events = {
+            **rank_skip,
+            "ibus_space_autocorrect///authorized": 1,
+            "double_shift_auto_undo": 2,
+        }
+        final = "private prefix correction "
+        mixed = dict(self.terminal_step(2, mixed_events), text=final, expected=final)
+        mismatch = dict(self.terminal_step(2, rank_skip), text="private initial typo ")
+        self.log(rows=[dict(name="DS04", status="PASS", steps=[corrected, mixed]),
+                       dict(self.row, steps=[mismatch])])
+        lines = xrdp.report(self.path)["ds04_terminal_evidence"]
+        for row, index, finding in ((1, 0, "MISSING_EVIDENCE"), (1, 1, "MISSING_EVIDENCE"),
+                                    (2, 0, "MISSING_INITIAL_CORRECTION")):
+            with self.subTest(row=row, index=index):
+                self.assertEqual(lines[row][index]["finding"], finding)
+
+    def test_terminal_ds04_consistent_events_keep_diagnostic_scope(self):
+        steps = [self.terminal_step(count, {"ibus_space_autocorrect///authorized": 1,
+                                            "double_shift_auto_undo": count})
+                 for count in (0, 1, 2)]
+        self.log(rows=[dict(self.row, steps=steps)])
+        report = xrdp.report(self.path)
+        lines = report["ds04_terminal_evidence"][1]
+        self.assertEqual([(line["count"], line["undo_events"], line["finding"]) for line in lines],
+                         [(0, 0, "EVENTS_CONSISTENT"), (1, 1, "EVENTS_CONSISTENT"),
+                          (2, 2, "EVENTS_CONSISTENT")])
+        self.assertTrue(lines[2]["ru_mode_preserved"])
+        self.assertEqual(report["counts"]["FAIL"], 1)
+        self.assertEqual(report["causal_evidence"], "REQUIRES_REVIEW")
+        self.assertNotIn("private", json.dumps(report))
+
+    def test_terminal_ds04_handles_malformed_steps_and_ignores_browser_steps(self):
+        authorized = {"ibus_space_autocorrect///authorized": 1, "double_shift_auto_undo": 2}
+        malformed = self.terminal_step(2, dict(authorized, double_shift_auto_undo="private"))
+        unknown_mode = dict(self.terminal_step(2, authorized), mode=[None, "private"])
+        browser_step = dict(text="private", mode=["1", "lay-ime-ru"], ms=20)
+        self.log(rows=[dict(self.row, steps=[None, {"count": True}, malformed, unknown_mode]),
+                       dict(self.row, steps=[browser_step])])
+        report = xrdp.report(self.path)
+        lines = report["ds04_terminal_evidence"]
+        self.assertEqual(set(lines), {1})
+        self.assertEqual([line["finding"] for line in lines[1]], ["MISSING_EVIDENCE"] * 2)
+        self.assertNotIn("private", json.dumps(report))
 
     def test_group_actual_mismatch_keep_missing_and_hide_text(self):
         self.log()
