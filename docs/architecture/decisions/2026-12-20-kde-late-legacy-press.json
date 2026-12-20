@@ -1,0 +1,47 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "d411ed1bc50de5cc932b606be6be18cafedf7321",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-20-kde-late-legacy-press.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "tests/manual/window_checklist.md",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/rendezvous.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_press.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-286. Plasma Chrome, legacy letter press 38 appended the fifth letter after a stamp timeout. Its delayed observer entered a key after the callback had already revoked the word and completed. A first daemon Double Shift then met one unsettled key despite both Shift releases having settled.",
+  "decision": "Only a handled KDE legacy letter with an exact one-letter append after authenticated stamp timeout may leave a negative completion in the bounded callback store. Consume it once on matching canonical ingress. Keep the existing word revocation and no new authority. Preserve normal Shift detection, activation, real pending keys, control and release semantics, atomic input, delivery, deadlines and GNOME behavior. No bypass in the bridge.",
+  "alternatives": [
+    "A second bridge attempt or longer wait cannot settle a callback that already finished.",
+    "Dropping all outstanding keys or admitting an unknown word can edit a different field."
+  ],
+  "verification": "Start with active-word. Force a late authenticated press through the real callback and observer in both orders. Check wrong body, pending keys, revocation and ordinary gesture controls. Verify private Plasma browser spelling, layout, Tab and GNOME neighbors. Preserve failures and run development checks and independent review.",
+  "not_tested": "No installation, publication or hardware acceptance. A synthetic desktop run alone cannot prove the late callback order.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td286-20261220-A2HPdYeD"
+  }
+}

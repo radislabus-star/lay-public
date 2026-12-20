@@ -13,13 +13,13 @@
     "project": []
   },
   "counts": {
-    "correctness": 3705,
+    "correctness": 3708,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 518,
+    "process": 521,
     "target": 3280
   },
   "package_fixtures": [
@@ -1839,6 +1839,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::late_native_replay_refresh::completed_native_replay_requested_read_rejects_invalid_or_late_response",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::late_press::td286_completed_late_letter_leaves_no_bridge_blocker",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::late_press::td286_observer_first_letter_blocks_bridge_until_callback",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::late_press::td286_same_header_with_different_letter_does_not_spend_completion",
       "target": "bin:lay-ibus-engine"
     },
     {

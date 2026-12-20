@@ -1,3 +1,14 @@
+## 2026-12-21 · TD-286 · Plasma X11, запоздавшие сведения о нажатии
+Branch codex/lay-model-repair-20261220 base d411ed1b in /home/ubu/projects/lay-model-repair-176-20261220
+
+TD-286 проверен на Mini. Chrome отказывал в первом ДШ после коррекции из-за поздней регистрации буквы 38. Новый учёт только в KDE, общие точки в ADR 2026-12-20-kde-late-legacy-press. Защита поля и лимит 1 мс сохранены.
+На исходнике 2/3, после правки 3/3 в тесте порядка событий. В реальных окнах случайный тайм-аут не повторился. Подтверждена проверяемая последовательность текста. Физических нажатий не было.
+IME 92f5926f704b. Проверки разработки 3 744/3 744 заново, active-word 14/14. Plasma и GNOME 480/480, отдельно браузеры 14/14 и пять терминалов Plasma 10/10. Один дефект для пакета. Без установки и публикации.
+Доказательства /home/ubu/.cache/lay/development/td286-20261220-A2HPdYeD/evidence/acceptance-counts.json и [журнал](td121-core-experiments.md#td-286--plasma-late-press-before-spelling-undo). Учёт в series.json рядом с evidence.
+Дальше TD-270, Plasma, gedit и GNOME Text Editor. Сверить текст композиции и фактическую запись в поле перед первым жестом после Tab. Отдельно Writer. Остаются TD-175, TD-263, TD-273, TD-285 и TD-287.
+Для повторения оставить B корнем lay-development-runner, привязать CAND к той же директории, где сверяются контрольные суммы. Имена новых шаблонов 286-chrome и 286-firefox с окончаниями kn, kp, kf.
+GitHub API 21.12.2026 00:26 +03. Открытых PR нет. Issues 73, 74, 81, 83, 84, 85, 86. Без внешних изменений.
+
 ## 2026-12-20 · TD-283 · GNOME, повтор исправления в браузерах
 Branch codex/lay-model-repair-20261220 base cc899075 in /home/ubu/projects/lay-model-repair-176-20261220
 

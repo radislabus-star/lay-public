@@ -521,6 +521,8 @@ pub(crate) enum KeyCallbackObservation {
     Owned(Box<KeyCallback>),
     PassiveShift,
     PendingLiteral(PendingLiteralInputReceipt),
+    // The revoked scope can only identify a completed, denied callback.
+    TimedOut(Box<AdmissionToken>),
     Refused,
 }
 
@@ -528,7 +530,9 @@ impl KeyCallbackObservation {
     pub(crate) fn into_key(self) -> Option<KeyCallback> {
         match self {
             Self::Owned(callback) => Some(*callback),
-            Self::PassiveShift | Self::PendingLiteral(_) | Self::Refused => None,
+            Self::PassiveShift | Self::PendingLiteral(_) | Self::TimedOut(_) | Self::Refused => {
+                None
+            }
         }
     }
 }
@@ -735,6 +739,9 @@ impl ContextAdmissionAdapter {
                     None,
                     None,
                 );
+                if key.member == "ProcessKeyEvent" && failure == RendezvousFailure::Timeout {
+                    return Err(AdapterError::Timeout);
+                }
                 Err(AdapterError::Denied)
             }
         }
@@ -751,6 +758,27 @@ impl ContextAdmissionAdapter {
         self.key_callback_from_observed(expected_owner, observed, false)
     }
 
+    fn legacy_completion_header(
+        &self,
+        header: &zbus::message::Header<'_>,
+        token: &AdmissionToken,
+    ) -> Option<HeaderKey> {
+        if self.shared.cancelled.load(Ordering::Acquire)
+            || header.message_type() != Type::MethodCall
+            || header.interface().map(|value| value.as_str()) != Some(ENGINE_INTERFACE)
+        {
+            return None;
+        }
+        let key = HeaderKey::from_zbus_header(self.shared.connection_generation, header)?;
+        (key.member == "ProcessKeyEvent"
+            && key.path == token.owner_path()
+            && self
+                .shared
+                .bindings
+                .accepts(HeaderRole::EngineCallback, &key))
+        .then_some(key)
+    }
+
     pub(crate) fn record_text_inert_release_completion(
         &self,
         header: &zbus::message::Header<'_>,
@@ -760,26 +788,12 @@ impl ContextAdmissionAdapter {
         keycode: u32,
         state: u32,
     ) -> bool {
-        if self.shared.cancelled.load(Ordering::Acquire)
-            || !crate::protocol::is_text_inert_legacy_release(keyval, state)
-            || header.message_type() != Type::MethodCall
-            || header.interface().map(|value| value.as_str()) != Some(ENGINE_INTERFACE)
-        {
+        if !crate::protocol::is_text_inert_legacy_release(keyval, state) {
             return false;
         }
-        let Some(key) = HeaderKey::from_zbus_header(self.shared.connection_generation, header)
-        else {
+        let Some(key) = self.legacy_completion_header(header, token) else {
             return false;
         };
-        if key.member != "ProcessKeyEvent"
-            || key.path != token.owner_path()
-            || !self
-                .shared
-                .bindings
-                .accepts(HeaderRole::EngineCallback, &key)
-        {
-            return false;
-        }
         let Ok(reducer) = self.shared.reducer.lock() else {
             return false;
         };
@@ -794,6 +808,33 @@ impl ContextAdmissionAdapter {
                 .shared
                 .stamps
                 .record_completed_release(key, (keyval, keycode, state), guard)
+    }
+
+    /// Retire late metadata, never a live key. The caller has already
+    /// revoked the old word and confirmed one handled literal append.
+    pub(crate) fn record_timed_out_letter(
+        &self,
+        header: &zbus::message::Header<'_>,
+        revoked: &AdmissionToken,
+        key: (u32, u32, u32),
+    ) {
+        let Some(id) = self.legacy_completion_header(header, revoked) else {
+            return;
+        };
+        if revoked.lineage.completeness != WordCompleteness::UnknownStart {
+            return;
+        }
+        let Ok(reducer) = self.shared.reducer.lock() else {
+            return;
+        };
+        if !reducer.revalidate_bridge(revoked) {
+            return;
+        }
+        if let Some(guard) = self.shared.stamps.guard() {
+            if guard.owner == revoked.owner.generation {
+                self.shared.stamps.record_completed_press(id, key, guard);
+            }
+        }
     }
 
     pub(crate) fn key_callback_from_observed(
@@ -3688,15 +3729,19 @@ impl ContextAdmissionObserver {
                     None
                 };
                 if legacy_key.is_some_and(|key| {
-                    crate::protocol::is_text_inert_legacy_release(key.0, key.2)
-                        && self
-                            .shared
-                            .stamps
-                            .take_completed_release(&stamp.header, key)
-                            .is_some()
+                    if crate::protocol::is_key_press(key.2) {
+                        self.shared.stamps.take_completed_press(&stamp.header, key)
+                    } else {
+                        crate::protocol::is_text_inert_legacy_release(key.0, key.2)
+                            && self
+                                .shared
+                                .stamps
+                                .take_completed_release(&stamp.header, key)
+                                .is_some()
+                    }
                 }) {
                     // Only a proved completed callback can avoid a new pending
-                    // mutation. An observer-first release keeps the old fence.
+                    // mutation. Observer-first keys keep the old fence.
                     return Ok(IngressDisposition::Passive);
                 }
                 let word_effect = if legacy_key

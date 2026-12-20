@@ -9081,3 +9081,93 @@ Receipts on t480 in `/home/ubu/.cache/lay/development/td283-20261220-5FOaXXji/ev
 `webE`, `plasmaE`, `paired`, `witnessE`, `normalE`, `normalX`, `modesX`
 and `incogE`. The Mini fixture and binary hashes remain under
 `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td283-20261220-5FOaXXji`.
+
+### TD-286 · Plasma late press before spelling undo
+
+Integration d411ed1b, clean codex/lay-model-repair-20261220. For scope,
+authorized files and protected owners see [the decision](../architecture/decisions/2026-12-20-kde-late-legacy-press.json).
+Unchanged installed files recorded separately in `/home/ubu/.cache/lay/development/td286-20261220-A2HPdYeD/installed.sha`
+and `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td286-20261220-A2HPdYeD/installed.sha`. Private source preflight
+`baseline/active.log` in that Mini directory passed 14/14.
+The original Chrome XRDP capture at
+`/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/refresh-td272-chrome-plasmaE-tray.log`
+lines 348–357 and 445–460 shows serial 38 timed out, «е» appended to
+«први», then observer ingress without a matching callback. Both Shift
+releases settled. At the marker one possible mutation still blocks the
+bridge with 18,453 μs left. The previous and candidate paired runs did
+not hit that ordering. Waiting longer at the bridge cannot supply an
+already completed callback. Revisit only on evidence of real pending
+work. Hypothesis for a deterministic check is a late exact callback,
+with an unknown word remaining unknown. Reject if a real pending press
+is lost, a different field is touched or any input route is bypassed.
+Discard the private candidate on failure. No installed change.
+
+TD-286 red. Canonical discovery stopped for three additions. Register
+only those three and retain zero known failures. The same active-word
+controls passed 14/14. Mini `manifest/late.log` in the directory above
+reproduces Denied after a literal press completed once and relinquished
+its word. Observer-first and wrong-body controls both passed. The driver
+holds observation until the actual callback returns. No synthetic sleep
+or deadline change. A successful correction in isolation does not settle
+this earlier key.
+
+TD-286 candidate A. Kept the callback deadline at 1 ms. The KDE-only
+record carries no edit token into the observer. It uses the existing
+bounded completion store after a literal handled letter in revoked
+scope. The hint on the store skips a second lookup on ordinary presses.
+Only canonical ingress for the same connection, sender, serial, path,
+member and key tuple can use the completion. No change to Shift detection,
+bridge readiness, accepted release or atomic-output ownership.
+`first/late.log` and `affected1/late.log` on Mini show three passes including
+the red case. Active word 14/14 and affected source 1,404/1,404 overlap.
+Independent review found no blocking issue. The hypothesized split inside
+the synchronous observer assumes concurrent polling of one executor.
+The actual single-threaded zbus dispatch does not have that schedule.
+The wrong-body test varies the keyval. It does not simulate a press and a
+release under one identical D-Bus header. Such inconsistent fixture input
+can still trigger duplicate rejection, which stays fail-closed.
+
+`gateA/SUMMARY.json` reports 3,744 fresh passes, 3,708 correctness and
+36 package, 500.48 s with zero reuse. The optimized IME SHA-256 is
+`92f5926f704b27ea86dbffd06396fe8055e1172debf315ebca69f42969b5ae8d`.
+Initial private starts used the wrong D-Bus fixture root and a stale
+test-script working directory. No input evidence. Retain the failed
+setup logs before `kcheckC`. Restore the established root and bind the
+six KDE matrix templates to the same validated fixture directory. Verify
+unchanged Python driver bytes and each full input receipt. In `kcheckC`
+Plasma Chrome and Firefox passed DS04, DS02 and TAB01, 6/6 in all.
+`gcheckC` on GNOME passed both spelling variants and both DS02 controls
+in each browser, 8/8. These native checks do not force the ordering of
+serial 38. That claim rests on the red/green callback replay.
+
+TD-286 closed on the private builds, 2026-12-21. The ten-field standard
+exercised ordinary and five-gesture series on the current and completed
+word in three window modes. Each row below passed 120/120 scenarios,
+40 per mode, and 180 next-letter probes. No failures, blocked or missing
+rows. The two Shift holds were 45 ms each with a 70 ms gap. Times in ms
+are median / p95 / max over 120 ordinary responses, 300 burst responses
+and 240 burst start intervals per row. These are fixture observations.
+
+| Desktop | Browser | Ordinary | Burst | Gesture spacing |
+|---|---|---|---|---|
+| Plasma X11 | Firefox | 63.46 / 101.39 / 106.18 | 80.72 / 88.02 / 96.80 | 328.92 / 330.52 / 331.14 |
+| Plasma X11 | Chrome | 47.65 / 65.99 / 83.97 | 22.48 / 49.39 / 63.26 | 329.17 / 330.50 / 331.03 |
+| GNOME Wayland | Firefox | 61.04 / 92.45 / 109.73 | 37.77 / 87.96 / 92.49 | 325.93 / 332.47 / 345.52 |
+| GNOME Wayland | Chrome | 89.35 / 109.02 / 137.76 | 78.46 / 88.85 / 97.72 | 325.47 / 331.31 / 335.37 |
+
+Plasma Bash DS04 in Kitty, Konsole, WezTerm, GNOME Terminal and Ptyxis
+passed all ten independent checks. Each client showed «првиет я» after
+one undo and «привет я» after undo and redo with one and two matching
+undo events respectively. This is separate from the 14 targeted browser
+rows above. Of 711 retained Plasma keypress callbacks in the browser
+traces, none timed out. The original #38 failed. The GNOME fixtures did
+not export these events. No claim about the field incidence rate or
+about physical input. The deterministic old/new result and the negative
+controls establish the fix for the exact completed letter case.
+
+Evidence on t480 in `/home/ubu/.cache/lay/development/td286-20261220-A2HPdYeD/evidence` includes
+`acceptance-counts.json`, `coverage286.json`, `focused.json`, the raw
+field receipts, `manifest/late.log`, `affected1/late.log`, `gateA/SUMMARY.json`
+and `optA/built.sha256`. Scripts, setup attempts and logs on Mini are
+under `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td286-20261220-A2HPdYeD` and the existing private runner log directory.
+No installation, release, real user fields or authority changes.

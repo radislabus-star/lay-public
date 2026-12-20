@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::future::{poll_fn, Future};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::task::Poll;
 use std::time::{Duration, Instant};
@@ -45,7 +45,7 @@ enum CallbackRecord<P> {
     Observed(IngressStamp<P>),
     // Native callback completion is not an ingress stamp: it has no receive
     // position and grants no word authority. It shares the existing bound.
-    CompletedRelease {
+    CompletedKey {
         header: HeaderKey,
         key: (u32, u32, u32),
         owner: OwnerGeneration,
@@ -61,8 +61,12 @@ impl<P> CallbackRecord<P> {
     fn header(&self) -> &HeaderKey {
         match self {
             Self::Observed(stamp) => &stamp.header,
-            Self::CompletedRelease { header, .. } => header,
+            Self::CompletedKey { header, .. } => header,
         }
+    }
+
+    fn is_completed_press(&self) -> bool {
+        matches!(self, Self::CompletedKey { key, .. } if crate::protocol::is_key_press(key.2))
     }
 }
 
@@ -82,6 +86,8 @@ pub(crate) struct CallbackStampStore<P = zbus::message::Sequence> {
     state: Mutex<StampState<P>>,
     changed: Event,
     waiters: AtomicUsize,
+    // Hint only. Ordinary presses need no extra mutex or ring scan.
+    may_have_completed_press: AtomicBool,
 }
 
 impl<P> CallbackStampStore<P>
@@ -110,6 +116,7 @@ where
             }),
             changed: Event::new(),
             waiters: AtomicUsize::new(0),
+            may_have_completed_press: AtomicBool::new(false),
         }
     }
 
@@ -210,6 +217,28 @@ where
         key: (u32, u32, u32),
         guard: RendezvousGuard,
     ) -> bool {
+        crate::protocol::is_text_inert_legacy_release(key.0, key.2)
+            && self.record_completed_key(header, key, guard)
+    }
+
+    pub(crate) fn record_completed_press(
+        &self,
+        header: HeaderKey,
+        key: (u32, u32, u32),
+        guard: RendezvousGuard,
+    ) -> bool {
+        crate::protocol::is_key_press(key.2)
+            && !crate::protocol::is_shift_key(key.0)
+            && !crate::protocol::has_command_modifier(key.2)
+            && self.record_completed_key(header, key, guard)
+    }
+
+    fn record_completed_key(
+        &self,
+        header: HeaderKey,
+        key: (u32, u32, u32),
+        guard: RendezvousGuard,
+    ) -> bool {
         let Ok(mut state) = self.state.lock() else {
             return false;
         };
@@ -232,14 +261,41 @@ where
             state.stamps.remove(index);
             state.eviction = next_generation(state.eviction);
         }
-        state.stamps.push_back(CallbackRecord::CompletedRelease {
+        state.stamps.push_back(CallbackRecord::CompletedKey {
             header,
             key,
             owner: guard.owner,
         });
+        if crate::protocol::is_key_press(key.2) {
+            self.may_have_completed_press.store(true, Ordering::Release);
+        }
         drop(state);
         self.changed.notify(usize::MAX);
         true
+    }
+
+    pub(crate) fn take_completed_press(&self, header: &HeaderKey, key: (u32, u32, u32)) -> bool {
+        if !self.may_have_completed_press.load(Ordering::Acquire) {
+            return false;
+        }
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        if state.terminated || header.connection != state.connection {
+            return false;
+        }
+        // A conflicting canonical body must still enter normal admission.
+        // Discard the stale completion so it cannot collide at publication.
+        let record = state
+            .stamps
+            .iter()
+            .position(|record| record.is_completed_press() && record.header() == header)
+            .and_then(|index| state.stamps.remove(index));
+        self.may_have_completed_press.store(
+            state.stamps.iter().any(CallbackRecord::is_completed_press),
+            Ordering::Release,
+        );
+        matches!(record, Some(CallbackRecord::CompletedKey { key: recorded, .. }) if recorded == key)
     }
 
     /// Canonical ingress consumes an exact one-shot completion fact. It can
@@ -255,10 +311,10 @@ where
         }
         let index = state.stamps.iter().position(|record| {
             matches!(record,
-            CallbackRecord::CompletedRelease { header: recorded, key: recorded_key, .. }
+            CallbackRecord::CompletedKey { header: recorded, key: recorded_key, .. }
                 if recorded == header && *recorded_key == key)
         })?;
-        let CallbackRecord::CompletedRelease { owner, .. } = state.stamps.remove(index)? else {
+        let CallbackRecord::CompletedKey { owner, .. } = state.stamps.remove(index)? else {
             return None;
         };
         Some(owner)
@@ -317,12 +373,12 @@ where
     pub(crate) fn revoke(&self) {
         if let Ok(mut state) = self.state.lock() {
             state.revocation = next_generation(state.revocation);
-            // An already completed release cannot become a future mutation of
+            // An already completed key cannot become a future mutation of
             // a successor. Preserve only these non-authoritative facts until
             // their exact canonical ingress arrives (or the bound evicts them).
             state
                 .stamps
-                .retain(|record| matches!(record, CallbackRecord::CompletedRelease { .. }));
+                .retain(|record| matches!(record, CallbackRecord::CompletedKey { .. }));
         }
         self.changed.notify(usize::MAX);
     }
@@ -394,9 +450,7 @@ where
         if let Some(record) = state.stamps.iter().find(|record| record.header() == key) {
             return match record {
                 CallbackRecord::Observed(stamp) => Lookup::Stamp(stamp.clone()),
-                CallbackRecord::CompletedRelease { .. } => {
-                    Lookup::Failed(RendezvousFailure::Revoked)
-                }
+                CallbackRecord::CompletedKey { .. } => Lookup::Failed(RendezvousFailure::Revoked),
             };
         }
         // Publishing this exact stamp may evict an unrelated older entry.

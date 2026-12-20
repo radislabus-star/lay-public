@@ -1,7 +1,7 @@
 {
   "failure_count": 0,
   "failures": [],
-  "manifest_sha256": "35d84cdc174c418c39dfc317ccb98148d6bdeb0fe8c9d5c98d97c79897b48178",
+  "manifest_sha256": "a9794cd507bb81c13d8699f309865d982976c8890be690401db85e9613be6220",
   "observation_path": "docs/development/evidence/release-1.0.123-tests.json",
   "observation_sha256": "fe3f136f3c3891d8b4d647d4a174dbc4910362b6347769f1dd4895559c1b5aaa",
   "schema": "lay.test-known-failures.v1"

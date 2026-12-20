@@ -11,6 +11,8 @@ mod inflight_replay_progress;
 mod kde_owned_preedit;
 #[path = "late_native_replay_refresh.rs"]
 mod late_native_replay_refresh;
+#[path = "late_press.rs"]
+mod late_press;
 #[path = "native_replay_focus_loss.rs"]
 mod native_replay_focus_loss;
 #[path = "owned_preedit_focus.rs"]

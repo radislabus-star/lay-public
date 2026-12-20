@@ -2757,8 +2757,20 @@ impl LayIbusEngine {
         };
         match callback {
             Ok(callback) => KeyCallbackObservation::Owned(Box::new(callback)),
-            Err(_) => {
+            Err(error) => {
                 self.revoke_context_word();
+                if matches!(error, crate::context_admission::AdapterError::Timeout)
+                    && !atomic
+                    && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                {
+                    if let Some(revoked) = self
+                        .context_token
+                        .as_ref()
+                        .filter(|t| t.matches_owner(&owner))
+                    {
+                        return KeyCallbackObservation::TimedOut(Box::new(revoked.clone()));
+                    }
+                }
                 KeyCallbackObservation::Refused
             }
         }
@@ -6608,11 +6620,12 @@ impl WindowInteraction {
         let observation = engine
             .begin_context_key_callback(header, callback_entered, false)
             .await;
-        let (callback, passive_shift, pending_literal) = match observation {
-            KeyCallbackObservation::Owned(callback) => (Some(*callback), false, None),
-            KeyCallbackObservation::PassiveShift => (None, true, None),
-            KeyCallbackObservation::PendingLiteral(receipt) => (None, false, Some(receipt)),
-            KeyCallbackObservation::Refused => (None, false, None),
+        let (callback, passive_shift, pending_literal, timed_out) = match observation {
+            KeyCallbackObservation::Owned(callback) => (Some(*callback), false, None, None),
+            KeyCallbackObservation::PassiveShift => (None, true, None, None),
+            KeyCallbackObservation::PendingLiteral(receipt) => (None, false, Some(receipt), None),
+            KeyCallbackObservation::TimedOut(scope) => (None, false, None, Some(scope)),
+            KeyCallbackObservation::Refused => (None, false, None, None),
         };
         let pending_literal_observed = pending_literal.is_some();
         let pending_preedit_start = pending_literal
@@ -6774,6 +6787,19 @@ impl WindowInteraction {
                         && engine.committed_tail.buffer.strip_prefix(&tail_before)
                             == Some(ch.to_string().as_str())
                 });
+            // A late observer cannot settle a callback which already finished.
+            // Preserve the refusal and the normal word revocation below.
+            if let Some(revoked) = timed_out.as_deref() {
+                if literal_append && engine.committed_tail.buffer.ends_with(char::is_alphabetic) {
+                    if let Some(admission) = engine.context_admission.as_ref() {
+                        admission.record_timed_out_letter(
+                            header,
+                            revoked,
+                            (keyval, keycode, state),
+                        );
+                    }
+                }
+            }
             let literal_backspace = is_key_press(state)
                 && handled
                 && keyval == KEY_BACKSPACE
