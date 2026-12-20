@@ -551,3 +551,39 @@ and `verified-build/state/lay/build-release-UZXEkNrN.log` in the same
 evidence directory. The diagnostic transcript contains no added progress
 lines. ShellCheck 0.11.0 found two pre-existing notes on update.sh lines
 65 and 177, identical to the tagged source, and none on the builder.
+
+## TD-245 · cross-login recovery before checkout
+
+On Mini desktop c1 the shipped updater and the script in the managed checkout
+both had SHA-256 4142e9792471bc8596b6c58095f52f8b6121c2a61b33a0a35fe7512ebbfb65b2.
+The tray was using the dedicated profile. Its environment lacked XRDP_SESSION.
+The transient units still identified c1. The pending desktop was 1.0.173
+on another login. Both files on disk passed manifest checks as 1.0.173.
+Both executables loaded in c1 reported 1.0.172 and pointed at deleted files.
+The installed xrdp-check returned 75 for lay-xrdp-c1-daemon.service.
+Discovery of 1.0.174 and the pre-existing same-version check missed this
+combination. A declined interactive request in c1 left both PIDs, the managed
+source commit, updater and receipts unchanged.
+
+A confirmed newer-tag interactive request can attempt the existing verified
+pair recovery once before switching the managed checkout. Only a temporary
+runtime check failure qualifies. Recheck source pin and helper manifests.
+Use the pinned --existing path, check the unchanged desktop receipt and require
+the loaded pair to match the installed version again. Only then may the
+existing installer stage the next release and verify all owners. Never write
+a completion receipt on behalf of the other login. An unavailable, foreign or
+busy pair still blocks progress. Timer, decline and check-only do not repair
+during this transition.
+
+The two-tag regressions exercise the updater shell and a local repository
+with substitute services and installation. Include an absent XRDP_SESSION,
+the earlier version still in memory, a non-temporary verifier error, failed
+repair, unchanged stale processes and a changed pending owner. The public
+installer issue suite runs them in CI. Keep discovery and successful activation
+as separate results in release evidence.
+
+[Decision](decisions/2026-12-20-xrdp-stale-active-upgrade.json).
+The current red fixture reproduced both failures, the new-tag group passed
+5/5 after the fix. See /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/user-c1-before
+and /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/evidence/{red,green}.log.
+The running desktop was verified read-only. Installation is unconfirmed.

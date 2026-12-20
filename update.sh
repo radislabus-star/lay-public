@@ -861,7 +861,18 @@ if [[ -n "$previous_endpoint" && "$previous_endpoint" != "${endpoint%% *}" &&
        [[ "$MODE" == --interactive && "$relation" == new &&
           "$record" == "desktop v$installed $pending_commit $previous_endpoint" ]]; then
         verify_session_pin
-        verify_release xrdp-check "$installed"
+        verify_release xrdp-check "$installed" || {
+            rc=$?
+            (( rc == 75 )) || exit "$rc"
+            # Another login may have replaced the files beneath our pair.
+            # Repair only already-owned units, using the still-pinned helper.
+            verify_session_pin
+            verify_release files "$installed"
+            echo "Проверяю, можно ли восстановить службы Lay в текущем сеансе XRDP."
+            session_pin="$pending_tag $pending_commit" refresh_xrdp
+            verify_session_pin
+            verify_release xrdp-check "$installed"
+        }
         verify_session_pin
         deferred_endpoint="$previous_endpoint"
         echo "В другом сеансе ожидает активация Lay. Обновляю файлы и только этот сеанс XRDP."

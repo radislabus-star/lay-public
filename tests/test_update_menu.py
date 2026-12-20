@@ -1787,8 +1787,8 @@ exec /usr/bin/git "$@"''')
         self.assertFalse(pending.exists())
         self.assertTrue((self.home / ".state/lay/installed-release").read_text().startswith("v0.0.3 "))
 
-    def xrdp_upgrade_while_locked(self):
-        owner, pending, receipt = self.pending_desktop_in_another_login()
+    def xrdp_upgrade_while_locked(self, *, stub_refresh=False):
+        owner, pending, receipt = self.pending_desktop_in_another_login(stub_refresh=stub_refresh)
         (self.bin / "git").unlink()
         seed = self.base / "release-seed"
         (seed / "scripts/compat/lay_xrdp_refresh.py").write_text(
@@ -1831,6 +1831,79 @@ exec /usr/bin/git "$@"''')
         self.assertEqual(receipt.read_text().split(), ["v0.0.3", new])
         self.assertEqual((self.home / "extension-log").read_text(), "refreshed\n")
         self.assertIn("try-restart lay-daemon", (self.home / "runtime-calls").read_text())
+
+    def test_xrdp_new_tag_repairs_only_existing_stale_pair_before_checkout(self):
+        _, pending, receipt, new = self.xrdp_upgrade_while_locked(stub_refresh=True)
+        # A Plasma tray may inherit only the transient units and session ID.
+        self.env.pop("XRDP_SESSION")
+        runtime = self.home / "run"
+        units = runtime / "systemd/transient"
+        units.mkdir(parents=True)
+        for role in ("daemon", "ime"):
+            (units / f"lay-xrdp-c123-{role}.service").touch()
+        self.env["XDG_RUNTIME_DIR"] = str(runtime)
+        before, previous = pending.read_bytes(), receipt.read_bytes()
+        endpoint = pending.read_text().split()[-1]
+        stale = self.home / "xr-stale"
+        stale.touch()
+        calls = self.home / "calls"
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        with verifier.open("a") as helper:
+            helper.write('if action == "xrdp-check":\n'
+                         '    (home / "calls").open("a").write("checking " + sys.argv[2] + "\\n")\n'
+                         '    if (home / "xr-stale").exists(): sys.exit(75)\n')
+        self.update("--check")
+        self.update("--interactive", input="n\n")
+        self.update("--automatic", expected=75)
+        self.assertTrue(stale.exists())
+        self.assertFalse(calls.exists())
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), (before, previous))
+        self.update("--interactive", input="y\n")
+        self.assertEqual(calls.read_text().splitlines(), [
+            "checking 0.0.2", "refresh", "checking 0.0.2", "refresh", "verified 0.0.3"])
+        self.assertEqual(pending.read_text().split(), ["desktop", "v0.0.3", new, endpoint])
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertFalse((self.home / "runtime-calls").exists())
+        self.assertFalse((self.home / "extension-log").exists())
+
+    def test_xrdp_new_tag_stops_if_pair_stays_stale_or_owner_changes_during_repair(self):
+        _, pending, receipt, _ = self.xrdp_upgrade_while_locked(stub_refresh=True)
+        before, previous = pending.read_bytes(), receipt.read_bytes()
+        old = self.git("rev-parse", "HEAD", cwd=self.cache)
+        verify = self.home / ".local/lib/lay/verify"
+        with (verify / "lay_update_runtime.py").open("a") as helper:
+            helper.write('if action == "xrdp-check" and (home / "failed-probe").exists(): sys.exit(2)\n'
+                         'if action == "xrdp-check" and (home / ".state/lay/pending-release").exists(): sys.exit(75)\n')
+        calls = self.home / "calls"
+        stale = self.home / "xr-stale"
+        repair = verify / "compat/lay_xrdp_refresh.py"
+        saved = repair.read_bytes()
+        repair.write_text('import sys\nassert sys.argv[1:] == ["--existing"]\nsys.exit(75)\n')
+        stale.touch()
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertTrue(stale.exists())
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), (before, previous))
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        repair.write_bytes(saved)
+        (self.home / "failed-probe").touch()
+        self.update("--interactive", input="y\n", expected=2)
+        self.assertFalse(calls.exists())
+        (self.home / "failed-probe").unlink()
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertTrue(calls.exists(), "stale active pair was never checked for repair")
+        self.assertEqual(calls.read_text().splitlines(), ["refresh"])
+        self.assertEqual(pending.read_bytes(), before)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        with repair.open("a") as helper:
+            helper.write('(Path.home() / ".state/lay/pending-release").unlink()\n')
+        stale.touch()
+        self.update("--interactive", input="y\n", expected=75)
+        self.assertEqual(calls.read_text().splitlines(), ["refresh", "refresh"])
+        self.assertFalse(pending.exists())
+        self.assertEqual(receipt.read_bytes(), previous)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.cache), old)
+        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse((self.home / "runtime-calls").exists())
 
     def test_xrdp_new_tag_retry_keeps_activation_through_install_and_tray_failure(self):
         owner, pending, receipt, new = self.xrdp_upgrade_while_locked()

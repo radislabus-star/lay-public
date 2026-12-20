@@ -2395,8 +2395,8 @@
     "semantic_hash": "af02ec825c8a92959fa5982c49fbc88a"
   },
   "update.sh": {
-    "mtime": 1797629353.873891,
-    "ast_hash": "5b2c4274c5e1b70bd47a59cc22b47f4e",
+    "mtime": 1797729792.0,
+    "ast_hash": "9995d791ad286cc7afcdedb6059a45b3",
     "semantic_hash": ""
   },
   ".codex/hooks.json": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797728870.1123042,
-    "ast_hash": "a4a062f1a664ea00ea4f52d09b8ee7c7",
+    "mtime": 1797729847.9033742,
+    "ast_hash": "5c44b60044a0d455086c862769c3a6bf",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1797728769.0,
-    "ast_hash": "c3b2a4d44df3f990c1830707ee7b820a",
+    "mtime": 1797730682.0,
+    "ast_hash": "0c2e07f4d88722042a82a6ddda9f6eaf",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5910,8 +5910,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/runtime-stabilization-2026-09-26.md": {
-    "mtime": 1797729703.0,
-    "ast_hash": "1b5fec82587f437ee880e0fb2d7b65fc",
+    "mtime": 1797730682.0,
+    "ast_hash": "d3b43b6b8cb35b0e321aaf4a06d6fa8e",
     "semantic_hash": ""
   },
   "docs/ime-all-window-acceptance-2026-09-26.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1797729703.0,
-    "ast_hash": "21b13e821d903f3331cb8c6929395b72",
+    "mtime": 1797730682.0,
+    "ast_hash": "82f7646eb5bd8bc42ed81b5ffe3fee81",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7260,8 +7260,8 @@
     "semantic_hash": ""
   },
   "tests/test_update_menu.py": {
-    "mtime": 1797629353.8723233,
-    "ast_hash": "7d71641a267ec360e528c184deb1da78",
+    "mtime": 1797729777.0,
+    "ast_hash": "005ee88bf91a3edd9441e6aed88acba9",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-18-menu-updates.md": {
@@ -7590,8 +7590,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/stable-auto-update-2026-10-19.md": {
-    "mtime": 1797629353.6633222,
-    "ast_hash": "7096c51d358377227bc1c6cecf50aecb",
+    "mtime": 1797729813.0,
+    "ast_hash": "887c3411bc39ab08347bf1fb644c7e74",
     "semantic_hash": ""
   },
   "docs/release-1.0.93.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1797726188.0,
-    "ast_hash": "2d2b3d6504dd4815f4480e02c04bf7a1",
+    "mtime": 1797729720.0,
+    "ast_hash": "6199c8d0de3c0b456af92f4a64466786",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1797726260.0,
-    "ast_hash": "645c6c29b361800a75ec45f0b70e4775",
+    "mtime": 1797729777.0,
+    "ast_hash": "84249a989868b44b23110f9aa2bc558e",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11442,6 +11442,11 @@
   "docs/architecture/decisions/2026-12-20-firefox-pair-reset-in-flight.json": {
     "mtime": 1797726260.0,
     "ast_hash": "15f1ec432d7d80fae795a4b92a6cb9f7",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-20-xrdp-stale-active-upgrade.json": {
+    "mtime": 1797729777.0,
+    "ast_hash": "9a156692364421824441510787e18a75",
     "semantic_hash": ""
   }
 }

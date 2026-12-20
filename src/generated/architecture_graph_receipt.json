@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:77523",
-        "graph_nodes:30891"
+        "graph_links:77538",
+        "graph_nodes:30901"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,10 +123,10 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "9f8b3a8149c439912638262ae6891e44eee35a0d35abf74e0c68c111858fefe5",
-  "graph_fingerprint": "84a0edce6e9b7ac27b1c164f46d139bdfcc17d4920e52d4d7cf4c1a3e37c2026",
-  "graph_links": 77523,
-  "graph_nodes": 30891,
+  "graph_binding_fingerprint": "218ecc31a16c9622d191300820430492554a51ec19a14400657c895118f6c409",
+  "graph_fingerprint": "0c0f7d6e86671573eb691696e1255354bbd8b84302e06a034fa9439621d3a091",
+  "graph_links": 77538,
+  "graph_nodes": 30901,
   "schema": "lay.architecture-graph-receipt.v1",
   "source_fingerprint": "5f9be582f00b652a7e3ee6eab3052f28f64997ed4df682a98ebe01a670e2acb8",
   "verdict": "PASS"

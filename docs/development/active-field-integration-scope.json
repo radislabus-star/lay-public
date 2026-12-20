@@ -1,12 +1,11 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "1aec871e69a47757b1e113d3539ef87389a59867",
+  "base": "ffb7f49664f344f2ec0f575db4ee8d6233a6c8bb",
   "components": [
-    "kde-common"
+    "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs"
+    "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-firefox-pair-reset-in-flight.json"
+  "decision": "docs/architecture/decisions/2026-12-20-xrdp-stale-active-upgrade.json"
 }
