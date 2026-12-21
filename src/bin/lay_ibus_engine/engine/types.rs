@@ -426,6 +426,7 @@ pub(crate) enum PendingSpaceBoundarySelection {
 
 #[derive(Debug, Clone)]
 pub(crate) struct PendingSpaceBoundaryCommit {
+    pub(crate) xim: Option<Box<crate::window_interaction::XimPair>>,
     pub(crate) frame: InputFrameIdentity,
     pub(crate) material_generation: u64,
     pub(crate) before_commit: SurroundingTextSnapshot,

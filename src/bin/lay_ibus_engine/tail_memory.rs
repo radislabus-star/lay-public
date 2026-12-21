@@ -78,7 +78,13 @@ impl LayIbusEngine {
         replacement: String,
         transition: lay::typing_cpu::ObservedSystemTransition,
     ) {
-        self.remember_pending_ime_auto_undo_with_action(original, replacement, transition, None);
+        self.remember_pending_ime_auto_undo_with_action(
+            original,
+            replacement,
+            transition,
+            None,
+            None,
+        );
     }
 
     pub(super) fn remember_pending_ime_boundary_undo(&self, forward: lay::text_edit::EditAction) {
@@ -90,6 +96,33 @@ impl LayIbusEngine {
             forward.to_text().to_string(),
             lay::typing_cpu::ObservedSystemTransition::Correction,
             Some(forward),
+            None,
+        );
+    }
+
+    pub(super) fn remember_xim_boundary(
+        &mut self,
+        forward: lay::text_edit::EditAction,
+        original: &str,
+        replacement: &str,
+    ) {
+        let Some(pin) = self.xim_spelling_return(original, replacement) else {
+            return;
+        };
+        let Some(inverse) = lay::text_edit::plan_recorded_boundary_inverse(&forward) else {
+            return;
+        };
+        if inverse.to_text() != original || forward.to_text() != replacement {
+            return;
+        }
+        self.remember_pending_ime_auto_undo_with_action(
+            original.into(),
+            replacement.into(),
+            lay::typing_cpu::ObservedSystemTransition::Correction,
+            Some(forward),
+            Some(crate::kde::correction_return::FieldReceipt::for_xim(
+                self, pin,
+            )),
         );
     }
 
@@ -99,6 +132,7 @@ impl LayIbusEngine {
         replacement: String,
         transition: lay::typing_cpu::ObservedSystemTransition,
         boundary_forward_action: Option<lay::text_edit::EditAction>,
+        kde_repeat: Option<crate::kde::correction_return::FieldReceipt>,
     ) {
         let kde_pair = boundary_forward_action.as_ref().and_then(|_| {
             crate::kde::correction_return::boundary_return::PairReceipt::capture(
@@ -125,7 +159,7 @@ impl LayIbusEngine {
         .then_some(PendingImeAutoUndo {
             kde_pair,
             kde_projection,
-            kde_repeat: None,
+            kde_repeat,
             gnome_repeat: None,
             original,
             replacement,
@@ -1816,9 +1850,35 @@ impl LayIbusEngine {
     }
 
     pub(crate) fn owned_spelling_record(&self) -> Option<PendingImeAutoUndo> {
+        self.owned_correction_record()
+            .filter(|undo| undo.boundary_forward_action.is_none())
+    }
+
+    pub(crate) fn owned_xim_boundary_record(&self) -> Result<Option<PendingImeAutoUndo>, ()> {
+        let shared = self.shared.lock().map_err(|_| ())?;
+        let Some(undo) = shared.pending_auto_undo.as_ref().filter(|u| {
+            u.boundary_forward_action.is_some()
+                && u.kde_repeat
+                    .as_ref()
+                    .is_some_and(|r| r.xim_spelling().is_some())
+        }) else {
+            return Ok(None);
+        };
+        // A stale two-word pin must never turn into a single-word fallback.
+        self.owns_correction_record(&shared, undo)
+            .then(|| Some(undo.clone()))
+            .ok_or(())
+    }
+
+    fn owned_correction_record(&self) -> Option<PendingImeAutoUndo> {
         let shared = self.shared.lock().ok()?;
         let undo = shared.pending_auto_undo.as_ref()?;
-        (self.owns_shared_context_state(&shared)
+        self.owns_correction_record(&shared, undo)
+            .then(|| undo.clone())
+    }
+
+    fn owns_correction_record(&self, shared: &SharedState, undo: &PendingImeAutoUndo) -> bool {
+        self.owns_shared_context_state(shared)
             && shared.active_path.as_deref() == Some(self.path.as_str())
             && shared.handoff_tail_epoch == self.committed_tail.epoch
             && shared.handoff_tail_buffer == self.committed_tail.buffer
@@ -1826,9 +1886,7 @@ impl LayIbusEngine {
             && pending_ime_auto_undo_invalid_reason(self, undo).is_none()
             && undo.transition == lay::typing_cpu::ObservedSystemTransition::Correction
             && !undo.atomic_submission_proven
-            && undo.boundary_forward_action.is_none()
-            && undo.recorded_boundary_precondition.is_none())
-        .then(|| undo.clone())
+            && undo.recorded_boundary_precondition.is_none()
     }
 
     pub(crate) fn install_spelling_space_presentation(
@@ -2037,9 +2095,16 @@ impl LayIbusEngine {
         pending: &super::engine::PendingSpaceBoundaryCommit,
         actual: &super::engine::SurroundingTextSnapshot,
         observed_pair: &str,
+        xim: Option<&crate::window_interaction::XimPair>,
     ) -> bool {
         if !self.input_frame_authority_matches(&pending.frame)
-            || self.client_context.surrounding_text_snapshot.as_ref() != Some(actual)
+            || match (&pending.xim, xim) {
+                (Some(_), Some(pin)) => !pin.current(self) || actual != &pending.after_commit,
+                (None, None) => {
+                    self.client_context.surrounding_text_snapshot.as_ref() != Some(actual)
+                }
+                _ => true,
+            }
             || pending.observed_pair_commit(actual).as_deref() != Some(observed_pair)
         {
             return false;

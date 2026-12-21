@@ -16,7 +16,9 @@ pub(crate) use authority::{
 };
 pub(crate) use execution::{ExecutionReceipt, LocalEffectProgress, LocalExecutionFailure};
 pub(crate) use native_document::gnome_correction_return::GnomeSpelling;
-pub(crate) use native_document::{NativeDocumentBinding, NativeFieldIdentity, XimSpellingReturn};
+pub(crate) use native_document::{
+    NativeDocumentBinding, NativeFieldIdentity, XimPair, XimSpellingReturn,
+};
 pub(crate) use observation::{
     ClientContextState, ManagedCommitSnapshotFloor, ManagedWordStartWitness,
     NativeReplayProgressReceipt, PendingContextResetRereceipt, SurroundingTextSnapshot,

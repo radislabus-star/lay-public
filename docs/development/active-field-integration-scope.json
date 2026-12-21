@@ -1,29 +1,20 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "ad5ab385d43070ba7290186211a4ded57689eb74",
+  "base": "76a20b3081ac72c951fc536abede2dbd32a6492e",
   "components": [
-    "correction",
-    "tooling",
     "kde-common",
-    "gnome"
+    "tooling"
   ],
   "shared_paths": [
-    "src/hot_field.rs",
-    "src/phrase_lexicon.rs",
-    "src/typing_transition/verifier.rs",
-    "src/typing_transition/decision/hard_structural_veto.rs",
-    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
     "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
     "src/bin/lay_ibus_engine/window_interaction/observation.rs",
     "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json",
-    "src/lexicon.rs",
-    "data/lexicon/ru_boundary_tech_forms.txt",
-    "data/lexicon/README.md",
-    "scripts/build-boundary-forms.py",
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/protocol/keys.rs",
-    "src/bin/lay_ibus_engine/state.rs"
+    "scripts/test-lanes/known_failures.json"
   ],
-  "decision": "docs/architecture/decisions/2026-12-21-adjacent-word-context.json"
+  "decision": "docs/architecture/decisions/2026-12-22-wezterm-observed-space-pair.json"
 }

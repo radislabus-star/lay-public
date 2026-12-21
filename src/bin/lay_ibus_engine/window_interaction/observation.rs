@@ -168,6 +168,7 @@ pub(crate) struct ManagedWordStartWitness {
     pub(crate) identity: u64,
     // Transport identity only. This witness cannot confer an IBus capability.
     pub(crate) native_pair_field: Option<Box<super::NativeFieldIdentity>>,
+    pub(crate) xim_pair: Option<Box<super::XimPair>>,
     focus_receipt: Option<String>,
     focus_serial: u64,
     runtime_owner_lease_identity: u64,
@@ -1652,11 +1653,15 @@ impl LayIbusEngine {
 
     fn owned_preedit_start_boundary_matches(&self, witness: &ManagedWordStartWitness) -> bool {
         witness.native_pair_field.is_none()
+            && witness.xim_pair.is_none()
             && self.client_context.surrounding_text_supported
             && self.preedit_start_lineage_matches(witness)
     }
 
     fn pair_preedit_start_matches(&self, witness: &ManagedWordStartWitness) -> bool {
+        if let Some(pair) = &witness.xim_pair {
+            return pair.current(self) && self.preedit_start_lineage_matches(witness);
+        }
         if witness.native_pair_field.is_none() {
             return self.owned_preedit_start_boundary_matches(witness);
         }
@@ -1873,6 +1878,7 @@ impl LayIbusEngine {
         Some(ManagedWordStartWitness {
             identity: crate::engine::next_input_identity(),
             native_pair_field,
+            xim_pair: None,
             focus_receipt: self.client_context.focus_receipt.clone(),
             focus_serial: self.client_context.focus_serial,
             runtime_owner_lease_identity: self.client_context.runtime_owner_lease_identity,
@@ -6657,6 +6663,9 @@ impl WindowInteraction {
                     Ok(false)
                 };
                 engine.context_callback_entered = None;
+                if keyval == KEY_SPACE && matches!(result, Ok(true)) {
+                    Box::pin(engine.settle_xim_space_release(output)).await?;
+                }
                 return result;
             }
         }
@@ -6939,6 +6948,10 @@ impl WindowInteraction {
                 // no-text-effect release. The stored frame must still match.
                 if let Err(error) = engine.flush_dirty_preedit(output).await {
                     result = Err(error);
+                } else if keyval == KEY_SPACE && result.is_ok() {
+                    if let Err(error) = Box::pin(engine.settle_xim_space_release(output)).await {
+                        result = Err(error);
+                    }
                 }
             }
             if is_key_press(state)

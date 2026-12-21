@@ -33,7 +33,7 @@ mod wezterm;
 #[path = "native_document/writer.rs"]
 mod writer;
 pub(super) use wezterm::ManualLine;
-pub(crate) use wezterm::XimSpellingReturn;
+pub(crate) use wezterm::{XimPair, XimSpellingReturn};
 #[cfg(test)]
 #[path = "native_document/tests.rs"]
 mod tests;

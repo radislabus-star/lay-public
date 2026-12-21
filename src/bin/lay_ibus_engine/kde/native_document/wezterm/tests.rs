@@ -145,6 +145,7 @@ fn xim_spelling_pin_rejects_another_shell_window_or_prefix() {
         prefix_digest: Sha256::digest("keep ").into(),
     };
     let pin = XimSpellingReturn {
+        automatic: false,
         token: engine.live_context_token().unwrap(),
         layout: engine.layout_gesture.layout_generation,
         ru: engine.layout_gesture.layout_is_ru,
@@ -288,6 +289,192 @@ fn xim_rejects_silent_bash_and_canonical_input() {
         assert!(!readline_mode(input, local, 1, 0));
     }
     assert!(!readline_mode(1024, 35377, 0, 1));
+}
+
+#[test]
+fn xim_space_requires_a_complete_bounded_pair_at_the_exact_end() {
+    let from = "должн ыбыть ";
+    let to = "должны быть ";
+    let n = from.chars().count();
+    assert!(Spelling::new(from, to, true).is_none());
+    assert!(erase(from, n as u32, to).is_none());
+    for (from, to, automatic) in [(from, to, true), (to, from, false)] {
+        let pair = Spelling {
+            from: from.into(),
+            to: to.into(),
+            auto_generation: automatic.then_some(1),
+        };
+        assert!(pair.at_end_of(from));
+        assert!(pair.at_end_of(&format!("тут {from}")));
+        assert!(!pair.at_end_of(&format!("до{from}")));
+        assert!(!pair.at_end_of(&format!("{from}ещё")));
+        assert_eq!(
+            pair.erase(from, n as u32, to),
+            Some("\x1b[D".repeat(n) + &"\x1b[3~".repeat(n))
+        );
+        assert!(pair.erase(from, n as u32 - 1, to).is_none());
+        assert!(pair.erase(from, n as u32, &format!("{to} ")).is_none());
+    }
+}
+
+fn xim_before_space(engine: &LayIbusEngine) -> XimPair {
+    XimPair {
+        wait: pair::Wait::Both,
+        token: engine.live_context_token().unwrap(),
+        desktop: FocusedWindow {
+            identity: "test".into(),
+            pid: 19,
+        },
+        line: Line {
+            pane: Pane::read(&pane()).unwrap(),
+            shell: (32, 7212),
+            row_digest: Sha256::digest("keep одно ").into(),
+            prefix_digest: Sha256::digest("keep ").into(),
+        },
+    }
+}
+
+#[test]
+fn xim_space_requires_one_settled_boundary_and_unchanged_pane() {
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    let before = xim_before_space(&engine);
+    engine.committed_tail.buffer = "одно йучёткой ".into();
+    assert!(before.settled(&engine).is_none());
+    let admission = engine.context_admission.as_ref().unwrap();
+    let owner = engine.context_owner.as_ref().unwrap();
+    let scope = engine.context_word_scope.as_mut().unwrap();
+    let retained = engine.committed_tail.buffer.chars().count() as u32 - 1;
+    scope.close_at_observed_boundary(engine.committed_tail.epoch, Some(retained));
+    assert!(admission.test_set_word_scope(owner, engine.committed_tail.epoch, scope));
+    engine.context_token = admission.current_token();
+    let mut after = before.clone();
+    after.token = before.settled(&engine).expect("exact Space successor");
+    after.line.pane.x += 9;
+    assert!(before.accepts_commit(&after, 9));
+    assert!(!before.accepts_commit(&after, 8));
+    for edit in [
+        (|p: &mut XimPair| p.desktop.pid += 1) as fn(&mut XimPair),
+        |p| p.line.pane.id += 1,
+        |p| p.line.pane.y += 1,
+        |p| p.line.shell.1 += 1,
+        |p| p.line.prefix_digest[0] ^= 1,
+    ] {
+        let mut stale = after.clone();
+        edit(&mut stale);
+        assert!(!before.accepts_commit(&stale, 9));
+    }
+    assert!(admission.revoke_current_owner(owner));
+    assert!(before.settled(&engine).is_none());
+}
+
+#[test]
+fn xim_space_waits_for_both_the_worker_and_the_actual_release() {
+    let (engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    let mut before = xim_before_space(&engine);
+    let mut after = before.clone();
+    // Early worker, late release. No row read before the key is up.
+    assert!(before.defer_until_release());
+    assert!(before.released());
+    assert!(!before.released());
+    assert!(!before.defer_until_release());
+    // A quick tap must not consume the pending worker or request a second.
+    assert!(!after.released());
+    assert!(!after.defer_until_release());
+}
+
+#[test]
+fn xim_shift_before_space_completion_cancels_the_read_and_rejects_late_output() {
+    use crate::engine::{
+        PendingSpaceBoundaryCommit, PendingSpaceBoundarySelection, SurroundingTextSnapshot,
+    };
+    use crate::output::{EngineOutput, TestEngineOutput};
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    engine.committed_tail.buffer = "одно йучёткой".into();
+    let frame = engine.capture_input_frame_identity().unwrap();
+    let pending = PendingSpaceBoundaryCommit {
+        xim: Some(Box::new(xim_before_space(&engine))),
+        before_commit: SurroundingTextSnapshot::new("одно ".into(), 5, 5),
+        after_commit: SurroundingTextSnapshot::new("одно йучёткой ".into(), 14, 14),
+        material_generation: lay::nanda_wave::candidate_material_generation(),
+        selection: PendingSpaceBoundarySelection::Computing {
+            identity: Box::new(frame.clone()),
+            worker_generation: u64::MAX,
+        },
+        frame,
+    };
+    engine.committed_tail.buffer.push(' ');
+    engine.arm_owned_preedit_space_visible_postcondition(
+        Instant::now(),
+        pending.after_commit.clone(),
+    );
+    engine
+        .committed_tail
+        .pending_visible_postcondition
+        .as_mut()
+        .unwrap()
+        .space_boundary_commit = Some(pending);
+    assert!(!zbus::block_on(engine.observe_kde_manual_line(None)));
+    assert!(engine
+        .committed_tail
+        .pending_visible_postcondition
+        .is_none());
+    let mut effects = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    assert!(!zbus::block_on(
+        engine.apply_space_boundary_after_client_commit(&mut EngineOutput::test(&mut effects))
+    )
+    .unwrap());
+    assert!(effects.committed_texts.is_empty() && effects.surrounding_deletes.is_empty());
+    assert_eq!(engine.committed_tail.buffer, "одно йучёткой ");
+    assert!(!engine.has_manual_terminal_line());
+}
+
+#[test]
+fn xim_stale_pair_pin_never_falls_through_to_an_ordinary_word() {
+    let name = concat!(
+        module_path!(),
+        "::xim_stale_pair_pin_never_falls_through_to_an_ordinary_word"
+    );
+    let name = name.split_once("::").unwrap().1;
+    if !crate::space_boundary_pair_tests::isolated_case(name) {
+        return;
+    }
+    let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+    let (mut engine, _peer) = LayIbusEngine::fragment_reply_test_fixture();
+    engine.config.trigger = "double-lshift".into();
+    engine.set_client_capabilities(9);
+    engine.client_context.native_document_binding = None;
+    engine.client_context.surrounding_text_snapshot = None;
+    engine.committed_tail.buffer = "keep должны быть ".into();
+    assert!(engine.publish_tail_handoff());
+    let start = xim_before_space(&engine);
+    let pin = Box::new(XimSpellingReturn {
+        automatic: true,
+        token: start.token,
+        desktop: start.desktop,
+        pane: start.line.pane,
+        shell: start.line.shell,
+        prefix_digest: start.line.prefix_digest,
+        layout: engine.layout_gesture.layout_generation,
+        ru: engine.layout_gesture.layout_is_ru,
+    });
+    engine.remember_pending_ime_boundary_undo(forward);
+    let receipt = crate::kde::correction_return::FieldReceipt::for_xim(&engine, pin);
+    engine
+        .shared
+        .lock()
+        .unwrap()
+        .pending_auto_undo
+        .as_mut()
+        .unwrap()
+        .kde_repeat = Some(receipt);
+    assert!(engine.owned_xim_boundary_record().unwrap().is_some());
+    engine.client_context.focus_serial += 1;
+    assert!(engine.owned_xim_boundary_record().is_err());
+    assert!(!zbus::block_on(engine.observe_kde_manual_line(None)));
+    assert!(!engine.has_manual_terminal_line());
 }
 
 #[test]

@@ -88,6 +88,14 @@ impl LayIbusEngine {
             .legacy_preedit_start_boundary
             .as_ref()
             .is_some_and(|witness| witness.native_pair_field.is_some());
+        let xim = pending.xim.is_some();
+        if xim
+            && (native_pair
+                || emitter.connection().is_none()
+                || pending.xim.as_ref().is_none_or(|pin| !pin.current(self)))
+        {
+            return Ok(false);
+        }
         if native_pair && !self.bind_native_preedit_pair(emitter, &pending).await {
             return Ok(false);
         }
@@ -101,16 +109,20 @@ impl LayIbusEngine {
         pending.frame.tail_epoch = self.committed_tail.epoch;
         pending.frame.committed_tail = self.committed_tail.buffer.clone();
         pending.frame.active_composition = false;
-        if native_pair {
+        let dispatched = Instant::now();
+        if let Some(pin) = pending.xim.as_mut() {
+            pin.arm_for_space(&pending.selection);
+        }
+        if native_pair || xim {
             self.arm_owned_preedit_space_visible_postcondition(
-                Instant::now(),
+                dispatched,
                 pending.after_commit.clone(),
             );
         }
         if let Some(receipt) = self.committed_tail.pending_visible_postcondition.as_mut() {
             receipt.space_boundary_commit = Some(pending);
         }
-        if native_pair {
+        if native_pair || xim {
             return Ok(true);
         }
         // One read-only request within the same receipt; no retry or new timer.
@@ -124,6 +136,11 @@ impl LayIbusEngine {
     pub(crate) fn cancel_space_boundary_continuation(&mut self) {
         if let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() {
             if let Some(continuation) = pending.space_boundary_commit.take() {
+                if continuation.xim.is_some() {
+                    // This receipt only held the pending read. XIM will
+                    // never send a surrounding callback to retire it.
+                    self.committed_tail.pending_visible_postcondition = None;
+                }
                 if let super::engine::PendingSpaceBoundarySelection::Computing {
                     identity, ..
                 } = continuation.selection

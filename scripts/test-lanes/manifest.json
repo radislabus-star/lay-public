@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3729,
+    "correctness": 3737,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3300
+    "target": 3308
   },
   "package_fixtures": [
     {
@@ -25855,6 +25855,27 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::boundary::tests::counts_both_spaces_in_the_cell_limit",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::boundary::tests::rejects_other_surface_changes_and_invalid_cells",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::boundary::tests::shifts_one_cyrillic_letter_in_either_direction",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_active_bash_must_be_the_direct_foreground_session_leader",
       "target": "bin:lay-ibus-engine"
     },
@@ -25932,6 +25953,34 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_shift_before_space_completion_cancels_the_read_and_rejects_late_output",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_space_requires_a_complete_bounded_pair_at_the_exact_end",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_space_requires_one_settled_boundary_and_unchanged_pane",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_space_waits_for_both_the_worker_and_the_actual_release",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_spelling_deadline_includes_selection_dispatch_and_original_age",
       "target": "bin:lay-ibus-engine"
     },
@@ -25947,6 +25996,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_spelling_pin_rejects_another_shell_window_or_prefix",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_stale_pair_pin_never_falls_through_to_an_ordinary_word",
       "target": "bin:lay-ibus-engine"
     },
     {

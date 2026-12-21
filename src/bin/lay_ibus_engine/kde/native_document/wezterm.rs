@@ -1,4 +1,4 @@
-//! Manual replacement in one local WezTerm XIM pane. The existing terminal
+//! Verified replacement in one local WezTerm XIM pane. The existing terminal
 //! executor owns the edit. The temporary receipt never qualifies native typing.
 use super::{plasma_desktop, AdmissionToken, FocusedWindow, LayIbusEngine, OBSERVATION_BUDGET};
 use crate::window_interaction::desktop::kde::native_window_continues;
@@ -11,8 +11,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+#[path = "wezterm/boundary.rs"]
+mod boundary;
+#[path = "wezterm/pair.rs"]
+mod pair;
 #[path = "wezterm/presentation.rs"]
 mod presentation;
+pub(crate) use pair::XimPair;
 
 #[cfg(test)]
 #[path = "wezterm/tests.rs"]
@@ -105,8 +110,15 @@ fn erase(old: &str, count: u32, insert: &str) -> Option<String> {
 }
 
 fn erase_cells(old: &str, count: u32) -> Option<String> {
+    if suffix(old)? != old {
+        return None;
+    }
+    erase_verified_cells(old, count)
+}
+
+fn erase_verified_cells(old: &str, count: u32) -> Option<String> {
     let n = usize::try_from(count).ok()?;
-    if suffix(old)? != old || old.chars().count() != n {
+    if old.chars().count() != n {
         return None;
     }
     // XCompoundText silently omits DEL and BS. Standard Bash Readline
@@ -120,6 +132,7 @@ fn erase_cells(old: &str, count: u32) -> Option<String> {
 struct Spelling {
     from: String,
     to: String,
+    auto_generation: Option<u64>,
 }
 
 impl Spelling {
@@ -136,11 +149,18 @@ impl Spelling {
         Some(Self {
             from: from.into(),
             to: to.into(),
+            auto_generation: None,
         })
     }
 
     fn erase(&self, old: &str, count: u32, insert: &str) -> Option<String> {
         if old != self.from || insert != self.to {
+            return None;
+        }
+        if boundary::shift(old, insert) {
+            return erase_verified_cells(old, count);
+        }
+        if self.auto_generation.is_some() {
             return None;
         }
         erase_cells(old, count)
@@ -268,7 +288,7 @@ fn cli(socket: &Path, args: &[&str], until: Instant) -> Option<Vec<u8>> {
         .then_some(result.stdout)
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Line {
     pane: Pane,
     shell: (u32, u64),
@@ -292,6 +312,10 @@ fn gui_socket(gui: u32) -> Option<PathBuf> {
 }
 
 fn observe(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Option<Line> {
+    read_row(gui, old, until, pinned).map(|(line, _)| line)
+}
+
+fn read_row(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Option<(Line, String)> {
     let socket = gui_socket(gui)?;
     // The second read must address the original row, never a new active
     // pane. Recheck the focused pane and cursor after reading that row.
@@ -324,12 +348,16 @@ fn observe(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Option
     {
         return None;
     }
-    Some(Line {
-        pane,
-        shell,
-        row_digest: Sha256::digest(row.as_bytes()).into(),
-        prefix_digest: Sha256::digest(row.strip_suffix(old)?.as_bytes()).into(),
-    })
+    let prefix = row.strip_suffix(old)?;
+    Some((
+        Line {
+            pane,
+            shell,
+            row_digest: Sha256::digest(row.as_bytes()).into(),
+            prefix_digest: Sha256::digest(prefix.as_bytes()).into(),
+        },
+        row[prefix.len()..].to_owned(),
+    ))
 }
 
 // None is reserved for a different client. Once identified, a failed
@@ -389,6 +417,7 @@ fn observation_deadline(
 // editable line. Every gesture reads the pane and verifies it again at emit.
 #[derive(Clone, Debug)]
 pub(crate) struct XimSpellingReturn {
+    pub(crate) automatic: bool,
     token: AdmissionToken,
     layout: u64,
     ru: bool,
@@ -501,6 +530,23 @@ impl LayIbusEngine {
         &mut self,
         request: Option<SpellingRequest>,
     ) -> bool {
+        if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde {
+            if self
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .and_then(|r| r.space_boundary_commit.as_ref())
+                .is_some_and(|p| p.xim.is_some())
+            {
+                self.cancel_space_boundary_continuation();
+                return false;
+            }
+            match self.owned_xim_boundary_record() {
+                Ok(Some(record)) => return Box::pin(self.observe_xim_pair_return(record)).await,
+                Err(()) => return false,
+                Ok(None) => {}
+            }
+        }
         if let Some(request) = request {
             let observed = self.observe_xim_spelling_line(request).await;
             crate::trace::record(if observed {
@@ -608,7 +654,7 @@ impl LayIbusEngine {
         if spelling.as_ref().is_some_and(|(start, pair)| {
             *start != desktop
                 || line.pane.after(pair).is_none()
-                || suffix(&self.committed_tail.buffer) != Some(pair.from.as_str())
+                || !pair.at_end_of(&self.committed_tail.buffer)
         }) {
             return false;
         }
@@ -681,6 +727,7 @@ impl LayIbusEngine {
             r#"{"kind":"ibus_manual_terminal","stage":"pin","reason":"recorded"}"#,
         );
         Some(Box::new(XimSpellingReturn {
+            automatic: pair.auto_generation.is_some(),
             token: p.token.clone(),
             layout: self.layout_gesture.layout_generation,
             ru: self.layout_gesture.layout_is_ru,
@@ -698,6 +745,10 @@ impl LayIbusEngine {
             .is_some_and(|p| {
                 self.committed_tail.epoch == p.epoch
                     && Instant::now() < p.until
+                    && p.spelling
+                        .as_ref()
+                        .and_then(|s| s.auto_generation)
+                        .is_none_or(|g| g == lay::nanda_wave::candidate_material_generation())
                     && if p.spelling.is_some() {
                         self.xim_line_profile()
                     } else {
@@ -714,10 +765,21 @@ impl LayIbusEngine {
         insert: &str,
     ) -> Option<String> {
         let p = self.client_context.manual_terminal_line.as_ref()?;
-        let old = suffix(&self.committed_tail.buffer)?.to_owned();
+        let old = match &p.spelling {
+            Some(pair) if pair.at_end_of(&self.committed_tail.buffer) => pair.from.clone(),
+            Some(_) => return None,
+            None => suffix(&self.committed_tail.buffer)?.to_owned(),
+        };
         let prefix = match (&p.spelling, intent) {
             (None, TextTransitionIntent::ImeManualToggle) => erase(&old, count, insert)?,
-            (Some(pair), TextTransitionIntent::ImeAutoUndo) => pair.erase(&old, count, insert)?,
+            (Some(pair), TextTransitionIntent::ImeAutoUndo) if pair.auto_generation.is_none() => {
+                pair.erase(&old, count, insert)?
+            }
+            (Some(pair), TextTransitionIntent::ImeAutocorrect)
+                if pair.auto_generation.is_some() =>
+            {
+                pair.erase(&old, count, insert)?
+            }
             _ => return None,
         };
         let until = p.until;

@@ -14372,12 +14372,12 @@ fn td121_inherited_first_closed_word_with_capabilities<'a>(
     // Bound its frame at the fixture boundary, as in bounded(), without
     // changing the production path, assertions, deadline or test-thread stack.
     Box::pin(async move {
-        let mut source = initial_observed_tail_reset_with_capabilities(
+        let mut source = Box::pin(initial_observed_tail_reset_with_capabilities(
             harness,
             68_000,
             &[('a', 30), ('b', 48), ('c', 46)],
             capabilities,
-        )
+        ))
         .await;
         let original = format!("{prefix}abc");
         let chars = original.chars().count() as u32;
@@ -14416,7 +14416,7 @@ fn td121_inherited_first_closed_word_with_capabilities<'a>(
         let (source, tail) = cycle09_visible_tail(harness, source).await;
         let epoch = tail.as_ref().unwrap().3;
         let path = format!("{TARGET_PATH}_inherited_first_closed_word");
-        let target = cycle09_factory_handoff_with_capabilities(
+        let target = Box::pin(cycle09_factory_handoff_with_capabilities(
             harness,
             source,
             68_040,
@@ -14424,7 +14424,7 @@ fn td121_inherited_first_closed_word_with_capabilities<'a>(
             None,
             "lay-ime-ru",
             (capabilities.unwrap_or(41), false, None),
-        )
+        ))
         .await;
         assert!(target.inherited_exact_manual_snapshot_agrees_with_owned_tail());
         assert_eq!(

@@ -42,14 +42,20 @@ impl LayIbusEngine {
             return None;
         }
         Self::word_before_pair_separator(tail)?;
-        let observed = self
-            .read_native_document_until(
-                Instant::now() + OBSERVATION_BUDGET,
-                bus::DocumentRead::Text,
-            )
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let observed = match self
+            .read_native_document_until(deadline, bus::DocumentRead::Text)
             .await
-            .map_err(|reason| trace("pair_start", reason))
-            .ok()?;
+        {
+            Ok(observed) => observed,
+            Err("native_not_chrome") if self.xim_pair_eligible() => {
+                return Box::pin(self.observe_xim_pair_start(deadline)).await;
+            }
+            Err(reason) => {
+                trace("pair_start", reason);
+                return None;
+            }
+        };
         let witness = self.word_start_at_observed_caret(
             &observed.snapshot,
             "",

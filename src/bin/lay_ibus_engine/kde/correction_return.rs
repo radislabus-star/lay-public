@@ -248,6 +248,18 @@ impl TerminalField {
 }
 
 impl FieldReceipt {
+    pub(crate) fn for_xim(
+        engine: &LayIbusEngine,
+        pin: Box<crate::window_interaction::XimSpellingReturn>,
+    ) -> Self {
+        Self {
+            focus: engine.client_context.focus_serial,
+            lease: engine.client_context.runtime_owner_lease_identity,
+            epoch: engine.committed_tail.epoch,
+            revision: engine.client_context.surrounding_observation_revision,
+            source: FieldSource::Xim(pin),
+        }
+    }
     pub(crate) fn xim_spelling(&self) -> Option<&crate::window_interaction::XimSpellingReturn> {
         match &self.source {
             FieldSource::Xim(pin) => Some(pin),
@@ -348,7 +360,7 @@ impl LayIbusEngine {
         let receipt = record.kde_repeat.as_ref()?;
         if !matches!(
             receipt.source,
-            FieldSource::Terminal(_) | FieldSource::NativePair(_)
+            FieldSource::Terminal(_) | FieldSource::NativePair(_) | FieldSource::Xim(_)
         ) {
             return self.firefox_pair_repeat_action(record);
         }
@@ -770,7 +782,17 @@ impl LayIbusEngine {
                         .is_some()
                 });
         let native_pair = pair && self.has_native_pair_transport();
-        if pair && !self.stock_pair_client() && !native_pair && !self.uses_native_terminal_input() {
+        let xim_pair = self.has_manual_spelling_line()
+            && record
+                .kde_repeat
+                .as_ref()
+                .is_some_and(|r| r.xim_spelling().is_some());
+        if pair
+            && !self.stock_pair_client()
+            && !native_pair
+            && !self.uses_native_terminal_input()
+            && !xim_pair
+        {
             return;
         }
         let expected_words = if pair { 2 } else { 1 };

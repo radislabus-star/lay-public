@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "76a20b3081ac72c951fc536abede2dbd32a6492e",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/pair.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/pair.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/boundary.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "Resume TD-186 on 22 December after the separate WezTerm XIM boundary was identified on 21 December. A legacy preedit can lose the observed left word before the Space decision. The Chrome document reader rightly rejects this terminal.",
+  "decision": "Extend only the KDE WezTerm observation for an owned two-word preedit in a verified local Readline pane. Bind an inert start to the contiguous prefix. Require a real post-Space observation and final row, pane, focus, foreground shell, admission and exact range checks. Only the existing selected BoundaryShift or its bound inverse may use the existing terminal executor. Preserve plain Space on refusal. No synthesized IBus capability, guessed erasure, new input owner, global setting, installation or release.",
+  "alternatives": [
+    "Do not classify every XIM client as a terminal or turn a local text mirror into a snapshot.",
+    "Do not change the lexicon, DecisionCore, verifier, GNOME, typing mode or manual one-word rules."
+  ],
+  "verification": "Focused denial tests, active-word and affected desktop client checks on the Mini. Compare measured Bash text with the original, correction and alternating inverses. Keep clean and interrupted controls. Rebind the graph and run changed-source checks. The test-only handoff fixture can box its nested future while keeping all assertions, actual callbacks and the default stack budget.",
+  "not_tested": "Preflight grants no installed-runtime, general shell, physical keyboard or release acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/wezterm-pair-20261222-bpfnAqho"
+  }
+}

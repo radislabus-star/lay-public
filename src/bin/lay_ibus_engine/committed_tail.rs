@@ -540,6 +540,12 @@ impl LayIbusEngine {
             .cursor_pos
             .checked_add(input.chars().count() as u32)?;
         Some(super::engine::PendingSpaceBoundaryCommit {
+            xim: self
+                .composition
+                .legacy_preedit_start_boundary
+                .as_ref()
+                .filter(|_| owned_preedit)
+                .and_then(|w| w.xim_pair.clone()),
             frame: identity.clone(),
             material_generation: lay::nanda_wave::candidate_material_generation(),
             before_commit,
@@ -562,11 +568,24 @@ impl LayIbusEngine {
         let Some(receipt) = self.committed_tail.pending_visible_postcondition.as_mut() else {
             return Ok(false);
         };
-        let expired = receipt.dispatched_at.elapsed() > Duration::from_millis(1500);
+        let deadline = receipt.dispatched_at + Duration::from_millis(1500);
+        let expired = Instant::now() > deadline;
         let native_document = receipt.native_document.clone();
+        if receipt
+            .space_boundary_commit
+            .as_mut()
+            .and_then(|pending| pending.xim.as_mut())
+            .is_some_and(|pin| pin.defer_until_release())
+            && !expired
+        {
+            return Ok(false);
+        }
         let Some(mut pending) = receipt.space_boundary_commit.take() else {
             return Ok(false);
         };
+        if pending.xim.is_some() {
+            self.committed_tail.pending_visible_postcondition = None;
+        }
         let native = native_document
             .as_ref()
             .is_some_and(|b| b.is_preedit_pair())
@@ -606,7 +625,26 @@ impl LayIbusEngine {
             }
             return Ok(false);
         }
-        let actual = self.client_context.surrounding_text_snapshot.as_ref();
+        let xim = if pending.xim.is_some() {
+            // The one-shot receipt has been consumed. A missing or changed
+            // Bash row cannot fall back to an IBus snapshot.
+            let Some(observation) = Box::pin(self.observe_xim_commit(&pending, deadline)).await
+            else {
+                return Ok(false);
+            };
+            if !self.input_frame_authority_matches(&pending.frame)
+                || pending.material_generation != lay::nanda_wave::candidate_material_generation()
+            {
+                return Ok(false);
+            }
+            Some(observation)
+        } else {
+            None
+        };
+        let actual = xim
+            .as_ref()
+            .map(|(_, obs)| obs)
+            .or(self.client_context.surrounding_text_snapshot.as_ref());
         if actual.is_none()
             || actual == Some(&pending.before_commit)
             || (native && !self.native_document_is_current())
@@ -686,6 +724,7 @@ impl LayIbusEngine {
             &pending,
             &actual_commit,
             &observed_pair,
+            xim.as_ref().map(|(pin, _)| pin),
         ) {
             return Ok(false);
         }
@@ -699,23 +738,38 @@ impl LayIbusEngine {
         );
         // The continuation was consumed above. Partial or refused execution
         // can never requeue it or fall back to a second mutation.
-        let handled = self
-            .replace_committed_tail(
-                emitter,
-                CommittedTailReplaceRequest::ime_autocorrect(
-                    original.chars().count() as u32,
-                    replacement.clone(),
-                )
-                .with_expected_tail(expected)
-                .with_winner_action(action)
-                .with_outcome_feedback(PendingSystemOutcomeFeedback {
-                    original,
-                    replacement,
-                    source: VisibleTailSource::ImeCommittedTail,
-                    kind: SystemOutcomeKind::Correction,
-                }),
-            )
-            .await?;
+        let request = CommittedTailReplaceRequest::ime_autocorrect(
+            original.chars().count() as u32,
+            replacement.clone(),
+        )
+        .with_expected_tail(expected)
+        .with_winner_action(action)
+        .with_outcome_feedback(PendingSystemOutcomeFeedback {
+            original: original.clone(),
+            replacement: replacement.clone(),
+            source: VisibleTailSource::ImeCommittedTail,
+            kind: SystemOutcomeKind::Correction,
+        });
+        if let Some((pin, _)) = xim {
+            let mut output = self.begin_context_bridge_output(Some(pin.token()));
+            if !output.bind_xim_boundary(
+                &pin,
+                &original,
+                &replacement,
+                deadline,
+                pending.material_generation,
+            ) {
+                output.complete();
+                return Ok(false);
+            }
+            let handled = output.replace_committed_tail(emitter, request).await?;
+            if handled {
+                output.remember_xim_boundary(forward, &original, &replacement);
+            }
+            output.complete();
+            return Ok(handled);
+        }
+        let handled = self.replace_committed_tail(emitter, request).await?;
         if handled {
             self.remember_pending_ime_boundary_undo(forward);
             let mut frame = pending.frame;
@@ -1556,7 +1610,10 @@ impl LayIbusEngine {
             } else if complete_manual_layout {
                 self.sync_layout_after_manual_toggle(&pending.original);
             }
-            if pending.kde_repeat.is_none()
+            if pending
+                .kde_repeat
+                .as_ref()
+                .is_none_or(|r| r.xim_spelling().is_some_and(|pin| pin.automatic))
                 && pending.gnome_repeat.is_none()
                 && (complete_manual_layout
                     || fragment_word_mode
