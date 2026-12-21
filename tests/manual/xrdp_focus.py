@@ -7,6 +7,7 @@ The field observer, gesture timing and IME trace must agree for each series.
 if not __debug__:
     raise RuntimeError("The diagnostic actor requires assertions")
 import ctypes, os, subprocess, time
+import math
 from pathlib import Path
 
 assert os.environ["HOME"] == "/tmp/private" and os.environ["DISPLAY"].split(".")[0] not in (":0", ":10")
@@ -100,7 +101,11 @@ def mode_read():
 
 
 manifest = [("text", "probe-eight", "active"), ("text", "rapid-eight", "active")]
-if scenario := os.environ.get("QA_CASE"):
+scenario = os.environ.get("QA_CASE")
+if scenario == "firefox-email-space":
+    assert client == "firefox"
+    manifest = [("email", "rapid-eight", "space")]
+elif scenario:
     case, field, typo, turns = scenario.split(":")
     assert case == "DS04" and field in ("textarea", "rich")
     assert typo in ("првиет", "привт") and turns in ("1", "2")
@@ -148,12 +153,7 @@ def assert_runtime():
 
 requests = queue.Queue()
 responses = queue.Queue()
-with page.open("a") as out:
-    out.write("""<script>
-window.addEventListener('load',async()=>{
- document.title="Lay field QA";
- window.addEventListener("pointermove",e=>{window.pointerOrigin=[e.screenX-e.clientX,e.screenY-e.clientY];},true)
- function snapshot(){
+SNAP = """
 const id=arguments[0];let e=document.getElementById(id),x=0,y=0;
 if(id.startsWith('iframe-')){const r=e.getBoundingClientRect();x=r.x;y=r.y;e=e.contentDocument.getElementById('field');}
 const r=e.getBoundingClientRect(),d=e.ownerDocument,s=d.getSelection();
@@ -162,10 +162,25 @@ return {text:rich?rawText.replace(/\u00a0/g,' '):rawText,raw_text:rawText,rich,s
  caret,
  rendered_text:arguments[2]&&rich?e.innerText:null,dom_html:arguments[2]&&rich?e.innerHTML:null,
  rect:{x:x+r.x+r.width/2,y:y+r.y+r.height/2},
- screen:{x:window.pointerOrigin?window.pointerOrigin[0]:window.screenX+(window.outerWidth-window.innerWidth)/2,y:window.pointerOrigin?window.pointerOrigin[1]:window.screenY+window.outerHeight-window.innerHeight},
+ screen:%s,
  geometry:{screenX:window.screenX,screenY:window.screenY,outerWidth:window.outerWidth,outerHeight:window.outerHeight,innerWidth:window.innerWidth,innerHeight:window.innerHeight,dpr:window.devicePixelRatio,scrollY:window.scrollY,viewport:window.visualViewport?{x:visualViewport.offsetLeft,y:visualViewport.offsetTop,scale:visualViewport.scale}:null},
  events:(arguments[1]?(window.__layNativeEvents||[]):[]),now:performance.now()};
-}
+""" % (
+    "{x:window.mozInnerScreenX,y:window.mozInnerScreenY}"
+    if client == "firefox"
+    else (
+        "{x:window.pointerOrigin?window.pointerOrigin[0]:window.screenX+(window.outerWidth-window.innerWidth)/2,"
+        "y:window.pointerOrigin?window.pointerOrigin[1]:window.screenY+window.outerHeight-window.innerHeight}"
+    )
+)
+
+with page.open("a") as out:
+    out.write("""<script>
+window.addEventListener('load',async()=>{
+ document.title="Lay field QA";
+ window.addEventListener("pointermove",e=>{window.pointerOrigin=[e.screenX-e.clientX,e.screenY-e.clientY];},true)
+ function snapshot(){
+""" + SNAP + """}
  window.__layNativeEvents=[];
 for(const card of document.querySelectorAll('[data-field]')){let id=card.dataset.field,e=document.getElementById(id);if(id.startsWith('iframe-'))e=e.contentDocument.getElementById('field');
 for(const kind of ['input','compositionend','keyup'])e.addEventListener(kind,event=>{window.__layNativeEvents.push({id,kind,key:event.key||null,t:performance.now(),raw_text:'value'in e?e.value:e.textContent,text:e.isContentEditable?e.textContent.replace(/\u00a0/g,' '):e.value});if(window.__layNativeEvents.length>50000)window.__layNativeEvents.shift();});}
@@ -213,10 +228,24 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 def js(f, field, events=False, rich=False):
     n = time.monotonic_ns() // 1000
-    requests.put(dict(id=field, events=events, rich=rich, num=n, scroll="scrollIntoView" in f))
+    scroll = "scrollIntoView" in f
+    requests.put(dict(id=field, events=events, rich=rich, num=n, scroll=scroll))
     seq, data = responses.get(timeout=8)
     assert seq == n and not data.get("failed"), str(data)[:200]
+    if client == "firefox" and not scroll:
+        origin = data.get("screen")
+        if not isinstance(origin, dict) or any(
+            type(value) not in (int, float) or not math.isfinite(value)
+            for value in (origin.get("x"), origin.get("y"))
+        ):
+            raise ObservationBlocked("Firefox inner screen origin unavailable")
     return data
+
+
+def screen_point(s):
+    origin, rect = s["screen"], s["rect"]
+    scale = s["geometry"]["dpr"]
+    return (round((origin["x"] + rect["x"]) * scale), round((origin["y"] + rect["y"]) * scale))
 
 
 url = "http://127.0.0.1:" + str(httpd.server_port) + "/" + page.name + "?browser=" + client
@@ -281,19 +310,8 @@ class PendingObservation(ObservationBlocked):
     pass
 
 
-SNAP = """
-const id=arguments[0];let e=document.getElementById(id),x=0,y=0;
-if(id.startsWith('iframe-')){const r=e.getBoundingClientRect();x=r.x;y=r.y;e=e.contentDocument.getElementById('field');}
-const r=e.getBoundingClientRect(),d=e.ownerDocument,s=d.getSelection();
-const rawText=('value'in e?e.value:e.textContent);const rich=e.isContentEditable;let caret=('selectionStart'in e?e.selectionStart:null);if(rich&&s.focusNode&&e.contains(s.focusNode)){const range=d.createRange();range.selectNodeContents(e);range.setEnd(s.focusNode,s.focusOffset);caret=range.toString().length;}
-return {text:rich?rawText.replace(/\u00a0/g,' '):rawText,raw_text:rawText,rich,selection:rich?!s.isCollapsed:(e.selectionStart!==e.selectionEnd),focused:d.activeElement===e&&document.hasFocus(),
- caret,
- rendered_text:arguments[2]&&rich?e.innerText:null,dom_html:arguments[2]&&rich?e.innerHTML:null,
- rect:{x:x+r.x+r.width/2,y:y+r.y+r.height/2},
- screen:{x:window.pointerOrigin?window.pointerOrigin[0]:window.screenX+(window.outerWidth-window.innerWidth)/2,y:window.pointerOrigin?window.pointerOrigin[1]:window.screenY+window.outerHeight-window.innerHeight},
- geometry:{screenX:window.screenX,screenY:window.screenY,outerWidth:window.outerWidth,outerHeight:window.outerHeight,innerWidth:window.innerWidth,innerHeight:window.innerHeight,dpr:window.devicePixelRatio,scrollY:window.scrollY,viewport:window.visualViewport?{x:visualViewport.offsetLeft,y:visualViewport.offsetTop,scale:visualViewport.scale}:null},
- events:(arguments[1]?(window.__layNativeEvents||[]):[]),now:performance.now()};
-"""
+class PendingEmailObservation(PendingObservation):
+    pass
 
 
 def native_call(owner, path, interface, method, signature=None, args=()):
@@ -333,33 +351,50 @@ def native_states():
     )
 
 
-def projected_mail_value(native, dom):
-    return field == "email" and dom != "" and not dom[-1].isspace() and native == dom + " "
+def projected_mail_value(native, dom, *, field_name=None):
+    observed_field = field if field_name is None else field_name
+    return (observed_field == "email" and isinstance(dom, str) and dom != ""
+            and not dom[-1].isspace() and native == dom + " ")
 
 
 def snapshot(include_events=False):
     s = js(SNAP, field, include_events)
     if s["caret"] is None:
-        if _native_field is None:
+        native_field = _native_field
+        email = field == "email"
+        if native_field is None:
             raise ObservationBlocked("native caret observer unavailable")
+        if email and not s["focused"]:
+            raise ObservationBlocked("DOM email field lost focus")
         if not native_states()["focused"]:
             raise ObservationBlocked("native field lost focus")
-        raw = native_call(*_native_field, "org.a11y.atspi.Text", "GetText", "(ii)", (0, -1))[0]
+        raw = native_call(*native_field, "org.a11y.atspi.Text", "GetText", "(ii)", (0, -1))[0]
         after = js(SNAP, field, include_events)
-        if s["raw_text"] != after["raw_text"] or (
+        straddled = s["raw_text"] != after["raw_text"] or (
             raw != after["raw_text"] and not projected_mail_value(raw, after["raw_text"])
-        ):
-            raise PendingObservation("DOM/native observations straddle a client update")
-        s = after
-        if field == "email":
-            if not s["focused"] or native_property("CharacterCount") != len(raw):
-                raise PendingObservation("email native count changed")
-            s.update(natural=raw)
-        s.update(
-            caret=native_property("CaretOffset"),
-            selection=native_call(*_native_field, "org.a11y.atspi.Text", "GetNSelections")[0] != 0,
-            caret_observer="owned native AT-SPI field",
         )
+        if straddled and not email:
+            raise PendingObservation("DOM/native observations straddle a client update")
+        if email:
+            if not after["focused"]:
+                raise ObservationBlocked("DOM email field lost focus")
+            if field != "email" or _native_field != native_field:
+                raise ObservationBlocked("native email field changed")
+            count = native_property("CharacterCount")
+        caret = native_property("CaretOffset")
+        selection = native_call(*native_field, "org.a11y.atspi.Text", "GetNSelections")[0] != 0
+        if email:
+            if field != "email" or _native_field != native_field:
+                raise ObservationBlocked("native email field changed")
+            if not native_states()["focused"]:
+                raise ObservationBlocked("native email field lost focus")
+            if straddled:
+                raise PendingEmailObservation("DOM/native observations straddle a client update")
+            if count != len(raw):
+                raise PendingEmailObservation("email native count changed")
+            after.update(natural=raw)
+        after.update(caret=caret, selection=selection, caret_observer="owned native AT-SPI field")
+        s = after
     return s
 
 
@@ -485,8 +520,7 @@ def native_prepare():
                     )
                 )
             rect = native_call(*_native_field, "org.a11y.atspi.Component", "GetExtents", "(u)", (0,))[0]
-            cx = round((dom["screen"]["x"] + dom["rect"]["x"]) * dom["geometry"]["dpr"])
-            cy = round((dom["screen"]["y"] + dom["rect"]["y"]) * dom["geometry"]["dpr"])
+            cx, cy = screen_point(dom)
             if not (rect[0] <= cx < rect[0] + rect[2] and rect[1] <= cy < rect[1] + rect[3]):
                 raise ObservationBlocked("native field geometry does not contain owned DOM target")
             if subprocess.check_output(["xdotool", "getactivewindow"], text=True).strip() != xid:
@@ -782,8 +816,7 @@ def prepare(name):
         raise AssertionError("fixture geometry did not stabilize")
     s = js(SNAP, field)
     scale = s["geometry"]["dpr"]
-    x = round((s["screen"]["x"] + s["rect"]["x"]) * scale)
-    y = round((s["screen"]["y"] + s["rect"]["y"]) * scale)
+    x, y = screen_point(s)
     record = {k: s[k] for k in ["rect", "screen", "geometry", "focused"]}
     record.update(
         field=name,
@@ -801,7 +834,7 @@ def prepare(name):
             check=True,
         )
 
-    # Recalibrate only on this private X server. No focus or key event from the DOM.
+    # Give Chrome a fresh pointer sample on the private X server before reading geometry again.
     now = cmd("xdotool", "getmouselocation")
     px = round(x + 9) if "x:" + str(x) + " " in now else x
     subprocess.check_call(["xdotool", "mousemove", str(px), str(y)])
@@ -809,8 +842,7 @@ def prepare(name):
     new = js(SNAP, field)
     if new["geometry"] != s["geometry"] or new["rect"] != s["rect"]:
         raise ObservationBlocked("geometry changed before click")
-    nx = round((new["screen"]["x"] + new["rect"]["x"]) * scale)
-    ny = round((new["screen"]["y"] + new["rect"]["y"]) * scale)
+    nx, ny = screen_point(new)
     print("POINT", field, [x, y], [nx, ny], new["geometry"]["innerHeight"], flush=True)
     x, y = nx, ny
     record.update(calibrated_click=[x, y], calibrated_origin=new["screen"])
@@ -917,8 +949,18 @@ def verify_mode(r, events, w, t, u, observer):
             end = starts[i + 1] if i + 1 < n else o["ts"]
             assert s < o["ts"] <= end
             assert r["latencies_ms"][i] + r["clock_mapping_uncertainty_ms"] < (end - s) * 1000
+            matched = r["matched_targets"][i]
+            text = matched["text"]
+            if r["field"] == "email" and r["word"] == "space":
+                native_text = matched.get("native_text")
+                if not isinstance(native_text, str):
+                    raise observer.IncompleteKdeLayout("missing native text for projected email gesture")
+                assert projected_mail_value(native_text, text, field_name=r["field"]), (
+                    "inconsistent email DOM/native projection"
+                )
+                text = native_text
             assert (
-                o["text"] == r["matched_targets"][i]["text"]
+                o["text"] == text
                 and o["focused"]
                 and not o["selection"]
                 and o["caret"] == len(o["text"])
@@ -1140,6 +1182,32 @@ def extra_decoder(boundary, r):
         assert m[0] == str(r["before_probe"][-1][0].index("ru" if ru else "us")), m
 
 
+def email_burst_snapshot(r, gesture, done):
+    native_field = _native_field
+    try:
+        return snapshot()
+    except PendingEmailObservation as error:
+        if client != "firefox" or field != "email" or native_field is None:
+            raise
+        retry = dict(gesture=gesture, reason=str(error), retried=False)
+        r.setdefault("email_snapshot_retries", []).append(retry)
+        if _native_field != native_field:
+            raise ObservationBlocked("native email field changed before retry") from error
+        retry_at = done - 0.052
+        remaining = retry_at - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        if not retry_at <= time.monotonic() < done:
+            raise ObservationBlocked("email retry outside the original gesture gap") from error
+        if field != "email" or _native_field != native_field:
+            raise ObservationBlocked("native email field changed before retry") from error
+        retry["retried"] = True
+        state = snapshot()
+        if time.monotonic() > done:
+            raise ObservationBlocked("email retry exceeded the original gesture gap") from error
+        return state
+
+
 def burst(boundary, r):
     clear()
     suffix = " " if boundary else ""
@@ -1173,22 +1241,33 @@ def burst(boundary, r):
             if n == 7:
                 time.sleep(remaining)
             continue
-        # Sample once on the pre-existing gap, never stall until a wanted value.
-        time.sleep(0.088)
+        # Reserve the same time for mode and focus as in the other fields.
+        time.sleep(0.068)
         try:
-            state = snapshot()
-            rows[-1].setdefault("literal_burst", []).append(
-                dict(
-                    native=state["natural"],
-                    dom=state["raw_text"],
-                    ts=time.monotonic(),
-                    caret=state["caret"],
-                    focused=state["focused"],
-                    selection=state["selection"],
-                )
+            state = email_burst_snapshot(r, n + 1, done)
+            literal = dict(
+                native=state["natural"],
+                dom=state["raw_text"],
+                ts=time.monotonic(),
+                caret=state["caret"],
+                focused=state["focused"],
+                selection=state["selection"],
+            )
+            if literal["ts"] >= done:
+                raise ObservationBlocked("no time for email mode observation in the gesture gap")
+            observation = dict(
+                text=literal["native"],
+                mode=mode_read(),
+                focused=literal["focused"],
+                caret=literal["caret"],
+                selection=literal["selection"],
+                ts=time.monotonic(),
             )
         except Exception as e:
             rows[-1].setdefault("literal_burst", []).append(dict(unconfirmed=str(e)))
+        else:
+            rows[-1].setdefault("literal_burst", []).append(literal)
+            r.setdefault("observations", []).append(observation)
         if time.monotonic() > done:
             r["overran_sample_budget"] = True
         if n == 7:
@@ -1231,6 +1310,9 @@ def burst(boundary, r):
         ),
     )
     assert len(matched) == 8, dict(expected=expected, observed=events)
+    observations = r.get("observations", [])
+    if len(observations) != len(expected):
+        raise ObservationBlocked(f"expected {len(expected)} gesture observations, got {len(observations)}")
     # Match clocks through the two bounded DOM snapshots; all intermediate targets must precede the next gesture.
     r["timing_scope"] = "DOM event times; release mapping from post-seed performance/time anchor"
     anchor_before = time.monotonic()
@@ -1252,8 +1334,8 @@ def burst(boundary, r):
         and not s["selection"]
         and s["caret"] == len(expected[i])
         and s["mode"][0] == str(r["before_probe"][-1][0].index("ru" if i % 2 else "us"))
-        for i, s in enumerate(r["observations"])
-    ), r["observations"]
+        for i, s in enumerate(observations)
+    ), observations
     assert not late, dict(late_targets=late, clock_mapping_uncertainty_ms=r["clock_mapping_uncertainty_ms"])
 
 

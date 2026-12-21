@@ -503,6 +503,23 @@ fn validate_runtime(runtime: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Nonblocking flock has no wait queue. While one reader uses KWin, reserve the
+// next turn for one waiting descriptor. Linux OFD locks are independent of
+// flock and, like it, go away on the last close, even on timeout or exit.
+fn set_script_turn(file: &std::fs::File, kind: libc::c_int) -> std::io::Result<()> {
+    // SAFETY: all fields of flock are integers. OFD locks require l_pid = 0.
+    let mut turn: libc::flock = unsafe { std::mem::zeroed() };
+    turn.l_type = kind as _;
+    turn.l_whence = libc::SEEK_SET as _;
+    turn.l_len = 1;
+    // SAFETY: the live descriptor and lock record span the nonblocking call.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &turn) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
 // The daemon and IME have separate CLIENT mutexes. KWin can reuse a live script
 // ID if their load/run/unload sequences interleave. Serialize only on this bus.
 // Keep the inode in XDG_RUNTIME_DIR so a waiter cannot lock a different file.
@@ -513,20 +530,34 @@ fn lock_script_bus(runtime: &Path, bus: &str, deadline: Instant) -> Result<std::
     }
     let path = runtime.join(format!("lay-kwin-focus-{bus}.lock"));
     let file = lay::private_file::open_private_lock_file(&path).map_err(|e| e.to_string())?;
+    let mut reserved = false;
     while Instant::now() < deadline {
-        // The returned descriptor owns the lock through cleanup, including errors.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-            return Ok(file);
-        }
-        let error = std::io::Error::last_os_error();
-        match error.kind() {
-            std::io::ErrorKind::Interrupted => continue,
-            std::io::ErrorKind::WouldBlock => {
-                bounded(deadline, async_io::Timer::after(Duration::from_micros(250)))
-                    .map_err(|_| "KWin script lock deadline exceeded")?;
+        if !reserved {
+            match set_script_turn(&file, libc::F_WRLCK) {
+                Ok(()) => reserved = true,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
+                Err(e) => return Err(e.to_string()),
             }
-            _ => return Err(error.to_string()),
         }
+        // The returned descriptor owns the lock through cleanup, including errors.
+        if reserved {
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                set_script_turn(&file, libc::F_UNLCK).map_err(|e| e.to_string())?;
+                if Instant::now() >= deadline {
+                    break;
+                }
+                return Ok(file);
+            }
+            let error = std::io::Error::last_os_error();
+            match error.kind() {
+                std::io::ErrorKind::Interrupted => continue,
+                std::io::ErrorKind::WouldBlock => (),
+                _ => return Err(error.to_string()),
+            }
+        }
+        bounded(deadline, async_io::Timer::after(Duration::from_micros(250)))
+            .map_err(|_| "KWin script lock deadline exceeded")?;
     }
     Err("KWin script lock deadline exceeded".into())
 }

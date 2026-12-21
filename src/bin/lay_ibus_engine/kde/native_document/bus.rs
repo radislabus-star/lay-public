@@ -170,7 +170,7 @@ async fn state_for(
     .await;
     let bits = match query {
         FieldQuery::Document => bits?.body().deserialize().map_err(|_| "native_states")?,
-        FieldQuery::EmptyLayout => empty_layout::state_bits(&bits?)?,
+        FieldQuery::EmptyLayout | FieldQuery::EmptyWriter => empty_layout::state_bits(&bits?)?,
     };
     let has = |n: usize| bits.get(n / 32).is_some_and(|v| v & (1 << (n % 32)) != 0);
     // AT-SPI EDITABLE=7, FOCUSED=12, DEFUNCT=6, STALE=27, READ_ONLY=43.
@@ -311,6 +311,8 @@ async fn search_snapshot(
 pub(super) enum DocumentRead {
     Text,
     Hint,
+    // Do not rediscover a different field during a layout handoff.
+    InheritedLine,
     // Only the explicit manual request after the Chrome / XRDP eligibility checks.
     ChromeClosedWord,
 }
@@ -467,13 +469,15 @@ pub(super) async fn focused_document_identity(
 
 /// This observation can only withhold a completion. Do not fetch a document,
 /// follow a popup to another accessible or install a document binding.
-pub(super) async fn chrome_search_list_open(
+/// Only an eligible search combobox may request a notification. A generic
+/// text field and a confirmed but collapsed search list are distinct.
+pub(super) async fn chrome_search_list(
     desktop: FocusedWindow,
     bound: Option<&NativeFieldIdentity>,
-) -> NativeResult<bool> {
+) -> NativeResult<Option<(bool, Connection, NativeFieldIdentity)>> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
     if !super::chrome_completion_list::matches_binding(bound, &identity) {
-        return Ok(false);
+        return Ok(None);
     }
     let owner = &identity.owner;
     let field = identity.field.as_str();
@@ -482,12 +486,16 @@ pub(super) async fn chrome_search_list_open(
         || !chrome_search::offers_list(&connection, &identity).await?
         || focused_field(&connection, owner, &identity.application).await? != identity.field
     {
-        return Ok(false);
+        return Ok(None);
     }
     // Sample EXPANDED last. Chrome retains autocomplete=list after closing.
     let reply = call(&connection, owner, field, ACCESSIBLE, "GetState", &()).await?;
     let bits = empty_layout::state_bits(&reply)?;
-    Ok(super::chrome_completion_list::open_list_states(&bits))
+    Ok(Some((
+        super::chrome_completion_list::open_list_states(&bits),
+        connection,
+        identity,
+    )))
 }
 
 /// A repeat is pinned to one accessible. Compare before GetText. The
@@ -511,6 +519,71 @@ pub(super) async fn read_focused(
     read_focused_for(desktop, DocumentRead::ordinary(with_hint_geometry)).await
 }
 
+// Never read a toolbar entry just because it belongs to a Writer window.
+// Validate the real accessible parent on the same connection and peer.
+async fn writer_paragraph(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<AccessibleRef> {
+    let owner = &identity.owner;
+    let field = identity.field.as_str();
+    if state_for(connection, owner, field, FieldQuery::Document).await? != 73 {
+        return Err("writer_not_paragraph");
+    }
+    let parent: OwnedValue = call(
+        connection,
+        owner,
+        field,
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        &(ACCESSIBLE, "Parent"),
+    )
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "writer_parent")?;
+    let parent = AccessibleRef::try_from(parent).map_err(|_| "writer_parent")?;
+    if parent.0 != *owner || parent.1 == identity.field {
+        return Err("writer_parent_peer");
+    }
+    let role: u32 = call(
+        connection,
+        owner,
+        parent.1.as_str(),
+        ACCESSIBLE,
+        "GetRole",
+        &(),
+    )
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "writer_parent_role")?;
+    if role != 94 {
+        return Err("writer_not_document");
+    }
+    Ok(parent)
+}
+
+async fn writer_snapshot(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<SurroundingTextSnapshot> {
+    let parent = writer_paragraph(connection, identity).await?;
+    // snapshot_for checks the same focused object after reading its text.
+    let field = snapshot_for(connection, identity, DocumentRead::Text).await?;
+    if writer_paragraph(connection, identity).await? != parent {
+        return Err("writer_document_changed");
+    }
+    Ok(field.snapshot)
+}
+
+pub(super) async fn read_writer_paragraph(
+    desktop: FocusedWindow,
+) -> NativeResult<SurroundingTextSnapshot> {
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    writer_snapshot(&connection, &identity).await
+}
+
 pub(super) async fn read_focused_for(
     desktop: FocusedWindow,
     read: DocumentRead,
@@ -523,6 +596,7 @@ pub(super) async fn read_focused_for(
 enum FieldQuery {
     Document,
     EmptyLayout,
+    EmptyWriter,
 }
 
 async fn accessibility_address() -> NativeResult<String> {
@@ -577,8 +651,19 @@ async fn read_focused_identity(
         &(),
     )
     .await?;
+    let mut writer_document = None;
     let field = match query {
         FieldQuery::Document => focused_field(&connection, &owner, &application).await?,
+        FieldQuery::EmptyWriter => {
+            let (document, field) = Box::pin(empty_layout::writer_blank_field(
+                &connection,
+                &owner,
+                &application,
+            ))
+            .await?;
+            writer_document = Some(document);
+            field
+        }
         FieldQuery::EmptyLayout => {
             empty_layout::focused(
                 &connection,
@@ -599,6 +684,9 @@ async fn read_focused_identity(
         application,
         field,
     };
+    if let Some(document) = writer_document {
+        Box::pin(check_empty_writer(&connection, &identity, &document)).await?;
+    }
     Ok((connection, identity))
 }
 
@@ -607,6 +695,29 @@ async fn read_focused_identity(
 pub(super) async fn confirm_empty_field(desktop: FocusedWindow) -> NativeResult<()> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::EmptyLayout).await?;
     check_empty_metadata(&connection, &identity).await
+}
+
+pub(super) async fn confirm_empty_writer(desktop: FocusedWindow) -> NativeResult<()> {
+    read_focused_identity(desktop, FieldQuery::EmptyWriter)
+        .await
+        .map(|_| ())
+}
+
+async fn check_empty_writer(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    document: &OwnedObjectPath,
+) -> NativeResult<()> {
+    if writer_paragraph(connection, identity).await?.1 != *document {
+        return Err("writer_document_changed");
+    }
+    check_empty_metadata(connection, identity).await?;
+    if writer_paragraph(connection, identity).await?.1 != *document {
+        return Err("writer_document_changed");
+    }
+    empty_layout::sole_writer_child(connection, &identity.owner, document, Some(&identity.field))
+        .await?;
+    Ok(())
 }
 
 async fn check_empty_metadata(
@@ -805,6 +916,21 @@ pub(super) async fn observe_text_changes(
     connection: &Connection,
     identity: &NativeFieldIdentity,
 ) -> NativeResult<zbus::MessageStream> {
+    observe_field_changes(connection, identity, false).await
+}
+
+pub(super) async fn observe_expansion(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<zbus::MessageStream> {
+    observe_field_changes(connection, identity, true).await
+}
+
+async fn observe_field_changes(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    expansion: bool,
+) -> NativeResult<zbus::MessageStream> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(identity.owner.as_str())
@@ -813,10 +939,19 @@ pub(super) async fn observe_text_changes(
         .map_err(|_| "native_signal_path")?
         .interface("org.a11y.atspi.Event.Object")
         .map_err(|_| "native_signal_interface")?
-        .member("TextChanged")
-        .map_err(|_| "native_signal_member")?
-        .build();
-    let events = zbus::MessageStream::for_match_rule(rule, connection, Some(8))
+        .member(if expansion {
+            "StateChanged"
+        } else {
+            "TextChanged"
+        })
+        .map_err(|_| "native_signal_member")?;
+    let rule = if expansion {
+        rule.arg(0, "expanded")
+            .map_err(|_| "native_signal_argument")?
+    } else {
+        rule
+    };
+    let events = zbus::MessageStream::for_match_rule(rule.build(), connection, Some(8))
         .await
         .map_err(|_| "native_signal_subscribe")?;
     // Register on the adapter's own retained connection, as select_exact does.
@@ -827,7 +962,11 @@ pub(super) async fn observe_text_changes(
         "/org/a11y/atspi/registry",
         REGISTRY,
         "RegisterEvent",
-        &text_event_registration("object:text-changed"),
+        &text_event_registration(if expansion {
+            "object:state-changed:expanded"
+        } else {
+            "object:text-changed"
+        }),
     )
     .await?;
     Ok(events)

@@ -141,6 +141,13 @@ Shifts with Z probes and eight uninterrupted gestures. It exits unsuccessfully
 on a missing observation or failure. Each run keeps the raw log, checksum
 list, summary and analysis. Read the bounded summary first.
 
+For TD-269 use a separate output directory and append `firefox-email-space`
+to the Firefox command. This requests one uninterrupted eight-gesture series
+in email after Space. The DOM omits the final space. Require its presence in
+the native text, confirm the caret, selection, layout and focus after each
+gesture, and verify the last decoder probe. A split read permits one fresh
+observation in the existing interval. Never retry a coherent wrong value.
+
 ```bash
 python3 -B scripts/lay-diagnose.py report --xrdp "$LOG" --output "$NEW_ANALYSIS"
 ```
@@ -149,6 +156,14 @@ The offline reader also supports historical XRDP cases and grouped reports.
 It preserves the original verdict even when the expected engine was suspect.
 Missing trace data gives an unknown cause. Missing end records do not establish
 coverage. This is diagnostic evidence, separate from the RFB acceptance format.
+
+An XRDP actor emits one `RDPSRC` header and one `LAY END` footer with the
+observed count, planned count and actual held-key list. A `FINISHED` footer
+belongs to the separate GNOME actor. Mixing them invalidates the report.
+Fix the producer and repeat the affected check, preserving the original log.
+For repeated gestures record the step number and verify every intermediate
+text, caret and layout. Keep a combined retype trial separate from the two
+independent DS04 trials in the [window checklist](../../tests/manual/window_checklist.md).
 
 ### Reading the XRDP timing report
 

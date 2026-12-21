@@ -182,8 +182,14 @@ impl LayIbusEngine {
         }
         if keyval == KEY_TAB {
             let insertion = self.legacy_insertion_blocks_autocorrect();
+            let manual_word = emitter.is_legacy() && self.gnome_manual_word_before_tab(state);
             let handled = self.accept_completion(emitter, true).await?;
             if !handled {
+                if manual_word && self.gnome_manual_word_before_tab(state) {
+                    self.commit_active_composition(emitter, ActiveCompositionCommit::plain())
+                        .await?;
+                    self.retire_legacy_word_preedit_ownership_if_empty();
+                }
                 self.revoke_managed_word_start_before_client_key();
             }
             self.finish_legacy_insertion(handled && insertion);
@@ -228,7 +234,7 @@ impl LayIbusEngine {
                     .commit_active_composition(emitter, ActiveCompositionCommit::plain())
                     .await;
                 // CommitText may succeed even if clearing its presentation fails.
-                self.finish_kde_terminal_line_after_commit();
+                self.finish_kde_line_after_commit();
                 result?;
                 self.retire_legacy_word_preedit_ownership_if_empty();
                 self.retire_current_word_autocorrect_suppression();
@@ -536,6 +542,14 @@ impl LayIbusEngine {
             // fixes the word's input mode; never migrate an owned composition.
             self.refresh_terminal_focus_if_ready().await;
             let initial_mode = self.initial_word_input_mode();
+            if self.composition.word_input_mode.is_none()
+                && initial_mode == WordInputMode::ManagedCommit
+                && emitter.is_legacy()
+                && ch.is_alphabetic()
+                && self.kde_inherited_line_needs_observation()
+            {
+                Box::pin(self.retire_observed_chrome_line()).await;
+            }
             let mode = *self.composition.word_input_mode.get_or_insert(initial_mode);
             if mode == WordInputMode::TerminalPassthrough {
                 self.revoke_managed_word_start_before_client_key();

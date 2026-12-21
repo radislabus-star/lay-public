@@ -171,8 +171,12 @@ class WorkTests(unittest.TestCase):
                    return_value=b'{"changed":["scripts/lay-work.py"]}') as planner:
             self.assertEqual(guide(self.root, "TD-268", state, [], False, False)["next"], "paused")
             planner.assert_not_called()
-            self.assertEqual(guide(self.root, "TD-26", state, [], False, False)["next"], "affected_check")
-            planner.assert_called_once()
+            result = guide(self.root, "TD-26", state, [], False, False)
+            self.assertEqual(result["next"], "affected_check")
+            self.assertEqual(result["command"], ["python3", "-B", "scripts/dev-check.py", "check", "--no-tooling"])
+            planner.assert_called_once_with(
+                [sys.executable, "-B", str(self.root / "scripts/dev-check.py"), "plan", "--no-tooling"],
+                cwd=self.root)
 
     def test_next_does_not_skip_input_proof_or_accept_changed_results(self):
         state = work.resume()
@@ -193,7 +197,9 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(step(), "verify_input_evidence")
         plan["changed"] = ["src/generated/architecture_graph_receipt.json", "scripts/lay-work.py"]
         plan.update(review=dict(basis="verify_dependencies", changes={"tests/tools.py": "content"}))
-        self.assertEqual(step(feedback=True), "affected_check")
+        result = next_step("TD-171", state, plan, [job], feedback=True)
+        self.assertEqual(result["next"], "affected_check")
+        self.assertEqual(result["command"], ["python3", "-B", "scripts/dev-check.py", "check", "--since-pass", str(job)])
         self.assertEqual(next_step("TD-171", state, {}, [job])["next"], "unverified_completion")
         plan["changed"].append("src/lib.rs")
         self.assertEqual(step(), "verify_input_evidence")

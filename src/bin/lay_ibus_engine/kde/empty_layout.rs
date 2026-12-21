@@ -12,6 +12,7 @@ fn empty_receipt(callback: bool, snapshot: Option<&SurroundingTextSnapshot>) -> 
 pub(crate) struct EmptyFieldObservation {
     pub(crate) allow_desktop: bool,
     pub(crate) terminal_purpose: Option<u32>,
+    pub(crate) writer_only: bool,
     focus_serial: u64,
     owner_lease: u64,
     observation_revision: u64,
@@ -83,12 +84,30 @@ impl LayIbusEngine {
             // only. Never extend the Plasma desktop exception to this case.
             fresh || self.kde_no_field_state()
         };
-        if !eligible {
+        // After erasing its last letter Writer can keep the fact of a
+        // callback but retire the snapshot. Only the authenticated empty
+        // Writer paragraph may confirm this request, never the desktop.
+        let writer_only = callback
+            && snapshot.is_none()
+            && !fresh
+            && context.surrounding_text_supported
+            && context.preedit_text_supported
+            && !context.exact_surrounding_refresh_available
+            && context.content_purpose == 0
+            && context.terminal_focus_receipt.is_none()
+            && self.committed_tail.buffer.is_empty()
+            && self
+                .live_context_token()
+                .is_some_and(|t| t.word_scope().lineage().observed_suffix_chars == 0)
+            && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+            && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty());
+        if !eligible && !writer_only {
             return None;
         }
         Some(EmptyFieldObservation {
             allow_desktop: fresh,
             terminal_purpose,
+            writer_only,
             focus_serial: context.focus_serial,
             owner_lease: context.runtime_owner_lease_identity,
             observation_revision: context.surrounding_observation_revision,

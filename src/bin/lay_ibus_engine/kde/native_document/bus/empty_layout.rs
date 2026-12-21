@@ -8,6 +8,193 @@ const MAX_EDITOR_NODES: usize = 256;
 const MAX_BODY: usize = 8192;
 pub(super) const ENTRY: u32 = 79;
 
+fn blank_paragraph_shape(role: u32, states: &[u32]) -> bool {
+    let [low, high, ..] = states else {
+        return false;
+    };
+    const EDITABLE_SHOWING: u32 = (1 << 7) | (1 << 25);
+    const STALE_OR_DEFUNCT: u32 = (1 << 27) | (1 << 6);
+    role == 73
+        && low & EDITABLE_SHOWING == EDITABLE_SHOWING
+        && low & STALE_OR_DEFUNCT == 0
+        && high & (1 << (43 - 32)) == 0
+}
+
+fn writer_child(
+    owner: &str,
+    count: i32,
+    child: AccessibleRef,
+    expected: Option<&OwnedObjectPath>,
+) -> NativeResult<OwnedObjectPath> {
+    if count != 1 {
+        return Err("writer_child_count");
+    }
+    let path = super::unique_focused_field(owner, &[child])?;
+    if expected.is_some_and(|original| original != &path) {
+        return Err("writer_paragraph_changed");
+    }
+    Ok(path)
+}
+
+// Bound both observations even when a large file is opened during the probe.
+pub(super) async fn sole_writer_child(
+    connection: &Connection,
+    owner: &str,
+    document: &OwnedObjectPath,
+    expected: Option<&OwnedObjectPath>,
+) -> NativeResult<OwnedObjectPath> {
+    let path = document.as_str();
+    let reply = call(
+        connection,
+        owner,
+        path,
+        ACCESSIBLE,
+        "GetChildAtIndex",
+        &(0i32,),
+    )
+    .await?;
+    if reply.body().len() > MAX_BODY {
+        return Err("writer_object_limit");
+    }
+    let child = reply.body().deserialize().map_err(|_| "writer_child")?;
+    let count: zbus::zvariant::OwnedValue = call(
+        connection,
+        owner,
+        path,
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        &(ACCESSIBLE, "ChildCount"),
+    )
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "writer_child_count")?;
+    writer_child(
+        owner,
+        i32::try_from(count).map_err(|_| "writer_child_count")?,
+        child,
+        expected,
+    )
+}
+
+/// Writer advertises a fresh paragraph before it initializes its caret.
+/// Inspect only metadata on the sole paragraph of the sole text document.
+/// No document text, selection or focus request is necessary.
+pub(super) async fn writer_blank_field(
+    connection: &Connection,
+    owner: &str,
+    application: &OwnedObjectPath,
+) -> NativeResult<(OwnedObjectPath, OwnedObjectPath)> {
+    // ATSPI_ROLE_DOCUMENT_TEXT = 94, third role mask word, bit 30.
+    let documents = (
+        Vec::<i32>::new(),
+        1i32,
+        std::collections::HashMap::<String, String>::new(),
+        1i32,
+        vec![0i32, 0, 1 << 30],
+        1i32,
+        Vec::<String>::new(),
+        1i32,
+        false,
+    );
+    let reply = call(
+        connection,
+        owner,
+        application.as_str(),
+        "org.a11y.atspi.Collection",
+        "GetMatches",
+        &(documents, 1u32, 2i32, true),
+    )
+    .await?;
+    let document = unique_writer_object(owner, &reply)?;
+    let role: u32 = call(
+        connection,
+        owner,
+        document.as_str(),
+        ACCESSIBLE,
+        "GetRole",
+        &(),
+    )
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "writer_document_role")?;
+    if role != 94 || document == *application {
+        return Err("writer_not_document");
+    }
+    let paragraph = sole_writer_child(connection, owner, &document, None).await?;
+    if paragraph == document || paragraph == *application {
+        return Err("writer_paragraph_identity");
+    }
+    let path = paragraph.as_str();
+    let (state, role) = futures_lite::future::zip(
+        call(connection, owner, path, ACCESSIBLE, "GetState", &()),
+        call(connection, owner, path, ACCESSIBLE, "GetRole", &()),
+    )
+    .await;
+    let role = role?
+        .body()
+        .deserialize()
+        .map_err(|_| "writer_paragraph_role")?;
+    if !blank_paragraph_shape(role, &state_bits(&state?)?) {
+        return Err("writer_not_paragraph");
+    }
+    if super::property(connection, owner, path, "CharacterCount").await? != 0
+        || super::property(connection, owner, path, "CaretOffset").await? != 0
+    {
+        return Err("native_field_not_empty");
+    }
+    // Only the independently discovered current editable focus can confirm.
+    if focused_field(connection, owner, application).await? != paragraph {
+        return Err("native_field_changed");
+    }
+    Ok((document, paragraph))
+}
+
+fn unique_writer_object(owner: &str, reply: &super::Message) -> NativeResult<OwnedObjectPath> {
+    if reply.body().len() > MAX_BODY {
+        return Err("writer_object_limit");
+    }
+    let refs: Vec<AccessibleRef> = reply.body().deserialize().map_err(|_| "writer_objects")?;
+    super::unique_focused_field(owner, &refs)
+}
+
+#[test]
+fn writer_blank_recheck_requires_the_same_sole_child_and_peer() {
+    let field = OwnedObjectPath::try_from("/paragraph").unwrap();
+    let child = |peer: &str| (peer.to_owned(), field.clone());
+    let initial = writer_child(":1.2", 1, child(":1.2"), None).unwrap();
+    let check = |count, object| writer_child(":1.2", count, object, Some(&initial));
+    assert_eq!(check(1, child(":1.2")).unwrap(), field);
+    for count in [-1, 0, 2, i32::MAX] {
+        assert!(check(count, child(":1.2")).is_err());
+    }
+    assert!(check(1, child(":1.3")).is_err());
+    for path in ["/other", "/org/a11y/atspi/null"] {
+        assert!(check(1, (":1.2".into(), OwnedObjectPath::try_from(path).unwrap())).is_err());
+    }
+}
+
+#[test]
+fn writer_blank_metadata_requires_a_live_editable_paragraph() {
+    let expected = (1 << 7) | (1 << 25);
+    assert!(blank_paragraph_shape(73, &[expected, 0]));
+    assert!(blank_paragraph_shape(73, &[expected | (1 << 12), 0]));
+    for role in [40, 60, 79, 94] {
+        assert!(!blank_paragraph_shape(role, &[expected, 0]));
+    }
+    for bits in [
+        vec![expected],
+        vec![expected, 1 << 11],
+        vec![expected | (1 << 27), 0],
+        vec![expected | (1 << 6), 0],
+        vec![1 << 7, 0],
+        vec![1 << 25, 0],
+    ] {
+        assert!(!blank_paragraph_shape(73, &bits));
+    }
+}
+
 /// After the last glyph is erased, a contenteditable textbox may retain
 /// a sole BR. Never classify arbitrary whitespace or a real glyph as empty.
 pub(super) async fn blank_entry(

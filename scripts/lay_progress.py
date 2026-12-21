@@ -10,6 +10,12 @@ from test_lanes.reuse import NOTES
 DEV = ["python3", "-B", "scripts/dev-check.py"]
 
 
+def selection_options(runs):
+    if runs:
+        return ["--since-pass", str(runs[0])]
+    return ["--no-tooling"]
+
+
 def run_state(directory):
     if not (directory / "request.json").is_file():
         return "missing_request"
@@ -71,10 +77,7 @@ def next_step(task, state, plan, runs, paused=False, feedback=False):
     if runs and delta["basis"] == "unchanged":
         answer["completed"].append("all_target_source_check")
         return step("independent_review")
-    command = DEV + ["check"]
-    if runs:
-        command.extend(["--since-pass", str(runs[0])])
-    return step("affected_check", command, "local_dispatch_to_mini")
+    return step("affected_check", DEV + ["check", *selection_options(runs)], "local_dispatch_to_mini")
 
 
 def guide(root, task, state, runs, paused, feedback):
@@ -87,8 +90,6 @@ def guide(root, task, state, runs, paused, feedback):
         suspended = True
     plan = {}
     if not suspended and (not runs or len(runs) == 1 and run_state(runs[0]) == "compare"):
-        cmd = [sys.executable, "-B", str(root / "scripts/dev-check.py"), "plan"]
-        if runs:
-            cmd.extend(["--since-pass", str(runs[0])])
+        cmd = [sys.executable, "-B", str(root / "scripts/dev-check.py"), "plan", *selection_options(runs)]
         plan = json.loads(subprocess.check_output(cmd, cwd=root))
     return next_step(task, state, plan, runs, suspended, feedback)

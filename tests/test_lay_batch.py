@@ -43,6 +43,13 @@ class DispatchTests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True)
         self.guide.assert_called_once_with(self.root, "TD-277", self.state, [Path("/artifacts/new")], False, False)
 
+    def test_initial_dispatch_requires_evidence_beyond_tooling_scope(self):
+        result = self.dispatch()
+        self.assertEqual((result["status"], result["next"]), ("PASS", "independent_review"))
+        self.worker.assert_called_once_with(
+            [sys.executable, "-B", "/workspace/scripts/dev-check.py", "check", "--no-tooling"],
+            cwd=self.root, capture_output=True, text=True)
+
     def test_no_execution_on_pending_checks_review_unknown_or_pause(self):
         for reason in ("paused", "inspect_drift", "ambiguous_runs", "running_or_interrupted",
                        "verify_input_evidence", "unverified_completion", "connection_lost",
@@ -66,7 +73,8 @@ class DispatchTests(unittest.TestCase):
     def test_no_acceptance_from_malformed_missing_or_unconfirmed_result(self):
         self.worker.return_value = subprocess.CompletedProcess([], 0, "partial")
         self.assertEqual(self.dispatch()["status"], "BLOCKED")
-        for bad in (dict(report=None), dict(report="relative/RESULT.json"), dict(scope="unit_sample_only")):
+        for bad in (dict(report=None), dict(report="relative/RESULT.json"), dict(scope="unit_sample_only"),
+                    dict(scope="development_tooling_only", tests=None)):
             self.finish(**bad)
             self.assertEqual(self.dispatch()["status"], "BLOCKED")
         self.finish(1)

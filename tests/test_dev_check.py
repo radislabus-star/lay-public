@@ -63,6 +63,26 @@ class PlannerTests(unittest.TestCase):
                 self.assertEqual(dev.main(["check", *flags]), 0)
                 self.assertEqual(remote.call_args.args[1]["fresh"], fresh)
 
+    def test_tooling_only_selection_respects_explicit_overrides(self):
+        cases = (([], "", "tooling"), (["--fresh"], "", "all"), (["--no-tooling"], "", "all"),
+                 ([], "1", "all"), (["--base", "HEAD"], "", "all"),
+                 (["--since-pass", str(self.root)], "", "all"),
+                 (["--target", "lib:lay"], "", "focused"))
+        with mock.patch.object(dev, "git", return_value="head"), \
+                mock.patch.object(dev, "changed_paths", return_value=["tests/test_lay_work.py"]), \
+                mock.patch.object(dev.tooling, "worktree_only", return_value=True), \
+                mock.patch.object(dev, "run_remote", return_value=0) as remote:
+            for args, force_fresh, mode in cases:
+                with self.subTest(args=args, force_fresh=force_fresh), \
+                        mock.patch.dict(dev.os.environ, {"LAY_FORCE_FRESH": force_fresh,
+                                                         "CI": "", "GITHUB_ACTIONS": ""}):
+                    self.assertEqual(dev.main(["check", *args]), 0)
+                    selected = remote.call_args.args[1]
+                    self.assertEqual(selected["mode"], mode)
+                    if args == ["--no-tooling"]:
+                        self.assertFalse(selected["fresh"])
+                        self.assertEqual(selected["execution"], "resolve_after_cargo_discovery")
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -92,6 +112,111 @@ class PlannerTests(unittest.TestCase):
         saved = json.loads((self.root / "RESULT.json").read_text())
         self.assertEqual(saved["verdict"], "FAIL")
         self.assertIn("invalid summary", saved["error"])
+
+    def test_tooling_worker_completes_only_the_frozen_python_checks(self):
+        (self.root / ".git").mkdir()
+        registry = "scripts/test-lanes/manifest.json"
+        paths = ["scripts/native_diagnostics/gnome.py", "tests/test_lay_work.py"]
+        members = []
+        for name in [registry, *paths]:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}\n")
+            members.append(dict(path=name, sha256=dev.digest(path), mode=path.stat().st_mode & 0o777))
+        plan = dict(mode="tooling", scope="development_tooling_only", release_credit=False,
+                    changed=paths, targets=[])
+        data = dict(schema="lay.development-snapshot.v1", action="check", source_head="a",
+                    archive_sha256="b", target_dir="cache", origin_machine_id="other",
+                    plan=plan, files=members)
+        request = self.root / "request.json"
+        request.write_text(json.dumps(data))
+        (self.root / "transport.json").write_text(json.dumps(dict(result_fetched=True, returncode=0)))
+        env = dict(LAY_RESOURCE_GUARD_ACTIVE="1", LAY_RESOURCE_LEASE_HELD="1",
+                   LAY_RESOURCE_PROFILE="dedicated-20cpu", CARGO_BUILD_JOBS="20",
+                   RUST_TEST_THREADS="1", CARGO_TARGET_DIR="cache")
+        with mock.patch.object(dev, "ROOT", self.root), mock.patch.dict(dev.os.environ, env), \
+                mock.patch.object(dev, "assert_remote"), mock.patch.object(dev, "prepare_workspace"), \
+                mock.patch.object(dev, "verify_snapshot_receipt"), \
+                mock.patch.object(dev.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertEqual(dev.worker(request), 0)
+            bad = self.root / "missing"
+            bad.mkdir()
+            incomplete = {**data, "files": members[:-1]}
+            (bad / "request.json").write_text(json.dumps(incomplete))
+            with self.assertRaisesRegex(ValueError, "unproven tooling selection"):
+                dev.worker(bad / "request.json")
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ["python3", "-m", "py_compile", *paths],
+            ["scripts/check-lay-tests.sh", "self-test"],
+            ["python3", "-m", "unittest", "tests.test_native_diagnostics_suite",
+             "tests.test_xrdp_diagnostics"],
+        ])
+        result = json.loads((self.root / "RESULT.json").read_text())
+        self.assertEqual(result["scope"], "development_tooling_only")
+        self.assertIs(result["release_credit"], False)
+        dev.check_tooling(result, data)
+        with self.assertRaisesRegex(ValueError, "incomplete tooling completion"):
+            dev.check_tooling(dict(result, commands=result["commands"][:-1]), data)
+        with self.assertRaisesRegex(ValueError, "missing completed all-target evidence"):
+            dev.verified_run(self.root, self.root)
+
+    def test_all_worker_and_receipt_require_affected_diagnostics(self):
+        (self.root / ".git").mkdir()
+        registry = self.root / "scripts/test-lanes/manifest.json"
+        registry.parent.mkdir(parents=True)
+        registry.write_text(json.dumps({"tests": [dict(target="lib:lay", lane="correctness")]}))
+        rows = [dict(path=registry.relative_to(self.root).as_posix(), sha256=dev.digest(registry),
+                     mode=registry.stat().st_mode & 0o777)]
+        summary = dict(verdict="PASS", infrastructure_failures=0, selected_by_lane={"correctness": 1},
+                       reused_by_target={}, elapsed_by_target_seconds={"lib:lay": 0.1},
+                       selected=1, executed=1, passed=1, failed=0, reused=0)
+        env = dict(LAY_RESOURCE_GUARD_ACTIVE="1", LAY_RESOURCE_LEASE_HELD="1",
+                   LAY_RESOURCE_PROFILE="dedicated-20cpu", CARGO_BUILD_JOBS="20",
+                   RUST_TEST_THREADS="1", CARGO_TARGET_DIR="cache")
+        gnome = "scripts/native_diagnostics/gnome.py"
+        xrdp = "tests/test_xrdp_diagnostics.py"
+        cases = (
+            ("mixed", dict(changed=[gnome, "src/lib.rs"]), [gnome, "src/lib.rs"]),
+            ("fresh", dict(changed=[xrdp], fresh=True), [xrdp]),
+            ("committed_delta", dict(changed=[], review=dict(basis="verify_dependencies",
+                                                             changes={gnome: "content"}, prior_changes=[])), [gnome]),
+            ("prior_delta", dict(changed=[], review=dict(basis="unchanged", changes={}, prior_changes=[xrdp])),
+             [xrdp]),
+        )
+        for name, selected, affected in cases:
+            with self.subTest(name=name):
+                run = self.root / name
+                (run / "tests").mkdir(parents=True)
+                (run / "tests/SUMMARY.json").write_text(json.dumps(summary))
+                request = run / "request.json"
+                request.write_text(json.dumps(dict(schema="lay.development-snapshot.v1", action="check",
+                    source_head="a", archive_sha256="b", target_dir="cache", origin_machine_id="other",
+                    plan=dict(mode="all", **selected), files=rows)))
+                (run / "transport.json").write_text(json.dumps(dict(result_fetched=True, returncode=0)))
+                with mock.patch.object(dev, "ROOT", self.root), mock.patch.dict(dev.os.environ, env), \
+                        mock.patch.object(dev, "assert_remote"), mock.patch.object(dev, "prepare_workspace"), \
+                        mock.patch.object(dev, "verify_snapshot_receipt"), \
+                        mock.patch.object(dev.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as child:
+                    self.assertEqual(dev.worker(request), 0)
+                diagnostics = ["python3", "-m", "unittest", "tests.test_native_diagnostics_suite",
+                               "tests.test_xrdp_diagnostics"]
+                self.assertEqual([call.args[0] for call in child.call_args_list], [
+                    ["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+                    ["scripts/check-lay-tests.sh", "self-test"], diagnostics,
+                    ["scripts/check-lay-tests.sh", "all",
+                     "--no-reuse-confirmed" if selected.get("fresh") else "--reuse-confirmed",
+                     "--target-dir", "cache", "--results-dir", str(run / "tests")],
+                ])
+                _, proven_paths = dev.verified_run(run, self.root)
+                self.assertEqual(proven_paths, affected)
+                result_file = run / "RESULT.json"
+                saved = json.loads(result_file.read_text())
+                recorded = saved["commands"]
+                for incomplete in (recorded[:2] + recorded[3:],
+                                   [*recorded[:2], dict(recorded[2], argv=diagnostics[:-1]), recorded[3]]):
+                    result_file.write_text(json.dumps(dict(saved, commands=incomplete)))
+                    with self.assertRaisesRegex(ValueError, "incomplete command sequence"):
+                        dev.verified_run(run, self.root)
 
     def test_worker_dispatches_and_reports_affected_ime_omissions(self):
         (self.root / ".git").mkdir()
@@ -192,6 +317,15 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual("affected_ime", result["selection"])
         self.assertEqual(["bin:lay-ibus-engine", "test:dynamic", "test:one"], result["targets"])
 
+    def test_batch_tooling_override_preserves_affected_ime_selection(self):
+        with mock.patch.object(dev, "ROOT", self.root), mock.patch.object(dev, "git", return_value="head"), \
+                mock.patch.object(dev, "changed_paths", return_value=["src/bin/lay_ibus_engine/engine.rs"]), \
+                mock.patch.object(dev, "run_remote", return_value=0) as remote:
+            self.assertEqual(dev.main(["check", "--no-tooling"]), 0)
+        selected = remote.call_args.args[1]
+        self.assertEqual((selected["mode"], selected["selection"]), ("focused", "affected_ime"))
+        self.assertEqual(selected["targets"], ["bin:lay-ibus-engine", "test:dynamic", "test:one"])
+
     def test_explicit_targets_drop_the_affected_ime_selection(self):
         implicit = dev.plan(["src/bin/lay_ibus_engine/engine.rs"], self.root)
         with mock.patch.object(dev, "git", return_value="head"), \
@@ -212,6 +346,33 @@ class PlannerTests(unittest.TestCase):
                       ["some-new-tool"], ["src/bin/lay_ibus_engine.rs", "src/shared.rs"]):
             with self.subTest(paths=paths):
                 self.assertEqual("all", dev.plan(paths, self.root)["mode"])
+
+    def test_tooling_planner_checks_exact_paths_and_git_status(self):
+        work = "tests/test_lay_work.py"
+        graph = "graphify-out/graph.json"
+        gnome = "scripts/native_diagnostics/gnome.py"
+        receipt = "src/generated/architecture_graph_receipt.json"
+        self.assertEqual(dev.plan([work], self.root)["mode"], "all")
+        for path in (work, graph, gnome, receipt):
+            dest = self.root / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.touch()
+        for args in (["init", "-q"], ["add", "--", work], ["-c", "user.name=Lay", "-c",
+                     "user.email=lay@example.invalid", "commit", "-qm", "tooling baseline"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        for paths in ([work], [work, graph], [gnome]):
+            with self.subTest(paths=paths):
+                result = dev.plan(paths, self.root)
+                self.assertEqual((result["mode"], result["scope"]), ("tooling", "development_tooling_only"))
+                self.assertIs(result["release_credit"], False)
+        for mixed in (receipt, "graphify-out/unknown.json", "tests/one.rs"):
+            with self.subTest(mixed=mixed):
+                self.assertEqual(dev.plan([work, mixed], self.root)["mode"], "all")
+
+        renamed = "tests/test_lay_report.py"
+        subprocess.run(["git", "mv", work, renamed], cwd=self.root, check=True, capture_output=True)
+        (self.root / work).touch()
+        self.assertEqual(dev.plan([work, renamed], self.root)["mode"], "all")
 
     def test_cross_binary_source_import_broadens(self):
         (self.root / "src/bin/other.rs").write_text('#[path="lay_ibus_engine/state.rs"] mod state;')
@@ -283,6 +444,7 @@ class PlannerTests(unittest.TestCase):
     def test_failed_prior_broadens_even_a_private_edit_to_a_fresh_check(self):
         with mock.patch.object(dev, "git", return_value="head"), \
                 mock.patch.object(dev, "plan", return_value=dict(mode="focused", targets=["bin:x"],
+                                                                changed=["src/bin/lay_ibus_engine/engine.rs"],
                                                                 selection="affected_ime")), \
                 mock.patch.object(dev, "run_remote", return_value=0) as remote:
             self.assertEqual(dev.main(["check", "--since-pass", str(self.root)]), 0)
@@ -291,12 +453,21 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(selected["fresh"])
         self.assertFalse(selected["targets"])
         self.assertNotIn("selection", selected)
+        self.assertEqual(selected["review"], {"basis": "unknown", "changes": None})
+        self.assertEqual(dev.all_commands(selected), [
+            ["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+            ["scripts/check-lay-tests.sh", "self-test"],
+            ["scripts/check-lay-tests.sh", "all", "--no-reuse-confirmed"],
+        ])
 
     def test_git_change_detection_preserves_both_sides_and_nul_names(self):
-        with mock.patch.object(dev, "git", side_effect=["old.rs\0new.rs\0with\nnewline.rs\0", "added.rs\0"] ) as call:
+        with mock.patch.object(dev, "git", side_effect=["old.rs\0new.rs\0", "with\nnewline.rs\0",
+                                                       "added.rs\0"]) as call:
             self.assertEqual(["added.rs", "new.rs", "old.rs", "with\nnewline.rs"], dev.changed_paths(self.root))
-        self.assertIn("--no-renames", call.call_args_list[0].args)
-        self.assertNotIn("--diff-filter=ACMRTUXB", call.call_args_list[0].args)
+        self.assertIn("--cached", call.call_args_list[0].args)
+        for command in call.call_args_list[:2]:
+            self.assertIn("--no-renames", command.args)
+            self.assertNotIn("--diff-filter=ACMRTUXB", command.args)
 
     def test_snapshot_is_complete_and_sha_matches_extracted_bytes(self):
         names = ["Cargo.toml", "tests/one.rs", "tests/dynamic.rs"]
@@ -335,6 +506,16 @@ class PlannerTests(unittest.TestCase):
         with mock.patch.object(dev, "file_list", return_value=["Cargo.toml"]), mock.patch.object(dev, "digest", return_value="changed"), mock.patch.object(dev, "git", return_value="abc"), mock.patch.object(dev, "changed_paths", return_value=[]):
             with self.assertRaisesRegex(ValueError, "source changed"):
                 dev.snapshot(self.root, self.root / "source.tar", {"source_head": "abc", "changed": []})
+
+    def test_tooling_snapshot_rechecks_status_before_archiving(self):
+        paths = ["tests/test_lay_work.py"]
+        archive = self.root / "source.tar"
+        with mock.patch.object(dev, "git", return_value="abc"), \
+                mock.patch.object(dev, "changed_paths", return_value=paths), \
+                mock.patch.object(dev.tooling, "worktree_only", return_value=False):
+            with self.assertRaisesRegex(ValueError, "tooling paths changed type or status"):
+                dev.snapshot(self.root, archive, dict(mode="tooling", source_head="abc", changed=paths))
+        self.assertFalse(archive.exists())
 
     def test_new_shared_edit_after_planning_refuses_before_archiving(self):
         with mock.patch.object(dev, "git", return_value="abc"), mock.patch.object(dev, "changed_paths", return_value=["src/lib.rs"]):

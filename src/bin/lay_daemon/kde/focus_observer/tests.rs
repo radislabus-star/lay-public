@@ -564,6 +564,31 @@ fn actual_ipc_replacing_service_owner_changes_window_identity() {
 }
 
 #[test]
+fn pending_script_reader_prevents_reentry_and_releases_on_close() {
+    let runtime = PrivateRuntime::new();
+    let bus = "a".repeat(32);
+    let acquire = |budget| lock_script_bus(&runtime.0, &bus, Instant::now() + budget);
+    let active = acquire(READ_BUDGET).unwrap();
+    let path = runtime.0.join(format!("lay-kwin-focus-{bus}.lock"));
+    let waiter = lay::private_file::open_private_lock_file(&path).unwrap();
+    set_script_turn(&waiter, libc::F_WRLCK).unwrap();
+    drop(active);
+    // A just-finished reader must not immediately overtake this waiter.
+    let denied = acquire(Duration::from_millis(5)).unwrap_err();
+    assert!(denied.contains("lock deadline"), "{denied}");
+    let other = "b".repeat(32);
+    drop(lock_script_bus(&runtime.0, &other, Instant::now() + READ_BUDGET).unwrap());
+    drop(waiter);
+    let active = acquire(READ_BUDGET).unwrap();
+    // A turn is not permission to load a script during another reader's cleanup.
+    assert!(acquire(Duration::from_millis(5)).is_err());
+    drop(active);
+    drop(acquire(READ_BUDGET).unwrap());
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(runtime.0.join(format!("lay-kwin-focus-{other}.lock"))).unwrap();
+}
+
+#[test]
 fn runtime_script_rejects_shared_directory_and_never_overwrites_existing_file() {
     let runtime = PrivateRuntime::new();
     let script = RuntimeScript::create_in(&runtime.0, "source", "one").unwrap();

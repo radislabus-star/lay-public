@@ -25,6 +25,7 @@ struct Document {
     changes_after_text: u32,
     private_after_change: bool,
     field_after_change: bool,
+    writer_parent_role: Option<u32>,
 }
 
 struct Text(Arc<Mutex<Document>>);
@@ -164,8 +165,22 @@ impl Component {
 
 struct Accessible(Arc<Mutex<Document>>);
 
+struct DocumentParent(Arc<Mutex<Document>>);
+
+#[zbus::interface(name = "org.a11y.atspi.Accessible")]
+impl DocumentParent {
+    fn get_role(&self) -> u32 {
+        self.0.lock().unwrap().writer_parent_role.unwrap_or(39)
+    }
+}
+
 #[zbus::interface(name = "org.a11y.atspi.Accessible")]
 impl Accessible {
+    #[zbus(property)]
+    fn parent(&self) -> AccessibleRef {
+        (":1.1".into(), "/parent".try_into().unwrap())
+    }
+
     fn get_attributes(&self) -> std::collections::HashMap<String, String> {
         let mut d = self.0.lock().unwrap();
         if d.cold_attributes != 0 {
@@ -197,6 +212,8 @@ impl Accessible {
             40
         } else if d.html_tag.is_some() {
             79
+        } else if d.writer_parent_role.is_some() {
+            73
         } else {
             61
         }
@@ -281,6 +298,7 @@ fn peer() -> (
         changes_after_text: 0,
         private_after_change: false,
         field_after_change: false,
+        writer_parent_role: None,
     }));
     let shared = document.clone();
     let (server_socket, client_socket) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -296,6 +314,8 @@ fn peer() -> (
                 .serve_at("/field", Text(shared.clone()))
                 .unwrap()
                 .serve_at("/field", Accessible(shared.clone()))
+                .unwrap()
+                .serve_at("/parent", DocumentParent(shared.clone()))
                 .unwrap()
                 .serve_at("/application", Collection(shared))
                 .unwrap()
@@ -816,6 +836,29 @@ fn native_document_search_point_requires_the_same_live_complete_field() {
             assert_eq!(d.text_reads, 1, "{case}");
         }
     }
+}
+
+#[test]
+fn writer_separator_requires_a_focused_document_paragraph_across_the_read() {
+    let (_server, client, identity, state) = peer();
+    let read = || zbus::block_on(writer_snapshot(&client, &identity));
+    state.lock().unwrap().html_tag = Some("input".into());
+    assert_eq!(read().unwrap_err(), "writer_not_paragraph");
+    {
+        let mut s = state.lock().unwrap();
+        s.html_tag = None;
+        s.writer_parent_role = Some(39);
+    }
+    assert_eq!(read().unwrap_err(), "writer_not_document");
+    assert_eq!(state.lock().unwrap().text_reads, 0);
+    state.lock().unwrap().writer_parent_role = Some(94);
+    assert_eq!(read().unwrap().text, "пров");
+    {
+        let mut s = state.lock().unwrap();
+        s.changes_after_text = 1;
+        s.field_after_change = true;
+    }
+    assert_eq!(read().unwrap_err(), "native_field_changed");
 }
 
 #[test]

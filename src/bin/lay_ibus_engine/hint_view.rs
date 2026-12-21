@@ -55,6 +55,15 @@ pub(crate) struct HintViewBus {
     publication_failed: bool,
     // At most one observation. Dropping the current frame cancels its task.
     xim: Option<std::sync::Arc<zbus::Task<()>>>,
+    // Keep at most one popup listener, tied to the published suffix.
+    popup: Option<PopupObserver>,
+}
+
+#[derive(Debug, Clone)]
+struct PopupObserver {
+    id: std::sync::Arc<()>,
+    revision: u64,
+    task: std::sync::Arc<zbus::Task<()>>,
 }
 
 impl HintViewBus {
@@ -74,11 +83,52 @@ impl HintViewBus {
             revision: 0,
             publication_failed: false,
             xim: None,
+            popup: None,
         }
     }
 
     pub(crate) fn snapshot(&self) -> String {
         serde_json::to_string(&self.frame).expect("hint view contains serializable values")
+    }
+
+    pub(crate) fn offer_revision(&self, owner: &str) -> Option<u64> {
+        (!self.publication_failed && self.frame.owner == owner && !self.frame.text.is_empty())
+            .then_some(self.revision)
+    }
+
+    pub(crate) fn track_popup(&mut self, id: std::sync::Arc<()>, task: zbus::Task<()>) {
+        self.popup = Some(PopupObserver {
+            id,
+            revision: self.revision,
+            task: std::sync::Arc::new(task),
+        });
+    }
+
+    pub(crate) fn take_popup(
+        &mut self,
+        owner: &str,
+        id: &std::sync::Arc<()>,
+    ) -> Option<std::sync::Arc<zbus::Task<()>>> {
+        let watcher = self.popup.as_ref()?;
+        if self.offer_revision(owner) != Some(watcher.revision)
+            || !std::sync::Arc::ptr_eq(&watcher.id, id)
+        {
+            return None;
+        }
+        self.popup.take().map(|watcher| watcher.task)
+    }
+
+    fn advance_publication(&mut self, geometry_of: Option<u64>) {
+        let previous = self.revision;
+        self.revision = previous.saturating_add(1);
+        self.frame.revision = self.revision.to_string();
+        if let Some(watch) = self.popup.as_mut() {
+            if geometry_of == Some(previous) && watch.revision == previous {
+                watch.revision = self.revision;
+            } else {
+                self.popup = None;
+            }
+        }
     }
 }
 
@@ -327,8 +377,17 @@ impl LayIbusEngine {
     /// Runtime never retries this publication through document composition.
     pub(crate) async fn publish_inline_hint(
         &self,
+        text: String,
+        fixed_editor: bool,
+    ) -> Option<fdo::Result<()>> {
+        self.publish_inline_frame(text, fixed_editor, None).await
+    }
+
+    async fn publish_inline_frame(
+        &self,
         mut text: String,
         fixed_editor: bool,
+        geometry_of: Option<u64>,
     ) -> Option<fdo::Result<()>> {
         // Test/isolated transports have no session renderer and must not
         // perform any native display read.
@@ -378,6 +437,14 @@ impl LayIbusEngine {
             let mut state = self.shared.lock().expect("lay ime state poisoned");
             let active = state.active_path.clone();
             let view = state.hint_view.as_mut()?;
+            if geometry_of
+                .is_some_and(|expected| view.revision != expected || view.frame.owner != self.path)
+            {
+                return Some(Ok(()));
+            }
+            let same_offer = geometry_of.filter(|_| {
+                !text.is_empty() && view.frame.text == text && !view.publication_failed
+            });
             let changed = view.frame.replace_with_style(
                 active.as_deref(),
                 &self.path,
@@ -397,8 +464,7 @@ impl LayIbusEngine {
                 return Some(Ok(()));
             }
             view.xim = None;
-            view.revision = view.revision.saturating_add(1);
-            view.frame.revision = view.revision.to_string();
+            view.advance_publication(same_offer);
             (view.connection.clone(), view.snapshot(), view.revision)
         };
         let result = connection
@@ -460,11 +526,13 @@ impl LayIbusEngine {
                         .frame
                         .editor_activation()
                         .is_some_and(|origin| self.live_context_token().as_ref() == Some(origin));
-                    (view.frame.text.clone(), fixed_editor)
+                    (view.frame.text.clone(), fixed_editor, view.revision)
                 })
         };
-        if let Some((text, fixed_editor)) = current {
-            if let Some(result) = Box::pin(self.publish_inline_hint(text, fixed_editor)).await {
+        if let Some((text, fixed_editor, revision)) = current {
+            if let Some(result) =
+                Box::pin(self.publish_inline_frame(text, fixed_editor, Some(revision))).await
+            {
                 self.finish_inline_hint_publication(result)?;
             }
         }
@@ -475,6 +543,58 @@ impl LayIbusEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_list_follows_only_geometry_of_the_same_offer() {
+        use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+        use std::sync::Arc;
+        let (_adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+            "/test/geometry",
+            "/org/freedesktop/IBus/InputContext_geometry",
+            WordCompleteness::UnknownStart,
+            17,
+        );
+        let observer = || {
+            connection
+                .executor()
+                .spawn(std::future::pending::<()>(), "popup-test")
+        };
+        let mut view = HintViewBus::new(connection.clone());
+        assert!(view.frame.replace(
+            Some("a"),
+            "a",
+            "вет".into(),
+            Some([0, 5, 0, 20]),
+            false,
+            false
+        ));
+        view.advance_publication(None);
+        let id = Arc::new(());
+        view.track_popup(id.clone(), observer());
+        let previous = view.revision;
+        assert!(view.frame.replace(
+            Some("a"),
+            "a",
+            "вет".into(),
+            Some([32, 5, 0, 20]),
+            false,
+            false
+        ));
+        view.advance_publication(Some(previous));
+        assert!(view.take_popup("b", &id).is_none());
+        assert!(view.take_popup("a", &Arc::new(())).is_none());
+        view.publication_failed = true;
+        assert!(view.take_popup("a", &id).is_none());
+        view.publication_failed = false;
+        assert!(view.take_popup("a", &id).is_some());
+        assert!(view.take_popup("a", &id).is_none());
+        view.track_popup(id.clone(), observer());
+        view.advance_publication(Some(previous));
+        assert!(view.take_popup("a", &id).is_none());
+        view.track_popup(id.clone(), observer());
+        view.advance_publication(None);
+        assert!(view.take_popup("a", &id).is_none());
+    }
 
     #[test]
     fn suffix_style_tracks_current_owner_and_same_text_font_changes() {

@@ -3,6 +3,7 @@ import base64
 import gzip
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -229,3 +230,139 @@ class XrdpTests(unittest.TestCase):
                 observations[-1].update(change)
                 row["error"] = repr(observations)
                 self.assertEqual(xrdp._first(row, [1])[0], expected)
+
+
+class ReportRoutingTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.script = Path(__file__).resolve().parents[1] / "scripts" / "lay-diagnose.py"
+        self.source = self.root / "private-source.log"
+        self.output = self.root / "private-output"
+        self.result = 'RESULT {"status":"PASS","text":"private-field-text"}\n'
+        self.gnome_log = "PRIVATE EVDEV 6\n" + self.result + "FINISHED firefox\n"
+        self.xrdp_log = "RDPSRC 7\n" + self.result + "LAY END 1 2 []\n"
+
+    def run_report(self, log, *options):
+        self.source.write_text(log, encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-B", str(self.script), "report", str(self.source),
+             "--output", str(self.output), *options],
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.stderr, "")
+        return result
+
+    def assert_invalid(self, log, *options):
+        result = self.run_report(log, *options)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertEqual(json.loads(result.stdout)["status"], "INVALID_EVIDENCE_OR_OUTPUT")
+        self.assertNotIn("private-", result.stdout)
+        self.assertFalse(self.output.exists())
+
+    def test_auto_routes_counted_chrome_log_and_preserves_every_verdict(self):
+        self.source = self.source.with_suffix(".json")
+        statuses = ("FAIL", "PASS", "BLOCKED", "NOT_TESTED")
+        rows = "".join("RESULT " + json.dumps(dict(
+            status=status, text="private-field-text\nRDPSRC 9", path="/private-capture",
+        )) + "\n" for status in statuses)
+        result = self.run_report("[setup]\nPRIVATE EVDEV 7\n" + rows + "FINISHED chrome normal 4\n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = json.loads(result.stdout)
+        artifact = (self.output / "report.json").read_text(encoding="utf-8")
+        data = json.loads(artifact)
+        self.assertEqual(summary["schema"], "lay.gnome.diagnostic.v1")
+        self.assertEqual((summary["browser"], summary["window"]), ("chrome", "normal"))
+        self.assertEqual(summary["coverage"], dict(rows=4, expected=None, declared_rows=4))
+        self.assertEqual(summary["counts"], dict.fromkeys(statuses, 1))
+        self.assertEqual(summary["blocked_rows"], {"OBSERVATION_BLOCKED": [3]})
+        self.assertEqual(summary["failure_groups"][0]["rows"], [1])
+        self.assertEqual(data["cases"], [dict(row=i, status=status) for i, status in enumerate(statuses, 1)])
+        self.assertEqual(data["causal_evidence"], "REQUIRES_REVIEW")
+        self.assertIn("DIAGNOSTIC_ONLY_ORIGINAL_VERDICTS_RETAINED", data["warnings"])
+        self.assertNotIn("private-", result.stdout + artifact)
+
+    def test_short_firefox_footer_preserves_observed_count_only(self):
+        chatter = "  [diagnostic] RDPSRC 9\n\tRESULTS retained by the fixture\n"
+        for index, flags in enumerate(((), ("--gnome",))):
+            with self.subTest(flags=flags):
+                self.output = self.root / f"private-output-{index}"
+                result = self.run_report(chatter + self.gnome_log, *flags)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                summary = json.loads(result.stdout)
+                self.assertEqual(summary["browser"], "firefox")
+                self.assertEqual(summary["coverage"], dict(rows=1, expected=None, declared_rows=None))
+                self.assertIn("FINISHED_COUNT_NOT_RECORDED", summary["warnings"])
+
+    def test_xrdp_marker_keeps_existing_counts_and_checks(self):
+        result = self.run_report(self.xrdp_log)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["schema"], "lay.xrdp.diagnostic.v1")
+        self.assertEqual(summary["counts"], dict(PASS=1, FAIL=0, BLOCKED=0, NOT_TESTED=1))
+        self.assertEqual(summary["coverage"], dict(rows=1, expected=2))
+        self.assertIn("stage_coverage", summary)
+
+        self.output = self.root / "private-invalid"
+        for log in (self.xrdp_log.replace("RDPSRC 7", "RDPSRC 1"),
+                    self.xrdp_log.replace("[]", "[Shift]")):
+            for flags in ((), ("--xrdp",)):
+                self.assert_invalid(log, *flags)
+
+    def test_conflicting_or_unverified_transport_refused(self):
+        for log in (
+            self.gnome_log.replace("PRIVATE EVDEV 6\n", ""),
+            self.gnome_log.replace("PRIVATE EVDEV 6", "VOUT PRIVATE EVDEV 6"),
+            self.gnome_log.replace("PRIVATE EVDEV 6", "PRIVATE EVDEV /private-input"),
+            "PRIVATE EVDEV 7\n" + self.gnome_log,
+            "RDPSRC 7\n" + self.gnome_log,
+            "PRIVATE EVDEV 6\n" + self.xrdp_log,
+        ):
+            for flags in ((), ("--gnome",), ("--xrdp",)):
+                self.assert_invalid(log, *flags)
+        self.assert_invalid(self.gnome_log, "--xrdp")
+        self.assert_invalid(self.xrdp_log, "--gnome")
+        self.assert_invalid(self.gnome_log, "--compare", str(self.source))
+
+    def test_refuses_indented_result_or_device_before_reporting(self):
+        hidden_failure = self.gnome_log.replace("FINISHED", ' RESULT {"status":"FAIL"}\nFINISHED')
+        for log, transport in ((hidden_failure, "--gnome"),
+                               ("\tRDPSRC 9\n" + self.gnome_log, "--gnome"),
+                               (" \tRDPSRC 9\n" + self.xrdp_log, "--xrdp")):
+            for flags in ((), (transport,)):
+                self.assert_invalid(log, *flags)
+
+    def test_incomplete_or_malformed_gnome_records_refused(self):
+        logs = (
+            self.gnome_log.replace("FINISHED firefox\n", ""),
+            self.gnome_log.replace("FINISHED firefox", "FINISHED firefox normal 40"),
+            self.gnome_log.replace("FINISHED firefox", "FINISHED /private-browser"),
+            self.gnome_log + "FINISHED firefox\n",
+            self.gnome_log + self.result,
+            self.gnome_log.replace(self.result, ""),
+            self.gnome_log.replace(self.result, "RESULT /private-payload\n"),
+            self.gnome_log.replace(self.result, 'RESULT {"status":["PASS"]}\n'),
+            self.gnome_log.replace(self.result, 'RESULT {"status":"FAIL","status":"PASS"}\n'),
+        )
+        for index, log in enumerate(logs):
+            with self.subTest(case=index):
+                self.assert_invalid(log)
+
+    def test_structured_evidence_cannot_use_gnome_transport(self):
+        log = json.dumps(dict(scope="PRIVATE_EVDEV", browser="firefox", expected_rows=1,
+                              rows=[dict(status="PASS", text=self.gnome_log)], counts=dict(PASS=1)))
+        self.assert_invalid(log)
+        self.assert_invalid(log, "--gnome")
+
+    def test_structured_rfb_preserves_marker_like_text_as_payload(self):
+        row = dict(window="normal", field="text", name="probe-eight", word="active", status="PASS",
+                   text='\n RESULT {"status":"FAIL"}\n\tRDPSRC 9\n')
+        result = self.run_report(json.dumps(
+            dict(scope="ACTUAL_NATIVE_RFB_BROWSER", browser="firefox", expected_rows=1,
+                 counts=dict(PASS=1), rows=[row]), indent=2,
+        ))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["schema"], "lay.native-diagnostic.v1")
+        self.assertEqual(summary["counts"], dict(PASS=1, FAIL=0, BLOCKED=0, NOT_TESTED=0))

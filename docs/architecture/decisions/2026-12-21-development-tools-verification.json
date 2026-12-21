@@ -1,0 +1,49 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "14938376ee7dd187186ee745ee453095c0e66c49",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-21-development-tools-verification.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/check-lay-changed.sh",
+    "scripts/lay-diagnose.py",
+    "scripts/native_diagnostics/gnome.py",
+    "scripts/dev-check.py",
+    "scripts/lay_batch.py",
+    "scripts/lay_progress.py",
+    "tests/test_lay_batch.py",
+    "tests/test_lay_work.py",
+    "tests/test_resource_guard.py",
+    "tests/test_dev_check.py",
+    "scripts/test_lanes/tooling.py",
+    "tests/test_xrdp_diagnostics.py",
+    "tests/manual/xrdp_focus.py",
+    "tests/test_xrdp_focus_geometry.py",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-265. An isolated Lay development test invoked every Rust target with no direct Python selection in the changed-file wrapper. TD-291. Ten private GNOME evdev logs from 1.0.176 were misdirected to the XRDP device parser.",
+  "decision": "Scope is offline development tooling only. Select the affected Python suite only on exact positively identified development changes. Fail closed on missing, mixed, compiled, unknown and explicitly broad inputs. Disambiguate GNOME actor summaries without weakening canonical receipts, XRDP checks or reporting captured text. Preserve every original verdict. The project keeps its existing hard release and field gates.",
+  "alternatives": [
+    "A blanket tests/*.py shortcut hides integration dependencies.",
+    "Extending XRDP to accept unrelated devices falsely authenticates the transport."
+  ],
+  "verification": "Controlled pre-fix failure, focused suites and hermetic self-check on Mini. Confirm mixed coverage and no confirmed-cache or release credit for the offline path. Compare GNOME row status and cardinality against all ten immutable samples. Test privacy, malformed and ambiguous inputs, original XRDP and RFB routing. Revert these tooling edits together if either provenance check fails.",
+  "geometry": "TD-250. a177 row 8, screen origin in Firefox moved from y=85 to 134, the pointer event retained 85 and the AT-SPI rectangle moved by 49. Use the current Firefox inner origin in both fixture snapshots. Preserve Chrome, geometry containment and 750 ms budget. Reject invalid native coordinates. Never expand the rectangle or infer a pass from the value alone.",
+  "review": "The existing batch dispatcher requires an all-target receipt. Pin its check and corresponding plan to the existing full coverage selector without forcing a fresh run or bypassing confirmed evidence. Preserve standalone tooling eligibility.",
+  "not_tested": "Development tools only. No input, runtime authority, installed files, sessions, build or release policy changes.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/boundary-20261221-YfeX7xct"
+  }
+}

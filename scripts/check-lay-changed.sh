@@ -80,6 +80,14 @@ if [[ "${#files[@]}" == "0" ]]; then
   finish
 fi
 
+work_changes=0
+diagnostic_changes=0
+tooling_only=0
+if ! "$release"; then
+  tooling_selection="$(PYTHONPATH="$ROOT/scripts" python3 -B -m test_lanes.tooling "$paths")"
+  read -r work_changes diagnostic_changes tooling_only <<< "$tooling_selection"
+fi
+
 has_file_matching() {
   local pattern="$1"
   local file
@@ -183,9 +191,15 @@ if has_file_matching '^extension/.*\.js$'; then
   done
 fi
 
-if ! "$release" && has_file_matching '(^scripts/(lay-resource-guard|cargo-guard|check-lay-tests)\.sh$|^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^scripts/dev-check\.py$|^scripts/proof/ime-client/|^tests/test_(test_lanes|resource_guard|focused_lanes|dev_check|ime_client_harness)\.py$)'; then
+if ! "$release" && { [[ "$work_changes" == "1" ]] ||
+     has_file_matching '(^scripts/(lay-resource-guard|cargo-guard|check-lay-tests)\.sh$|^scripts/test_lanes/|^scripts/test-lanes/|^scripts/test-lanes\.py$|^scripts/dev-check\.py$|^scripts/proof/ime-client/|^tests/test_(test_lanes|resource_guard|focused_lanes|dev_check|ime_client_harness)\.py$)'; }; then
   echo "== hermetic test-lane self-check =="
   scripts/check-lay-tests.sh self-test
+fi
+
+if [[ "$diagnostic_changes" == "1" ]]; then
+  echo "== native diagnostics regressions =="
+  python3 -m unittest tests.test_native_diagnostics_suite tests.test_xrdp_diagnostics
 fi
 
 # The full 'all' action already calls prepare() and verifies the manifest.
@@ -243,7 +257,14 @@ if len(release_dates) > 1:
 PY
 fi
 
-if ! has_file_matching '(^src/|^tests/|^data/|^Cargo\.toml$|^Cargo\.lock$)'; then
+if [[ "$work_changes" == "1" || "$diagnostic_changes" == "1" ]]; then
+  if [[ "$tooling_only" == "1" && "${LAY_CHANGED_PERFORMANCE:-0}" != "1" &&
+        "${LAY_CHANGED_CLIPPY:-0}" != "1" && "${LAY_CHANGED_RELEASE:-0}" != "1" &&
+        -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" && -z "${LAY_FORCE_FRESH:-}" ]]; then
+    echo "== development tooling checks complete =="
+    finish
+  fi
+elif ! has_file_matching '(^src/|^tests/|^data/|^Cargo\.toml$|^Cargo\.lock$)'; then
   echo "== no Rust/data/test changes =="
   finish
 fi

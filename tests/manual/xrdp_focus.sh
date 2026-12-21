@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/../.."
 repo=$PWD
 if [[ ( $# != 5 && $# != 6 ) || "$1" != firefox && "$1" != chrome ]]; then
-    echo "Usage: bash tests/manual/xrdp_focus.sh firefox|chrome BIN_DIR PROFILE_HOME DBUS_FIXTURE NEW_OUTPUT [DS04:textarea|rich:првиет|привт:1|2]" >&2
+    echo "Usage: bash tests/manual/xrdp_focus.sh firefox|chrome BIN_DIR PROFILE_HOME DBUS_FIXTURE NEW_OUTPUT [DS04:textarea|rich:првиет|привт:1|2 or firefox-email-space]" >&2
     exit 64
 fi
 test "$(id -u):$(id -g)" = 1000:1000
@@ -20,7 +20,8 @@ admitted=$(tick)
 client=$1
 expected=2
 if (( $# == 6 )); then
-    [[ $6 =~ ^DS04:(textarea|rich):(првиет|привт):(1|2)$ ]] || exit 64
+    [[ $6 =~ ^DS04:(textarea|rich):(првиет|привт):(1|2)$ ||
+        ( $client == firefox && $6 == firefox-email-space ) ]] || exit 64
     expected=1
 fi
 stage=$(realpath -e "$2")

@@ -17,6 +17,23 @@ use crate::engine::{LayIbusEngine, SurroundingTextSnapshot, WordInputMode};
 use crate::output::{PROPOSAL_FRAME_READY, PROPOSAL_NATIVE_UNHANDLED};
 use crate::protocol::SharedState;
 
+impl ContextAdmissionAdapter {
+    // Test-only arrival between a field read and a bridge publication.
+    pub(crate) fn test_queue_word_input(&self) {
+        let mut reducer = self.shared.reducer.lock().unwrap();
+        let owner = reducer.owner().unwrap().clone();
+        let header = HeaderKey::new(
+            self.shared.connection_generation,
+            ":1.0",
+            871,
+            owner.path.as_str(),
+            "ProcessKeyEvent",
+        )
+        .unwrap();
+        assert!(reducer.observe_key_start(&owner, header, KeyWordEffect::PossibleMutation));
+    }
+}
+
 #[path = "tests/native_focus_restart.rs"]
 mod native_focus_restart;
 #[path = "tests/native_transfer.rs"]

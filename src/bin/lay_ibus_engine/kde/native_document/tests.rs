@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn committed_enter_browser_requires_the_same_token_and_real_browser() {
+    use crate::context_admission::WordCompleteness;
+    use std::path::Path;
+    let (mut engine, binding) =
+        observed_native_engine_with_completeness(WordCompleteness::UnknownStart);
+    let token = engine.live_context_token().unwrap();
+    let window = &binding.identity.desktop;
+    for path in ["/usr/lib/firefox/firefox", "/usr/lib/firefox/firefox-bin"] {
+        assert!(engine.committed_enter_browser(&token, window, Path::new(path)));
+    }
+    for path in [
+        "/usr/bin/kate",
+        "/usr/bin/wezterm",
+        "/opt/google/chrome/chrome",
+    ] {
+        assert!(!engine.committed_enter_browser(&token, window, Path::new(path)));
+    }
+    let firefox = Path::new("/usr/lib/firefox/firefox");
+    let mut other = window.clone();
+    other.identity = "other-window".into();
+    assert!(!engine.browser_binding_matches(&other));
+    assert!(engine.browser_binding_matches(window));
+    assert!(!engine.committed_enter_browser(&token, &other, firefox));
+    other.identity.clone_from(&window.identity);
+    other.pid += 1;
+    assert!(!engine.committed_enter_browser(&token, &other, firefox));
+    engine.committed_tail.epoch += 1;
+    assert!(!engine.browser_binding_matches(window));
+    assert!(!engine.committed_enter_browser(&token, window, firefox));
+    engine.client_context.native_document_binding = None;
+    assert!(engine.committed_enter_browser(&token, window, firefox));
+    engine.context_token = None;
+    assert!(!engine.committed_enter_browser(&token, window, firefox));
+}
+
+#[test]
 fn native_owned_append_resamples_one_incoherent_read_without_extending_deadline() {
     let name = "window_interaction::native_document::tests::native_owned_append_resamples_one_incoherent_read_without_extending_deadline";
     if !crate::space_boundary_pair_tests::isolated_case(name) {

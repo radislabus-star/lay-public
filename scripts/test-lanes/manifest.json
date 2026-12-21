@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3708,
+    "correctness": 3720,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 521,
-    "target": 3280
+    "process": 522,
+    "target": 3291
   },
   "package_fixtures": [
     {
@@ -1013,6 +1013,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::firefox_preedit_space_reflow_retains_the_same_owner_and_exact_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::active_composition_space_receipt::gnome_plain_tab_finishes_only_the_current_manual_input_mode",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -7375,6 +7382,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "hint_view::tests::late_list_follows_only_geometry_of_the_same_offer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "hint_view::tests::late_owner_clear_cannot_hide_new_hint",
       "target": "bin:lay-ibus-engine"
     },
@@ -8314,6 +8328,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde_focus::tests::only_current_authenticated_request_can_supply_foreground",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::pending_script_reader_prevents_reentry_and_releases_on_close",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::pending_script_reader_prevents_reentry_and_releases_on_close",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25071,6 +25099,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::bus::empty_layout::writer_blank_metadata_requires_a_live_editable_paragraph",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::empty_layout::writer_blank_recheck_requires_the_same_sole_child_and_peer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::gnome_blank_layout_requires_exactly_one_populated_root_and_verified_break",
       "target": "bin:lay-ibus-engine"
     },
@@ -25169,6 +25211,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::writer_separator_requires_a_focused_document_paragraph_across_the_read",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::chrome_completion_list::late_list::tests::late_list_may_withdraw_only_the_live_offer_on_its_own_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::chrome_completion_list::tests::another_chrome_search_in_the_same_window_cannot_veto_the_bound_field",
       "target": "bin:lay-ibus-engine"
     },
@@ -25177,6 +25233,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::chrome_completion_list::tests::only_a_current_expanded_editable_list_can_veto_an_offer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::chrome_line_break::committed_enter_browser_retirement_needs_the_actual_break_at_the_caret",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25289,6 +25352,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::tests::chrome_spelling_return_needs_the_entire_owned_field_and_one_observed_space",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::tests::committed_enter_browser_requires_the_same_token_and_real_browser",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25821,6 +25891,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_spelling_pin_rejects_another_shell_window_or_prefix",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_needs_the_entire_same_line_and_two_unselected_ends",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_pending_input_keeps_the_old_snapshot_and_revision",
       "target": "bin:lay-ibus-engine"
     },
     {

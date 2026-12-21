@@ -6,6 +6,8 @@
 mod bus;
 #[path = "chrome/completion_list.rs"]
 mod chrome_completion_list;
+#[path = "chrome/line_break.rs"]
+mod chrome_line_break;
 #[path = "chrome/observation.rs"]
 mod client_observation;
 #[path = "chrome/presentation.rs"]
@@ -26,6 +28,8 @@ mod observer;
 mod preparation;
 #[path = "native_document/wezterm.rs"]
 mod wezterm;
+#[path = "native_document/writer.rs"]
+mod writer;
 pub(super) use wezterm::ManualLine;
 pub(crate) use wezterm::XimSpellingReturn;
 #[cfg(test)]
@@ -72,11 +76,22 @@ mod plasma_desktop;
 
 /// A blank GTK entry may not repeat an empty callback. Plasma Desktop
 /// has no editable field at all. Neither observation authorizes an edit.
-pub(super) async fn kde_confirm_layout_only(idle: bool, terminal_purpose: Option<u32>) -> bool {
+pub(super) async fn kde_confirm_layout_only(
+    idle: bool,
+    terminal_purpose: Option<u32>,
+    writer_only: bool,
+) -> bool {
     let deadline = Instant::now() + Duration::from_millis(80);
     let result = bounded(deadline, async {
         let desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
-        if let Some(class) = plasma_desktop::terminal_class(desktop.pid, terminal_purpose) {
+        let writer = terminal_purpose != Some(crate::engine::IBUS_INPUT_PURPOSE_TERMINAL)
+            && writer::matches_writer_window(&desktop, deadline);
+        if writer_only && !writer {
+            return Err("writer_window_mismatch");
+        }
+        if writer {
+            Box::pin(bus::confirm_empty_writer(desktop.clone())).await?;
+        } else if let Some(class) = plasma_desktop::terminal_class(desktop.pid, terminal_purpose) {
             let pid = desktop.pid;
             if !blocking::unblock(move || plasma_desktop::terminal_focused(pid, class)).await {
                 return Err("native_terminal_mismatch");
@@ -124,24 +139,49 @@ pub(super) async fn verify_manual_selection(
 }
 
 impl LayIbusEngine {
-    // WezTerm commits legacy preedit on Enter without providing cell
-    // geometry. A previous line must not become the next prompt's word.
-    // This observation can only retire the submitted line.
-    pub(crate) fn kde_committed_legacy_terminal_line(&self) -> bool {
+    /// Just like an idle Enter, retire old evidence without asserting that
+    /// the client inserted a newline. No text is sent by this observation.
+    pub(crate) fn finish_kde_line_after_commit(&mut self) {
+        if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+            && self.composition.buffer.is_empty()
+            && (self.uses_native_terminal_input() || self.kde_legacy_enter_retires_tail())
+        {
+            self.close_committed_tail_field();
+        }
+    }
+
+    fn kde_legacy_enter_retires_tail(&self) -> bool {
         let context = &self.client_context;
         if !context.preedit_text_supported
-            || context.surrounding_text_supported
-            || context.exact_surrounding_refresh_available
             || context.content_purpose != 0
-            || context.cursor_cell_width != 0
-            || context.native_document_binding.is_some()
-            || context.surrounding_text_callback_observed
-            || context.surrounding_text_snapshot.is_some()
             || self.content_is_sensitive()
-            || self.live_context_token().is_none()
             || self.committed_tail.buffer.is_empty()
             || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
         {
+            return false;
+        }
+        let Some(token) = self.live_context_token() else {
+            return false;
+        };
+        // A terminal can commit preedit before KWin supplies cell geometry.
+        let legacy_terminal = !context.surrounding_text_supported
+            && !context.exact_surrounding_refresh_available
+            && context.cursor_cell_width == 0
+            && context.native_document_binding.is_none()
+            && !context.surrounding_text_callback_observed
+            && context.surrounding_text_snapshot.is_none();
+        // Firefox sends its first callback only *after* the committed
+        // Return. As with idle Return, retire stale history here. The
+        // subsequent callback still owns the new field boundary.
+        let browser = context.surrounding_text_supported
+            && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
+            && !self.atomic.active
+            && !self.context_handoff_sealed
+            && !context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| s.has_selection());
+        if !legacy_terminal && !browser {
             return false;
         }
         let deadline = Instant::now() + OBSERVATION_BUDGET;
@@ -151,17 +191,50 @@ impl LayIbusEngine {
         let Ok(info) = serde_json::from_str::<serde_json::Value>(&current.info) else {
             return false;
         };
-        if current.identity.is_empty()
-            || info["wmClass"].as_str() != Some("org.wezfurlong.wezterm")
-            || !matches!(info["appId"].as_str(), Some("" | "org.wezfurlong.wezterm"))
-        {
+        if current.identity.is_empty() {
             return false;
         }
-        info["pid"]
-            .as_u64()
-            .and_then(|pid| u32::try_from(pid).ok())
-            .and_then(|pid| plasma_desktop::terminal_class(pid, Some(0)))
-            .is_some()
+        let Some(pid) = info["pid"].as_u64().and_then(|pid| u32::try_from(pid).ok()) else {
+            return false;
+        };
+        if info["wmClass"].as_str() == Some("org.wezfurlong.wezterm") {
+            return legacy_terminal
+                && matches!(info["appId"].as_str(), Some("" | "org.wezfurlong.wezterm"))
+                && plasma_desktop::terminal_class(pid, Some(0)).is_some();
+        }
+        if !browser {
+            return false;
+        }
+        let Some(window) = FocusedWindow::from_info(current.identity, &current.info) else {
+            return false;
+        };
+        std::fs::read_link(format!("/proc/{}/exe", window.pid)).is_ok_and(|exe| {
+            Instant::now() < deadline && self.committed_enter_browser(&token, &window, &exe)
+        })
+    }
+
+    fn committed_enter_browser(
+        &self,
+        token: &AdmissionToken,
+        window: &FocusedWindow,
+        exe: &std::path::Path,
+    ) -> bool {
+        firefox_hint_geometry::is_firefox_process(exe)
+            && self.live_context_token().as_ref() == Some(token)
+            && self.browser_binding_matches(window)
+    }
+
+    fn browser_binding_matches(&self, window: &FocusedWindow) -> bool {
+        self.client_context
+            .native_document_binding
+            .as_ref()
+            .is_none_or(|binding| {
+                binding.is_current(self)
+                    && super::desktop::kde::native_window_continues(
+                        &binding.identity.desktop,
+                        window,
+                    )
+            })
     }
 
     pub(crate) async fn kde_chrome_activation_deadline(
@@ -662,6 +735,7 @@ impl LayIbusEngine {
             if let Some((record, origin)) = self.take_firefox_projection_repeat() {
                 return Box::pin(self.read_firefox_projection_return(record, *origin)).await;
             }
+            self.observe_writer_separator().await;
             self.pin_projection_source(Self::firefox_spelling_origin);
         }
         if let Some(origin) = self.pending_firefox_field().cloned() {
@@ -934,6 +1008,11 @@ impl LayIbusEngine {
             let desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
             if !crate::kde::chrome::supports_native_prefix(desktop.pid) {
                 return Err("native_not_chrome");
+            }
+            if matches!(read, bus::DocumentRead::InheritedLine)
+                && !self.browser_binding_matches(&desktop)
+            {
+                return Err("native_field_changed");
             }
             // Keep native transport frames out of enclosing key/focus futures.
             // Cancellation still drops the same bounded operation and resources.

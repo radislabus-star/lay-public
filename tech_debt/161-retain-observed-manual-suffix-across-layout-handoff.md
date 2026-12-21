@@ -1,6 +1,9 @@
 # TD-161 — Retain the authorized manual suffix across a layout handoff
 
-Status: OPEN. Priority: P1. This is a functional follow-up to the accepted
+Closed on 2026-12-21. Priority P1. The [1.0.176 replay](../docs/development/td121-core-experiments.md#td-161--original-terminal-and-browser-bursts-2026-12-21)
+covered every transition in stock Kitty raw PTY with and without Space,
+the final decoder and the Bash and Firefox controls in isolated Plasma X11.
+The historical failure below is retained. This is a functional follow-up to the accepted
 Kitty appearance correction; it does not reopen that visual result or TD-160's
 separate universal-rendering requirement. No runtime change belongs to this
 recording step.

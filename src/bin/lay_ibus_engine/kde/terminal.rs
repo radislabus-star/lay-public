@@ -23,17 +23,6 @@ impl crate::engine::LayIbusEngine {
             && self.terminal_committed_tail_executor_available()
     }
 
-    /// An initial key may start a composition before KWin identifies the PTY.
-    /// Enter has just committed that composition and is going to the terminal.
-    pub(crate) fn finish_kde_terminal_line_after_commit(&mut self) {
-        if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
-            && self.composition.buffer.is_empty()
-            && (self.uses_native_terminal_input() || self.kde_committed_legacy_terminal_line())
-        {
-            self.close_committed_tail_field();
-        }
-    }
-
     /// Observe the existing native literal path; never emit or admit text here.
     pub(crate) fn observe_kde_native_terminal_input_mode(&mut self, ch: char) {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde

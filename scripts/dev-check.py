@@ -24,7 +24,7 @@ if str(ROOT / "scripts") not in sys.path:
 from field_integration_scope import build_receipt, verify_snapshot_receipt
 from test_lanes.compact import diagnostic
 from test_lanes.contracts import ContractError
-from test_lanes import focused, reuse, sample
+from test_lanes import focused, reuse, sample, tooling
 CONFIG = Path.home() / ".config/lay/development.json"
 SAFE_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*\Z")
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
@@ -42,8 +42,9 @@ def git(*args: str, root: Path = ROOT) -> str:
 
 def changed_paths(root: Path, base: str | None = None) -> list[str]:
     # --no-renames preserves both deletion and addition; NUL is filename-safe.
-    paths = set(git("diff", "--name-only", "--no-renames", "-z", "HEAD", "--",
+    paths = set(git("diff", "--name-only", "--no-renames", "-z", "--cached", "--",
                     root=root).split("\0"))
+    paths.update(git("diff", "--name-only", "--no-renames", "-z", "--", root=root).split("\0"))
     if base:
         commit = git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}", root=root).strip()
         paths.update(git("diff", "--name-only", "--no-renames", "-z", commit,
@@ -62,11 +63,14 @@ def targets_in(root: Path) -> list[str]:
     return sorted(targets)
 
 
-def plan(paths: list[str], root: Path = ROOT) -> dict:
+def plan(paths: list[str], root: Path = ROOT, *, allow_tooling: bool = True) -> dict:
     common = {"scope": "development_only_not_release", "changed": paths,
               "runtime_authority_changed": False}
     if not paths:
         return {**common, "mode": "none", "targets": [], "reason": "no changes"}
+    if allow_tooling and tooling.worktree_only(root, paths):
+        return {**common, "mode": "tooling", "scope": tooling.SCOPE, "targets": [],
+                "reason": "known offline Python tooling paths", "release_credit": False}
     ime = "src/bin/lay_ibus_engine"
     if all(path == ime + ".rs" or path.startswith(ime + "/") for path in paths):
         # Other binary/library imports would invalidate the private-owner rule.
@@ -126,14 +130,37 @@ def inventory(rows):
     return result
 
 
+def affected_paths(plan):
+    """Validate and join the current, prior and review-delta paths."""
+    review = plan.get("review", {})
+    prior = review.get("prior_changes", [])
+    diff = review.get("changes", {})
+    if diff is None and review.get("basis") == "unknown":
+        diff = {}
+    if not isinstance(diff, dict):
+        raise ValueError("invalid review delta")
+    for paths in (plan["changed"], prior, list(diff)):
+        if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
+            raise ValueError("invalid scope in completed check")
+    return sorted(set(plan["changed"]) | set(prior) | set(diff))
+
+
+def all_commands(plan):
+    mode = "--no-reuse-confirmed" if plan.get("fresh") else "--reuse-confirmed"
+    return [["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+            ["scripts/check-lay-tests.sh", "self-test"],
+            *tooling.diagnostics_commands(affected_paths(plan)),
+            ["scripts/check-lay-tests.sh", "all", mode]]
+
+
 def check_all(result, registry):
-    """Require the exact manifest partition even when the child process exited zero."""
+    """Require the exact commands and Rust manifest partition."""
     commands = result["commands"]
-    mode = "--no-reuse-confirmed" if result["plan"].get("fresh") else "--reuse-confirmed"
-    expected = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
-                ["scripts/check-lay-tests.sh", "self-test"], ["scripts/check-lay-tests.sh", "all", mode]]
-    if (len(commands) != 3 or any(row["returncode"] != 0 or row["argv"][:len(prefix)] != prefix
-                                  for row, prefix in zip(commands, expected))):
+    expected = all_commands(result["plan"])
+    lane = expected[-1]
+    if (len(commands) != len(expected) or any(row["returncode"] != 0 for row in commands)
+            or [row["argv"] for row in commands[:-1]] != expected[:-1]
+            or commands[-1]["argv"][:len(lane)] != lane):
         raise ValueError("incomplete command sequence")
     selected = [t for t in registry["tests"] if t["lane"] in ("correctness", "package")]
     counts = Counter(t["target"] for t in selected)
@@ -147,12 +174,27 @@ def check_all(result, registry):
             or not isinstance(reused, dict) or ran != sorted(set(counts) - set(reused))
             or any(type(n) is not int or n <= 0 or n != units[t] or n != counts[t]
                    for t, n in reused.items())
-            or (mode == "--no-reuse-confirmed" and reused)
+            or (result["plan"].get("fresh") and reused)
             or not all(type(tests[k]) is int for k in ("selected", "passed", "executed", "reused", "failed"))
             or tests["selected"] != len(selected) or tests["failed"] != 0
             or tests["reused"] != sum(reused.values()) or tests["passed"] != tests["executed"]
             or tests["executed"] != len(selected) - sum(reused.values())):
         raise ValueError("incomplete or inconsistent test coverage")
+
+
+def check_tooling(result, request):
+    """Bind a tooling completion to the frozen inputs and exact Python commands."""
+    commands = result["commands"]
+    if (result["scope"] != tooling.SCOPE or result["release_credit"] is not False
+            or result["runtime_authority_changed"] is not False
+            or result["plan"] != request["plan"] or result["source_head"] != request["source_head"]
+            or result["archive_sha256"] != request["archive_sha256"]
+            or result["inventory_sha256"] != reuse.digest(request["files"])
+            or result["returncode"] != 0 or result["verdict"] != "PASS"
+            or {"coverage", "reuse_changes", "tests"} & result.keys()
+            or [row["argv"] for row in commands] != tooling.commands(request["plan"]["changed"])
+            or any(row["returncode"] != 0 for row in commands)):
+        raise ValueError("incomplete tooling completion")
 
 
 def affected_ime_coverage(summary, plan, status):
@@ -198,18 +240,7 @@ def verified_run(directory, root):
             or files[path].split(":")[1] != hashlib.sha256(registry).hexdigest()):
         raise ValueError("missing completed all-target evidence")
     check_all(result, json.loads(registry))
-    plan = request["plan"]
-    review = plan.get("review", {})
-    prior = review.get("prior_changes", [])
-    diff = review.get("changes", {})
-    if diff is None and review.get("basis") == "unknown":
-        diff = {}
-    if not isinstance(diff, dict):
-        raise ValueError("invalid review delta")
-    for paths in (plan["changed"], prior, list(diff)):
-        if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
-            raise ValueError("invalid scope in completed check")
-    return files, sorted(set(plan["changed"]) | set(prior) | set(diff))
+    return files, affected_paths(request["plan"])
 
 
 def read_sample(path, plan):
@@ -258,6 +289,8 @@ def snapshot(root: Path, archive: Path, selected: dict) -> dict:
         if (git("rev-parse", "HEAD", root=root).strip() != selected["source_head"]
                 or changed_paths(root, selected.get("base")) != selected["changed"]):
             raise ValueError("planning inputs changed before/during snapshot; replan before executing")
+        if selected.get("mode") == "tooling" and not tooling.worktree_only(root, selected["changed"]):
+            raise ValueError("tooling paths changed type or status; replan before executing")
 
     assert_plan_current()
     field_scope = build_receipt(root, selected["source_head"], changed_paths)
@@ -384,21 +417,30 @@ def run_remote(args, selected: dict) -> int:
                "result_fetched": fetched.returncode == 0,
                "elapsed_seconds": time.monotonic() - started})
     receipt = json.loads((result / "RESULT.json").read_text()) if fetched.returncode == 0 else None
-    if (args.action == "check" and selected["mode"] == "all" and completed.returncode == 0
+    if (args.action == "check" and selected["mode"] in {"all", "tooling"} and completed.returncode == 0
             and receipt and receipt.get("verdict") == "PASS"):
+        completion = "all-target" if selected["mode"] == "all" else "tooling"
         try:
-            verified_run(result, ROOT)
+            if selected["mode"] == "all":
+                verified_run(result, ROOT)
+            else:
+                check_tooling(receipt, provenance)
         except (OSError, AttributeError, KeyError, TypeError, ValueError):
-            receipt = dict(receipt, verdict="BLOCKED", error="unable to verify all-target completion")
+            receipt = dict(receipt, verdict="BLOCKED", error=f"unable to verify {completion} completion")
     if args.compact:
         status = (receipt.get("verdict", "FAIL") if completed.returncode == 0 else "FAIL") if receipt else "BLOCKED"
         summary = {"status": status, "scope": "development_only_not_release",
                    "tests": receipt.get("tests") if receipt else None,
                    "seconds": round(time.monotonic() - started, 1),
                    "report": str(result / "RESULT.json"), "log": str(result / "run.log")}
-        coverage = receipt.get("coverage", {}) if receipt else {}
-        if isinstance(coverage, dict) and "omitted_targets" in coverage:
-            summary["omitted_targets"] = coverage["omitted_targets"]
+        if args.action == "check" and selected["mode"] == "tooling":
+            summary.update(scope=tooling.SCOPE, release_credit=False, tests=None)
+            if status == "PASS":
+                summary["rust"] = "NOT_RUN"
+        else:
+            coverage = receipt.get("coverage", {}) if receipt else {}
+            if isinstance(coverage, dict) and "omitted_targets" in coverage:
+                summary["omitted_targets"] = coverage["omitted_targets"]
         if args.action == "sample":
             summary.update(scope="unit_sample_only", release_credit=False,
                            sample=remote_run + "/tests/SAMPLE.json")
@@ -488,6 +530,7 @@ def worker(request_path: Path) -> int:
     selected = req["plan"]
     affected_ime = (req["action"] == "check" and selected["mode"] == "focused"
                     and selected.get("selection") == focused.AFFECTED_IME)
+    tooling_check = req["action"] == "check" and selected["mode"] == "tooling"
     result = {"scope": "development_only_not_release", "source_head": req["source_head"],
               "inventory_sha256": reuse.digest(req["files"]),
               "archive_sha256": req["archive_sha256"], "plan": selected,
@@ -503,19 +546,25 @@ def worker(request_path: Path) -> int:
     elif req["action"] == "client":
         commands = [["python3", "scripts/proof/ime-client/run.py", "--remote-worker", "--config",
                      req["client_config"], "--output", str(run / "client")]]
+    elif tooling_check:
+        paths = selected["changed"]
+        if (selected["scope"] != tooling.SCOPE or selected["release_credit"] is not False
+                or selected.get("base") or selected.get("targets") != [] or selected.get("fresh")
+                or "review" in selected or not tooling.files_only(ROOT, paths)
+                or set(paths) - inventory(req["files"]).keys()):
+            raise ValueError("unproven tooling selection in frozen snapshot")
+        commands = tooling.commands(paths)
+        result.update(scope=tooling.SCOPE, release_credit=False)
     else:
-        commands = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"]]
         if selected["mode"] == "focused":
-            command = ["scripts/check-lay-tests.sh", "focused"]
             target_option = focused.AFFECTED_IME_TARGET_OPTION if affected_ime else "--target"
+            command = ["scripts/check-lay-tests.sh", "focused"]
             for target in selected["targets"]:
                 command += [target_option, target]
+            commands = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"], command]
         else:
-            commands.append(["scripts/check-lay-tests.sh", "self-test"])
-            command = ["scripts/check-lay-tests.sh", "all"]
-            command.append("--no-reuse-confirmed" if selected.get("fresh") else "--reuse-confirmed")
-        commands.append([*command, "--target-dir", req["target_dir"],
-                         "--results-dir", str(run / "tests")])
+            commands = all_commands(selected)
+        commands[-1].extend(["--target-dir", req["target_dir"], "--results-dir", str(run / "tests")])
     status = 0
     try:
         for command in commands:
@@ -544,7 +593,7 @@ def worker(request_path: Path) -> int:
             result.update(tests=stats, test_failures=failures[:8])
             if failures and not status:
                 raise ValueError("sample failures despite zero exit")
-        elif summary_path.is_file():
+        elif not tooling_check and summary_path.is_file():
             summary = json.loads(summary_path.read_text())
             result["tests"] = {key: summary[key] for key in
                                ("selected", "executed", "reused", "passed", "failed")
@@ -579,6 +628,7 @@ def main(argv=None) -> int:
     parser.add_argument("--fresh", action="store_true", help="execute all selected Rust tests again")
     parser.add_argument("--since-pass", type=Path, help="compare a completed run and recheck via Cargo")
     parser.add_argument("--target", action="append", default=[], help="explicit development scope, not affected-closure proof")
+    parser.add_argument("--no-tooling", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--client-config", help="absolute configuration path on the remote host")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--compact", action="store_true", default=True,
@@ -591,7 +641,11 @@ def main(argv=None) -> int:
         if args.action == "_worker":
             return worker(args.request)
         head = git("rev-parse", "HEAD").strip()
-        selected = plan(changed_paths(ROOT, args.base))
+        force_fresh = any(os.environ.get(key) for key in ("LAY_FORCE_FRESH", "CI", "GITHUB_ACTIONS"))
+        allow_tooling = (args.action in {"check", "plan"}
+                         and not (args.base or args.target or args.since_pass or args.no_tooling
+                                  or args.fresh or force_fresh))
+        selected = plan(changed_paths(ROOT, args.base), ROOT, allow_tooling=allow_tooling)
         if head != git("rev-parse", "HEAD").strip():
             raise ValueError("HEAD changed during planning")
         selected.update(source_head=head, base=args.base)
@@ -612,8 +666,7 @@ def main(argv=None) -> int:
                             reason="verify review delta against actual worker dependencies")
             args.fresh |= comparison["basis"] == "unknown"
         if selected["mode"] == "all":
-            selected["fresh"] = args.fresh or any(os.environ.get(key) for key in
-                                                ("LAY_FORCE_FRESH", "CI", "GITHUB_ACTIONS"))
+            selected["fresh"] = args.fresh or force_fresh
             selected["execution"] = "fresh" if selected["fresh"] else "resolve_after_cargo_discovery"
         if args.target:
             if any(not re.fullmatch(r"(?:bin|lib|test):[A-Za-z0-9_-]+", item) for item in args.target):

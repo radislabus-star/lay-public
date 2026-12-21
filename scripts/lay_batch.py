@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from lay_progress import guide
+from lay_progress import guide, selection_options
 
 SCOPE = "development_only_not_release"
 
@@ -29,8 +29,7 @@ def dispatch(root, state, advice, runs, resume, *, config=None):
     cmd = [sys.executable, "-B", str(root / "scripts/dev-check.py"), "check"]
     if config is not None:
         cmd.extend(["--config", str(config.resolve())])
-    if runs:
-        cmd.extend(["--since-pass", str(runs[0])])
+    cmd.extend(selection_options(runs))
     completed = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     result.update(dispatched=True, next="inspect_transport")
     try:

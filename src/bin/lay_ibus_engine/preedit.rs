@@ -688,10 +688,10 @@ impl LayIbusEngine {
             .hint_view
             .is_some();
         use crate::kde::display::InlineOffer;
-        let offer = if inline_view && !hint.is_empty() {
+        let (offer, popup) = if inline_view && !hint.is_empty() {
             Box::pin(self.kde_inline_offer()).await
         } else {
-            InlineOffer::Ordinary
+            (InlineOffer::Ordinary, None)
         };
         if inline_view {
             if offer == InlineOffer::DeferToList {
@@ -710,6 +710,9 @@ impl LayIbusEngine {
             self.finish_inline_hint_publication(result)?;
             if visible {
                 self.mark_view_prediction_published();
+                if let Some(popup) = popup {
+                    popup.arm(self, emitter);
+                }
             }
             self.composition.auxiliary_visible = visible;
             return Ok(());
@@ -1048,7 +1051,7 @@ impl LayIbusEngine {
         first.published_to_view = true;
     }
 
-    fn withdraw_competing_hint(&mut self) {
+    pub(crate) fn withdraw_competing_hint(&mut self) {
         self.clear_visible_precognition_candidates();
         let fast = &mut self.composition.preedit_fast;
         // A divergent next letter cannot decline an offer we withheld.

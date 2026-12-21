@@ -1039,6 +1039,91 @@ async fn compose_owned_word_with_initial_snapshot(
     (harness, engine)
 }
 
+#[test]
+fn gnome_plain_tab_finishes_only_the_current_manual_input_mode() {
+    zbus::block_on(bounded(async {
+        for prefix in [None, Some("prefix ")] {
+            let (mut harness, mut engine) = match prefix {
+                Some(prefix) => compose_owned_word(prefix).await,
+                None => compose_owned_word_with_initial_snapshot(None, 9).await,
+            };
+            engine.config.layout_backend = "gnome".into();
+            engine.config.auto_switch_layout = true;
+            // Same settled, literal offer as the stock eight-mode fixture.
+            engine.config.nanda_precognition = false;
+            engine.cancel_precognition_display_generation();
+            engine.refresh_precognition_candidates();
+            assert!(!engine.gnome_manual_word_before_tab(0));
+            assert!(
+                engine.context_owns_active_preedit_manual_toggle(),
+                "before reversal prefix={prefix:?}, visible={}, exact={}, stored={:?}, dirty={}, pending={}, scope={}, replacement={}",
+                engine.composition.preedit_visible,
+                engine.exact_owned_legacy_preedit_is_current(),
+                engine.composition.buffer,
+                engine.composition.preedit_dirty,
+                engine.composition.preedit_display_only_pending,
+                engine.context_word_scope.is_some(),
+                engine.selected_precognition_replacement().is_some()
+            );
+            let mut effects = crate::output::TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let mut out = crate::output::EngineOutput::test(&mut effects);
+            assert_eq!(
+                engine
+                    .manual_toggle_active_text_target(&mut out)
+                    .await
+                    .unwrap(),
+                Some(true),
+                "manual reversal prefix={prefix:?}"
+            );
+            assert!(effects.committed_texts.is_empty());
+            assert!(effects.surrounding_deletes.is_empty());
+            assert_eq!(engine.composition.buffer, "фис");
+            assert!(engine.gnome_manual_word_before_tab(0));
+            engine.layout_gesture.layout_is_ru = false;
+            assert!(!engine.gnome_manual_word_before_tab(0));
+            engine.layout_gesture.layout_is_ru = true;
+            assert!(!engine.gnome_manual_word_before_tab(1));
+            engine.config.layout_backend = "kde".into();
+            assert!(!engine.gnome_manual_word_before_tab(0));
+            engine.config.layout_backend = "gnome".into();
+            let proof = engine.committed_tail.autocorrect_suppression.take();
+            assert!(!engine.gnome_manual_word_before_tab(0));
+            engine.committed_tail.autocorrect_suppression = proof;
+            let before = engine.client_context.surrounding_text_snapshot.take();
+            engine.client_context.surrounding_text_snapshot =
+                Some(SurroundingTextSnapshot::new("x".into(), 1, 0));
+            assert!(!engine.gnome_manual_word_before_tab(0));
+            engine.client_context.surrounding_text_snapshot = before;
+            for serial in 159_790..159_792 {
+                assert!(
+                    !legacy_key(
+                        &mut harness,
+                        &mut engine,
+                        serial,
+                        crate::protocol::KEY_TAB,
+                        15,
+                        0
+                    )
+                    .await
+                );
+                let (members, commits) = drain_output_to_text_proof(&mut harness).await;
+                assert!(!members.iter().any(|m| m == "DeleteSurroundingText"));
+                if serial == 159_790 {
+                    assert_eq!(commits, ["фис"]);
+                } else {
+                    assert!(commits.is_empty());
+                }
+                assert!(engine.composition.buffer.is_empty());
+                assert!(!engine.composition.legacy_word_preedit_active);
+                assert!(!engine.gnome_manual_word_before_tab(0));
+            }
+        }
+    }));
+}
+
 async fn compose_and_commit_space(prefix: &str) -> (Harness, LayIbusEngine) {
     let (harness, engine) = compose_owned_word(prefix).await;
     let (harness, engine) = commit_owned_space(harness, engine).await;

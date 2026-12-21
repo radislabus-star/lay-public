@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -601,8 +602,9 @@ class CombinedReleaseTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
         scripts = self.root / "scripts"
-        (scripts / "test_lanes").mkdir(parents=True)
-        for name in ("check-lay-changed.sh", "check-lay-full.sh", "test_lanes/compact.py"):
+        shutil.copytree(ROOT / "scripts/test_lanes", scripts / "test_lanes",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("check-lay-changed.sh", "check-lay-full.sh"):
             src = ROOT / "scripts" / name
             if src.exists():
                 (scripts / name).write_bytes(src.read_bytes())
@@ -614,7 +616,8 @@ class CombinedReleaseTests(unittest.TestCase):
                         PATH=str(scripts) + os.pathsep + os.environ["PATH"])
         # Reproduce standalone defaults even when this test runs inside the release audit.
         for key in ("LAY_AUDIT_50", "LAY_CHECK_PERFORMANCE", "LAY_CHECK_NGRAM",
-                    "LAY_CHANGED_PERFORMANCE", "LAY_CHANGED_RELEASE", "LAY_CHANGED_CLIPPY", "LAY_RUNTIME_SMOKE"):
+                    "LAY_CHANGED_PERFORMANCE", "LAY_CHANGED_RELEASE", "LAY_CHANGED_CLIPPY",
+                    "LAY_RUNTIME_SMOKE", "CI", "GITHUB_ACTIONS", "LAY_FORCE_FRESH"):
             self.env.pop(key, None)
         # The real audit invokes the architecture and formatting checks.
         for name in ("check-lay-tests.sh", "check-lay-lints.sh", "check-lay-audit-50.sh",
@@ -642,6 +645,12 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
     def invoke(self, *args, failure="", entry="changed"):
         return subprocess.run([f"scripts/check-lay-{entry}.sh", *args], cwd=self.root,
                               env=dict(self.env, BREAK_AT=failure), text=True, capture_output=True)
+
+    def add_path(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        return path
 
     def test_release_runs_shared_gates_once_and_preserves_changed_only_work(self):
         (self.root / "tests").mkdir()
@@ -724,6 +733,113 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertEqual(json.loads(p.stdout)["status"], "NO_CHANGES")
         self.assertNotIn("tests/test_update_menu.py", (self.root / ".git/calls").read_text())
         self.assertNotIn("check-lay-tests.sh all", (self.root / ".git/calls").read_text())
+
+    def test_lay_work_changes_run_self_test_with_or_without_graph_indexes(self):
+        self.add_path("tests/test_lay_work.py")
+        call_log = self.root / ".git/calls"
+        for with_graph in (False, True):
+            with self.subTest(with_graph=with_graph):
+                if with_graph:
+                    self.add_path("graphify-out/graph.json")
+                    self.add_path("graphify-out/source_graph_binding.json")
+                call_log.unlink(missing_ok=True)
+                p = self.invoke("--compact")
+                self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+                result = json.loads(p.stdout)
+                self.assertEqual((result["status"], result["rust"]), ("PASS", "NOT_RUN"))
+                calls = call_log.read_text().splitlines()
+                self.assertEqual(calls.count("check-lay-tests.sh self-test"), 1)
+                self.assertIn("python3 -m py_compile tests/test_lay_work.py", calls)
+                self.assertNotIn("check-lay-tests.sh all", calls)
+                self.assertFalse(any(call.startswith("cargo-guard.sh ") for call in calls))
+
+        p = self.invoke("--compact", failure="self-test")
+        self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
+        self.assertEqual(json.loads(p.stdout)["status"], "FAIL")
+
+    def test_native_diagnostic_changes_run_offline_tests(self):
+        self.add_path("scripts/native_diagnostics/xrdp.py")
+        self.add_path("tests/test_xrdp_diagnostics.py")
+        p = self.invoke("--compact")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        result = json.loads(p.stdout)
+        self.assertEqual((result["status"], result["rust"]), ("PASS", "NOT_RUN"))
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        self.assertIn("python3 -m unittest tests.test_native_diagnostics_suite tests.test_xrdp_diagnostics",
+                      calls)
+        self.assertNotIn("check-lay-tests.sh all", calls)
+        self.assertFalse(any(call.startswith("cargo-guard.sh ") for call in calls))
+
+    def test_tooling_mixed_with_rust_unknown_paths_or_compiled_receipt_keeps_rust(self):
+        self.add_path("scripts/lay-work.py")
+        call_log = self.root / ".git/calls"
+        for name in ("src/input.rs", "tests/test_unknown.py", "graphify-out/unknown.json",
+                     "src/generated/architecture_graph_receipt.json"):
+            with self.subTest(name=name):
+                mixed = self.add_path(name)
+                call_log.unlink(missing_ok=True)
+                p = self.invoke("--compact")
+                mixed.unlink()
+                self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+                calls = call_log.read_text().splitlines()
+                self.assertIn("check-lay-tests.sh self-test", calls)
+                self.assertIn("check-lay-tests.sh all", calls)
+                self.assertIn("cargo-guard.sh check --lib --bins", calls)
+
+    def test_renamed_tooling_path_keeps_rust_even_with_recreated_old_name(self):
+        original = self.add_path("tests/test_lay_work.py")
+        renamed = original.with_name("test_lay_report.py")
+        for args in (["add", "--", "tests"], ["-c", "user.name=Lay", "-c",
+                     "user.email=lay@example.invalid", "commit", "-qm", "tooling baseline"],
+                     ["mv", str(original.relative_to(self.root)), str(renamed.relative_to(self.root))]):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+        call_log = self.root / ".git/calls"
+        for recreated in (False, True):
+            with self.subTest(recreated=recreated):
+                if recreated:
+                    original.touch()
+                call_log.unlink(missing_ok=True)
+                p = self.invoke("--compact")
+                self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+                self.assertIn("check-lay-tests.sh all", call_log.read_text().splitlines())
+
+    def test_tooling_only_change_keeps_release_and_requested_rust_checks(self):
+        self.add_path("tests/test_lay_work.py")
+        call_log = self.root / ".git/calls"
+        p = self.invoke("--release")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(json.loads(p.stdout)["scope"], "full_source")
+        calls = call_log.read_text().splitlines()
+        self.assertEqual(calls.count("check-lay-tests.sh all"), 1)
+        self.assertIn("check-lay-audit-50.sh ", calls)
+
+        call_log.unlink()
+        self.env["LAY_CHANGED_PERFORMANCE"] = "1"
+        self.env["LAY_CHANGED_CLIPPY"] = "1"
+        self.env["LAY_CHANGED_RELEASE"] = "1"
+        p = self.invoke("--compact")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        calls = call_log.read_text().splitlines()
+        self.assertIn("check-lay-tests.sh performance", calls)
+        self.assertIn("check-lay-lints.sh ", calls)
+        self.assertIn("cargo-guard.sh build --release --bins --features research-tools", calls)
+
+    def test_ci_and_forced_fresh_tooling_changes_keep_rust_checks(self):
+        self.add_path("tests/test_lay_work.py")
+        call_log = self.root / ".git/calls"
+        for key, value in (("CI", "true"), ("GITHUB_ACTIONS", "1"), ("LAY_FORCE_FRESH", "1")):
+            with self.subTest(key=key):
+                call_log.unlink(missing_ok=True)
+                self.env[key] = value
+                try:
+                    p = self.invoke("--compact")
+                finally:
+                    del self.env[key]
+                self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+                calls = call_log.read_text().splitlines()
+                self.assertIn("check-lay-tests.sh all", calls)
+                self.assertIn("cargo-guard.sh check --lib --bins", calls)
 
     def test_full_alone_keeps_all_tests(self):
         p = self.invoke("--compact", entry="full")

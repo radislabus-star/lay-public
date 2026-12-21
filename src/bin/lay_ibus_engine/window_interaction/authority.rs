@@ -794,6 +794,7 @@ impl LayImeBridge {
                 let confirmed = super::native_document::kde_confirm_layout_only(
                     idle && initial.allow_desktop,
                     initial.terminal_purpose,
+                    initial.writer_only,
                 )
                 .await;
                 engine = iface_ref.get_mut().await;
