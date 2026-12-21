@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "extension/lay@radislabus-star.github.io/tray_support.js": {
-    "mtime": 1797812577.0,
-    "ast_hash": "749c9b9aa9365b03575112ab7ec93eda",
+    "mtime": 1797812932.0,
+    "ast_hash": "86545170a3119eef1884271327b60023",
     "semantic_hash": ""
   },
   "install-extension.sh": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1797810339.741523,
-    "ast_hash": "8dda14ec27b7b3c63eaf5ff75de80b20",
+    "mtime": 1797812778.000961,
+    "ast_hash": "1e2acf18d0734e502c81ed9b33e00cd0",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
