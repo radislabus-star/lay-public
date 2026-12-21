@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import pathlib
 import sys
 import tempfile
@@ -31,7 +32,9 @@ def row(
     }
 
 
-def manifest(rows: list[dict[str, str]], targets: list[str]) -> dict[str, object]:
+def manifest(
+    rows: list[dict[str, str]], targets: list[str], *, cargo_args: list[str] | None = None
+) -> dict[str, object]:
     counts = {lane: 0 for lane in ("correctness", "package", "performance", "ignored")}
     isolation_counts = {kind: 0 for kind in ("process", "target")}
     for test in rows:
@@ -39,7 +42,7 @@ def manifest(rows: list[dict[str, str]], targets: list[str]) -> dict[str, object
         isolation_counts[test["isolation"]] += 1
     return {
         "schema": discovery.SCHEMA,
-        "cargo_args": discovery.CARGO_ARGS,
+        "cargo_args": discovery.CARGO_ARGS if cargo_args is None else cargo_args,
         "cargo_configuration": {"external": "ABSENT", "project": []},
         "toolchain": {"release": "1", "commit": "c", "host": "h"},
         "counts": counts,
@@ -149,36 +152,231 @@ class FocusedExecutionTests(unittest.TestCase):
             [{"target": new_target, "name": "new"}], drift["added"]
         )
 
-    def run_mocked(
+    @contextmanager
+    def mock_execution(
         self,
         directory: str,
-        live_rows: list[dict[str, str]],
+        canonical: dict,
+        live: dict,
+        artifacts: list[dict[str, str]] | None = None,
         failures: list[dict[str, str]] | None = None,
-    ) -> tuple[dict[str, object], pathlib.Path, bytes, mock.Mock]:
+    ):
         root = pathlib.Path(directory)
         canonical_path = root / "scripts" / "test-lanes" / "manifest.json"
         canonical_path.parent.mkdir(parents=True)
-        canonical = manifest([row(self.TARGET, "old")], [self.TARGET])
         canonical_path.write_text(contracts.canonical_json(canonical), encoding="utf-8")
-        before = canonical_path.read_bytes()
-        live = manifest(live_rows, [self.TARGET])
-        artifact = {"target": self.TARGET, "executable": "/tmp/ibus-tests"}
-        results = root / "fresh-results"
-        target_dir = root / "target"
+        observation_path = root / "observation.json"
+        contracts.write_json(observation_path, {
+            "schema": "lay.test-failure-observation.v1",
+            "failures": [],
+        })
+        known_path = canonical_path.with_name("known_failures.json")
+        contracts.write_json(known_path, {
+            "schema": contracts.KNOWN_SCHEMA,
+            "manifest_sha256": contracts.file_sha256(canonical_path),
+            "observation_path": observation_path.name,
+            "observation_sha256": contracts.file_sha256(observation_path),
+            "failure_count": 0,
+            "failures": [],
+        })
+        if artifacts is None:
+            artifacts = [dict(target=item["target"], executable="/tmp/test-harness")
+                         for item in live["targets"]]
         run = mock.Mock(return_value=(failures or [], 0.25))
         with (
             mock.patch.object(focused, "MANIFEST", canonical_path),
+            mock.patch.object(focused, "KNOWN_FAILURES", known_path),
             mock.patch.object(
-                focused, "cargo_discovery", return_value=(live, [artifact])
+                focused, "cargo_discovery", return_value=(live, artifacts)
             ) as cargo,
             mock.patch.object(
                 focused, "source_closure_identity", return_value={"sha256": "same"}
             ),
             mock.patch.object(focused, "run_target", run),
         ):
+            yield root, run, cargo
+
+    def run_mocked(
+        self,
+        directory: str,
+        live_rows: list[dict[str, str]],
+        failures: list[dict[str, str]] | None = None,
+    ) -> tuple[dict[str, object], pathlib.Path, bytes, mock.Mock]:
+        canonical = manifest([row(self.TARGET, "old")], [self.TARGET])
+        live = manifest(live_rows, [self.TARGET])
+        with self.mock_execution(directory, canonical, live, failures=failures) as (root, run, cargo):
+            before = focused.MANIFEST.read_bytes()
+            results = root / "fresh-results"
+            target_dir = root / "target"
             summary = focused.run_focused([self.TARGET], target_dir, results)
         cargo.assert_called_once_with(target_dir.resolve(), {self.TARGET})
         return summary, results, before, run
+
+    def test_affected_ime_executes_runnable_targets_and_reports_registered_omissions(self):
+        runnable = "test:typing_contract"
+        empty = "test:feature_gated"
+        ignored = ["test:audit", "test:sample_contract"]
+        targets = [self.TARGET, runnable, empty, *ignored]
+        canonical_rows = [row(self.TARGET, "owner"), row(runnable, "typing")]
+        canonical_rows.extend(row(target, "ignored", "ignored") for target in ignored)
+        canonical = manifest(canonical_rows, targets)
+        live = manifest([*canonical_rows, row(self.TARGET, "new")], targets,
+                        cargo_args=discovery.focused_cargo_args(set(targets)))
+        omissions = dict.fromkeys(ignored, "ignored_only")
+        omissions[empty] = "empty_harness"
+        with tempfile.TemporaryDirectory() as directory, \
+                self.mock_execution(directory, canonical, live) as (root, run, cargo):
+            results = root / "results"
+            args = ["--target-dir", str(root / "target"), "--results-dir", str(results)]
+            for target in targets:
+                args.extend(("--affected-ime-target", target))
+            self.assertEqual(0, focused.main(args))
+            summary = contracts.load_json(results / focused.SUMMARY)
+            cargo.assert_called_once_with((root / "target").resolve(), set(targets))
+            self.assertEqual([self.TARGET, runnable], [call.args[0]["target"] for call in run.call_args_list])
+            self.assertEqual({"new", "owner"}, {test["name"] for test in run.call_args_list[0].args[1]})
+            self.assertEqual(("PASS", 3, 3), (summary["verdict"], summary["selected"], summary["executed"]))
+            self.assertEqual(omissions, summary["omitted_targets"])
+            receipt = contracts.load_json(results / focused.DISCOVERED_MANIFEST)
+            self.assertEqual(omissions, receipt["omitted_targets"])
+            self.assertEqual(sorted(targets), receipt["requested_targets"])
+            self.assertEqual("DRIFT", receipt["canonical_manifest"]["drift"]["status"])
+            self.assertEqual(
+                {
+                    "known_failures_sha256": contracts.file_sha256(focused.KNOWN_FAILURES),
+                    "observation_sha256": contracts.file_sha256(root / "observation.json"),
+                },
+                receipt["canonical_manifest"]["known_failure_binding"],
+            )
+            self.assertEqual(receipt["canonical_manifest"], summary["canonical_manifest"])
+            self.assertEqual({(target, "ignored") for target in ignored},
+                             {(test["target"], test["name"]) for test in receipt["excluded_tests"]["ignored"]})
+
+    def test_explicit_selection_rejects_even_registered_empty_and_ignored_only_targets(self):
+        target = "test:audit"
+        requested = [self.TARGET, target]
+        for rows in ([], [row(target, "ignored", "ignored")]):
+            with self.subTest(rows=rows), tempfile.TemporaryDirectory() as directory:
+                canonical = manifest([row(self.TARGET, "owner"), *rows], requested)
+                live = dict(canonical, cargo_args=discovery.focused_cargo_args(set(requested)))
+                with self.mock_execution(directory, canonical, live) as (root, run, _):
+                    with self.assertRaisesRegex(focused.FocusedError, "zero.*test:audit"):
+                        focused.run_focused(requested, root / "target", root / "results")
+                    run.assert_not_called()
+
+    def test_affected_ime_refuses_stale_binding_before_using_omissions(self):
+        requested = [self.TARGET, "test:feature_gated"]
+        owner = row(self.TARGET, "owner")
+        canonical = manifest([owner], requested)
+        updated = manifest([owner, row(self.TARGET, "new")], requested)
+        live = dict(updated, cargo_args=discovery.focused_cargo_args(set(requested)))
+        with tempfile.TemporaryDirectory() as directory, \
+                self.mock_execution(directory, canonical, live) as (root, run, _):
+            # An interrupted manifest update leaves the ledger bound to the old bytes.
+            contracts.write_json(focused.MANIFEST, updated)
+            results = root / "results"
+            with self.assertRaisesRegex(contracts.ContractError, "bound to a different test manifest"):
+                focused.run_focused(requested, root / "target", results, affected_ime=True)
+            run.assert_not_called()
+            self.assertEqual("BLOCKED", contracts.load_json(results / focused.SUMMARY)["verdict"])
+            self.assertFalse((results / focused.DISCOVERED_MANIFEST).exists())
+            with self.assertRaisesRegex(focused.FocusedError, "zero.*test:feature_gated"):
+                focused.run_focused(requested, root / "target", root / "explicit-results")
+
+    def test_affected_ime_rechecks_the_verified_binding_after_execution(self):
+        requested = [self.TARGET, "test:feature_gated"]
+        canonical = manifest([row(self.TARGET, "owner")], requested)
+        live = dict(canonical, cargo_args=discovery.focused_cargo_args(set(requested)))
+        for changed in ("known_failures", "observation"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as directory:
+                with self.mock_execution(directory, canonical, live) as (root, run, _):
+                    path = (focused.KNOWN_FAILURES if changed == "known_failures"
+                            else root / "observation.json")
+
+                    def modify_binding(*_args):
+                        path.write_bytes(path.read_bytes() + b"\n")
+                        return [], 0.25
+
+                    run.side_effect = modify_binding
+                    results = root / "results"
+                    with self.assertRaisesRegex(
+                        (focused.FocusedError, contracts.ContractError),
+                        "known-failure binding changed|observation bytes do not match",
+                    ):
+                        focused.run_focused(requested, root / "target", results, affected_ime=True)
+                    run.assert_called_once()
+                    self.assertEqual("BLOCKED", contracts.load_json(results / focused.SUMMARY)["verdict"])
+
+    def test_affected_ime_rejects_unregistered_or_changed_zero_targets(self):
+        target = "test:audit"
+        requested = [self.TARGET, target]
+        ignored = row(target, "audit", "ignored")
+        mixed = [ignored, row(target, "timing", "performance", "process")]
+        for registered, expected, actual in (
+            (False, [], []),
+            (False, [], [ignored]),
+            (True, [], [ignored]),
+            (True, [ignored], []),
+            (True, [ignored], [dict(ignored, isolation="process")]),
+            (True, [ignored], [dict(ignored, name="replacement")]),
+            (True, [row(target, "audit")], [ignored]),
+            (True, mixed, mixed),
+        ):
+            with self.subTest(registered=registered, expected=expected, actual=actual), \
+                    tempfile.TemporaryDirectory() as directory:
+                owner = row(self.TARGET, "owner")
+                canonical = manifest([owner, *expected], requested if registered else [self.TARGET])
+                live = manifest([owner, *actual], requested,
+                                cargo_args=discovery.focused_cargo_args(set(requested)))
+                with self.mock_execution(directory, canonical, live) as (root, run, _):
+                    results = root / "results"
+                    with self.assertRaisesRegex(focused.FocusedError, "zero.*test:audit"):
+                        focused.run_focused(requested, root / "target", results, affected_ime=True)
+                    run.assert_not_called()
+                    self.assertEqual({}, contracts.load_json(results / focused.DISCOVERED_MANIFEST)["omitted_targets"])
+
+    def test_affected_ime_rejects_missing_discovery_or_executable_for_registered_empty_target(self):
+        requested = [self.TARGET, "test:feature_gated"]
+        canonical = manifest([row(self.TARGET, "owner")], requested)
+        for missing in ("target", "artifact", "executable"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
+                discovered_targets = requested[:1] if missing == "target" else requested
+                live = manifest(canonical["tests"], discovered_targets,
+                                cargo_args=discovery.focused_cargo_args(set(requested)))
+                artifacts = [{"target": self.TARGET, "executable": "/tmp/owner"}]
+                if missing != "artifact":
+                    artifacts.append({"target": requested[1],
+                                      "executable": "" if missing == "executable" else "/tmp/feature-gated"})
+                with self.mock_execution(directory, canonical, live, artifacts) as (root, run, _):
+                    with self.assertRaisesRegex(discovery.DiscoveryError, "every requested target and executable"):
+                        focused.run_focused(requested, root / "target", root / "results", affected_ime=True)
+                    run.assert_not_called()
+
+    def test_affected_ime_rejects_empty_targets_without_matching_features(self):
+        requested = [self.TARGET, "test:feature_gated"]
+        canonical = manifest([row(self.TARGET, "owner")], requested)
+        cargo_args = discovery.focused_cargo_args(set(requested))
+        for source in ("canonical", "discovered"):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
+                live = dict(canonical, cargo_args=cargo_args)
+                expected = dict(canonical)
+                changed = expected if source == "canonical" else live
+                changed["cargo_args"] = ["lexical-compiler" if argument == "research-tools" else argument
+                                         for argument in changed["cargo_args"]]
+                with self.mock_execution(directory, expected, live) as (root, run, _):
+                    with self.assertRaisesRegex(focused.FocusedError, "Cargo options differ"):
+                        focused.run_focused(requested, root / "target", root / "results", affected_ime=True)
+                    run.assert_not_called()
+
+    def test_affected_ime_cannot_pass_without_runnable_owner(self):
+        requested = [self.TARGET, "test:feature_gated"]
+        canonical = manifest([], requested)
+        live = dict(canonical, cargo_args=discovery.focused_cargo_args(set(requested)))
+        with tempfile.TemporaryDirectory() as directory, \
+                self.mock_execution(directory, canonical, live) as (root, run, _):
+            with self.assertRaisesRegex(focused.FocusedError, "zero.*bin:lay-ibus-engine"):
+                focused.run_focused(requested, root / "target", root / "results", affected_ime=True)
+            run.assert_not_called()
 
     def test_target_filtering_exclusions_and_canonical_immutability(self) -> None:
         live_rows = [

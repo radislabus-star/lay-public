@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.175`
+- `1.0.176`
+
+1.0.176 repairs a mismatched V90 pair during upgrades. It improves repeated spelling corrections in GNOME browsers and Plasma WezTerm, preserves text after returning to Chrome, handles verified editor gestures on Plasma and aligns suggested endings in Kate and KWrite.
 
 1.0.175 repairs stale Lay services during an interactive Plasma XRDP update, coordinates concurrent KWin focus checks and preserves the source of repeated Firefox corrections. It also repairs moved Kitty launchers and protects personal files when rendering desktop entries.
 

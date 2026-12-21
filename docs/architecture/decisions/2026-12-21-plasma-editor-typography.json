@@ -1,0 +1,61 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2c3bc05d85cce414e28f983429f5dd9a5a9e1747",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-21-verified-test-discovery.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test_lanes/cli.py",
+    "tests/test_test_lanes.py",
+    "scripts/test_lanes/focused.py",
+    "tests/test_focused_lanes.py",
+    "scripts/dev-check.py",
+    "tests/test_dev_check.py",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "docs/architecture/decisions/2026-12-21-plasma-editor-recipients.json",
+    "src/bin/lay_daemon/kde/xrdp_browser.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "docs/architecture/decisions/2026-12-21-plasma-editor-typography.json",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/kde/chrome.rs",
+    "src/bin/lay_ibus_engine/kde/chrome/completion_list.rs",
+    "src/bin/lay_ibus_engine/kde/display/mod.rs"
+  ],
+  "reason": "TD-267. Tab accepts the correct suffix, but the generic proportional tray font is narrower, low contrast and misaligned in stock Kate and KWrite. The existing bounded KDE publication sample already reads the peer executable. TD-270 recipient change and tooling checks remain under their own decisions.",
+  "decision": "Classify stock Kate and KWrite in KDE display code from the existing focus sample. Carry a presentation-only style with the current suffix frame. The Plasma tray paints that suffix with the fixed font and a contrasting fill. No new read for a default offer and no change to document or key authority. Keep Chrome veto, Firefox typography, terminal metrics and all GNOME routes. Runtime authority flag is for the preceding TD-270 eligibility in this same diff.",
+  "alternatives": [
+    "No global color or font changes. Do not decide by title or inspect document contents.",
+    "Late Chrome list observation belongs to TD-271. It requires its own stale-event checks."
+  ],
+  "verification": "Exact frame owner and clear/replace, unknown peer and false style controls, offscreen Qt and native before/after Tab frames in both editors, both word positions, adjacent clients and route-sensitive checks.",
+  "not_tested": "Custom editor fonts, themes and nonstandard binaries are outside this stock editor claim. Revert the presentation independently if it affects another client.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0",
+    "mini": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td270-20261221-MiNsxjm0"
+  }
+}

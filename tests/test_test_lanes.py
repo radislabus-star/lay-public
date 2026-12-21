@@ -278,7 +278,8 @@ class DiscoveryTests(unittest.TestCase):
 
 
 class ContractTests(unittest.TestCase):
-    def manifest(self, rows: list[dict[str, str]]) -> dict[str, object]:
+    @staticmethod
+    def manifest(rows: list[dict[str, str]]) -> dict[str, object]:
         counts = {lane: 0 for lane in ("correctness", "package", "performance", "ignored")}
         isolation_counts = {kind: 0 for kind in ("process", "target")}
         for row in rows:
@@ -965,6 +966,170 @@ class ReuseTests(unittest.TestCase):
                 self.assertEqual(len(self.execute()), 3)
         self.args.reuse_confirmed = False
         self.assertEqual(len(self.execute()), 3)
+
+
+class WriteManifestTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = pathlib.Path(directory.name)
+        self.target_dir = root / "target"
+        self.results_dir = root / "results"
+        self.manifest_path = root / "scripts" / "test-lanes" / "manifest.json"
+        self.known_path = self.manifest_path.with_name("known_failures.json")
+        self.observation_path = root / "evidence" / "observation.json"
+        self.row = {
+            "target": "lib:lay",
+            "name": "existing",
+            "kind": "test",
+            "lane": "correctness",
+            "isolation": "target",
+        }
+        self.updated_manifest = ContractTests.manifest([self.row, {**self.row, "name": "new"}])
+        contracts.write_json(self.manifest_path, ContractTests.manifest([self.row]))
+        self.observation = {
+            "schema": "lay.test-failure-observation.v1",
+            "manifest_sha256": "a" * 64,
+            "failures": [],
+        }
+        contracts.write_json(self.observation_path, self.observation)
+        self.known = {
+            "schema": contracts.KNOWN_SCHEMA,
+            "manifest_sha256": contracts.file_sha256(self.manifest_path),
+            "observation_path": "evidence/observation.json",
+            "observation_sha256": contracts.file_sha256(self.observation_path),
+            "failure_count": 0,
+            "failures": [],
+            "metadata": {"recorded_by": "release verification"},
+        }
+        contracts.write_json(self.known_path, self.known)
+        for patcher in (
+            mock.patch.object(cli, "MANIFEST", self.manifest_path),
+            mock.patch.object(cli, "KNOWN_FAILURES", self.known_path),
+            mock.patch.object(cli, "cargo_discovery", return_value=(self.updated_manifest, [])),
+            mock.patch("builtins.print"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def write_manifest(self) -> int:
+        return cli.main([
+            "write-manifest",
+            "--target-dir", str(self.target_dir),
+            "--results-dir", str(self.results_dir),
+        ])
+
+    def blocked(self, category: str) -> str:
+        self.assertEqual(self.write_manifest(), 1)
+        summary = contracts.load_json(self.results_dir / "SUMMARY.json")
+        self.assertEqual(summary["verdict"], f"BLOCKED_{category.upper()}")
+        return summary["error"]
+
+    def original_files(self) -> dict[pathlib.Path, bytes]:
+        return {
+            path: path.read_bytes()
+            for path in (self.manifest_path, self.known_path, self.observation_path)
+        }
+
+    def test_rebinds_verified_empty_ledger_and_repeats_identically(self) -> None:
+        observation = self.observation_path.read_bytes()
+        self.assertEqual(self.write_manifest(), 0)
+        self.assertEqual(contracts.load_json(self.manifest_path), self.updated_manifest)
+        self.assertEqual(
+            contracts.load_known_failures(self.known_path, self.manifest_path),
+            {**self.known, "manifest_sha256": contracts.file_sha256(self.manifest_path)},
+        )
+        self.assertEqual(self.observation_path.read_bytes(), observation)
+
+        first = self.original_files()
+        with mock.patch.object(pathlib.Path, "replace", side_effect=AssertionError("rewritten")):
+            self.assertEqual(self.write_manifest(), 0)
+        self.assertEqual(self.original_files(), first)
+
+    def test_refuses_bad_existing_binding_or_observation_before_discovery(self) -> None:
+        for field in ("manifest_sha256", "observation_sha256"):
+            with self.subTest(field=field):
+                contracts.write_json(self.known_path, {**self.known, field: "0" * 64})
+                original = self.original_files()
+                self.assertIn("manifest" if field == "manifest_sha256" else "observation",
+                              self.blocked("contract"))
+                self.assertEqual(self.original_files(), original)
+
+        contracts.write_json(self.observation_path, {
+            **self.observation,
+            "failures": [{"target": self.row["target"], "test": self.row["name"]}],
+        })
+        contracts.write_json(self.known_path, {
+            **self.known,
+            "observation_sha256": contracts.file_sha256(self.observation_path),
+        })
+        original = self.original_files()
+        self.assertIn("observation identities", self.blocked("contract"))
+        self.assertEqual(self.original_files(), original)
+        cli.cargo_discovery.assert_not_called()
+
+    def test_refuses_even_a_verified_nonempty_ledger(self) -> None:
+        failure_block = "known failure"
+        row = {"target": self.row["target"], "test": self.row["name"]}
+        contracts.write_json(self.observation_path, {
+            **self.observation, "failures": [{**row, "failure_block": failure_block}],
+        })
+        contracts.write_json(self.known_path, {
+            **self.known,
+            "observation_sha256": contracts.file_sha256(self.observation_path),
+            "failure_count": 1,
+            "failures": [{
+                **row,
+                "lane": "correctness",
+                "owner": "TD-007",
+                "cluster": "remaining_semantic",
+                "signature_sha256": contracts.failure_signature(failure_block),
+                "signature_excerpt": contracts.failure_excerpt(failure_block),
+            }],
+        })
+        known = contracts.load_known_failures(self.known_path, self.manifest_path)
+        self.assertEqual(known["failure_count"], 1)
+        original = self.original_files()
+        self.assertIn("empty known-failure list", self.blocked("contract"))
+        self.assertEqual(self.original_files(), original)
+        cli.cargo_discovery.assert_not_called()
+
+    def test_refuses_input_drift_during_discovery(self) -> None:
+        original = self.original_files()
+        for path, contents in original.items():
+            with self.subTest(path=path.name):
+                changed = contents + b"\n"
+
+                def discover(_target_dir):
+                    path.write_bytes(changed)
+                    return self.updated_manifest, []
+
+                with mock.patch.object(cli, "cargo_discovery", side_effect=discover):
+                    self.blocked("contract")
+                self.assertEqual(self.original_files(), {**original, path: changed})
+                path.write_bytes(contents)
+
+    def test_refuses_invalid_discovered_manifest(self) -> None:
+        cli.cargo_discovery.return_value = ({**self.updated_manifest, "counts": {}}, [])
+        original = self.original_files()
+        self.assertIn("counts do not match", self.blocked("contract"))
+        self.assertEqual(self.original_files(), original)
+
+    def test_failed_ledger_replacement_restores_the_original_manifest(self) -> None:
+        original = self.original_files()
+        replace = pathlib.Path.replace
+
+        def fail_ledger(staged, destination):
+            if destination == self.known_path:
+                self.assertEqual(contracts.load_json(self.manifest_path), self.updated_manifest)
+                raise OSError("ledger replacement fault")
+            return replace(staged, destination)
+
+        with mock.patch.object(pathlib.Path, "replace", fail_ledger):
+            self.assertIn("ledger replacement fault", self.blocked("infrastructure"))
+        self.assertEqual(self.original_files(), original)
+        self.assertEqual(contracts.load_known_failures(self.known_path, self.manifest_path), self.known)
+        self.assertEqual(self.write_manifest(), 0)
 
 
 class CliTests(unittest.TestCase):

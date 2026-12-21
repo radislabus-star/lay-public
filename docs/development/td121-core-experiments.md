@@ -9171,3 +9171,124 @@ field receipts, `manifest/late.log`, `affected1/late.log`, `gateA/SUMMARY.json`
 and `optA/built.sha256`. Scripts, setup attempts and logs on Mini are
 under `/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td286-20261220-A2HPdYeD` and the existing private runner log directory.
 No installation, release, real user fields or authority changes.
+
+### TD-270 · Plasma direct editor recipients
+
+21 December 2026, field integration for the requested 1.0.176 TD batch in
+/home/ubu/projects/lay-model-repair-176-20261220 on 2c3bc05d85cce414e28f983429f5dd9a5a9e1747.
+No initial diff. Tool-only TD-284/285 edited concurrently in disjoint paths.
+The [recipient decision](../architecture/decisions/2026-12-21-plasma-editor-recipients.json)
+limits the change to the recipient predicate. Installed checksums live in
+installed.sha on each host. Keep the existing manual trigger, IBus V3
+disposition and exact tail, suppression, both lease checks, freeze, verifier,
+output, foreground, namespace, keystroke ordering and desktop split. No
+installation or changes to a live user desktop.
+
+Receipts in /home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0/evidence and
+/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td270-20261221-MiNsxjm0. Original daemon b5d825122ce4,
+IME 92f5926f704b. Use the existing private Plasma X11 XRDP actors,
+unchanged native GTK and Qt field probes and the Writer UNO cursor,
+not an assertion against an IME buffer. The unknown trace rows warning in
+the general analyzer means the aggregate cannot identify the cause.
+
+The unmodified protocols under editorBase produced 25/40. The old GTK
+DS01 used Right inside preedit. A Ctrl commit as in TD-182 proved both
+layout-only turns, removal and the decoded next key. Keep original results.
+The separate editorTrace group then had gedit and GNOME Text Editor at
+4/8 each, Writer at 3/8 and Kate at 8/8. Text in the preedit frame alone
+did not establish a document edit. Raw logs under the adjacent 1724
+directory, refresh-td270-{edata,gdata,wdata,kdata}-t270trace-tray.log,
+tie the delegated calls to kde_xrdp_unverified_window before deletion,
+with no pending events. The same daemon refused some Writer calls even
+earlier. In editorDelivery, actual gedit and Writer (GTK3 VCL) both
+consumed a directed frame on the focused child during the same synchronous
+core grab as Kate. All three kept 1 while two keys queued, then showed
+“hi ”, “hi 23” and finally “hi 235” with exact caret and no selection.
+GTK4 had failed this controlled protocol in TD-180. Never admit it on
+GTK3 evidence.
+
+red270 and green270 repeated the mandatory 14 active-word checks and
+the recipient test. The latter went from an assertion failure on real
+gedit metadata to PASS. Candidate optR daemon 80a9e5e47bf4, same IME.
+editorR with the same observation as editorTrace gave gedit 8/8, Kate
+8/8, GNOME Text Editor 4/8 and Writer 5/8. gedit now executes both
+conversions during completion and after Tab with and without a prefix,
+also preserving the subsequent decoded key. Writer executes both active
+word cases, but its committed Tab receipt reports only 8 of 9 and 15 of
+16 characters, where UNO sees the full text. Preserve that refusal.
+No exception for the trailing space. Writer empty-field metadata and
+GTK4 receipt qualification remain separate. No blanket GTK verdict.
+
+### TD-284 and TD-285 · Test discovery and execution
+
+Same checkout. [Decision](../architecture/decisions/2026-12-21-verified-test-discovery.json).
+red284 reproduces a verification failure on a rewritten manifest.
+green284 has 51/51 Python tests including rebinding the proved empty
+ledger, protecting evidence and rollback on a caught second rename error.
+The two file renames are not a single atomic transaction. A hard interruption
+can still leave a mismatch. Readers must reject it.
+red285 reproduces a focused run rejected for both an ignored-only
+integration and a feature-gated empty harness. green285a identified that
+real source includes in src/architecture_contract.rs force conservative
+broad planning. Keep this rule. The explicit empty-target refusals must
+still hold. The automatic runner is evaluated separately in green285b.
+Independent review required checking the ledger binding before any omission
+and again after execution. Added both and negative controls. No release
+exemption, new allowed failures or change of runtime authority.
+
+
+green285b on Mini passed 103 Python tests and 1,404/1,404 selected
+tests in 26 of 28 registered target binaries. Only the automatic runner
+skipped the ignored-only autocorrect_failure_groups and empty
+lexical_phase_compiler harnesses after reconciliation. Both explicit
+empty selections still failed. This was an actual targeted run, separate
+from broad planning.
+
+### TD-267 · Plasma editor suffix in the stock font
+
+Before editing on 2c3bc05d plus the above changes. See the [complete
+scope](../architecture/decisions/2026-12-21-plasma-editor-typography.json).
+The current KDE publication reads focus and executable, and the renderer
+receives only the suffix. Classify just the stock executables at this
+boundary, keep the same activation and window, serialize optional style
+with the owner frame, apply it in the tray. Reuse on same-frame geometry
+updates, discard on clear or change. No persisted client name. Check
+against stale focus, terminals, Firefox font metadata and anonymous
+peers. A font or color change cannot grant delivery, claim input, change
+the accepted text or justify a blocked edit. The opt-in Chrome setting
+continues to skip Chrome accessibility calls. Revert the style if a
+neighbor changes. Captures and measurements in editorBase and editorR.
+
+Separate TD-271 diagnosis on optR, chromeEvents. A controlled Chrome
+combobox expanded 700 ms after typing. A directed accessibility trace
+reported StateChanged expanded=1, then 0 on the same accessible.
+Tab did not reach the application. This is a wakeup, not current field
+authority. No signal subscription added to Lay in this change.
+
+
+Private evidence under /home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0/evidence
+and /home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td270-20261221-MiNsxjm0.
+On optT, editorT gave 8/8 each for Kate, KWrite and gedit, 4/8 for
+GNOME Text Editor and 5/8 for Writer. Independent review identified a
+late geometry update and a different desktop window with an old binding.
+optU keeps style only on the originating activation. Its token is never
+serialized. Geometry loss, different PID, empty text, terminal and Firefox
+controls passed in green267B, along with 14 active-word checks.
+
+In qtMeasureV the selected Qt font at 12 pixels measured 28.875 pixels
+for the suffix, 13 pixels measured 31.25. With a 16 pixel caret the
+second font has a 17 pixel rounded box. In editorU the second font was
+one pixel low. In editorV the baseline aligned but automatic QLabel
+indent clipped the final character, despite successful Tab. Explicit
+zero indent for this style and default indent for other clients corrected
+it. Offscreen checks in qt267D fail on the original renderer and pass
+on the new one. The local frame files include both the projected and
+accepted text. The display adjustment has no input authority.
+
+
+Final editorW on 34161932c5ad with the qt267D renderer passed 8/8 each
+in Kate and KWrite. TAB01 and TAB02 captures show a 31 pixel blue
+suffix beginning at the reported caret, its baseline aligned with the
+accepted word and the already typed prefix outside the fill. The first
+and second gestures in both positions and the next decoded key passed.
+This covers the stock font in this Plasma X11 fixture.

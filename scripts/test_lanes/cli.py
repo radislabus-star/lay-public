@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -11,17 +12,20 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
 from . import reuse
 from .contracts import (
     ContractError,
+    canonical_json,
     compare_known_failures,
     compare_manifest,
     file_sha256,
     load_json,
     load_known_failures,
+    validate_manifest_shape,
     write_json,
 )
 from .discovery import DiscoveryError, ROOT, cargo_discovery
@@ -119,6 +123,75 @@ def prepare(args: argparse.Namespace) -> tuple[dict[str, Any], list[dict[str, st
         + f" targets={len(current['targets'])} total={len(current['tests'])}"
     )
     return current, artifacts
+
+
+def verified_empty_known_failures() -> dict[str, Any]:
+    try:
+        known = load_known_failures(KNOWN_FAILURES, MANIFEST)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise ContractError(f"invalid known-failure evidence ({error})") from error
+    if known["failures"]:
+        raise ContractError("write-manifest requires a verified empty known-failure list")
+    return known
+
+
+def replace_manifest_binding(
+    manifest: bytes, previous_manifest: bytes, known: dict[str, Any]
+) -> None:
+    with tempfile.TemporaryDirectory(prefix=".manifest-", dir=MANIFEST.parent) as directory:
+        stage = pathlib.Path(directory)
+        next_manifest = stage / MANIFEST.name
+        next_known = stage / KNOWN_FAILURES.name
+        previous = stage / "previous-manifest.json"
+
+        next_manifest.write_bytes(manifest)
+        write_json(next_known, {**known, "manifest_sha256": file_sha256(next_manifest)})
+        previous.write_bytes(previous_manifest)
+        manifest_mode = MANIFEST.stat().st_mode & 0o777
+        next_manifest.chmod(manifest_mode)
+        previous.chmod(manifest_mode)
+        next_known.chmod(KNOWN_FAILURES.stat().st_mode & 0o777)
+
+        next_manifest.replace(MANIFEST)
+        try:
+            next_known.replace(KNOWN_FAILURES)
+        except OSError as error:
+            try:
+                previous.replace(MANIFEST)
+            except OSError as rollback_error:
+                raise OSError(
+                    f"could not replace {KNOWN_FAILURES} ({error}) or restore "
+                    f"{MANIFEST} ({rollback_error})"
+                ) from rollback_error
+            raise OSError(
+                f"could not replace {KNOWN_FAILURES} ({error}). Restored the previous manifest."
+            ) from error
+
+
+def write_manifest(args: argparse.Namespace) -> None:
+    previous_manifest = MANIFEST.read_bytes()
+    previous_known = KNOWN_FAILURES.read_bytes()
+    known = verified_empty_known_failures()
+
+    manifest, _ = cargo_discovery(args.target_dir)
+    validate_manifest_shape(manifest)
+    manifest_bytes = canonical_json(manifest).encode("utf-8")
+
+    # Serialize writers while rechecking the bytes and their original observation.
+    directory = os.open(MANIFEST.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        if (
+            MANIFEST.read_bytes() != previous_manifest
+            or KNOWN_FAILURES.read_bytes() != previous_known
+            or verified_empty_known_failures() != known
+        ):
+            raise ContractError("manifest or known-failure list changed during discovery")
+        if manifest_bytes != previous_manifest:
+            replace_manifest_binding(manifest_bytes, previous_manifest, known)
+    finally:
+        os.close(directory)
+    print(f"test_manifest_written={MANIFEST} total={len(manifest['tests'])}")
 
 
 def run_non_timing(
@@ -373,9 +446,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         started = time.monotonic()
         if args.action == "write-manifest":
-            manifest, _ = cargo_discovery(args.target_dir)
-            write_json(MANIFEST, manifest)
-            print(f"test_manifest_written={MANIFEST} total={len(manifest['tests'])}")
+            write_manifest(args)
             return 0
         evidence = reuse.Evidence(ROOT, args)
         manifest, artifacts = prepare(args)

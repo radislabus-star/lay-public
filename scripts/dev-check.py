@@ -24,7 +24,7 @@ if str(ROOT / "scripts") not in sys.path:
 from field_integration_scope import build_receipt, verify_snapshot_receipt
 from test_lanes.compact import diagnostic
 from test_lanes.contracts import ContractError
-from test_lanes import reuse, sample
+from test_lanes import focused, reuse, sample
 CONFIG = Path.home() / ".config/lay/development.json"
 SAFE_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*\Z")
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
@@ -83,7 +83,8 @@ def plan(paths: list[str], root: Path = ROOT) -> dict:
         except ValueError as error:
             return {**common, "mode": "all", "targets": [], "reason": str(error)}
         return {**common, "mode": "focused",
-                "targets": ["bin:lay-ibus-engine", *integration],
+                "selection": focused.AFFECTED_IME,
+                "targets": [focused.IME_TARGET, *integration],
                 "reason": "private IME owner plus all integration contracts"}
     return {**common, "mode": "all", "targets": [],
             "reason": "verify full manifest, select execution by worker dependencies and confirmed results"}
@@ -152,6 +153,33 @@ def check_all(result, registry):
             or tests["reused"] != sum(reused.values()) or tests["passed"] != tests["executed"]
             or tests["executed"] != len(selected) - sum(reused.values())):
         raise ValueError("incomplete or inconsistent test coverage")
+
+
+def affected_ime_coverage(summary, plan, status):
+    if (not summary or summary["schema"] != focused.SUMMARY_SCHEMA
+            or summary["scope"] != "development-only-not-release"
+            or summary["selection"] != focused.AFFECTED_IME
+            or summary["release_receipt"] is not False
+            or summary["runtime_authority_changed"] is not False
+            or summary["requested_targets"] != sorted(plan["targets"])
+            or summary["verdict"] not in {"PASS", "FAIL"}
+            or (not status and summary["verdict"] != "PASS")):
+        raise ValueError("missing completed affected IME evidence")
+    timings = summary["elapsed_by_target_seconds"]
+    omitted = summary["omitted_targets"]
+    if (not isinstance(timings, dict) or not isinstance(omitted, dict)
+            or focused.IME_TARGET not in timings
+            or sorted([*timings, *omitted]) != sorted(plan["targets"])
+            or any(not target.startswith("test:")
+                   or reason not in {focused.IGNORED_ONLY, focused.EMPTY_HARNESS}
+                   for target, reason in omitted.items())
+            or not all(type(summary[k]) is int for k in ("selected", "executed", "passed", "failed"))
+            or not 0 < summary["executed"] == summary["selected"]
+            or summary["passed"] < 0 or summary["failed"] < 0
+            or summary["passed"] + summary["failed"] != summary["executed"]
+            or (summary["verdict"] == "PASS") != (summary["failed"] == 0)):
+        raise ValueError("incomplete or inconsistent affected IME coverage")
+    return {"executed_targets": sorted(timings), "omitted_targets": omitted}
 
 
 def verified_run(directory, root):
@@ -368,6 +396,9 @@ def run_remote(args, selected: dict) -> int:
                    "tests": receipt.get("tests") if receipt else None,
                    "seconds": round(time.monotonic() - started, 1),
                    "report": str(result / "RESULT.json"), "log": str(result / "run.log")}
+        coverage = receipt.get("coverage", {}) if receipt else {}
+        if isinstance(coverage, dict) and "omitted_targets" in coverage:
+            summary["omitted_targets"] = coverage["omitted_targets"]
         if args.action == "sample":
             summary.update(scope="unit_sample_only", release_credit=False,
                            sample=remote_run + "/tests/SAMPLE.json")
@@ -455,6 +486,8 @@ def worker(request_path: Path) -> int:
                         "commit", "--allow-empty", "-qm", "Snapshot metadata; source identity in request.json"],
                        cwd=ROOT, check=True)
     selected = req["plan"]
+    affected_ime = (req["action"] == "check" and selected["mode"] == "focused"
+                    and selected.get("selection") == focused.AFFECTED_IME)
     result = {"scope": "development_only_not_release", "source_head": req["source_head"],
               "inventory_sha256": reuse.digest(req["files"]),
               "archive_sha256": req["archive_sha256"], "plan": selected,
@@ -474,8 +507,9 @@ def worker(request_path: Path) -> int:
         commands = [["scripts/cargo-guard.sh", "fmt", "--all", "--check"]]
         if selected["mode"] == "focused":
             command = ["scripts/check-lay-tests.sh", "focused"]
+            target_option = focused.AFFECTED_IME_TARGET_OPTION if affected_ime else "--target"
             for target in selected["targets"]:
-                command += ["--target", target]
+                command += [target_option, target]
         else:
             commands.append(["scripts/check-lay-tests.sh", "self-test"])
             command = ["scripts/check-lay-tests.sh", "all"]
@@ -503,6 +537,7 @@ def worker(request_path: Path) -> int:
     result.update(returncode=status, verdict="PASS" if status == 0 else "FAIL",
                   elapsed_seconds=time.monotonic() - started)
     summary_path = run / "tests/SUMMARY.json"
+    summary = None
     try:
         if req["action"] == "sample":
             stats, failures = read_sample(run / "tests/SAMPLE.json", selected)
@@ -525,6 +560,8 @@ def worker(request_path: Path) -> int:
                 result["coverage"]["executed_targets"] = sorted(summary["elapsed_by_target_seconds"])
         if req["action"] == "check" and selected["mode"] == "all" and not status:
             check_all(result, json.loads((ROOT / "scripts/test-lanes/manifest.json").read_bytes()))
+        if affected_ime and (not status or (summary and "omitted_targets" in summary)):
+            result["coverage"] = affected_ime_coverage(summary, selected, status)
     except (OSError, AttributeError, KeyError, TypeError, ValueError, ContractError) as error:
         status = status or 1
         result.update(returncode=status, verdict="FAIL", error=f"invalid summary: {error}")
@@ -583,6 +620,8 @@ def main(argv=None) -> int:
                 raise ValueError("invalid target identity")
             selected.update(mode="focused", targets=sorted(set(args.target)),
                             reason="explicit user-selected scope; not full affected-closure coverage")
+        if args.target or selected["mode"] != "focused":
+            selected.pop("selection", None)
         if args.action == "plan":
             print(json.dumps(selected, indent=2))
             return 0

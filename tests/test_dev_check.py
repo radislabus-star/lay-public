@@ -93,6 +93,47 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(saved["verdict"], "FAIL")
         self.assertIn("invalid summary", saved["error"])
 
+    def test_worker_dispatches_and_reports_affected_ime_omissions(self):
+        (self.root / ".git").mkdir()
+        owner = "bin:lay-ibus-engine"
+        omitted = {"test:audit": "ignored_only", "test:feature_gated": "empty_harness"}
+        plan = dict(mode="focused", selection="affected_ime", targets=[owner, *omitted], changed=[])
+        env = dict(LAY_RESOURCE_GUARD_ACTIVE="1", LAY_RESOURCE_LEASE_HELD="1",
+                   LAY_RESOURCE_PROFILE="dedicated-20cpu", CARGO_BUILD_JOBS="20",
+                   RUST_TEST_THREADS="1", CARGO_TARGET_DIR="cache")
+        complete = dict(schema="lay.focused-test-run.v1", selection="affected_ime",
+                        scope="development-only-not-release", runtime_authority_changed=False,
+                        release_receipt=False, requested_targets=plan["targets"], verdict="PASS",
+                        elapsed_by_target_seconds={owner: 0.1}, omitted_targets=omitted,
+                        selected=2, executed=2, passed=2, failed=0)
+        for name, summary in (("complete", complete), ("missing", None),
+                              ("incomplete", dict(complete, omitted_targets={"test:audit": "ignored_only"}))):
+            with self.subTest(name=name):
+                run = self.root / name
+                (run / "tests").mkdir(parents=True)
+                request = run / "request.json"
+                request.write_text(json.dumps(dict(origin_machine_id="other", target_dir="cache",
+                    plan=plan, action="check", source_head="a", archive_sha256="b", files=[])))
+                if summary is not None:
+                    (run / "tests/SUMMARY.json").write_text(json.dumps(summary))
+                with mock.patch.object(dev, "ROOT", self.root), mock.patch.dict(dev.os.environ, env), \
+                        mock.patch.object(dev, "assert_remote"), mock.patch.object(dev, "prepare_workspace"), \
+                        mock.patch.object(dev, "verify_snapshot_receipt"), \
+                        mock.patch.object(dev.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as command:
+                    self.assertEqual(0 if name == "complete" else 1, dev.worker(request))
+                self.assertEqual(command.call_args.args[0], [
+                    "scripts/check-lay-tests.sh", "focused", "--affected-ime-target", owner,
+                    "--affected-ime-target", "test:audit", "--affected-ime-target", "test:feature_gated",
+                    "--target-dir", "cache", "--results-dir", str(run / "tests"),
+                ])
+                saved = json.loads((run / "RESULT.json").read_text())
+                if name == "complete":
+                    self.assertEqual("PASS", saved["verdict"])
+                    self.assertEqual(dict(executed_targets=[owner], omitted_targets=omitted), saved["coverage"])
+                else:
+                    self.assertEqual("FAIL", saved["verdict"])
+                    self.assertIn("invalid summary", saved["error"])
+
     def test_replacing_with_older_source_does_not_restore_stale_cargo_mtime(self):
         folder = self.root / "mirror"
         request = folder / "run/request.json"
@@ -148,7 +189,20 @@ class PlannerTests(unittest.TestCase):
     def test_ime_includes_every_integration_consumer_not_only_literal_matches(self):
         result = dev.plan(["src/bin/lay_ibus_engine/engine.rs"], self.root)
         self.assertEqual("focused", result["mode"])
+        self.assertEqual("affected_ime", result["selection"])
         self.assertEqual(["bin:lay-ibus-engine", "test:dynamic", "test:one"], result["targets"])
+
+    def test_explicit_targets_drop_the_affected_ime_selection(self):
+        implicit = dev.plan(["src/bin/lay_ibus_engine/engine.rs"], self.root)
+        with mock.patch.object(dev, "git", return_value="head"), \
+                mock.patch.object(dev, "changed_paths", return_value=implicit["changed"]), \
+                mock.patch.object(dev, "plan", return_value=implicit), \
+                mock.patch.object(dev, "run_remote", return_value=0) as remote:
+            self.assertEqual(0, dev.main(["check", "--target", "test:one"]))
+        explicit = remote.call_args.args[1]
+        self.assertEqual("focused", explicit["mode"])
+        self.assertEqual(["test:one"], explicit["targets"])
+        self.assertNotIn("selection", explicit)
 
     def test_ime_deletion_keeps_owner_and_contracts(self):
         self.assertEqual("focused", dev.plan(["src/bin/lay_ibus_engine/deleted.rs"], self.root)["mode"])
@@ -228,13 +282,15 @@ class PlannerTests(unittest.TestCase):
 
     def test_failed_prior_broadens_even_a_private_edit_to_a_fresh_check(self):
         with mock.patch.object(dev, "git", return_value="head"), \
-                mock.patch.object(dev, "plan", return_value=dict(mode="focused", targets=["bin:x"])), \
+                mock.patch.object(dev, "plan", return_value=dict(mode="focused", targets=["bin:x"],
+                                                                selection="affected_ime")), \
                 mock.patch.object(dev, "run_remote", return_value=0) as remote:
             self.assertEqual(dev.main(["check", "--since-pass", str(self.root)]), 0)
         selected = remote.call_args.args[1]
         self.assertEqual(selected["mode"], "all")
         self.assertTrue(selected["fresh"])
         self.assertFalse(selected["targets"])
+        self.assertNotIn("selection", selected)
 
     def test_git_change_detection_preserves_both_sides_and_nul_names(self):
         with mock.patch.object(dev, "git", side_effect=["old.rs\0new.rs\0with\nnewline.rs\0", "added.rs\0"] ) as call:

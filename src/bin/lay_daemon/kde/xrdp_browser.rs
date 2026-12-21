@@ -2,7 +2,7 @@
 //! admission, the exact edit, keyboard mapping and the final field receipt.
 use super::{err, replay_master::ReplayMaster, xkb, xproto, RustConnection};
 use evdev::KeyCode;
-use std::io;
+use std::io::{self, BufRead, Read};
 use x11rb::protocol::{
     res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
     xproto::{AtomEnum, ConnectionExt as _},
@@ -19,6 +19,11 @@ pub(super) struct Target {
 
 fn verified_client(exe: &str, class: &[u8], child: bool) -> bool {
     if child {
+        // Stock gedit consumes the directed core frame on its focus proxy.
+        // The GTK 4 text editor ignores that same frame.
+        if exe == "/usr/bin/gedit" && class == b"gedit\0Gedit\0" {
+            return true;
+        }
         let snap = exe
             .strip_prefix("/snap/firefox/")
             .and_then(|path| path.split_once('/'));
@@ -42,6 +47,36 @@ fn verified_client(exe: &str, class: &[u8], child: bool) -> bool {
             && !instance.contains(&0)
             && (instance == b"google-chrome"
                 || (instance.starts_with(b"google-chrome (/") && instance.ends_with(b")")))
+    }
+}
+
+// Writer shares its executable across VCL backends. Only gtk3 delivered
+// the measured edit through this child while the original input was frozen.
+fn verified_writer(exe: &str, class: &[u8], child: bool, gtk3: impl FnOnce() -> bool) -> bool {
+    child
+        && exe == "/usr/lib/libreoffice/program/soffice.bin"
+        && class == b"libreoffice\0libreoffice-writer\0"
+        && gtk3()
+}
+
+fn writer_gtk3_mapped(maps: impl Read) -> bool {
+    const MODULE: &[u8] = b"/usr/lib/libreoffice/program/libvclplug_gtk3lo.so";
+    let mut maps = io::BufReader::new(maps.take(1024 * 1024));
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if maps.read_until(b'\n', &mut line).is_err() || !line.ends_with(b"\n") {
+            return false;
+        }
+        let mut fields = line
+            .split(u8::is_ascii_whitespace)
+            .filter(|f| !f.is_empty());
+        if fields.nth(1) == Some(b"r-xp")
+            && fields.nth(3) == Some(MODULE)
+            && fields.next().is_none()
+        {
+            return true;
+        }
     }
 }
 
@@ -113,9 +148,14 @@ impl Target {
             .ok()?
             .reply()
             .ok()?;
-        if class.format != 8
+        let exe = exe.to_str()?;
+        if class.type_ != u32::from(AtomEnum::STRING)
+            || class.format != 8
             || class.bytes_after != 0
-            || !verified_client(exe.to_str()?, &class.value, focus != top)
+            || !(verified_client(exe, &class.value, focus != top)
+                || verified_writer(exe, &class.value, focus != top, || {
+                    std::fs::File::open(format!("/proc/{owner}/maps")).is_ok_and(writer_gtk3_mapped)
+                }))
         {
             return None;
         }
@@ -199,6 +239,42 @@ mod tests {
         let chrome = b"google-chrome (/tmp/private/profile)\0Google-chrome\0";
         let snap = "/snap/firefox/1234/usr/lib/firefox/firefox";
         let google = "/opt/google/chrome/chrome";
+        assert!(verified_client("/usr/bin/gedit", b"gedit\0Gedit\0", true));
+        assert!(!verified_client("/usr/bin/gedit", b"gedit\0Gedit\0", false));
+        assert!(!verified_client("/tmp/gedit", b"gedit\0Gedit\0", true));
+        assert!(!verified_client(
+            "/usr/bin/gnome-text-editor",
+            b"gnome-text-editor\0gnome-text-editor\0",
+            true
+        ));
+        let writer = "/usr/lib/libreoffice/program/soffice.bin";
+        let class = b"libreoffice\0libreoffice-writer\0";
+        let map =
+            "1000-2000 r-xp 00001000 00:01 123 /usr/lib/libreoffice/program/libvclplug_gtk3lo.so\n";
+        assert!(verified_writer(writer, class, true, || writer_gtk3_mapped(
+            map.as_bytes()
+        )));
+        assert!(!verified_writer(writer, class, false, || true));
+        assert!(!verified_writer("/tmp/soffice.bin", class, true, || true));
+        assert!(!verified_writer(
+            writer,
+            b"libreoffice\0libreoffice-calc\0",
+            true,
+            || true
+        ));
+        for bad in [
+            map.replace("gtk3", "qt6"),
+            map.replace("r-xp", "r--p"),
+            map.replace(".so", ".so (deleted)"),
+            map.trim_end().to_owned(),
+        ] {
+            assert!(!verified_writer(
+                writer,
+                class,
+                true,
+                || writer_gtk3_mapped(bad.as_bytes())
+            ));
+        }
         assert!(verified_client(snap, firefox, true));
         assert!(verified_client(google, chrome, false));
         assert!(verified_client(

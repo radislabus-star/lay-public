@@ -1,5 +1,6 @@
 //! An open Chrome search list can veto a Lay offer, never authorize an edit.
 use super::{bounded, bus, LayIbusEngine, NativeFieldIdentity};
+use crate::kde::display::{stock_fixed_editor, InlineOffer};
 use crate::window_interaction::desktop::kde;
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,13 @@ pub(super) fn matches_binding(
     observed: &NativeFieldIdentity,
 ) -> bool {
     bound.is_none_or(|previous| observed.continues_from(previous))
+}
+
+fn editor_matches_window(
+    bound: Option<&NativeFieldIdentity>,
+    window: &super::FocusedWindow,
+) -> bool {
+    bound.is_none_or(|field| kde::native_window_continues(&field.desktop, window))
 }
 
 // AT-SPI StateType, not X11 modifier or IBus key bits. The editor must
@@ -23,40 +31,52 @@ pub(super) fn open_list_states(bits: &[u32]) -> bool {
 }
 
 impl LayIbusEngine {
-    pub(crate) async fn kde_chrome_offers_completion(&self) -> bool {
+    pub(crate) async fn kde_inline_offer(&self) -> InlineOffer {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
-            || self.config.kde_allow_competing_hints
             || self.atomic.active
             || self.content_is_sensitive()
             || self.client_context.content_purpose == crate::engine::IBUS_INPUT_PURPOSE_TERMINAL
             || self.has_proven_terminal_input()
         {
-            return false;
+            return InlineOffer::Ordinary;
         }
         let Some(token) = self.live_context_token() else {
-            return false;
+            return InlineOffer::Ordinary;
         };
         let binding = self.client_context.native_document_binding.as_ref();
         if binding.is_some_and(|field| !field.is_current(self)) {
-            return false;
+            return InlineOffer::Ordinary;
         }
         // Bound the entire read, including the second window check. No
         // polling, remembered popup or retry on a subsequent key.
         let deadline = Instant::now() + Duration::from_millis(32);
         bounded(deadline, async {
             let window = kde::observe_focused_window_until(deadline)?;
-            if !crate::kde::chrome::supports_native_prefix(window.pid)
-                || !bus::chrome_search_list_open(window.clone(), binding.map(|b| b.identity()))
+            let exe = std::fs::read_link(format!("/proc/{}/exe", window.pid))
+                .map_err(|_| "kde_hint_peer")?;
+            let offer = if stock_fixed_editor(&exe)
+                && editor_matches_window(binding.map(|b| b.identity()), &window)
+            {
+                InlineOffer::FixedEditor
+            } else if !self.config.kde_allow_competing_hints
+                && crate::kde::chrome::is_chrome_process(&exe)
+                && bus::chrome_search_list_open(window.clone(), binding.map(|b| b.identity()))
                     .await?
             {
-                return Ok(false);
-            }
+                InlineOffer::DeferToList
+            } else {
+                return Ok(InlineOffer::Ordinary);
+            };
             let current = kde::observe_focused_window_until(deadline)?;
-            Ok(kde::native_window_continues(&window, &current)
-                && self.live_context_token() == Some(token))
+            if !kde::native_window_continues(&window, &current)
+                || self.live_context_token() != Some(token)
+            {
+                return Ok(InlineOffer::Ordinary);
+            }
+            Ok(offer)
         })
         .await
-        .unwrap_or(false)
+        .unwrap_or_default()
     }
 }
 
@@ -70,6 +90,11 @@ mod tests {
             crate::context_admission::WordCompleteness::KnownStart,
         );
         let original = binding.identity();
+        let mut other_window = original.desktop.clone();
+        assert!(editor_matches_window(None, &other_window));
+        assert!(editor_matches_window(Some(original), &other_window));
+        other_window.pid += 1;
+        assert!(!editor_matches_window(Some(original), &other_window));
         let mut next = original.clone();
         assert!(matches_binding(None, &next));
         assert!(matches_binding(Some(original), &next));

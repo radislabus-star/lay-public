@@ -14,6 +14,17 @@ pub(crate) struct SuffixTextStyle {
     pub(crate) font_family: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+enum SuffixPresentation {
+    Observed(SuffixTextStyle),
+    FixedEditor {
+        ktexteditor: bool,
+        #[serde(skip)]
+        activation: Box<AdmissionToken>,
+    },
+}
+
 #[derive(Clone)]
 pub(crate) struct HintCursorGeometry {
     rect: [i32; 4],
@@ -33,7 +44,7 @@ pub(crate) struct HintViewFrame {
     monospace: bool,
     outlined: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    suffix_style: Option<SuffixTextStyle>,
+    suffix_style: Option<SuffixPresentation>,
 }
 
 #[derive(Debug, Clone)]
@@ -72,6 +83,13 @@ impl HintViewBus {
 }
 
 impl HintViewFrame {
+    fn editor_activation(&self) -> Option<&AdmissionToken> {
+        match self.suffix_style.as_ref()? {
+            SuffixPresentation::FixedEditor { activation, .. } => Some(activation),
+            SuffixPresentation::Observed(_) => None,
+        }
+    }
+
     // A withdrawn XIM spot can have the same empty rect as a pending read.
     fn refresh_xim(
         &self,
@@ -111,7 +129,7 @@ impl HintViewFrame {
         rect: Option<[i32; 4]>,
         monospace: bool,
         outlined: bool,
-        suffix_style: Option<SuffixTextStyle>,
+        suffix_style: Option<SuffixPresentation>,
     ) -> bool {
         // A late old-engine clear cannot remove the new engine's projection.
         if (text.is_empty() && self.owner != owner) || (!text.is_empty() && active != Some(owner)) {
@@ -124,7 +142,12 @@ impl HintViewFrame {
         };
         let rect = if text.is_empty() { None } else { rect };
         let outlined = outlined && rect.is_some();
-        let suffix_style = suffix_style.filter(|_| rect.is_some());
+        // A geometry update may lag the suffix or temporarily lose its
+        // rectangle. Never carry the editor style into a different client.
+        let suffix_style = suffix_style.filter(|style| match style {
+            SuffixPresentation::Observed(_) => rect.is_some(),
+            SuffixPresentation::FixedEditor { .. } => !text.is_empty() && !monospace && !outlined,
+        });
         if self.owner == owner
             && self.text == text
             && self.rect == rect
@@ -302,7 +325,11 @@ impl LayIbusEngine {
 
     /// None means the isolated output transport has no session view publisher.
     /// Runtime never retries this publication through document composition.
-    pub(crate) async fn publish_inline_hint(&self, mut text: String) -> Option<fdo::Result<()>> {
+    pub(crate) async fn publish_inline_hint(
+        &self,
+        mut text: String,
+        fixed_editor: bool,
+    ) -> Option<fdo::Result<()>> {
         // Test/isolated transports have no session renderer and must not
         // perform any native display read.
         self.shared
@@ -315,10 +342,22 @@ impl LayIbusEngine {
             (None, None)
         } else {
             match Box::pin(self.kde_firefox_owned_hint_presentation()).await {
-                None => (self.current_hint_rect(), None),
+                None => (
+                    self.current_hint_rect(),
+                    if fixed_editor {
+                        self.live_context_token().map(|activation| {
+                            SuffixPresentation::FixedEditor {
+                                ktexteditor: true,
+                                activation: Box::new(activation),
+                            }
+                        })
+                    } else {
+                        None
+                    },
+                ),
                 // Only the authenticated KDE Firefox adapter supplies this
                 // optional typography. Other clients retain their style.
-                Some(Ok((rect, style))) => (Some(rect), Some(style)),
+                Some(Ok((rect, style))) => (Some(rect), Some(SuffixPresentation::Observed(style))),
                 Some(Err(reason)) => {
                     // Withdraw the old frame before retiring this hint's
                     // selectability through finish_inline_hint_publication.
@@ -410,16 +449,22 @@ impl LayIbusEngine {
     }
 
     pub(crate) async fn refresh_inline_hint_geometry(&mut self) -> fdo::Result<()> {
-        let text = {
+        let current = {
             let state = self.shared.lock().expect("lay ime state poisoned");
             state
                 .hint_view
                 .as_ref()
                 .filter(|view| view.frame.owner == self.path)
-                .map(|view| view.frame.text.clone())
+                .map(|view| {
+                    let fixed_editor = view
+                        .frame
+                        .editor_activation()
+                        .is_some_and(|origin| self.live_context_token().as_ref() == Some(origin));
+                    (view.frame.text.clone(), fixed_editor)
+                })
         };
-        if let Some(text) = text {
-            if let Some(result) = Box::pin(self.publish_inline_hint(text)).await {
+        if let Some((text, fixed_editor)) = current {
+            if let Some(result) = Box::pin(self.publish_inline_hint(text, fixed_editor)).await {
                 self.finish_inline_hint_publication(result)?;
             }
         }
@@ -435,9 +480,9 @@ mod tests {
     fn suffix_style_tracks_current_owner_and_same_text_font_changes() {
         let mut frame = HintViewFrame::default();
         let rect = Some([100, 100, 0, 22]);
-        let style = Some(SuffixTextStyle {
+        let style = Some(SuffixPresentation::Observed(SuffixTextStyle {
             font_family: Some("Observed Font".into()),
-        });
+        }));
         assert!(frame.replace_with_style(
             Some("a"),
             "a",
@@ -452,6 +497,10 @@ mod tests {
             "Firefox suffix style must follow current hint frame"
         );
         assert!(!frame.outlined);
+        assert_eq!(
+            serde_json::to_value(&frame).unwrap()["suffix_style"],
+            serde_json::json!({"font_family": "Observed Font"})
+        );
         assert!(!frame.replace_with_style(
             Some("a"),
             "old",
@@ -462,9 +511,9 @@ mod tests {
             None
         ));
         assert_eq!(frame.suffix_style, style);
-        let changed = Some(SuffixTextStyle {
+        let changed = Some(SuffixPresentation::Observed(SuffixTextStyle {
             font_family: Some("Changed Font".into()),
-        });
+        }));
         assert!(frame.replace_with_style(
             Some("a"),
             "a",
@@ -484,6 +533,53 @@ mod tests {
             false,
             changed
         ));
+        use crate::context_admission::*;
+        let epoch = ConnectionGeneration(11);
+        let mut reducer: ContextAdmissionReducer<u64> = ContextAdmissionReducer::new(
+            epoch,
+            GlobalEngineMode::Verified,
+            GlobalProfile::Lay(EngineProfile::new("lay-us").unwrap()),
+        );
+        reducer
+            .establish_source(
+                EnginePath::new("/engine/source").unwrap(),
+                ContextKey::new(epoch, "/context").unwrap(),
+                WordCompleteness::KnownStart,
+                6,
+            )
+            .unwrap();
+        let activation = reducer.admission_token().unwrap();
+        let fixed = Some(SuffixPresentation::FixedEditor {
+            ktexteditor: true,
+            activation: Box::new(activation.clone()),
+        });
+        for geometry in [None, rect, None, rect] {
+            assert!(frame.replace_with_style(
+                Some("a"),
+                "a",
+                "вет".into(),
+                geometry,
+                false,
+                false,
+                fixed.clone()
+            ));
+            assert_eq!(frame.editor_activation(), Some(&activation));
+        }
+        assert_eq!(
+            serde_json::to_value(&frame).unwrap()["suffix_style"],
+            serde_json::json!({"ktexteditor": true})
+        );
+        assert!(frame.replace_with_style(
+            Some("a"),
+            "a",
+            "вет".into(),
+            rect,
+            true,
+            false,
+            fixed.clone()
+        ));
+        assert!(frame.editor_activation().is_none());
+        assert!(frame.replace_with_style(Some("a"), "a", "вет".into(), rect, false, false, fixed));
         assert!(frame.replace_with_style(Some("b"), "b", "вет".into(), rect, true, false, None));
         assert!(frame.suffix_style.is_none());
         assert!(serde_json::to_value(&frame)

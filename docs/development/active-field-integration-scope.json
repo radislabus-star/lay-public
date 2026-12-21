@@ -1,18 +1,23 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "d411ed1bc50de5cc932b606be6be18cafedf7321",
+  "base": "2c3bc05d85cce414e28f983429f5dd9a5a9e1747",
   "components": [
+    "kde-focus",
+    "tooling",
     "kde-common",
-    "tooling"
+    "kde-chrome",
+    "gnome"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
-    "src/bin/lay_ibus_engine/context_admission/rendezvous.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/late_press.rs",
+    "scripts/dev-check.py",
     "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "scripts/test-lanes/known_failures.json",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "Cargo.toml",
+    "Cargo.lock"
   ],
-  "decision": "docs/architecture/decisions/2026-12-20-kde-late-legacy-press.json"
+  "decision": "docs/architecture/decisions/2026-12-21-release-176.json"
 }

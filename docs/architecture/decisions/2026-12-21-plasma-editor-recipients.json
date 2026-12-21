@@ -1,0 +1,53 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2c3bc05d85cce414e28f983429f5dd9a5a9e1747",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-21-verified-test-discovery.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test_lanes/cli.py",
+    "tests/test_test_lanes.py",
+    "scripts/test_lanes/focused.py",
+    "tests/test_focused_lanes.py",
+    "scripts/dev-check.py",
+    "tests/test_dev_check.py",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json",
+    "docs/architecture/decisions/2026-12-21-plasma-editor-recipients.json",
+    "src/bin/lay_daemon/kde/xrdp_browser.rs",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json"
+  ],
+  "reason": "After Tab in gedit, and in Writer with GTK3 VCL, the correct visible ImeCommittedTail resulted in a single delegated request then kde_xrdp_unverified_window before acquisition. Frozen queued-input tests confirmed the direct child and kept 23 queued across one edit.",
+  "decision": "TD-270. Allow only the measured directly focused X11 child of stock gedit or stock Writer with the GTK3 VCL module on the existing Plasma XRDP exact manual route. This expands recipient eligibility only. No new detector, replay master, execution path, timings, polling, GNOME, model or layout changes. Keep both PID proofs, KWin, native focus, input freeze, exact snapshot, validation, suppression and release. Separate tooling decision covers the simultaneous developer checks.",
+  "alternatives": [
+    "GTK4 did not receive these events. A generic toolkit or executable allowance is not supported.",
+    "An unverified IBus erase and commit would risk a partial edit."
+  ],
+  "verification": "Require both Tab positions in real editors, two gestures, caret, exact text, layout probe, held Shift and a neighboring client. Retain the queue, foreground and exact lease checks. Preserve red evidence and run source, owner and release gates.",
+  "not_tested": "No generic GTK, other VCL backends, Wayland or user installation. Revert this eligibility alone on a failed delivery or destructive outcome.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0",
+    "mini": "/home/e/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/tools-1219/td270-20261221-MiNsxjm0"
+  }
+}

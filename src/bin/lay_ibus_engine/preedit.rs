@@ -687,8 +687,14 @@ impl LayIbusEngine {
             .expect("lay ime state poisoned")
             .hint_view
             .is_some();
+        use crate::kde::display::InlineOffer;
+        let offer = if inline_view && !hint.is_empty() {
+            Box::pin(self.kde_inline_offer()).await
+        } else {
+            InlineOffer::Ordinary
+        };
         if inline_view {
-            if !hint.is_empty() && Box::pin(self.kde_chrome_offers_completion()).await {
+            if offer == InlineOffer::DeferToList {
                 // Hiding only the frame would leave an invisible candidate
                 // selectable by Tab. Keep the user's text and caret intact.
                 self.withdraw_competing_hint();
@@ -697,7 +703,10 @@ impl LayIbusEngine {
             Box::pin(self.prepare_inline_terminal_hint(emitter, &hint)).await?;
         }
         let visible = !hint.is_empty();
-        if let Some(result) = Box::pin(self.publish_inline_hint(hint.clone())).await {
+        if let Some(result) =
+            Box::pin(self.publish_inline_hint(hint.clone(), offer == InlineOffer::FixedEditor))
+                .await
+        {
             self.finish_inline_hint_publication(result)?;
             if visible {
                 self.mark_view_prediction_published();

@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2c3bc05d85cce414e28f983429f5dd9a5a9e1747",
+  "invariants": [
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-21-verified-test-discovery.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test_lanes/cli.py",
+    "tests/test_test_lanes.py",
+    "scripts/test_lanes/focused.py",
+    "tests/test_focused_lanes.py",
+    "scripts/dev-check.py",
+    "tests/test_dev_check.py",
+    "docs/development/td121-core-experiments.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "The generator changed the registry without rebinding a verified empty exception list. Automatically derived IME focused execution rejects a known integration target whose only discovered tests are ignored.",
+  "decision": "TD-284 and TD-285. Bind the manifest writer to the already verified empty exclusion set. Make automatically selected IME development checks handle ignored-only integration targets only after exact discovery and registration agreement. Never relax explicit focused checks, exception policy, runtime or release gates. An explicitly registered zero-row integration harness also needs its real Cargo artifact, unchanged feature flags and zero canonical and discovered rows. Report that case separately. An absent target never qualifies.",
+  "alternatives": [
+    "Filtering only by name or by cached rows hides new or changed runnable tests.",
+    "Rewriting a nonempty failure set without proof can legitimize failures."
+  ],
+  "verification": "Verify old binding and original observation before changes. Rebind only verified empty list after discovery. Preserve all unrelated fields, fail closed on invalid evidence or nonempty lists, detect a second-file failure. No new exceptions. Add positive and negative tests. Keep strict explicit selection and release checks. In automatic IME mode only, compare actually discovered ignored-only integration rows to exact canonical rows, report omissions, still require real runnable targets. Refuse missing targets, mixed/unknown zero and drift. Add regression tests.",
+  "not_tested": "No field integration, installed or runtime state changes. Testing tools only.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0"
+  }
+}

@@ -19,7 +19,7 @@ pub(crate) fn supports_native_prefix(pid: u32) -> bool {
         .is_some_and(|exe| is_chrome_process(&exe))
 }
 
-fn is_chrome_process(exe: &Path) -> bool {
+pub(crate) fn is_chrome_process(exe: &Path) -> bool {
     // The launcher execs this binary. Use the actual canonical-window process,
     // not a window title, browser hint, wrapper or accessibility description.
     exe.file_name().is_some_and(|name| name == "chrome")
@@ -31,6 +31,14 @@ mod tests {
 
     #[test]
     fn native_prefix_scope_preserves_other_kde_clients() {
+        use crate::kde::display::stock_fixed_editor;
+        for path in ["/usr/bin/kate", "/usr/bin/kwrite"] {
+            assert!(stock_fixed_editor(Path::new(path)));
+            assert!(!is_chrome_process(Path::new(path)));
+        }
+        for path in ["/tmp/kate", "/usr/bin/konsole", "/opt/google/chrome/chrome"] {
+            assert!(!stock_fixed_editor(Path::new(path)));
+        }
         assert!(is_chrome_process(Path::new("/opt/google/chrome/chrome")));
         assert_eq!(
             activation_budget_for_process(Path::new("/opt/google/chrome/chrome")),

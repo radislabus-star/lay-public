@@ -5703,3 +5703,17 @@ Mini on 22d9fb14 plus the scoped diff. 3,728 fresh tests, insertion controls in 
 On bf828919 the existing preedit presenter may decline an offer when the same focused editable Chrome search field has an expanded completion list. [Decision and scope](decisions/2026-12-20-kde-chrome-completion-list.json). The bounded KDE metadata observation grants no authority to alter text. Default yield and explicit opt-in share the existing publisher. No new writer, mutation, layout change, terminal policy or Tab handler.
 
 Mini, private desktops, engine eab84327bea2. 3,734 fresh checks passed. Chrome 10/10 at publication, 10/11 with delayed opening. A list opened after 700 ms left an existing offer active. TD-271 remains open. Browser controls 10 pass, 4 fail, 2 blocked. Terminal controls 25 pass, 5 fail. This is partial source evidence. Physical acceptance, live provider results and a unique address-bar observation remain unverified. No deployment or release. [Experiment](../development/td121-core-experiments.md#td-268--plasma-chrome-publication-decision). Local receipts /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/combined.json and /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/evidence/c268gate/SUMMARY.json.
+
+
+### 2026-12-21 · 1.0.176 candidate, verified editor targets and presentation
+
+Starting at 2c3bc05d, the narrow XRDP change extends the existing
+qualified receiver check to two tested GTK3 children. In gedit the
+same control series progressed from 4/8 to 8/8. Writer gained both
+preedit cases. The incomplete surrounding snapshot following Tab still
+blocks the edit. GTK4 is outside this delivery evidence. The read-only
+Plasma editor style cannot select a recipient or authorize an edit.
+See [TD-270 and TD-267](../development/td121-core-experiments.md#td-270--plasma-direct-editor-recipients).
+Source records and release checks stay separate. Private receipts in
+/home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0 and
+/home/ubu/.cache/lay/development/release-176-20261221-VB6tc9wm.

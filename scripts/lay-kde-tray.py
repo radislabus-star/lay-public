@@ -85,6 +85,9 @@ class InlineHintProjection:
             if style is not None:
                 if not isinstance(style, dict):
                     return False, None
+                if "ktexteditor" in style and (len(style) != 1 or style["ktexteditor"] is not True
+                        or value["monospace"] or value.get("outlined", False)):
+                    return False, None
                 family = style.get("font_family")
                 if family is not None and (not isinstance(family, str)
                         or not family.strip() or len(family) > 128
@@ -136,6 +139,43 @@ def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: in
             font.setLetterSpacing(spacing, width / scale - advance)
             return round(width * len(text) / scale)
     return None
+
+
+def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
+                              rect: list[int], available: int) -> None:
+    x, y, _, height = rect
+    metrics = measure(font)
+    if metrics.height() < height <= 2 * metrics.height():
+        # KTextEditor rounds the line box, while Qt rounds ascent and
+        # descent separately. The two measurements can differ by one.
+        fitted = type(font)(font)
+        size = font.pixelSize()
+        if size <= 0:
+            size = round(font.pointSizeF() * metrics.fontDpi() / 72)
+        fitted.setPixelSize(max(1, round(height * size / metrics.height())))
+        fit = measure(fitted)
+        if fit.lineSpacing() <= height and fit.height() <= height + 1:
+            font, metrics = fitted, fit
+    elif metrics.height() > height:
+        for pixels in range(height, 0, -1):
+            font.setPixelSize(pixels)
+            metrics = measure(font)
+            if metrics.height() <= height:
+                break
+
+    label.setFont(font)
+    # Keep the caret rectangle fixed. Qt centres an odd extra font pixel
+    # below the editor baseline unless the content box accounts for it.
+    bottom = int(metrics.height() > height)
+    # A nonzero stylesheet inset otherwise makes QLabel indent by half an x.
+    label.setIndent(0)
+    label.setStyleSheet("color: #ffffff; background: #215e95; border: none; margin: 0; "
+                        f"padding: 0 0 {bottom}px 0;")
+    label.setText(text)
+    label.resize(max(1, min(available, metrics.horizontalAdvance(text))), height)
+    label.move(x, y)
+    label.clearMask()
+    label.show()
 
 
 def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -626,7 +666,8 @@ def main() -> int:
                 self.label.hide()
                 return
             x, y, width, height = frame["rect"]
-            terminal = frame["monospace"] and frame.get("suffix_style") is None
+            style = frame.get("suffix_style")
+            terminal = frame["monospace"] and style is None
             scale = 1.0
             if terminal and self.app.platformName() == "xcb":
                 location = terminal_coordinates(self.app.screens(), frame["rect"])
@@ -639,12 +680,18 @@ def main() -> int:
             if screen is None:
                 self.label.hide()
                 return
+            ktexteditor = style is not None and style.get("ktexteditor") is True
             font = (QFontDatabase.systemFont(getattr(QFontDatabase, "SystemFont", QFontDatabase).FixedFont)
-                    if frame["monospace"] else QFont(self.app.font()))
+                    if frame["monospace"] or ktexteditor else QFont(self.app.font()))
+            available = screen.geometry().right() - x + 1
+            if ktexteditor:
+                render_ktexteditor_suffix(self.label, font, QFontMetrics, frame["text"], frame["rect"], available)
+                return
+            self.label.setIndent(-1)
             span = (fit_terminal_hint(font, QFontMetricsF, frame["text"], width, height, scale)
                     if terminal else None)
             height = max(1, round(height / scale))
-            ordinary = not terminal and frame.get("suffix_style") is None
+            ordinary = not terminal and style is None
             theme_height = QFontMetrics(font).height()
             if ordinary:
                 y, height = field_hint_line(y, height, theme_height)
@@ -659,14 +706,13 @@ def main() -> int:
             )
             self.label.setText(frame["text"])
             metrics = QFontMetrics(font)
-            available = screen.geometry().right() - x + 1
             desired = span if span is not None else metrics.horizontalAdvance(frame["text"]) + 2
             self.label.resize(max(1, min(available, desired)), height)
             self.label.move(x, y)
             self.label.clearMask()
-            if frame.get("suffix_style") is not None:
+            if style is not None:
                 from lay_kde_firefox_hint import render_suffix
-                render_suffix(self.label, frame["suffix_style"], available, height)
+                render_suffix(self.label, style, available, height)
             # This view owns only the unaccepted suffix. Keep its complete
             # white rectangle opaque, including on noncomposited desktops.
             self.label.show()

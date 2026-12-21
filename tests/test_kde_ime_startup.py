@@ -208,6 +208,97 @@ class FieldHintTests(unittest.TestCase):
         self.assertEqual(line(-50, 37, 17), (-40, 17))
 
 
+class KTextEditorHintTests(unittest.TestCase):
+    def test_editor_style_requires_an_exact_plain_frame(self):
+        import runpy
+        projection_type = runpy.run_path(str(ROOT / 'scripts/lay-kde-tray.py'))['InlineHintProjection']
+        projection = projection_type()
+        projection.reset(':1.8')
+        frame = dict(version=1, stream=':1.8', owner='/field', revision='1',
+                     text='ерка', rect=[80, 72, 0, 16], monospace=False)
+        editor = {'ktexteditor': True}
+        invalid = (
+            {'suffix_style': [editor]},
+            {'suffix_style': {'ktexteditor': False}},
+            {'suffix_style': {'ktexteditor': 1}},
+            {'suffix_style': {'ktexteditor': 'true'}},
+            {'suffix_style': {'ktexteditor': None}},
+            {'suffix_style': {**editor, 'font_family': 'Observed Font'}},
+            {'suffix_style': {**editor, 'extra': None}},
+            {'suffix_style': editor, 'monospace': True},
+            {'suffix_style': editor, 'outlined': True},
+        )
+        for overrides in invalid:
+            with self.subTest(overrides=overrides):
+                self.assertEqual(projection.apply(json.dumps(dict(frame, **overrides))), (False, None))
+                self.assertEqual(projection.revision, -1)
+
+        valid = (
+            {'suffix_style': editor, 'outlined': False},
+            {},
+            {'monospace': True},
+            {'outlined': True},
+            {'suffix_style': {'font_family': 'Observed Font'}},
+        )
+        for revision, overrides in enumerate(valid, start=1):
+            with self.subTest(overrides=overrides):
+                offered = dict(frame, revision=str(revision), **overrides)
+                self.assertEqual(projection.apply(json.dumps(offered)), (True, offered))
+        clear = dict(frame, revision=str(len(valid) + 1), text='', rect=None)
+        self.assertEqual(projection.apply(json.dumps(clear)), (True, None))
+
+    def test_editor_suffix_paints_fixed_font_at_caret_in_qt(self):
+        import importlib.util
+        import sys
+        if not any(importlib.util.find_spec(name) for name in ('PyQt6', 'PyQt5')):
+            self.skipTest('requires PyQt5 or PyQt6')
+        check = """
+import runpy
+try:
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QRegion
+    from PyQt6.QtWidgets import QApplication, QLabel
+except ImportError:
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QRegion
+    from PyQt5.QtWidgets import QApplication, QLabel
+app = QApplication(['lay-editor-suffix-test'])
+render = runpy.run_path('scripts/lay-kde-tray.py')['render_ktexteditor_suffix']
+label = QLabel(None, getattr(Qt, 'WindowType', Qt).FramelessWindowHint)
+label.setMask(QRegion(0, 0, 1, 1))
+font = QFontDatabase.systemFont(getattr(QFontDatabase, 'SystemFont', QFontDatabase).FixedFont)
+metrics = QFontMetrics(font)
+suffix = 'ерка'
+height = metrics.height()
+render(label, QFont(font), QFontMetrics, suffix, [80, 72, 0, height], 200)
+app.processEvents()
+assert label.isVisible() and label.text() == suffix and label.mask().isEmpty()
+assert (label.x(), label.y(), label.height()) == (80, 72, height)
+assert label.font().family() == font.family() and label.font().weight() == font.weight()
+assert label.font().pointSizeF() == font.pointSizeF() and label.font().pixelSize() == font.pixelSize()
+assert label.width() == metrics.horizontalAdvance(suffix)
+image = label.grab().toImage()
+colors = [image.pixelColor(x, y) for y in range(image.height()) for x in range(image.width())]
+assert QColor('#215e95') in colors
+assert any(color.red() > 160 for color in colors)
+line = metrics.height() + 1
+render(label, QFont(font), QFontMetrics, suffix, [88, 98, 1, line], 200)
+assert label.height() == line and label.x() == 88 and label.y() == 98
+assert label.indent() == 0
+assert QFontMetrics(label.font()).height() <= line + 1
+assert label.width() == QFontMetrics(label.font()).horizontalAdvance(suffix)
+
+short_height = metrics.height() - 1
+render(label, QFont(font), QFontMetrics, suffix, [120, 115, 0, short_height], 7)
+assert (label.x(), label.y(), label.width(), label.height()) == (120, 115, 7, short_height)
+assert QFontMetrics(label.font()).height() <= short_height
+"""
+        result = subprocess.run([sys.executable, '-c', check], cwd=ROOT, timeout=15,
+                                env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 class TerminalHintTests(unittest.TestCase):
     def test_x11_terminal_grid_preserves_screen_origin_and_never_rounds_over_typed_text(self):
         import runpy
