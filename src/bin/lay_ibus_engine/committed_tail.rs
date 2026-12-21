@@ -567,16 +567,19 @@ impl LayIbusEngine {
         let Some(mut pending) = receipt.space_boundary_commit.take() else {
             return Ok(false);
         };
-        let native = pending
-            .frame
-            .space_boundary_pair
+        let native = native_document
             .as_ref()
-            .is_some_and(|pair| {
-                matches!(
-                    pair.provenance,
-                    super::engine::SpaceBoundaryPairProvenance::NativePrepared { .. }
-                )
-            });
+            .is_some_and(|b| b.is_preedit_pair())
+            || pending
+                .frame
+                .space_boundary_pair
+                .as_ref()
+                .is_some_and(|pair| {
+                    matches!(
+                        pair.provenance,
+                        super::engine::SpaceBoundaryPairProvenance::NativePrepared { .. }
+                    )
+                });
         if expired
             || !emitter.is_legacy()
             || !self.composition.buffer.is_empty()
@@ -1336,7 +1339,12 @@ impl LayIbusEngine {
     ) -> Result<Option<bool>, LocalExecutionFailure> {
         // The inverse can contain an asynchronous browser observation.
         // Keep its frame out of the enclosing IBus handoff state machine.
-        Box::pin(self.undo_recorded_ime_autocorrect(emitter, false)).await
+        Box::pin(self.undo_recorded_ime_autocorrect(
+            emitter,
+            false,
+            Self::probe_firefox_spelling_origin,
+        ))
+        .await
     }
 
     pub(super) fn finish_ime_auto_undo_on_input(&mut self) {
@@ -1358,22 +1366,97 @@ impl LayIbusEngine {
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
     ) -> Result<Option<bool>, LocalExecutionFailure> {
-        Box::pin(self.undo_recorded_ime_autocorrect(emitter, true)).await
+        Box::pin(self.undo_recorded_ime_autocorrect(
+            emitter,
+            true,
+            Self::probe_firefox_spelling_origin,
+        ))
+        .await
     }
 
-    async fn undo_recorded_ime_autocorrect(
+    pub(crate) fn recorded_pair_repeat_action(
+        record: &crate::protocol::PendingImeAutoUndo,
+    ) -> Option<lay::text_edit::EditAction> {
+        let forward = record.boundary_forward_action.as_ref()?;
+        if forward.recorded_boundary_source()? == record.replacement {
+            forward.clone().with_committed_boundary_space()
+        } else {
+            lay::text_edit::plan_recorded_boundary_inverse(forward)
+        }
+    }
+
+    // The literal-Space continuation supplies its old observation solely
+    // for clients which omit the corrected field. A current, exact image of
+    // that edit supersedes the fallback. Never transfer it to a manual turn.
+    pub(crate) fn observed_pair_matches(
+        &self,
+        record: &crate::protocol::PendingImeAutoUndo,
+        actual: &super::engine::SurroundingTextSnapshot,
+    ) -> bool {
+        let Some(prior) = record.recorded_boundary_precondition.as_ref() else {
+            return false;
+        };
+        let len = record.original.chars().count();
+        record.boundary_forward_action.is_some()
+            && self.committed_tail.buffer == record.visible_tail
+            && prior.snapshot.suffix_before_cursor(len).as_deref() == Some(&record.original)
+            && super::state::surrounding_replacement_final_snapshot(
+                Some(&prior.snapshot),
+                len as u32,
+                &record.replacement,
+            )
+            .as_ref()
+                == Some(actual)
+    }
+
+    pub(crate) fn pair_result_observed(
+        &self,
+        record: &crate::protocol::PendingImeAutoUndo,
+    ) -> bool {
+        self.committed_tail.pending_visible_postcondition.is_none()
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|actual| self.observed_pair_matches(record, actual))
+    }
+
+    pub(super) async fn undo_recorded_ime_autocorrect(
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
         complete_manual_layout: bool,
+        read_pair_origin: impl FnOnce(
+            &Self,
+            &crate::protocol::PendingImeAutoUndo,
+        ) -> Result<
+            Option<Box<crate::kde::correction_return::FirefoxReturn>>,
+            &'static str,
+        >,
     ) -> Result<Option<bool>, LocalExecutionFailure> {
         let fragment_word_mode = self.fragment_word_mode_return_needed();
+        if let Some(prior) = self.current_recorded_boundary_precondition() {
+            // An old snapshot cannot prove the live deletion endpoint
+            // before a suffix. Require an actual IBus result there.
+            if !prior.snapshot.unselected_end() {
+                return Err(zbus::fdo::Error::Failed("Unconfirmed boundary caret".into()).into());
+            }
+            if !complete_manual_layout
+                && !fragment_word_mode
+                && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Gnome
+            {
+                Box::pin(self.observe_missing_gnome_pair()).await?;
+            }
+        }
         let boundary_elided_snapshot = self.pending_ime_auto_undo_uses_boundary_elided_snapshot();
         let causal_precondition_snapshot =
             self.pending_ime_auto_undo_uses_causal_precondition_snapshot();
         let recorded_precondition = self.current_recorded_boundary_precondition();
-        let Some(pending) = self.take_pending_ime_auto_undo() else {
+        let Some(mut pending) = self.take_pending_ime_auto_undo() else {
             return Ok(None);
         };
+        if self.pair_result_observed(&pending) {
+            pending.recorded_boundary_precondition = None;
+        }
         // Backspace can undo the original correction, never a manual gesture.
         if complete_manual_layout
             && (pending.kde_repeat.is_some() || pending.gnome_repeat.is_some())
@@ -1412,8 +1495,11 @@ impl LayIbusEngine {
         }
         let mut pair_origin = None;
         if let Some(forward) = pending.boundary_forward_action.as_ref() {
-            let action = if pending.kde_repeat.is_some() {
-                self.firefox_pair_repeat_action(&pending)
+            let action = if pending.gnome_repeat.is_some() {
+                // The live GNOME pin is re-read below, before any write.
+                Self::recorded_pair_repeat_action(&pending)
+            } else if pending.kde_repeat.is_some() {
+                self.confirmed_pair_repeat_action(&pending)
             } else {
                 lay::text_edit::plan_recorded_boundary_inverse(forward)
             };
@@ -1427,8 +1513,7 @@ impl LayIbusEngine {
             // Capture the existing field identity before the first write can
             // cause a Reset. This is not permission to execute the request.
             if !complete_manual_layout && !fragment_word_mode && self.stock_pair_client() {
-                pair_origin =
-                    self.checked_pair_return_origin(&pending, Self::probe_firefox_spelling_origin)?;
+                pair_origin = self.checked_pair_return_origin(&pending, read_pair_origin)?;
             }
         }
         if causal_precondition_snapshot {

@@ -638,6 +638,7 @@ fn observed_native_engine_with_component(
         layout_generation: engine.layout_gesture.layout_generation,
         tail_epoch: engine.committed_tail.epoch,
         closed_manual: false,
+        preedit_pair: false,
         observer: None,
         last_display_frame: None,
         hint_geometry: None,
@@ -800,6 +801,65 @@ fn settle_native_space_scope(engine: &mut LayIbusEngine, binding: &mut NativeDoc
     engine.context_token = admission.current_token();
     assert_ne!(engine.context_token.as_ref(), Some(&binding.token));
     binding.token = engine.context_token.clone().unwrap();
+}
+
+#[test]
+fn native_pair_caps_nine_requires_a_current_matching_result() {
+    use super::pair::PairObservation::{Conflict, Current, Echo};
+    let (mut engine, mut binding) = observed_native_engine_with_component(
+        crate::context_admission::WordCompleteness::KnownStart,
+        "lay-ime-ru",
+    );
+    engine.set_client_capabilities(9);
+    binding.preedit_pair = true;
+    engine.committed_tail.buffer = "тут одной учёткой ".into();
+    binding = binding.for_result(&engine);
+    engine.client_context.native_document_binding = Some(binding.clone());
+    let point = |s: &str| {
+        let pos = s.chars().count() as u32;
+        SurroundingTextSnapshot::new(s.to_owned(), pos, pos)
+    };
+    let before = point("тут одно йучёткой ");
+    let expected = point(&engine.committed_tail.buffer);
+    engine.client_context.surrounding_text_snapshot = Some(before.clone());
+    engine.arm_exact_visible_postcondition_from_surrounding_dispatch(
+        Instant::now(),
+        None,
+        None,
+        expected.clone(),
+    );
+    let observe = |s: &SurroundingTextSnapshot| Observation {
+        binding: binding.clone(),
+        snapshot: s.clone(),
+    };
+    assert_eq!(
+        engine.check_native_pair_observation(&observe(&before)),
+        Echo
+    );
+    assert_eq!(
+        engine.check_native_pair_observation(&observe(&expected)),
+        Current
+    );
+    let mut other = observe(&expected);
+    other.binding.identity.field = "/elsewhere".try_into().unwrap();
+    assert_eq!(engine.check_native_pair_observation(&other), Conflict);
+    let mut selected = observe(&expected);
+    selected.snapshot.anchor_pos -= 1;
+    assert_eq!(engine.check_native_pair_observation(&selected), Conflict);
+    selected.snapshot.cursor_pos -= 1;
+    assert_eq!(engine.check_native_pair_observation(&selected), Conflict);
+    assert_eq!(
+        engine.check_native_pair_observation(&observe(&point("там одной учёткой "))),
+        Conflict
+    );
+    assert!(!engine.client_context.surrounding_text_supported);
+    assert!(!engine.client_context.surrounding_text_callback_observed);
+    engine.retire_native_pair_transport();
+    assert_eq!(
+        engine.check_native_pair_observation(&observe(&expected)),
+        Conflict
+    );
+    assert!(!engine.native_document_is_current());
 }
 
 #[test]
@@ -2239,6 +2299,13 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
     for case in [
         "first",
         "prefix",
+        "interior",
+        "foreign_prefix",
+        "lost_field",
+        "interior_without_callback",
+        "editor_delete",
+        "suffix_changed",
+        "callback_suffix",
         "callback_selection",
         "callback_foreign",
         "callback_caret",
@@ -2253,12 +2320,29 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         e.client_context.native_document_binding = None;
         e.set_client_capabilities(41);
         let prefix = if case == "first" { "" } else { "они " };
+        let outer = if case == "foreign_prefix" {
+            "вчера "
+        } else {
+            ""
+        };
+        let rest = if matches!(
+            case,
+            "foreign_prefix"
+                | "interior"
+                | "interior_without_callback"
+                | "suffix_changed"
+                | "callback_suffix"
+        ) {
+            " справа\nи ниже"
+        } else {
+            ""
+        };
         let before = format!("{prefix}{}", inverse.from_text());
         let after = format!("{prefix}{}", inverse.to_text());
-        let n = after.chars().count() as u32;
+        let n = (outer.chars().count() + after.chars().count()) as u32;
         e.committed_tail.buffer = before.clone();
         e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
-            before.clone(),
+            format!("{outer}{before}{rest}"),
             n,
             n,
         )));
@@ -2266,7 +2350,7 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         let record = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
         e.committed_tail.buffer = after.clone();
         assert!(e.publish_tail_handoff());
-        let expected = SurroundingTextSnapshot::new(after, n, n);
+        let expected = SurroundingTextSnapshot::new(format!("{outer}{after}{rest}"), n, n);
         e.arm_exact_visible_postcondition_from_surrounding_dispatch(
             Instant::now(),
             Some(PendingSystemOutcomeFeedback::from_winner(
@@ -2277,7 +2361,9 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             expected.clone(),
         );
         e.stage_kde_return_with_origin(record, |engine, _| {
-            engine.pin_firefox_return(binding.identity.clone())
+            let mut field = engine.pin_firefox_return(binding.identity.clone())?;
+            field.editor = case == "editor_delete";
+            Some(field)
         });
         assert!(!e.stock_boundary_inverse_is_current());
         let mut identity = binding.identity;
@@ -2286,6 +2372,7 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             match case {
                 "callback_selection" => other.anchor_pos -= 1,
                 "callback_foreign" => other.text = format!("все {}", inverse.to_text()),
+                "callback_suffix" => other.text.push('!'),
                 "callback_caret" => {
                     other.cursor_pos -= 1;
                     other.anchor_pos -= 1;
@@ -2329,17 +2416,42 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         let mut actual = expected;
         match case {
             "changed" => actual.text = format!("все {}", inverse.to_text()),
+            "suffix_changed" => actual.text.push('!'),
             "selection" => actual.anchor_pos -= 1,
             "lease" => e.client_context.runtime_owner_lease_identity += 1,
             "field" => identity.field = "/adjacent".try_into().unwrap(),
             _ => {}
         }
-        let valid = matches!(case, "first" | "prefix" | "backspace");
-        assert_eq!(
-            e.confirm_firefox_spelling_field(&identity, actual),
-            valid,
-            "{case}"
+        let valid = matches!(
+            case,
+            "first"
+                | "prefix"
+                | "backspace"
+                | "foreign_prefix"
+                | "lost_field"
+                | "interior"
+                | "editor_delete"
         );
+        if case == "editor_delete" {
+            let end = prefix.chars().count() as u32;
+            e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+                prefix.into(),
+                end,
+                end,
+            )));
+            e.observe_visible_postcondition();
+            assert!(!e.stock_boundary_inverse_is_current());
+        }
+        if matches!(case, "foreign_prefix" | "interior" | "editor_delete") {
+            e.observe_external_surrounding_text(Some(actual));
+            e.observe_visible_postcondition();
+        } else {
+            assert_eq!(
+                e.confirm_firefox_spelling_field(&identity, actual),
+                valid,
+                "{case}"
+            );
+        }
         assert_eq!(e.stock_boundary_inverse_is_current(), valid, "{case}");
         let mut output = TestEngineOutput {
             legacy_transport: true,
@@ -2356,13 +2468,34 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             let returned = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
             assert!(e
                 .checked_pair_return_origin(&returned, |_, _| Ok(None))
-                .unwrap()
-                .is_none());
+                .is_err());
+            let read = |e: &LayIbusEngine, _: &crate::protocol::PendingImeAutoUndo| {
+                let mut pin = e.pin_observed_firefox_return(identity.clone(), &identity.desktop)?;
+                if let Some(p) = &mut pin {
+                    p.editor = case == "editor_delete";
+                }
+                Ok(pin)
+            };
             let probe = |window: &FocusedWindow| {
-                e.checked_pair_return_origin(&returned, |e, _| {
-                    e.pin_observed_firefox_return(identity.clone(), window)
+                e.checked_pair_return_origin(&returned, |e, r| {
+                    let checked = e.pin_observed_firefox_return(identity.clone(), window)?;
+                    if checked.is_some() {
+                        read(e, r)
+                    } else {
+                        Ok(None)
+                    }
                 })
             };
+            if case == "lost_field" {
+                assert!(zbus::block_on(e.undo_recorded_ime_autocorrect(
+                    &mut emitter,
+                    false,
+                    |_, _| Ok(None)
+                ))
+                .is_err());
+                assert!(output.committed_texts.is_empty() && output.surrounding_deletes.is_empty());
+                continue;
+            }
             assert!(probe(&identity.desktop).unwrap().is_some());
             let mut other_window = identity.desktop.clone();
             other_window.identity.push_str("-other");
@@ -2377,34 +2510,30 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             let mut other = identity.clone();
             other.field = "/adjacent".try_into().unwrap();
             assert!(e
-                .checked_pair_return_origin(&returned, |e, _| Ok(e.pin_firefox_return(other)))
+                .checked_pair_return_origin(&returned, |e, _| Ok(
+                    e.pin_firefox_return(other.clone())
+                ))
                 .is_err());
             assert_eq!(
-                zbus::block_on(e.undo_last_ime_autocorrect(&mut emitter)).unwrap(),
+                zbus::block_on(e.undo_recorded_ime_autocorrect(&mut emitter, false, read)).unwrap(),
                 Some(true)
             );
             assert_eq!(e.committed_tail.buffer, before);
             assert_eq!(output.surrounding_deletes, vec![(-12, 12)]);
             assert_eq!(output.committed_texts, vec![forward.to_text()]);
-            // No real Firefox pin is available here. The successful manual
-            // dispatch still must not create another positive training event.
+            // The same verified recipient is bound before every write.
             let dispatch = e
                 .committed_tail
                 .pending_visible_postcondition
-                .as_mut()
+                .as_ref()
                 .unwrap();
             assert!(dispatch.feedback.is_none());
-            assert!(dispatch.kde_correction_return.is_none());
-            // With a pin on that same result a third gesture may consume
-            // precisely the inverse of the one sealed forward action.
-            dispatch.feedback = Some(PendingSystemOutcomeFeedback::from_winner(
-                VisibleTailSource::ImeCommittedTail,
-                &forward.clone().with_committed_boundary_space().unwrap(),
-            ));
-            e.stage_kde_return_with_origin(returned, |engine, _| {
-                engine.pin_firefox_return(identity.clone())
-            });
-            e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(before, n, n)));
+            assert!(dispatch.kde_correction_return.is_some());
+            e.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+                format!("{outer}{before}{rest}"),
+                n,
+                n,
+            )));
             e.observe_visible_postcondition();
             assert!(e.stock_boundary_inverse_is_current());
             let mut third = TestEngineOutput {
@@ -2412,8 +2541,12 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
                 ..Default::default()
             };
             assert_eq!(
-                zbus::block_on(e.undo_last_ime_autocorrect(&mut EngineOutput::test(&mut third)))
-                    .unwrap(),
+                zbus::block_on(e.undo_recorded_ime_autocorrect(
+                    &mut EngineOutput::test(&mut third),
+                    false,
+                    read
+                ))
+                .unwrap(),
                 Some(true)
             );
             assert_eq!(third.surrounding_deletes, vec![(-12, 12)]);

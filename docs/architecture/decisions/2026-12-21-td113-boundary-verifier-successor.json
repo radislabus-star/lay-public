@@ -1,0 +1,39 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ad5ab385d43070ba7290186211a4ded57689eb74",
+  "invariants": [
+    "C02",
+    "C05",
+    "C10"
+  ],
+  "protected_paths": [
+    "tests/td113_hybrid_source_contract.rs",
+    "src/typing_transition/verifier.rs",
+    "tech_debt/evidence/td113-implementation-preflight-v4.json",
+    "docs/architecture/decisions/2026-12-21-adjacent-word-context.json"
+  ],
+  "reason": "TD-113 requires a byte pin on the transition verifier. The TD-292 source decision isolates evidence for exact singular forms at a shifted boundary. The original generic test did not specify a successor. Extending the generic phrase predicate would affect other correction classes.",
+  "decision": "Pin the single lexical call substitution inside changed_replacement_tokens_have_lexical_mass and preserve all remaining verifier bytes. The boundary verifier still requires the surface-preserving, two-token, right-to-left transfer. Check the current bytes, reconstruct the original bytes and verify them against the immutable V4 record. Keep the existing mode check. No change to the runtime, frozen V4 record, test inventory or other protected paths in this step.",
+  "runtime_authority_changed": false,
+  "verification": "Run the TD-113 contract against the exact pinned successor. Check that the old gate rejects the successor, and that the new gate rejects a changed successor, a changed baseline, changed modes and any additional edit. Run the existing boundary, architecture and changed-source checks.",
+  "not_tested": "The byte-level contract does not certify correction quality, application behavior, installation or release. Client observations belong to TD-186 and TD-292.",
+  "source_decision": {
+    "path": "docs/architecture/decisions/2026-12-21-adjacent-word-context.json",
+    "sha256": "ecb2104ff0c9cb930f12219986b507b7bc9ad511a8651898935faa8f5af46f2d"
+  },
+  "predecessor": {
+    "record": "tech_debt/evidence/td113-implementation-preflight-v4.json",
+    "record_sha256": "1c05cbed41785db7a5dae3e31f7d5e1b2d3c5dde17c312f20dfc0a8ce3b12c44",
+    "baseline_id": "transition-verifier",
+    "path": "src/typing_transition/verifier.rs",
+    "sha256": "3a93402b73cfcba2f6b4eee8edc8a98c2d3d12d3aab1a86b64209ce7f450aaf6",
+    "mode": "0664",
+    "call": "crate::phrase_lexicon::is_known_russian_phrase_part(&word.to_lowercase())"
+  },
+  "successor": {
+    "path": "src/typing_transition/verifier.rs",
+    "sha256": "9958af211aa01e76781a3e4b7669bc8fb5feb98303bb83d401df79d43aa94bf7",
+    "mode": "0664",
+    "call": "crate::phrase_lexicon::is_known_boundary_target(&word.to_lowercase())"
+  }
+}

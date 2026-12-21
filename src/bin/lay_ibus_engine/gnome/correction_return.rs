@@ -46,15 +46,19 @@ fn document(engine: &LayIbusEngine) -> bool {
 
 fn eligible(engine: &LayIbusEngine, record: &PendingImeAutoUndo) -> bool {
     let ru = engine.layout_gesture.layout_is_ru;
+    let words = if record.boundary_forward_action.is_some() {
+        2
+    } else {
+        1
+    };
     document(engine)
         && record.transition == ObservedSystemTransition::Correction
-        && record.boundary_forward_action.is_none()
         && record.recorded_boundary_precondition.is_none()
         && !record.atomic_submission_proven
         && record.kde_repeat.is_none()
         && !engine.exact_replay_quarantine_active()
         && [&record.original, &record.replacement].iter().all(|text| {
-            text.split_whitespace().count() == 1
+            text.split_whitespace().count() == words
                 && lay::keyboard::preferred_layout_for_text(text, ru) == ru
         })
         && engine.current_external_snapshot_agrees_with_owned_tail()
@@ -103,6 +107,54 @@ async fn foreground(deadline: Instant) -> Option<FocusedWindow> {
 }
 
 impl LayIbusEngine {
+    // Equal-width replacements may have no IBus callback in Firefox.
+    // On the explicit gesture only, check the unchanged admission and the
+    // entire field against the recorded action before using an observation.
+    pub(crate) async fn observe_missing_gnome_pair(&mut self) -> zbus::fdo::Result<()> {
+        if !document(self) || self.exact_replay_quarantine_active() {
+            return Ok(());
+        }
+        let Some(token) = self.live_context_token() else {
+            return Ok(());
+        };
+        let deadline = Instant::now() + OBSERVATION_BUDGET;
+        let Some(window) = foreground(deadline).await else {
+            return Ok(());
+        };
+        if !std::fs::read_link(format!("/proc/{}/exe", window.pid))
+            .is_ok_and(|exe| is_firefox_process(&exe))
+        {
+            return Ok(());
+        }
+        let changed = || zbus::fdo::Error::Failed("Firefox boundary field changed".into());
+        let Ok(field) = bounded(deadline, bus::focused_document_identity(window.clone())).await
+        else {
+            return Ok(());
+        };
+        let (current, actual) = bounded(deadline, bus::read_same_document(window.clone(), &field))
+            .await
+            .map_err(|_| changed())?;
+        if !actual.snapshot.unselected_end()
+            || !current.same_receipt_as(&field)
+            || foreground(deadline).await.as_ref() != Some(&window)
+            || self.live_context_token().as_ref() != Some(&token)
+            || self.current_recorded_boundary_precondition().is_none()
+            || !self.shared.lock().ok().is_some_and(|state| {
+                state
+                    .pending_auto_undo
+                    .as_ref()
+                    .is_some_and(|record| self.observed_pair_matches(record, &actual.snapshot))
+            })
+        {
+            return Err(changed());
+        }
+        self.observe_document_snapshot(Some(actual.snapshot));
+        if self.committed_tail.pending_visible_postcondition.is_some() {
+            self.observe_visible_postcondition();
+        }
+        Ok(())
+    }
+
     pub(crate) async fn gnome_spelling_origin(
         &self,
         record: &PendingImeAutoUndo,
@@ -175,6 +227,13 @@ impl LayIbusEngine {
         let Some(prefix) = record.visible_tail.strip_suffix(&record.replacement) else {
             return;
         };
+        // A pair always carries the sealed forward action. Its manual
+        // inverse is not a second autocorrection to learn from.
+        let pair = record.boundary_forward_action.is_some();
+        let matching_action = dispatch
+            .feedback
+            .as_ref()
+            .is_some_and(|f| f.original == record.replacement && f.replacement == record.original);
         if dispatch.snapshot.source != VisibleTailSource::ImeCommittedTail
             || dispatch.snapshot.focus_id.as_deref() != Some(self.path.as_str())
             || dispatch.dispatched_epoch != self.committed_tail.epoch
@@ -184,11 +243,16 @@ impl LayIbusEngine {
                 .as_ref()
                 .is_none_or(|s| s.has_selection())
             || dispatch.native_document.is_some()
-            || dispatch.feedback.is_some()
+            || (if pair {
+                !matching_action
+            } else {
+                dispatch.feedback.is_some()
+            })
             || dispatch.space_boundary_commit.is_some()
         {
             return;
         }
+        dispatch.feedback = None;
         std::mem::swap(&mut record.original, &mut record.replacement);
         record.visible_tail.clone_from(&dispatch.expected_suffix);
         origin.epoch = dispatch.dispatched_epoch;
@@ -387,7 +451,9 @@ impl LayIbusEngine {
         let Some(field) = pin.field.as_ref() else {
             return false;
         };
-        if record.original.chars().count() != record.replacement.chars().count() {
+        if record.original.chars().count() != record.replacement.chars().count()
+            || (record.boundary_forward_action.is_some() && !expected.unselected_end())
+        {
             return false;
         }
         let result = Box::pin(self.read_gnome_spelling(pin, field, record, expected)).await;

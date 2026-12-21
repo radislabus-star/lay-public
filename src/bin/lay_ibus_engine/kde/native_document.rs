@@ -24,6 +24,8 @@ mod firefox_spelling_return;
 pub(super) mod gnome_correction_return;
 #[path = "native_document/observer.rs"]
 mod observer;
+#[path = "native_document/pair.rs"]
+mod pair;
 #[path = "native_document/preparation.rs"]
 mod preparation;
 #[path = "native_document/wezterm.rs"]
@@ -280,7 +282,7 @@ impl NativeFieldIdentity {
         self == other && self.desktop == other.desktop
     }
 
-    fn continues_from(&self, previous: &Self) -> bool {
+    pub(crate) fn continues_from(&self, previous: &Self) -> bool {
         self == previous
             && super::desktop::kde::native_window_continues(&previous.desktop, &self.desktop)
     }
@@ -297,6 +299,9 @@ pub(crate) struct NativeDocumentBinding {
     tail_epoch: u64,
     // Transport scope only. This read must never become an IBus capability.
     closed_manual: bool,
+    // Transport for one already proven adjacent pair, including its
+    // observed result. Never confers an IBus capability.
+    preedit_pair: bool,
     observer: Option<std::sync::Arc<observer::Subscription>>,
     // Coalesce display requests only. This never witnesses a document edit.
     last_display_frame: Option<crate::engine::InputFrameIdentity>,
@@ -668,6 +673,7 @@ impl LayIbusEngine {
             && !self.context_handoff_sealed
             && (self.current_external_snapshot_agrees_with_owned_tail()
                 || self.known_native_active_word_agrees()
+                || self.confirmed_native_pair()
                 || self.closed_manual_document_agrees())
     }
 
@@ -735,7 +741,9 @@ impl LayIbusEngine {
             if let Some((record, origin)) = self.take_firefox_projection_repeat() {
                 return Box::pin(self.read_firefox_projection_return(record, *origin)).await;
             }
-            self.observe_writer_separator().await;
+            if !self.observe_writer_separator().await {
+                return false;
+            }
             self.pin_projection_source(Self::firefox_spelling_origin);
         }
         if let Some(origin) = self.pending_firefox_field().cloned() {
@@ -1066,6 +1074,7 @@ impl LayIbusEngine {
                 layout_generation: self.layout_gesture.layout_generation,
                 tail_epoch: self.committed_tail.epoch,
                 closed_manual: false,
+                preedit_pair: false,
                 observer: None,
                 last_display_frame: None,
                 hint_geometry,
@@ -1574,11 +1583,12 @@ impl super::WindowInteraction {
             && engine.client_context.native_document_binding.as_ref().is_some_and(|b| b.closed_manual)
             && engine.committed_tail.pending_visible_postcondition.as_ref()
                 .is_some_and(|pending| pending.native_document.as_ref().is_some_and(|b| b.closed_manual));
+        let closing_pair = engine.has_native_pair_transport();
         if engine.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || engine.atomic.active
             || engine.content_is_sensitive()
             || engine.uses_native_terminal_input()
-            || (!engine.client_context.surrounding_text_supported && !closing_manual)
+            || (!engine.client_context.surrounding_text_supported && !closing_manual && !closing_pair)
             || engine.client_context.exact_surrounding_refresh_available
             || engine.client_context.surrounding_text_callback_observed
         {
@@ -1603,6 +1613,17 @@ impl super::WindowInteraction {
         ));
         match observation {
             Ok(mut observation) => {
+                if closing_pair {
+                    match engine.check_native_pair_observation(&observation) {
+                        pair::PairObservation::Echo => return Ok(true),
+                        pair::PairObservation::Conflict => {
+                            engine.retire_native_pair_transport();
+                            engine.revoke_context_word();
+                            return Ok(false);
+                        }
+                        pair::PairObservation::Current => observation.binding.preedit_pair = true,
+                    }
+                }
                 observation.binding.closed_manual = closing_manual;
                 if !engine.install_native_document(observation) {
                     return Ok(false);
@@ -1620,6 +1641,9 @@ impl super::WindowInteraction {
                     engine.observe_native_document_postcondition();
                 }
                 observer::arm(engine, output).await;
+                if closing_pair {
+                    return Ok(true);
+                }
                 engine.settle_native_literal_input_mode();
                 if crate::trace::enabled() && !engine.composition.buffer.is_empty() {
                     crate::trace::record(serde_json::json!({

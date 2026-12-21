@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3720,
+    "correctness": 3729,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3291
+    "target": 3300
   },
   "package_fixtures": [
     {
@@ -8132,6 +8132,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde::correction_return::tests::repeat_requires_confirmed_spelling_in_the_same_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::correction_return::tests::terminal_pair_repeats_the_entire_recorded_change_only_in_its_field",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -19534,7 +19541,21 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "space_boundary_pair_tests::space_pair_committed_client_captures_adjacent_words_at_the_caret",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "space_boundary_pair_tests::space_pair_committed_client_deletes_exact_full_pair",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_boundary_pair_tests::space_pair_committed_client_refuses_incomplete_or_interrupted_context",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -19576,6 +19597,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "space_boundary_pair_tests::space_pair_navigation_never_keeps_the_old_line_as_its_left_context",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "space_boundary_pair_tests::space_pair_nbsp_commit_rejects_every_other_field_or_authority_change",
       "target": "bin:lay-ibus-engine"
     },
@@ -19591,6 +19619,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "space_boundary_pair_tests::space_pair_owned_nbsp_commit_preserves_observed_surface_and_inverse",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_boundary_pair_tests::space_pair_owned_preedit_captures_adjacent_words_before_the_suffix",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25288,6 +25323,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_pair_turns_require_a_sealed_action_and_the_complete_surrounding_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_spelling_does_not_consume_a_stale_receipt",
       "target": "bin:lay-ibus-engine"
     },
@@ -25317,6 +25359,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::observer::tests::native_text_observer_completed_handle_does_not_prevent_rearming",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::pair::preedit_pair_observes_only_the_same_caret_and_separator",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25694,6 +25743,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::tests::native_pair_caps_nine_requires_a_current_matching_result",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::tests::native_pair_pending_work_is_cancelled_on_input_or_changed_authority",
       "target": "bin:lay-ibus-engine"
     },
@@ -25891,6 +25947,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_spelling_pin_rejects_another_shell_window_or_prefix",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_cannot_stand_in_for_the_two_word_deletion_point",
       "target": "bin:lay-ibus-engine"
     },
     {

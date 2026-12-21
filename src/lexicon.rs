@@ -107,6 +107,16 @@ pub fn is_ru_live_protected_word(word: &str) -> bool {
     ru_live_protected_words().contains(&word.trim().to_lowercase())
 }
 
+/// Exact lowercase forms for lossless two-word boundary checks only.
+pub(crate) fn is_ru_boundary_tech_form(lower: &str) -> bool {
+    const DATA: &str = include_str!("../data/lexicon/ru_boundary_tech_forms.txt");
+    static FORMS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    FORMS
+        .get_or_init(|| data_lines(DATA).collect())
+        .binary_search(&lower)
+        .is_ok()
+}
+
 /// Immutable packaged inventory membership, not command role or use frequency.
 pub fn is_linux_command_name(word: &str) -> bool {
     linux_command_names().binary_search(&word).is_ok()

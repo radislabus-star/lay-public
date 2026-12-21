@@ -1,31 +1,29 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "14938376ee7dd187186ee745ee453095c0e66c49",
+  "base": "ad5ab385d43070ba7290186211a4ded57689eb74",
   "components": [
+    "correction",
     "tooling",
     "kde-common",
-    "kde-focus",
-    "gnome",
-    "kde-terminal",
-    "kde-chrome"
+    "gnome"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests.rs",
-    "scripts/check-lay-changed.sh",
-    "scripts/lay-diagnose.py",
-    "scripts/native_diagnostics/gnome.py",
-    "scripts/dev-check.py",
-    "scripts/lay_batch.py",
-    "scripts/lay_progress.py",
+    "src/hot_field.rs",
+    "src/phrase_lexicon.rs",
+    "src/typing_transition/verifier.rs",
+    "src/typing_transition/decision/hard_structural_veto.rs",
+    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
     "scripts/test-lanes/manifest.json",
     "scripts/test-lanes/known_failures.json",
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
-    "tech_debt/161-retain-observed-manual-suffix-across-layout-handoff.md",
-    "tech_debt/README.md",
-    "src/bin/lay_ibus_engine/hint_view.rs",
-    "src/bin/lay_ibus_engine/preedit.rs",
-    "src/bin/lay_ibus_engine/window_interaction/authority.rs"
+    "src/lexicon.rs",
+    "data/lexicon/ru_boundary_tech_forms.txt",
+    "data/lexicon/README.md",
+    "scripts/build-boundary-forms.py",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/protocol/keys.rs",
+    "src/bin/lay_ibus_engine/state.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-21-writer-blank-paragraph.json"
+  "decision": "docs/architecture/decisions/2026-12-21-adjacent-word-context.json"
 }

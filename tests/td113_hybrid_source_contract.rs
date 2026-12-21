@@ -27,6 +27,10 @@ fn without_whitespace(source: &str) -> String {
 
 fn sha256(path: &Path) -> String {
     let bytes = std::fs::read(path).expect("protected artifact bytes");
+    sha256_bytes(&bytes)
+}
+
+fn sha256_bytes(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -200,6 +204,47 @@ fn td113_runtime_authority_contains_no_fixture_or_source_id_shortcut() {
     assert!(!resolver.contains("resolve_text_correction("));
 }
 
+/// TD-292 substitutes one lexical predicate for boundary shifts only. Check
+/// the actual successor and the complete original byte stream independently.
+fn verifier_predecessor_sha(
+    path: &Path,
+    baseline: &serde_json::Value,
+    manifest_path: &Path,
+) -> String {
+    const DECISION: &str =
+        "docs/architecture/decisions/2026-12-21-td113-boundary-verifier-successor.json";
+    let root = Path::new(ROOT);
+    assert_eq!(
+        sha256(&root.join(DECISION)),
+        "6015c8766f70fcf0bf76e08fda827feb88fc04d9b1525121cd0a9e52396b2736"
+    );
+    let record: serde_json::Value =
+        serde_json::from_str(&read(DECISION)).expect("verifier successor record");
+    let source = &record["source_decision"];
+    assert_eq!(record["runtime_authority_changed"], false);
+    assert_eq!(
+        source["sha256"],
+        sha256(&root.join(source["path"].as_str().expect("source decision")))
+    );
+    let old = &record["predecessor"];
+    let new = &record["successor"];
+    assert_eq!(root.join(old["record"].as_str().unwrap()), manifest_path);
+    assert_eq!(old["record_sha256"], sha256(manifest_path));
+    assert_eq!(old["baseline_id"], baseline["id"]);
+    assert_eq!(old["sha256"], baseline["expect"]["sha256"]);
+    assert_eq!(old["mode"], baseline["expect"]["mode"]);
+    assert_eq!(new["mode"], old["mode"]);
+    assert_eq!(new["path"], old["path"]);
+    assert_eq!(root.join(new["path"].as_str().unwrap()), path);
+
+    let current = std::fs::read_to_string(path).expect("current verifier");
+    assert_eq!(new["sha256"], sha256_bytes(current.as_bytes()));
+    let call = new["call"].as_str().expect("boundary predicate");
+    assert_eq!(current.matches(call).count(), 1);
+    let original = current.replacen(call, old["call"].as_str().expect("original predicate"), 1);
+    sha256_bytes(original.as_bytes())
+}
+
 #[test]
 fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
     let manifest_path =
@@ -212,6 +257,7 @@ fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
         .as_array()
         .expect("baseline_checks array");
 
+    let mut verified_transition = false;
     for protected in manifest["preserved_artifacts"]
         .as_array()
         .expect("preserved_artifacts array")
@@ -970,7 +1016,14 @@ fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
         )
         .expect("octal protected mode");
 
-        assert_eq!(sha256(&path), expected_sha, "protected bytes: {path:?}");
+        let protected_sha = if baseline_id == "transition-verifier" {
+            assert!(!verified_transition, "duplicate transition verifier");
+            verified_transition = true;
+            verifier_predecessor_sha(&path, baseline, &manifest_path)
+        } else {
+            sha256(&path)
+        };
+        assert_eq!(protected_sha, expected_sha, "protected bytes: {path:?}");
         assert_eq!(
             std::fs::metadata(&path)
                 .expect("protected metadata")
@@ -981,6 +1034,7 @@ fn td113_unsuperseded_protected_artifacts_match_the_v4_preflight_baseline() {
             "protected mode: {path:?}"
         );
     }
+    assert!(verified_transition, "missing transition verifier");
 }
 
 #[test]

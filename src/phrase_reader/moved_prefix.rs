@@ -59,7 +59,9 @@ fn boundary_shift_proposal(text: &str) -> Option<BoundaryShiftProposal> {
     {
         return None;
     }
-    if crate::russian_lexicon::has_clean_russian_surface_certificate(&original_right) {
+    if crate::russian_lexicon::has_clean_russian_surface_certificate(&original_right)
+        || crate::lexicon::is_ru_boundary_tech_form(&original_right)
+    {
         return None;
     }
     let left_candidate_lower = left_candidate.to_lowercase();
@@ -147,6 +149,10 @@ mod tests {
     #[test]
     fn boundary_shift_uses_hot_field_snapshot_without_cold_dictionary_authority() {
         assert!(!has_exact_surface_center("мнабираю"));
+        for intact in ["одной учёткой", "новым аккаунтом", "хорошим аптаймом"]
+        {
+            assert_eq!(propose_moved_prefix_letter_pair(intact), None, "{intact}");
+        }
         assert!(has_form_center("допустим"));
         assert!(has_form_center("набираю"));
         assert_eq!(

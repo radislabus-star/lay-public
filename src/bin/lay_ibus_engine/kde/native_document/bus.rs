@@ -467,6 +467,19 @@ pub(super) async fn focused_document_identity(
     Ok(identity)
 }
 
+/// Reuse the bounded focused-object traversal on stock Plasma editors
+/// without Collection. Only pin the field, never read or write its text.
+pub(super) async fn focused_editor_pair_identity(
+    desktop: FocusedWindow,
+) -> NativeResult<NativeFieldIdentity> {
+    if !empty_layout::visible_editor(desktop.pid) {
+        return Err("unsupported_pair_editor");
+    }
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::EmptyLayout).await?;
+    state(&connection, &identity.owner, identity.field.as_str()).await?;
+    Ok(identity)
+}
+
 /// This observation can only withhold a completion. Do not fetch a document,
 /// follow a popup to another accessible or install a document binding.
 /// Only an eligible search combobox may request a notification. A generic

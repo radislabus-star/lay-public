@@ -100,7 +100,7 @@ impl LayIbusEngine {
 
     // Called only during the existing manual bridge request. Do not bind a
     // native editor, issue an edit, or turn a missing callback into a receipt.
-    pub(super) async fn observe_writer_separator(&mut self) {
+    pub(super) async fn observe_writer_separator(&mut self) -> bool {
         let context = &self.client_context;
         if !self.committed_tail.buffer.ends_with(' ')
             || !context.surrounding_text_callback_observed
@@ -119,21 +119,30 @@ impl LayIbusEngine {
             || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("x11")
             || std::env::var_os("XRDP_SESSION").is_none_or(|id| id.is_empty())
         {
-            return;
+            return true;
         }
         let Some(ibus) = context.surrounding_text_snapshot.as_ref() else {
-            return;
+            return true;
         };
         if !missing_separator(ibus, &self.committed_tail.buffer) {
-            return;
+            return true;
         }
         let Some(token) = self.live_context_token() else {
-            return;
+            return true;
         };
         let deadline = Instant::now() + OBSERVATION_BUDGET;
         let Some(start) = writer_window(deadline) else {
-            return;
+            return true;
         };
+        // A Writer accessibility paragraph can include a space which
+        // GtkIMContext still omits. A relative two-word delete would then
+        // erase a neighbour. Await a complete IBus observation instead.
+        if self.writer_pair_needs_separator() {
+            crate::trace::record(
+                r#"{"kind":"ibus_native_document","stage":"writer_separator","status":"pair_needs_ibus"}"#,
+            );
+            return false;
+        }
         let observed = bounded(deadline, async {
             let actual = bus::read_writer_paragraph(start.clone()).await?;
             let current = writer_window(deadline).ok_or("native_no_desktop")?;
@@ -155,12 +164,40 @@ impl LayIbusEngine {
         if let Ok(actual) = observed {
             self.publish_writer_observation(&token, deadline, actual);
         }
+        true
+    }
+
+    fn writer_pair_needs_separator(&self) -> bool {
+        self.shared.lock().map_or(true, |s| {
+            s.pending_auto_undo.as_ref().is_some_and(|r| {
+                r.boundary_forward_action.is_some() && r.visible_tail == self.committed_tail.buffer
+            })
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writer_separator_cannot_stand_in_for_the_two_word_deletion_point() {
+        if !crate::space_boundary_pair_tests::isolated_case(std::thread::current().name().unwrap())
+        {
+            return;
+        }
+        let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+        let (mut e, _binding) = super::super::tests::observed_native_engine_with_completeness(
+            crate::context_admission::WordCompleteness::KnownStart,
+        );
+        e.client_context.native_document_binding = None;
+        e.committed_tail.buffer = format!("они {}", forward.to_text());
+        assert!(!e.writer_pair_needs_separator());
+        e.remember_pending_ime_boundary_undo(forward);
+        assert!(e.writer_pair_needs_separator());
+        e.clear_pending_ime_auto_undo("test");
+        assert!(!e.writer_pair_needs_separator());
+    }
 
     #[test]
     fn writer_separator_pending_input_keeps_the_old_snapshot_and_revision() {

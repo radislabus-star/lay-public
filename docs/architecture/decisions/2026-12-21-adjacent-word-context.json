@@ -1,0 +1,61 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "ad5ab385d43070ba7290186211a4ded57689eb74",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/hot_field.rs",
+    "src/phrase_reader/moved_prefix.rs",
+    "src/phrase_lexicon.rs",
+    "src/typing_transition/verifier.rs",
+    "src/typing_transition/decision/hard_structural_veto.rs",
+    "tests/space_boundary_shift_mechanism.rs",
+    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/preparation.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/pair.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "tests/manual/window_checklist.md",
+    "docs/development/td121-core-experiments.md",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "src/generated/architecture_graph_receipt.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-21-adjacent-word-context.json",
+    "src/lexicon.rs",
+    "data/lexicon/ru_boundary_tech_forms.txt",
+    "data/lexicon/README.md",
+    "scripts/build-boundary-forms.py",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/protocol/keys.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/writer.rs"
+  ],
+  "reason": "TD-292 and TD-186, authorized separately on 21 December to correct early Space and obtain adjacent word context anywhere in the current line across clients. The selected lossless candidate can lose independent lexical confirmation. A legacy field without surrounding text can lack a pair witness at the first key of the right word.",
+  "decision": "Keep ordinary input, gesture, composer, output and final SafetyGate unchanged. Compare existing independent lexical evidence for each target and preserve attested input. Qualify an adjacent pair only at the caret, in one field on one line. Keep observation separate from permission. Use only a current proven document or already owned contiguous input at an observed boundary. Never treat a missing capability, a mirror or an unrelated prefix as permission. Do not write through accessibility. No separate platform authority. The frozen package has zero readings for both orthographies of the reported noun. Use only a reproducible snapshot of exact inflections from complete technical noun paradigms, inside the existing boundary lexical predicate after a successful provider lookup. An unknown provider never counts. Preserve confirmed source forms. No model or general spelling changes.",
+  "alternatives": [
+    "Do not substitute a phase score for an attested surface or use example literals.",
+    "Do not synthesize IBus flags, edit from a previous field, or promote a bare terminal mirror."
+  ],
+  "verification": "Verify lexical targets and intact controls, denial on selection, caret movement, focus change, unknown source, cross-line and unobserved text. Exercise the existing Space pair, undo, active-word and affected desktop checks on the Mini only. Discard experimental changes independently if a required class regresses.",
+  "not_tested": "This preflight does not certify the installed session, every client, or publication.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/pair-context-20261221-05Tix8zx"
+  }
+}

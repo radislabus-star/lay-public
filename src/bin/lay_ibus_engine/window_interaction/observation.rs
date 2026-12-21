@@ -166,6 +166,8 @@ impl NativeMutationResetEvidence {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ManagedWordStartWitness {
     pub(crate) identity: u64,
+    // Transport identity only. This witness cannot confer an IBus capability.
+    pub(crate) native_pair_field: Option<Box<super::NativeFieldIdentity>>,
     focus_receipt: Option<String>,
     focus_serial: u64,
     runtime_owner_lease_identity: u64,
@@ -199,6 +201,19 @@ struct OwnedPreeditErasureEcho {
 }
 
 impl ManagedWordStartWitness {
+    /// Only the two neighbors at the insertion point matter. Text on other
+    /// lines or after the insertion point is never part of the edit range.
+    fn adjacent_to(&self, left: &str, separator: char) -> bool {
+        let prefix = self.snapshot_prefix.as_str();
+        (prefix.ends_with(separator) || self.native_pair_field.is_some())
+            && LayIbusEngine::word_before_pair_separator(prefix) == Some(left)
+            && self
+                .snapshot_suffix
+                .chars()
+                .next()
+                .is_none_or(crate::preedit::is_observed_word_boundary)
+    }
+
     pub(crate) fn anchored_token_chars(&self) -> u64 {
         self.anchored_token_chars
     }
@@ -1397,6 +1412,18 @@ impl LayIbusEngine {
         witness
     }
 
+    /// A separator must be immediately preceded by the complete word.
+    /// Brackets enclosing the pair stay outside the replacement. Do not
+    /// trim a line break, a repeated space, a hyphen or a partial token.
+    pub(crate) fn word_before_pair_separator(before: &str) -> Option<&str> {
+        let prefix = before.strip_suffix([' ', '\u{a0}'])?;
+        let (_, token) = lay::word_reader::split_last_ws_token(prefix)?;
+        let word = token.trim_start_matches(|c| {
+            matches!(c, '(' | '[' | '{' | '"') && crate::preedit::is_observed_word_boundary(c)
+        });
+        lay::word_reader::is_cyrillic_letters_only(word).then_some(word)
+    }
+
     pub(crate) fn capture_space_boundary_pair_scope(
         &self,
     ) -> Option<crate::engine::SpaceBoundaryPairScope> {
@@ -1409,10 +1436,8 @@ impl LayIbusEngine {
         // belong to this mechanism; no newline/punctuation/multi-space scope.
         let (prefix, right) = tail.rsplit_once([' ', '\u{a0}'])?;
         let separator = tail[prefix.len()..].chars().next()?;
-        let left = prefix.rsplit(char::is_whitespace).next()?;
-        if !lay::word_reader::is_cyrillic_letters_only(left)
-            || !lay::word_reader::is_cyrillic_letters_only(right)
-        {
+        let left = Self::word_before_pair_separator(tail.strip_suffix(right)?)?;
+        if !lay::word_reader::is_cyrillic_letters_only(right) {
             return None;
         }
         let pair = format!("{left}{separator}{right}");
@@ -1448,26 +1473,13 @@ impl LayIbusEngine {
             }
         } else if self.composition.legacy_word_preedit_active {
             let witness = self.composition.legacy_preedit_start_boundary.as_ref()?;
-            if !self.owned_preedit_start_boundary_matches(witness)
+            if !self.pair_preedit_start_matches(witness)
                 || self.composition.buffer != right
                 || self.composition.cursor != right.chars().count()
             {
                 return None;
             }
-            let before_left = witness
-                .snapshot_prefix
-                .strip_suffix(&format!("{left}{separator}"))?;
-            if (!before_left.is_empty()
-                && !before_left
-                    .chars()
-                    .last()
-                    .is_some_and(crate::preedit::is_observed_word_boundary))
-                || !witness
-                    .snapshot_suffix
-                    .chars()
-                    .next()
-                    .is_none_or(crate::preedit::is_observed_word_boundary)
-            {
+            if !witness.adjacent_to(left, separator) {
                 return None;
             }
             SpaceBoundaryPairProvenance::OwnedPreedit {
@@ -1512,19 +1524,7 @@ impl LayIbusEngine {
             } else {
                 self.managed_word_start_is_current().then_some(())?;
                 let witness = self.client_context.managed_word_start.as_ref()?;
-                let client_prefix = pair.strip_suffix(right)?;
-                let before_left = witness.snapshot_prefix.strip_suffix(client_prefix)?;
-                if (!before_left.is_empty()
-                    && !before_left
-                        .chars()
-                        .last()
-                        .is_some_and(crate::preedit::is_observed_word_boundary))
-                    || !witness
-                        .snapshot_suffix
-                        .chars()
-                        .next()
-                        .is_none_or(crate::preedit::is_observed_word_boundary)
-                {
+                if !witness.adjacent_to(left, separator) {
                     return None;
                 }
                 witness
@@ -1651,11 +1651,23 @@ impl LayIbusEngine {
     }
 
     fn owned_preedit_start_boundary_matches(&self, witness: &ManagedWordStartWitness) -> bool {
+        witness.native_pair_field.is_none()
+            && self.client_context.surrounding_text_supported
+            && self.preedit_start_lineage_matches(witness)
+    }
+
+    fn pair_preedit_start_matches(&self, witness: &ManagedWordStartWitness) -> bool {
+        if witness.native_pair_field.is_none() {
+            return self.owned_preedit_start_boundary_matches(witness);
+        }
+        self.native_pair_observation_eligible() && self.preedit_start_lineage_matches(witness)
+    }
+
+    fn preedit_start_lineage_matches(&self, witness: &ManagedWordStartWitness) -> bool {
         let word = &self.composition.buffer;
         let chars = word.chars().count() as u64;
         self.client_context.managed_input
             && self.composition.word_input_mode == Some(WordInputMode::ManagedCommit)
-            && self.client_context.surrounding_text_supported
             && self.composition.legacy_word_preedit_active
             && chars > 0
             && witness.anchored_token_chars == 0
@@ -1793,9 +1805,29 @@ impl LayIbusEngine {
         observed_tail: &str,
         start_tail_epoch: u64,
     ) -> Option<ManagedWordStartWitness> {
-        if !self.client_context.managed_input
+        if !self.client_context.surrounding_text_supported
             || (require_exact_refresh && !self.client_context.exact_surrounding_refresh_available)
-            || !self.client_context.surrounding_text_supported
+        {
+            return None;
+        }
+        self.word_start_at_observed_caret(
+            self.client_context.surrounding_text_snapshot.as_ref()?,
+            token,
+            observed_tail,
+            start_tail_epoch,
+            None,
+        )
+    }
+
+    pub(super) fn word_start_at_observed_caret(
+        &self,
+        snapshot: &SurroundingTextSnapshot,
+        token: &str,
+        observed_tail: &str,
+        start_tail_epoch: u64,
+        native_pair_field: Option<Box<super::NativeFieldIdentity>>,
+    ) -> Option<ManagedWordStartWitness> {
+        if !self.client_context.managed_input
             || self.context_handoff_sealed
             || self.atomic.active
             || !self.composition.buffer.is_empty()
@@ -1803,7 +1835,6 @@ impl LayIbusEngine {
         {
             return None;
         }
-        let snapshot = self.client_context.surrounding_text_snapshot.as_ref()?;
         let text_chars = snapshot.text.chars().collect::<Vec<_>>();
         let cursor = snapshot.cursor_pos as usize;
         if snapshot.has_selection() || cursor > text_chars.len() {
@@ -1825,16 +1856,23 @@ impl LayIbusEngine {
             || !right_is_boundary
             || (token_chars > 0
                 && self.composition.word_input_mode != Some(WordInputMode::ManagedCommit))
-            || snapshot
+            || !snapshot
                 .suffix_before_cursor(retained_tail_chars)
-                .as_deref()
-                != Some(observed_tail)
+                .is_some_and(|actual| {
+                    actual == observed_tail
+                        || (native_pair_field.is_some()
+                            && token.is_empty()
+                            && actual.strip_suffix([' ', '\u{a0}']).is_some_and(|prefix| {
+                                observed_tail.strip_suffix([' ', '\u{a0}']) == Some(prefix)
+                            }))
+                })
         {
             return None;
         }
         let start_committed_tail = observed_tail.strip_suffix(token)?;
         Some(ManagedWordStartWitness {
             identity: crate::engine::next_input_identity(),
+            native_pair_field,
             focus_receipt: self.client_context.focus_receipt.clone(),
             focus_serial: self.client_context.focus_serial,
             runtime_owner_lease_identity: self.client_context.runtime_owner_lease_identity,
@@ -1851,6 +1889,7 @@ impl LayIbusEngine {
             reset_echo_epoch: None,
             owned_erasure_echo: None,
             closed_word_predecessor: (token_chars == 0
+                && self.client_context.surrounding_text_supported
                 && self.context_reset_rereceipt_exact_manual_handoff_allowed()
                 && self.committed_tail.buffer.ends_with(char::is_whitespace))
             .then(|| self.capture_owned_context_reset_rereceipt_candidate())
@@ -6339,6 +6378,10 @@ impl SurroundingTextSnapshot {
     pub(crate) fn has_selection(&self) -> bool {
         self.cursor_pos != self.anchor_pos
     }
+
+    pub(crate) fn unselected_end(&self) -> bool {
+        !self.has_selection() && self.cursor_pos as usize == self.text.chars().count()
+    }
 }
 
 /// Metadata of the existing successful managed CommitText, never a client
@@ -6666,12 +6709,13 @@ impl WindowInteraction {
                 None,
             );
         }
-        if callback.is_some()
-            && is_key_press(state)
-            && !is_shift_key(keyval)
-            && !Self::refresh_native_document(engine, output).await?
-        {
-            return Ok(false);
+        if callback.is_some() && is_key_press(state) && !is_shift_key(keyval) {
+            // A new physical key must never complete an older pending
+            // Space operation during the document read for this key.
+            engine.retire_native_pair_transport();
+            if !Self::refresh_native_document(engine, output).await? {
+                return Ok(false);
+            }
         }
         // Keep transport eligibility only on this callback's stack: whitespace
         // clears word_input_mode, so post-effect mode cannot identify its route.

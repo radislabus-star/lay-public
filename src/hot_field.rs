@@ -286,6 +286,27 @@ impl HotBoundaryShiftReadout {
 #[derive(Debug, Default)]
 pub struct HotFieldSnapshot;
 
+/// An omitted diaeresis may be checked against the same warm morphology
+/// package. Never apply this to another letter, change the surface or
+/// enumerate combinations. Bound the work on long unknown input.
+fn attested_dotted_form(lower: &str) -> bool {
+    if lower.contains('ё') || !lower.contains('е') || lower.len() > 64 {
+        return false;
+    }
+    let mut dotted = lower.to_owned();
+    for (offset, _) in lower.match_indices('е').take(3) {
+        let range = offset..offset + 'е'.len_utf8();
+        dotted.replace_range(range.clone(), "ё");
+        if crate::nanda_wave::l2_field::cached_morphology_slot_identities_for_surface(&dotted, 32)
+            .is_some_and(|slots| !slots.is_empty())
+        {
+            return true;
+        }
+        dotted.replace_range(range, "е");
+    }
+    false
+}
+
 impl HotFieldSnapshot {
     pub const fn current() -> Self {
         Self
@@ -351,8 +372,14 @@ impl HotFieldSnapshot {
         if self.word_readout(&lower).has_structural_center() {
             return true;
         }
+        // Consult packaged exact forms only on a completed provider read.
+        // Cold, failed and overflowed reads still carry no new authority.
         if crate::nanda_wave::l2_field::cached_morphology_slot_identities_for_surface(&lower, 32)
-            .is_some_and(|readings| !readings.is_empty())
+            .is_some_and(|readings| {
+                !readings.is_empty()
+                    || crate::lexicon::is_ru_boundary_tech_form(&lower)
+                    || attested_dotted_form(&lower)
+            })
         {
             return true;
         }
@@ -473,6 +500,7 @@ mod tests {
                 .is_none()
         );
         assert!(!field.boundary_observed_form_is_unknown("ыбыть"));
+        assert!(!field.boundary_form_is_attested("учёткой"));
         assert_eq!(
             crate::nanda_wave::l2_field::cached_surface_has_imported_binding("набираю"),
             None
@@ -507,6 +535,14 @@ mod tests {
         set_process_policy(HotFieldPolicy::ime());
         assert!(!field.boundary_form_is_attested(word));
         assert!(field.boundary_observed_form_is_unknown(word));
+        for surface in ["учёткой", "учеткой", "аккаунтом", "аптаймом"]
+        {
+            assert!(field.boundary_form_is_attested(surface), "{surface}");
+            assert!(!field.boundary_observed_form_is_unknown(surface));
+        }
+        for damaged in ["йучёткой", "учёткйо", "однойу"] {
+            assert!(!field.boundary_form_is_attested(damaged), "{damaged}");
+        }
     }
 
     #[test]

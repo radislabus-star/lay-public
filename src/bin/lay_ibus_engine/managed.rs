@@ -7,8 +7,8 @@ use super::engine::{
     LayIbusEngine, SurroundingTextSnapshot, WordInputMode, IBUS_INPUT_PURPOSE_TERMINAL,
 };
 use super::protocol::{
-    has_command_modifier, has_only_control_modifier, KEY_BACKSPACE, KEY_DOWN, KEY_ENTER,
-    KEY_KP_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
+    has_command_modifier, has_only_control_modifier, KEY_BACKSPACE, KEY_DOWN, KEY_END, KEY_ENTER,
+    KEY_HOME, KEY_KP_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
 };
 
 impl SurroundingTextSnapshot {
@@ -81,13 +81,37 @@ impl LayIbusEngine {
         } else {
             ActiveCompositionCommit::with_space()
         };
-        self.commit_active_composition(emitter, request).await?;
+        // A preedit without IBus surrounding text may have a separate, proven
+        // native field. Bind notifications before sending its ordinary Space.
+        let native_pair = self
+            .composition
+            .legacy_preedit_start_boundary
+            .as_ref()
+            .is_some_and(|witness| witness.native_pair_field.is_some());
+        if native_pair && !self.bind_native_preedit_pair(emitter, &pending).await {
+            return Ok(false);
+        }
+        if let Err(error) = self.commit_active_composition(emitter, request).await {
+            if native_pair {
+                self.client_context.native_document_binding = None;
+            }
+            return Err(error);
+        }
         self.retire_legacy_word_preedit_ownership_if_empty();
         pending.frame.tail_epoch = self.committed_tail.epoch;
         pending.frame.committed_tail = self.committed_tail.buffer.clone();
         pending.frame.active_composition = false;
+        if native_pair {
+            self.arm_owned_preedit_space_visible_postcondition(
+                Instant::now(),
+                pending.after_commit.clone(),
+            );
+        }
         if let Some(receipt) = self.committed_tail.pending_visible_postcondition.as_mut() {
             receipt.space_boundary_commit = Some(pending);
+        }
+        if native_pair {
+            return Ok(true);
         }
         // One read-only request within the same receipt; no retry or new timer.
         emitter
@@ -97,14 +121,7 @@ impl LayIbusEngine {
         Ok(true)
     }
 
-    pub(super) async fn process_pressed_key(
-        &mut self,
-        emitter: &mut EngineOutput<'_, '_>,
-        keyval: u32,
-        keycode: u32,
-        state: u32,
-    ) -> fdo::Result<bool> {
-        let pressed_started = Instant::now();
+    pub(crate) fn cancel_space_boundary_continuation(&mut self) {
         if let Some(pending) = self.committed_tail.pending_visible_postcondition.as_mut() {
             if let Some(continuation) = pending.space_boundary_commit.take() {
                 if let super::engine::PendingSpaceBoundarySelection::Computing {
@@ -115,6 +132,17 @@ impl LayIbusEngine {
                 }
             }
         }
+    }
+
+    pub(super) async fn process_pressed_key(
+        &mut self,
+        emitter: &mut EngineOutput<'_, '_>,
+        keyval: u32,
+        keycode: u32,
+        state: u32,
+    ) -> fdo::Result<bool> {
+        let pressed_started = Instant::now();
+        self.cancel_space_boundary_continuation();
         if self.composition.pending_passthrough_preedit_clear {
             self.clear_preedit(emitter).await?;
             self.composition.pending_passthrough_preedit_clear = false;
@@ -497,10 +525,14 @@ impl LayIbusEngine {
         }
         let Some(ch) = self.physical_char(keyval, keycode) else {
             self.revoke_managed_word_start_before_client_key();
+            let leaves_tail = matches!(keyval, KEY_HOME | KEY_END);
             if !self.composition.buffer.is_empty() {
                 self.commit_active_composition(emitter, ActiveCompositionCommit::plain())
                     .await?;
                 self.retire_legacy_word_preedit_ownership_if_empty();
+                if leaves_tail {
+                    self.close_committed_tail_field();
+                }
                 self.trace_key("non_printable_commit", keyval, keycode, false, None);
                 return Ok(false);
             }
@@ -509,6 +541,9 @@ impl LayIbusEngine {
                 self.committed_tail.buffer.clear();
                 self.composition.preedit_fast.reset();
                 self.publish_tail_handoff();
+            }
+            if leaves_tail {
+                self.close_committed_tail_field();
             }
             self.trace_key("non_printable", keyval, keycode, false, None);
             return Ok(false);
@@ -576,6 +611,13 @@ impl LayIbusEngine {
                         && self.kde_cursor_joins_word().await;
                 self.composition.legacy_preedit_start_boundary =
                     self.capture_legacy_preedit_start_boundary();
+                if self.composition.legacy_preedit_start_boundary.is_none()
+                    && !self.composition.legacy_preedit_joins_word
+                    && lay::keyboard::is_cyrillic_letter(ch)
+                {
+                    self.composition.legacy_preedit_start_boundary =
+                        self.observe_native_preedit_pair_start().await;
+                }
                 // This word has not entered the widget. Retire any projected
                 // committed-word witness from an earlier boundary.
                 self.client_context.managed_word_start = None;

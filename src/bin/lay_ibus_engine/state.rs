@@ -1176,7 +1176,7 @@ fn surrounding_snapshot_match_for_suffix(
     }
 }
 
-fn surrounding_replacement_final_snapshot(
+pub(super) fn surrounding_replacement_final_snapshot(
     snapshot: Option<&SurroundingTextSnapshot>,
     backspaces: u32,
     insert: &str,

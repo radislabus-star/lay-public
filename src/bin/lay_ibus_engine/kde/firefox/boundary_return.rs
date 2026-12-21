@@ -3,10 +3,35 @@
 //! in the existing undo slot. Never reconstruct a pair from observed text.
 use crate::{
     context_admission::AdmissionToken,
-    engine::{LayIbusEngine, PendingVisiblePostcondition, SystemOutcomeKind},
+    engine::{
+        LayIbusEngine, PendingVisiblePostcondition, SurroundingTextSnapshot, SystemOutcomeKind,
+    },
     protocol::PendingImeAutoUndo,
 };
 use lay::{desktop::LayoutBackend, text_edit::VisibleTailSource};
+
+impl SurroundingTextSnapshot {
+    // A verified edit can start after earlier text that Lay never owned.
+    // Compare both outside ranges while keeping them outside the edit.
+    pub(crate) fn pair_neighbors(&self, tail: &str) -> Option<(&str, &str)> {
+        if self.has_selection() {
+            return None;
+        }
+        let cursor = self.cursor_pos as usize;
+        let pos = match self.text.char_indices().nth(cursor) {
+            Some((n, _)) => n,
+            None if cursor == self.text.chars().count() => self.text.len(),
+            None => return None,
+        };
+        let (before, after) = self.text.split_at(pos);
+        let prior = before.strip_suffix(tail)?;
+        prior
+            .chars()
+            .next_back()
+            .is_none_or(crate::preedit::is_observed_word_boundary)
+            .then_some((prior, after))
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct PairReceipt {
@@ -62,11 +87,9 @@ impl PairReceipt {
             || !matches!(feedback.kind, SystemOutcomeKind::Correction)
             || original.strip_suffix(' ') != Some(&feedback.original)
             || feedback.replacement != replacement
-            || expected.has_selection()
-            || expected.text != pending.expected_suffix
-            || expected.text != engine.committed_tail.buffer
-            || !expected.text.ends_with(replacement)
-            || expected.cursor_pos as usize != expected.text.chars().count()
+            || expected.pair_neighbors(&pending.expected_suffix).is_none()
+            || pending.expected_suffix != engine.committed_tail.buffer
+            || !pending.expected_suffix.ends_with(replacement)
         {
             return None;
         }
@@ -144,7 +167,12 @@ impl LayIbusEngine {
             .as_mut()
             .filter(|r| r.boundary_forward_action.is_some())
         {
-            if !self.observe_manual_pair_result(record, pending.dispatched_epoch, exact) {
+            if !self.observe_manual_pair_result(
+                record,
+                pending.dispatched_epoch,
+                exact,
+                pending.expected_external_snapshot.as_ref(),
+            ) {
                 // Preserve the pending dispatch barrier in shift.rs while
                 // permanently retiring its right to repeat the pair.
                 record.kde_pair = None;
@@ -182,23 +210,35 @@ impl LayIbusEngine {
             || proof.epoch != pending.dispatched_epoch
             || pending.expected_suffix != undo.visible_tail
             || snapshot.has_selection()
-            || snapshot.cursor_pos as usize != snapshot.text.chars().count()
         {
             return;
         }
+        let Some(rest) = pending
+            .expected_external_snapshot
+            .as_ref()
+            .and_then(|s| s.pair_neighbors(&undo.visible_tail))
+        else {
+            return;
+        };
         proof.phase = match proof.phase {
-            Phase::Reset if snapshot.text.is_empty() => Phase::Cleared,
+            Phase::Reset
+                if (rest == ("", "") || undo.visible_tail == undo.replacement)
+                    && snapshot.pair_neighbors("") == Some(rest) =>
+            {
+                Phase::Cleared
+            }
             Phase::Reset
                 if proof.firefox_prefix
-                    && undo.visible_tail.strip_suffix(&undo.replacement)
-                        == Some(snapshot.text.as_str()) =>
+                    && undo
+                        .visible_tail
+                        .strip_suffix(&undo.replacement)
+                        .and_then(|p| snapshot.pair_neighbors(p))
+                        == Some(rest) =>
             {
                 Phase::Cleared
             }
             Phase::Reset | Phase::Cleared
-                if exact
-                    && snapshot.text == undo.visible_tail
-                    && pending.expected_external_snapshot.as_ref() == Some(snapshot) =>
+                if exact && pending.expected_external_snapshot.as_ref() == Some(snapshot) =>
             {
                 Phase::Observed(self.client_context.surrounding_observation_revision)
             }
@@ -237,7 +277,18 @@ impl LayIbusEngine {
         record: &mut PendingImeAutoUndo,
         epoch: u64,
         exact: bool,
+        expected: Option<&SurroundingTextSnapshot>,
     ) -> bool {
+        if let Some(receipt) = record.kde_repeat.as_ref() {
+            if let super::FieldSource::NativePair(field) = &receipt.source {
+                return exact
+                    && receipt.epoch == epoch
+                    && receipt.revision.checked_add(1)
+                        == Some(self.client_context.surrounding_observation_revision)
+                    && self.committed_tail.buffer == record.visible_tail
+                    && receipt.matches_native_pair(self, field);
+            }
+        }
         let (Some(proof), Some(receipt), Some(token), Some(snapshot)) = (
             record.kde_pair.as_mut(),
             record.kde_repeat.as_mut(),
@@ -257,17 +308,25 @@ impl LayIbusEngine {
                 != Some(self.client_context.surrounding_observation_revision)
             || origin.layout != self.layout_gesture.layout_generation
             || snapshot.has_selection()
-            || snapshot.cursor_pos as usize != snapshot.text.chars().count()
         {
             return false;
         }
-        if exact && snapshot.text == record.visible_tail {
+        let Some(rest) = expected.and_then(|s| s.pair_neighbors(&record.visible_tail)) else {
+            return false;
+        };
+        if exact && expected == Some(snapshot) {
             origin.token = token;
             record.kde_pair = None;
             return true;
         }
-        if proof.phase == Phase::Reset
-            && record.visible_tail.strip_suffix(&record.replacement) == Some(snapshot.text.as_str())
+        // A pinned editor may publish the exact deletion before the
+        // insertion without a Firefox Reset. Never accept a second gap.
+        if (proof.phase == Phase::Reset || (proof.phase == Phase::Dispatched && origin.editor))
+            && record
+                .visible_tail
+                .strip_suffix(&record.replacement)
+                .and_then(|p| snapshot.pair_neighbors(p))
+                == Some(rest)
         {
             proof.phase = Phase::Cleared;
             return true;
@@ -322,11 +381,7 @@ impl LayIbusEngine {
         self.client_context
             .surrounding_text_snapshot
             .as_ref()
-            .is_some_and(|s| {
-                !s.has_selection()
-                    && s.text == record.visible_tail
-                    && s.cursor_pos as usize == s.text.chars().count()
-            })
+            .is_some_and(|s| s.pair_neighbors(&record.visible_tail).is_some())
     }
 
     // The ordinary inverse always uses plan_recorded_boundary_inverse.
@@ -342,11 +397,6 @@ impl LayIbusEngine {
         {
             return None;
         }
-        let forward = record.boundary_forward_action.as_ref()?;
-        if forward.recorded_boundary_source()? == record.replacement {
-            forward.clone().with_committed_boundary_space()
-        } else {
-            lay::text_edit::plan_recorded_boundary_inverse(forward)
-        }
+        Self::recorded_pair_repeat_action(record)
     }
 }

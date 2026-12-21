@@ -185,6 +185,7 @@ pub(crate) struct FieldReceipt {
 #[derive(Clone, Debug)]
 enum FieldSource {
     Terminal(TerminalField),
+    NativePair(Box<crate::window_interaction::NativeFieldIdentity>),
     Xim(Box<crate::window_interaction::XimSpellingReturn>),
     Surrounding(Option<Box<FirefoxReturn>>),
     // A transfer can carry this identity, never an editable snapshot.
@@ -211,6 +212,7 @@ pub(crate) struct FirefoxReturn {
     pub(crate) token: crate::context_admission::AdmissionToken,
     pub(crate) layout: u64,
     pub(crate) field: crate::window_interaction::NativeFieldIdentity,
+    pub(crate) editor: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -304,6 +306,9 @@ impl FieldReceipt {
             FieldSource::Terminal(field) => {
                 self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
+            FieldSource::NativePair(field) => {
+                self.revision == revision && self.matches_native_pair(engine, field)
+            }
             FieldSource::Xim(pin) => self.revision == revision && pin.current(engine),
             FieldSource::Surrounding(_) => {
                 self.revision == revision
@@ -317,9 +322,50 @@ impl FieldReceipt {
             }
         }
     }
+
+    fn matches_native_pair(
+        &self,
+        engine: &LayIbusEngine,
+        field: &crate::window_interaction::NativeFieldIdentity,
+    ) -> bool {
+        self.same_field(engine)
+            && engine.confirmed_native_pair()
+            && engine
+                .client_context
+                .native_document_binding
+                .as_ref()
+                .is_some_and(|b| b.identity().continues_from(field))
+    }
 }
 
 impl LayIbusEngine {
+    /// Only a recorded two-word operation may be repeated. The live
+    /// transport witnesses the same field, never an inferred replacement.
+    pub(crate) fn confirmed_pair_repeat_action(
+        &self,
+        record: &PendingImeAutoUndo,
+    ) -> Option<lay::text_edit::EditAction> {
+        let receipt = record.kde_repeat.as_ref()?;
+        if !matches!(
+            receipt.source,
+            FieldSource::Terminal(_) | FieldSource::NativePair(_)
+        ) {
+            return self.firefox_pair_repeat_action(record);
+        }
+        if !receipt.is_current(self)
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || self.committed_tail.buffer != record.visible_tail
+            || !record.visible_tail.ends_with(&record.replacement)
+            || self.context_handoff_sealed
+            || !self.composition.buffer.is_empty()
+            || self.exact_replay_quarantine_active()
+            || self.exact_replay_tail_change_quarantined
+        {
+            return None;
+        }
+        Self::recorded_pair_repeat_action(record)
+    }
+
     // A completed composition may have no sender-side field snapshot.
     // A known receiver can pin the already recorded projection only after
     // stock IBus has reported its entire result. Never recreate a lost
@@ -653,12 +699,13 @@ impl LayIbusEngine {
         }
         let pin = read(self, record).map_err(|_| changed())?;
         if !admission.revalidate_bridge(token)
+            || (record.kde_repeat.is_some() && pin.is_none())
             || pin.as_ref().is_some_and(|p| {
                 &p.token != token
                     || p.layout != self.layout_gesture.layout_generation
                     || record.kde_repeat.as_ref().is_some_and(|r| {
                         r.firefox_origin_at_current_revision(self)
-                            .is_none_or(|old| old.field != p.field)
+                            .is_none_or(|old| old.field != p.field || old.editor != p.editor)
                     })
             })
         {
@@ -722,7 +769,8 @@ impl LayIbusEngine {
                         })
                         .is_some()
                 });
-        if pair && !self.stock_pair_client() {
+        let native_pair = pair && self.has_native_pair_transport();
+        if pair && !self.stock_pair_client() && !native_pair && !self.uses_native_terminal_input() {
             return;
         }
         let expected_words = if pair { 2 } else { 1 };
@@ -789,11 +837,37 @@ impl LayIbusEngine {
             return;
         };
         if dispatch.expected_external_snapshot.is_none()
-            || (dispatch.native_document.is_some() && !closed)
+            || (dispatch.native_document.is_some() && !closed && !native_pair)
         {
             return;
         }
-        if pair {
+        if native_pair {
+            let Some(binding) = dispatch
+                .native_document
+                .as_ref()
+                .filter(|b| b.is_preedit_pair())
+            else {
+                return;
+            };
+            let Some(prefix) = record.visible_tail.strip_suffix(&record.original) else {
+                return;
+            };
+            if dispatch.space_boundary_commit.is_some()
+                || dispatch.expected_suffix.strip_suffix(&record.replacement) != Some(prefix)
+                || record.kde_repeat.as_ref().is_some_and(|receipt| {
+                    !matches!(&receipt.source, FieldSource::NativePair(previous)
+                        if binding.identity().continues_from(previous))
+                })
+                || (!manual_feedback
+                    && !dispatch.feedback.as_ref().is_some_and(|feedback| {
+                        feedback.original == record.original
+                            && feedback.replacement == record.replacement
+                    }))
+            {
+                return;
+            }
+            dispatch.feedback = None;
+        } else if pair {
             let Some(prefix) = record.visible_tail.strip_suffix(&record.original) else {
                 return;
             };
@@ -808,11 +882,7 @@ impl LayIbusEngine {
                 || dispatch
                     .expected_external_snapshot
                     .as_ref()
-                    .is_none_or(|s| {
-                        s.text != dispatch.expected_suffix
-                            || s.has_selection()
-                            || s.cursor_pos as usize != s.text.chars().count()
-                    })
+                    .is_none_or(|s| s.pair_neighbors(&dispatch.expected_suffix).is_none())
                 || dispatch.space_boundary_commit.is_some()
                 || dispatch.expected_suffix.strip_suffix(&record.replacement) != Some(prefix)
                 || (!manual_feedback
@@ -833,6 +903,9 @@ impl LayIbusEngine {
             epoch: dispatch.dispatched_epoch,
             revision: self.client_context.surrounding_observation_revision,
             source: match dispatch.native_document.as_ref() {
+                Some(binding) if native_pair => {
+                    FieldSource::NativePair(Box::new(binding.identity().clone()))
+                }
                 Some(binding) => FieldSource::Chrome {
                     identity: Box::new(binding.identity().clone()),
                     choice,
@@ -960,6 +1033,33 @@ mod tests {
         assert_eq!(out.committed_texts, [expected]);
         assert!(out.surrounding_deletes.is_empty());
         assert_eq!(engine.committed_tail.buffer, format!("MID {after}"));
+    }
+
+    #[test]
+    fn terminal_pair_repeats_the_entire_recorded_change_only_in_its_field() {
+        let name = "kde::correction_return::tests::terminal_pair_repeats_the_entire_recorded_change_only_in_its_field";
+        if !crate::space_boundary_pair_tests::isolated_case(name) {
+            return;
+        }
+        let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+        let mut engine = terminal_correction();
+        engine.committed_tail.buffer = "MID должны быть ".into();
+        engine.remember_pending_ime_boundary_undo(forward);
+        terminal_turn(&mut engine, "должны быть ", "должн ыбыть ");
+        terminal_turn(&mut engine, "должн ыбыть ", "должны быть ");
+        terminal_turn(&mut engine, "должны быть ", "должн ыбыть ");
+        engine.client_context.focus_receipt = Some("different-terminal-field".into());
+        let mut out = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            zbus::block_on(engine.undo_last_ime_autocorrect(&mut EngineOutput::test(&mut out)))
+                .unwrap(),
+            None
+        );
+        assert!(out.committed_texts.is_empty());
+        assert!(out.surrounding_deletes.is_empty());
     }
 
     #[test]

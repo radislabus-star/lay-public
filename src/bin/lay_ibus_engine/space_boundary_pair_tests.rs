@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use crate::engine::{LayIbusEngine, SurroundingTextSnapshot, WordInputMode};
+use crate::engine::{
+    LayIbusEngine, SpaceBoundaryPairProvenance, SurroundingTextSnapshot, WordInputMode,
+};
 use crate::output::{EngineOutput, TestEngineOutput};
 use crate::protocol::KEY_SPACE;
 use crate::space_autocorrect_prefetch::proof::install_full_lease;
@@ -48,6 +50,19 @@ pub(crate) fn isolated_case(name: &str) -> bool {
 }
 
 fn engine(caps: u32, committed: &str) -> LayIbusEngine {
+    let cursor = committed.chars().count() as u32;
+    engine_with_snapshot(
+        caps,
+        committed,
+        SurroundingTextSnapshot::new(committed.to_string(), cursor, cursor),
+    )
+}
+
+fn engine_with_snapshot(
+    caps: u32,
+    committed: &str,
+    snapshot: SurroundingTextSnapshot,
+) -> LayIbusEngine {
     lay::hot_field::set_process_policy(lay::hot_field::HotFieldPolicy::ime());
     lexical_fixture::warm_lexical_fixture();
     let mut engine = LayIbusEngine::new(
@@ -72,12 +87,7 @@ fn engine(caps: u32, committed: &str) -> LayIbusEngine {
     // push_tail_char retires the mode at a separator; this fixture represents
     // a fully committed right word, while owned_pair exercises real key input.
     engine.composition.word_input_mode = Some(WordInputMode::ManagedCommit);
-    let cursor = committed.chars().count() as u32;
-    engine.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
-        committed.to_string(),
-        cursor,
-        cursor,
-    )));
+    engine.observe_external_surrounding_text(Some(snapshot));
     engine
 }
 
@@ -90,6 +100,14 @@ fn press(
 }
 
 fn owned_pair(exact_refresh: bool) -> (LayIbusEngine, TestEngineOutput) {
+    owned_pair_in_field(exact_refresh, "должн ", "")
+}
+
+fn owned_pair_in_field(
+    exact_refresh: bool,
+    committed_prefix: &str,
+    suffix: &str,
+) -> (LayIbusEngine, TestEngineOutput) {
     let caps = IBUS_CAP_PREEDIT_TEXT
         | IBUS_CAP_SURROUNDING_TEXT
         | if exact_refresh {
@@ -97,7 +115,12 @@ fn owned_pair(exact_refresh: bool) -> (LayIbusEngine, TestEngineOutput) {
         } else {
             0
         };
-    let mut engine = engine(caps, "должн ");
+    let cursor = committed_prefix.chars().count() as u32;
+    let mut engine = engine_with_snapshot(
+        caps,
+        committed_prefix,
+        SurroundingTextSnapshot::new(format!("{committed_prefix}{suffix}"), cursor, cursor),
+    );
     let mut output = TestEngineOutput {
         legacy_transport: true,
         ..Default::default()
@@ -563,6 +586,182 @@ fn space_pair_committed_client_deletes_exact_full_pair() {
 }
 
 #[test]
+fn space_pair_committed_client_captures_adjacent_words_at_the_caret() {
+    if !isolated_case(
+        "space_boundary_pair_tests::space_pair_committed_client_captures_adjacent_words_at_the_caret",
+    ) {
+        return;
+    }
+    let caps = IBUS_CAP_SURROUNDING_TEXT | IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH;
+    for (earlier_lines, line_prefix, expected_pair, suffix) in [
+        ("", "", "должн ыбыть", ""),
+        ("", "к вечеру ", "готов обед", ""),
+        ("текст выше\n", "сейчас (", "должн ыбыть", ") далее"),
+        (
+            "строка выше\n",
+            "здесь уже ",
+            "должн ыбыть",
+            " какой-то ответ",
+        ),
+    ] {
+        let committed = format!("{line_prefix}{expected_pair}");
+        let before_caret = format!("{earlier_lines}{committed}");
+        let cursor = before_caret.chars().count() as u32;
+        let snapshot =
+            SurroundingTextSnapshot::new(format!("{before_caret}{suffix}"), cursor, cursor);
+        let engine = engine_with_snapshot(caps, &committed, snapshot.clone());
+        let scope = engine
+            .capture_space_boundary_pair_scope()
+            .unwrap_or_else(|| panic!("expected a pair at {before_caret:?}|{suffix:?}"));
+        assert_eq!(scope.text, expected_pair);
+        assert_eq!(
+            scope.provenance,
+            SpaceBoundaryPairProvenance::Client {
+                revision: engine.client_context.surrounding_observation_revision,
+                cursor,
+            }
+        );
+        assert_eq!(engine.space_pair_client_snapshot(&scope), Some(snapshot));
+    }
+}
+
+#[test]
+fn space_pair_committed_client_refuses_incomplete_or_interrupted_context() {
+    if !isolated_case(
+        "space_boundary_pair_tests::space_pair_committed_client_refuses_incomplete_or_interrupted_context",
+    ) {
+        return;
+    }
+    let caps = IBUS_CAP_SURROUNDING_TEXT | IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH;
+    for (reason, committed, before_caret, selection_chars) in [
+        ("partial left word", "должн ыбыть", "ещё недолжн ыбыть", 0),
+        ("selection", "здесь должн ыбыть", "здесь должн ыбыть", 1),
+        (
+            "stale left word",
+            "здесь должн ыбыть",
+            "здесь хотел ыбыть",
+            0,
+        ),
+        (
+            "double space",
+            "здесь должн  ыбыть",
+            "здесь должн  ыбыть",
+            0,
+        ),
+        ("newline", "здесь должн\nыбыть", "здесь должн\nыбыть", 0),
+        ("hyphen", "уже-должн ыбыть", "уже-должн ыбыть", 0),
+    ] {
+        let cursor = before_caret.chars().count() as u32;
+        let snapshot = SurroundingTextSnapshot::new(
+            format!("{before_caret} какой-то ответ"),
+            cursor,
+            cursor - selection_chars,
+        );
+        let engine = engine_with_snapshot(caps, committed, snapshot);
+        assert_eq!(
+            engine.exact_managed_surrounding_word_is_current(),
+            selection_chars == 0,
+            "single-word proof for {reason}"
+        );
+        assert_eq!(engine.capture_space_boundary_pair_scope(), None, "{reason}");
+    }
+}
+
+#[test]
+fn space_pair_navigation_never_keeps_the_old_line_as_its_left_context() {
+    if !isolated_case(std::thread::current().name().unwrap()) {
+        return;
+    }
+    for key in [crate::protocol::KEY_HOME, crate::protocol::KEY_END] {
+        let (mut engine, mut output) = owned_pair_in_field(false, "в начале должн ", " далее");
+        assert!(!press(&mut engine, &mut output, key).unwrap());
+        assert_eq!(output.committed_texts, ["ыбыть"]);
+        assert!(output.surrounding_deletes.is_empty());
+        assert!(engine.composition.buffer.is_empty());
+        assert!(engine.committed_tail.buffer.is_empty());
+        assert!(engine.capture_space_boundary_pair_scope().is_none());
+    }
+}
+
+#[test]
+fn space_pair_owned_preedit_captures_adjacent_words_before_the_suffix() {
+    if !isolated_case(
+        "space_boundary_pair_tests::space_pair_owned_preedit_captures_adjacent_words_before_the_suffix",
+    ) {
+        return;
+    }
+    let before_caret = "в начале строки должн ";
+    let suffix = " какой-то ответ";
+    let cursor = before_caret.chars().count() as u32;
+    for exact_refresh in [false, true] {
+        let (mut engine, mut output) = owned_pair_in_field(exact_refresh, before_caret, suffix);
+        let scope = engine
+            .capture_space_boundary_pair_scope()
+            .expect("the owned right word follows the immediate left word");
+        assert_eq!(scope.text, "должн ыбыть");
+        assert!(matches!(
+            &scope.provenance,
+            SpaceBoundaryPairProvenance::OwnedPreedit {
+                cursor: start,
+                preedit,
+                ..
+            } if *start == cursor && preedit == "ыбыть"
+        ));
+        assert_eq!(
+            engine.space_pair_client_snapshot(&scope),
+            Some(SurroundingTextSnapshot::new(
+                format!("{before_caret}{suffix}"),
+                cursor,
+                cursor,
+            ))
+        );
+        assert!(output.surrounding_deletes.is_empty());
+        assert!(output.committed_texts.is_empty());
+        install(&engine);
+        assert!(press(&mut engine, &mut output, KEY_SPACE).unwrap());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(output.committed_texts, ["ыбыть "]);
+        let literal = format!("{before_caret}ыбыть ");
+        let cursor = literal.chars().count() as u32;
+        observe_client(
+            &mut engine,
+            &mut output,
+            SurroundingTextSnapshot::new(format!("{literal}{suffix}"), cursor, cursor),
+        )
+        .unwrap();
+        assert_eq!(output.surrounding_deletes, [(-12, 12)]);
+        assert_eq!(output.committed_texts, ["ыбыть ", "должны быть "]);
+        assert_eq!(engine.committed_tail.buffer, "в начале строки должны быть ");
+        let undo = engine
+            .shared
+            .lock()
+            .unwrap()
+            .pending_auto_undo
+            .clone()
+            .expect("only this pair can be undone");
+        assert_eq!(undo.original, "должн ыбыть ");
+        assert!(undo.boundary_forward_action.is_some());
+        assert!(undo.recorded_boundary_precondition.is_some());
+        assert!(!engine.pair_result_observed(&undo));
+        let result = format!("в начале строки должны быть {suffix}");
+        let exact = SurroundingTextSnapshot::new(result.clone(), cursor, cursor);
+        observe_client(&mut engine, &mut output, exact).unwrap();
+        assert!(engine.pair_result_observed(&undo));
+        for conflict in [
+            SurroundingTextSnapshot::new(result.replace("ответ", "вопрос"), cursor, cursor),
+            SurroundingTextSnapshot::new(result.replace("строки", "текста"), cursor, cursor),
+            SurroundingTextSnapshot::new(result.clone(), cursor - 1, cursor - 1),
+            SurroundingTextSnapshot::new(result.clone(), cursor, cursor - 1),
+        ] {
+            engine.client_context.surrounding_text_snapshot = Some(conflict);
+            assert!(!engine.pair_result_observed(&undo));
+        }
+        engine.client_context.surrounding_text_snapshot = None;
+        assert!(!engine.pair_result_observed(&undo));
+    }
+}
+
+#[test]
 fn space_pair_stale_preedit_witness_refuses_the_prior_text_edit() {
     if !isolated_case(
         "space_boundary_pair_tests::space_pair_stale_preedit_witness_refuses_the_prior_text_edit",
@@ -686,30 +885,53 @@ fn native_engine(tail: &str, prove_boundary: bool) -> (LayIbusEngine, zbus::Conn
 
 #[test]
 fn space_pair_native_observed_scope_uses_one_terminal_frame_and_exact_undo() {
-    if !isolated_case("space_boundary_pair_tests::space_pair_native_observed_scope_uses_one_terminal_frame_and_exact_undo") { return; }
-    let (mut engine, _peer) = native_engine(" должн ыбыть", true);
-    install(&engine);
-    let mut output = TestEngineOutput {
-        legacy_transport: true,
-        ..Default::default()
-    };
-    assert!(press(&mut engine, &mut output, KEY_SPACE).unwrap());
-    assert!(output.surrounding_deletes.is_empty());
-    assert_eq!(
-        output.committed_texts,
-        [format!("{}должны быть ", "\u{7f}".repeat(11))]
-    );
-    assert_eq!(engine.committed_tail.buffer, " должны быть ");
-    assert_eq!(
-        zbus::block_on(engine.undo_last_ime_autocorrect(&mut EngineOutput::test(&mut output)))
-            .unwrap(),
-        Some(true)
-    );
-    assert_eq!(
-        output.committed_texts.last(),
-        Some(&format!("{}должн ыбыть ", "\u{7f}".repeat(12)))
-    );
-    assert_eq!(engine.committed_tail.buffer, " должн ыбыть ");
+    if !isolated_case(
+        "space_boundary_pair_tests::space_pair_native_observed_scope_uses_one_terminal_frame_and_exact_undo",
+    ) {
+        return;
+    }
+    for prefix in [" ", " ещё вчера "] {
+        let (mut engine, _peer) = native_engine(&format!("{prefix}должн ыбыть"), true);
+        let scope = engine
+            .capture_space_boundary_pair_scope()
+            .expect("the current terminal token has an observed boundary before the pair");
+        assert_eq!(scope.text, "должн ыбыть");
+        assert!(matches!(
+            scope.provenance,
+            SpaceBoundaryPairProvenance::Observed {
+                boundary_floor: 0,
+                ..
+            }
+        ));
+        install(&engine);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, KEY_SPACE).unwrap());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(
+            output.committed_texts,
+            [format!("{}должны быть ", "\u{7f}".repeat(11))]
+        );
+        assert_eq!(
+            engine.committed_tail.buffer,
+            format!("{prefix}должны быть ")
+        );
+        assert_eq!(
+            zbus::block_on(engine.undo_last_ime_autocorrect(&mut EngineOutput::test(&mut output)))
+                .unwrap(),
+            Some(true)
+        );
+        assert_eq!(
+            output.committed_texts.last(),
+            Some(&format!("{}должн ыбыть ", "\u{7f}".repeat(12)))
+        );
+        assert_eq!(
+            engine.committed_tail.buffer,
+            format!("{prefix}должн ыбыть ")
+        );
+    }
 }
 
 #[test]
@@ -719,6 +941,7 @@ fn space_pair_native_mirror_cannot_manufacture_an_earlier_word_start() {
         ("должн ыбыть", false),
         ("должн ыбыть", true),
         (" должн ыбыть", false),
+        (" ещё вчера должн ыбыть", false),
     ] {
         let (engine, _peer) = native_engine(tail, observed);
         assert!(

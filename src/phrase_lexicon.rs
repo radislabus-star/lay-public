@@ -37,6 +37,14 @@ pub(crate) fn is_known_russian_phrase_part(word: &str) -> bool {
         || russian_short_dictionary().contains(word)
 }
 
+/// A separate lexical question from typo, split and glue generation.
+/// Only an explicit form backed by a completed lookup may close a gap.
+pub(crate) fn is_known_boundary_target(lower: &str) -> bool {
+    is_known_russian_phrase_part(lower)
+        || (crate::lexicon::is_ru_boundary_tech_form(lower)
+            && crate::hot_field::HotFieldSnapshot::current().boundary_form_is_attested(lower))
+}
+
 pub(crate) fn is_one_letter_russian_function_word(word: &str) -> bool {
     is_ru_one_letter_function_word(word)
 }

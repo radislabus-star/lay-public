@@ -18,6 +18,7 @@ const SHIFTS: &[(&str, &str)] = &[
     ("план ыработают ", "планы работают "),
     ("расчет ыготовы ", "расчеты готовы "),
     ("допусти мнабираю ", "допустим набираю "),
+    ("план ыаккаунта ", "планы аккаунта "),
 ];
 
 #[path = "common/space_boundary_lexical.rs"]
@@ -60,7 +61,24 @@ fn selected_boundary_pair_projects_pending_space_through_the_same_receipt() {
     let mut failures = Vec::new();
     // Ordinary selection runs first. Exact boundary evidence settles abstention
     // or a competing letter mutation within the same DecisionCore.
-    for &(input, expected) in SHIFTS {
+    let installed = lay::nanda_wave::discover_installed_l2_package()
+        .expect("known model source")
+        .is_some_and(|path| {
+            path.file_name()
+                .is_some_and(|f| f == "LAY-L2-RU-FULL-v13.bin")
+        });
+    // The tiny fixture has no inflection for either of these left words.
+    // On the production inventory require the exact published examples too.
+    let full: &[(&str, &str)] = if installed {
+        &[
+            ("одно йучёткой ", "одной учёткой "),
+            ("одно йучеткой ", "одной учеткой "),
+            ("вариант ысотрудничества ", "варианты сотрудничества "),
+        ]
+    } else {
+        &[]
+    };
+    for &(input, expected) in SHIFTS.iter().chain(full) {
         let decision = decide(input, &cfg);
         let selected = decision
             .correction
@@ -264,6 +282,10 @@ fn clean_right_words_and_unsupported_transfers_never_become_boundary_edits() {
     let mut failures = Vec::new();
     for input in [
         "должны быть ",
+        "одной учёткой ",
+        "войти одной учёткой ",
+        "новым аккаунтом ",
+        "вариант ысотрудничетсва ",
         "планы работают ",
         "расчеты готовы ",
         "допустим набираю ",

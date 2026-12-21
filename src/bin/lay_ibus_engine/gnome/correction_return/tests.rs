@@ -80,13 +80,18 @@ fn dispatch_spell_change(
     assert_eq!(record.original, after);
     let pin = GnomeSpelling::capture(engine, &record, window(), field).expect("live browser field");
     let before_chars = before.chars().count() as u32;
-    let request = CommittedTailReplaceRequest::ime_auto_undo(before_chars, after.into())
+    let mut request = CommittedTailReplaceRequest::ime_auto_undo(before_chars, after.into())
         .with_expected_tail(VisibleTailSnapshot::new(
             VisibleTailSource::ImeCommittedTail,
             before,
             Some(engine.path.clone()),
             engine.committed_tail.epoch,
         ));
+    if record.boundary_forward_action.is_some() {
+        let action = LayIbusEngine::recorded_pair_repeat_action(&record).unwrap();
+        assert_eq!((action.from_text(), action.to_text()), (before, after));
+        request = request.with_winner_action(action);
+    }
     let mut output = TestEngineOutput {
         legacy_transport: true,
         ..Default::default()
@@ -120,6 +125,39 @@ fn apply_reset_successor(engine: &mut LayIbusEngine, successor: AdmissionToken) 
     assert!(!engine.context_word_is_known());
     engine.record_gnome_spelling_reset(&successor);
     engine.reset_for_ibus_soft_reset();
+}
+
+#[test]
+fn gnome_pair_turns_require_a_sealed_action_and_the_complete_surrounding_field() {
+    if !crate::space_boundary_pair_tests::isolated_case(std::thread::current().name().unwrap()) {
+        return;
+    }
+    let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+    let (a, b) = ("должн ыбыть ", "должны быть ");
+    for field in [None, Some(firefox_field())] {
+        let (mut e, _peer) = corrected_engine(a, b);
+        let unsealed = e.take_pending_ime_auto_undo().unwrap();
+        assert!(GnomeSpelling::capture(&e, &unsealed, window(), field.clone()).is_none());
+        e.remember_pending_ime_boundary_undo(forward.clone());
+        for (before, after) in [(b, a), (a, b), (b, a)] {
+            dispatch_spell_change(&mut e, before, after, field.clone());
+            assert!(e
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .unwrap()
+                .feedback
+                .is_none());
+            e.observe_external_surrounding_text(Some(snapshot(after)));
+            assert_eq!(
+                e.observe_visible_postcondition(),
+                OutcomeProof::ExistingPostconditionConfirmed
+            );
+            assert!(e.has_gnome_repeat());
+        }
+        e.observe_external_surrounding_text(Some(snapshot("защита ")));
+        assert!(e.take_pending_ime_auto_undo().is_none());
+    }
 }
 
 #[test]

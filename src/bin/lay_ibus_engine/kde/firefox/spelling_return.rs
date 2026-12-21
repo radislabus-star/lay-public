@@ -38,16 +38,20 @@ impl LayIbusEngine {
         &self,
         record: &PendingImeAutoUndo,
     ) -> super::NativeResult<Option<Box<FirefoxReturn>>> {
-        let Some((field, current)) = self.firefox_spelling_observation(record) else {
+        let Some((field, current, editor)) = self.firefox_spelling_observation(record) else {
             return Ok(None);
         };
-        self.pin_observed_firefox_return(field, &current)
+        let mut origin = self.pin_observed_firefox_return(field, &current)?;
+        if let Some(pin) = &mut origin {
+            pin.editor = editor;
+        }
+        Ok(origin)
     }
 
     fn firefox_spelling_observation(
         &self,
         record: &PendingImeAutoUndo,
-    ) -> Option<(NativeFieldIdentity, super::FocusedWindow)> {
+    ) -> Option<(NativeFieldIdentity, super::FocusedWindow, bool)> {
         if record.original.chars().count() != record.replacement.chars().count()
             || self.config.trigger != "double-lshift"
             || !self.client_context.surrounding_text_callback_observed
@@ -61,15 +65,21 @@ impl LayIbusEngine {
         let deadline = Instant::now() + OBSERVATION_BUDGET;
         let window = kde::observe_focused_window_until(deadline).ok()?;
         let exe = std::fs::read_link(format!("/proc/{}/exe", window.pid)).ok()?;
-        if !is_firefox_process(&exe) || Instant::now() >= deadline {
+        if Instant::now() >= deadline {
             return None;
         }
         // Staging is synchronous. Pin the unique accessible under the same
         // deadline as KWin, without waiting for a particular text result.
-        let field =
-            async_io::block_on(bounded(deadline, bus::focused_document_identity(window))).ok()?;
+        let editor = !is_firefox_process(&exe);
+        let field = if !editor {
+            async_io::block_on(bounded(deadline, bus::focused_document_identity(window))).ok()?
+        } else if record.boundary_forward_action.is_some() {
+            async_io::block_on(bounded(deadline, bus::focused_editor_pair_identity(window))).ok()?
+        } else {
+            return None;
+        };
         let current = kde::observe_focused_window_until(deadline).ok()?;
-        (self.live_context_token().as_ref() == Some(&token)).then_some((field, current))
+        (self.live_context_token().as_ref() == Some(&token)).then_some((field, current, editor))
     }
 
     pub(super) fn pin_observed_firefox_return(
@@ -92,6 +102,7 @@ impl LayIbusEngine {
             token: self.live_context_token()?,
             layout: self.layout_gesture.layout_generation,
             field,
+            editor: false,
         }))
     }
 
@@ -114,11 +125,11 @@ impl LayIbusEngine {
             || (record.replacement != pending.expected_suffix
                 && !(record.boundary_forward_action.is_some()
                     && pending.expected_suffix.ends_with(&record.replacement)))
-            || record.visible_tail != expected.text
-            || self.committed_tail.buffer != expected.text
-            || expected.text != pending.expected_suffix
-            || expected.has_selection()
-            || expected.cursor_pos as usize != expected.text.chars().count()
+            || record.visible_tail != pending.expected_suffix
+            || self.committed_tail.buffer != pending.expected_suffix
+            || expected
+                .pair_neighbors(&pending.expected_suffix)
+                .is_none_or(|rest| rest != ("", "") && record.boundary_forward_action.is_none())
         {
             return None;
         }
@@ -220,10 +231,29 @@ impl LayIbusEngine {
         self.confirm_firefox_projection_repeat(record)
     }
 
+    // AT-SPI alone cannot witness the relative deletion endpoint in
+    // Firefox. Wait for IBus itself when text follows the caret.
+    fn refuse_unobserved_interior_repeat(&mut self) -> bool {
+        if self
+            .committed_tail
+            .pending_visible_postcondition
+            .as_ref()
+            .and_then(|p| p.expected_external_snapshot.as_ref())
+            .is_some_and(|s| !s.unselected_end())
+        {
+            self.retire_firefox_repeat();
+            return true;
+        }
+        false
+    }
+
     pub(super) async fn read_firefox_spelling_return(
         &mut self,
         origin: NativeFieldIdentity,
     ) -> bool {
+        if self.refuse_unobserved_interior_repeat() {
+            return false;
+        }
         let read = Self::read_return_document(&origin).await;
         if read.is_err() {
             self.retire_firefox_repeat();
@@ -245,6 +275,9 @@ impl LayIbusEngine {
         identity: &NativeFieldIdentity,
         actual: SurroundingTextSnapshot,
     ) -> bool {
+        if self.refuse_unobserved_interior_repeat() {
+            return false;
+        }
         let Some(origin) = self.pending_firefox_field() else {
             return false;
         };

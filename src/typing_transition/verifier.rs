@@ -239,7 +239,7 @@ fn changed_replacement_tokens_have_lexical_mass(
             let (_, word, _) = split_word_punctuation(replacement);
             !word.is_empty()
                 && (!is_cyrillic_letters_only(word)
-                    || crate::phrase_lexicon::is_known_russian_phrase_part(&word.to_lowercase()))
+                    || crate::phrase_lexicon::is_known_boundary_target(&word.to_lowercase()))
         })
 }
 
