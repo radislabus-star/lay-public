@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798115689.0,
-    "ast_hash": "f6cbf989fe2f7823818e6ac64fa96682",
+    "mtime": 1798116501.4121418,
+    "ast_hash": "279fd3d74a05c427ce805782a05e2775",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798116458.0,
-    "ast_hash": "67456a1c796c4b0ea10c661e1cc54fcc",
+    "mtime": 1798117722.0,
+    "ast_hash": "65808f185b3a1ac430956f2fd6cd930d",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -6635,8 +6635,8 @@
     "semantic_hash": ""
   },
   "tests/test_firefox_double_shift_probe.py": {
-    "mtime": 1798114470.5858366,
-    "ast_hash": "65b1546b82e4d086f480cdcc05b30555",
+    "mtime": 1798117685.0,
+    "ast_hash": "cc51014bfffa55e829ea8c3f5e6fc223",
     "semantic_hash": ""
   },
   "tech_debt/139-account-for-owned-preedit-in-private-client.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798116458.0,
-    "ast_hash": "6e23307035f2b6c490f3253689b9e9e8",
+    "mtime": 1798117722.0,
+    "ast_hash": "6b2efdab8de582bc41956db8025c3953",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -10820,8 +10820,8 @@
     "semantic_hash": ""
   },
   "tests/manual/window_checklist.md": {
-    "mtime": 1798114470.5828524,
-    "ast_hash": "b499b2545741c197b8f87c18d2b832d8",
+    "mtime": 1798117685.0,
+    "ast_hash": "4ea8654668bb411e7b6caef5d166b143",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-15-input-complaint-coverage.json": {

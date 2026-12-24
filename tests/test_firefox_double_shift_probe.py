@@ -10,6 +10,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "tests/manual/firefox_double_shift.html"
 PROOF = ROOT / "tests/manual/firefox_double_shift.test.cjs"
+BROWSER_FIELDS = ("text", "search", "url", "tel", "email", "textarea", "rich", "plain",
+                  "iframe-input", "iframe-rich")
 
 
 class Fields(HTMLParser):
@@ -58,24 +60,35 @@ class FirefoxDoubleShiftProbeTests(unittest.TestCase):
     def test_full_worksheet_separates_fields_modes_and_actual_clients(self):
         rows = self.worksheet("--full", "--browser", "Firefox", "--browser", "Chrome",
                               "--target", "KWrite")
-        self.assertEqual(len(rows), (2 * (3 * 10 + 1) + 1) * 32)
+        self.assertEqual(len(rows), (2 * (3 * 10 + 1) + 1) * 35)
+        expected_cases = [
+            "DS01", "DS02", "DS15", "DS16", "DS03", "DS04", "DS05", "DS06", "DS07", "DS08",
+            "DS09", "DS10", "DS11", "DS12", "DS13", "DS14",
+            "TAB01", "TAB02", "TAB03", "TAB04", "TAB05", "TAB06", "VIS01",
+            "SPC01", "SPC02", "SPC03", "SPC04", "SPC05", "SPC06",
+            "HYP01", "HYP02", "HYP03", "EDIT01", "FOCUS01", "SAFE01",
+        ]
+        expected_windows = {("KWrite", "", "")}
+        for browser in ("Firefox", "Chrome"):
+            expected_windows.add((browser, "application", "whatsapp-web-draft"))
+            expected_windows.update((browser, mode, field)
+                                    for mode in ("normal", "private", "fullscreen")
+                                    for field in BROWSER_FIELDS)
+        cases_by_window = {}
+        for row in rows:
+            window = (row["target"], row["mode"], row["field"])
+            cases_by_window.setdefault(window, []).append(row["case"])
+        self.assertEqual(set(cases_by_window), expected_windows)
+        for window, cases in cases_by_window.items():
+            with self.subTest(window=window):
+                self.assertEqual(cases, expected_cases)
+
         positions = [r for r in rows if r["case"] == "SPC01"]
         self.assertEqual(len(positions), 2 * (3 * 10 + 1) + 1)
         for word in ("ghbdtn", "дфн", "max", "ult", "tot", "rfr"):
             self.assertIn(word, positions[0]["action"])
         self.assertIn("the tot", positions[0]["expected"])
-        for browser in ("Firefox", "Chrome"):
-            draft = [r for r in rows if r["target"] == browser and r["field"] == "whatsapp-web-draft"]
-            self.assertEqual(len(draft), 32)
-            self.assertEqual({r["mode"] for r in draft}, {"application"})
-            self.assertIn("DS15", {r["case"] for r in draft})
-            for mode in ("normal", "private", "fullscreen"):
-                group = [r for r in rows if r["mode"] == mode and r["target"] == browser]
-                self.assertEqual(len(group), 320)
-                self.assertEqual(len({r["field"] for r in group}), 10)
-                self.assertIn("iframe-rich", {r["field"] for r in group})
-                self.assertIn("HYP01", {r["case"] for r in group})
-                self.assertNotIn("wechat-e", str(group))
+        self.assertNotIn("wechat-e", str(rows))
 
     def test_worksheet_refuses_an_empty_run(self):
         run = subprocess.run([sys.executable, str(PAGE.with_name("window_checklist.py")),
@@ -93,8 +106,7 @@ class FirefoxDoubleShiftProbeTests(unittest.TestCase):
     def test_page_has_all_ten_expected_field_cards(self):
         parser = Fields()
         parser.feed(PAGE.read_text())
-        self.assertEqual(parser.fields, ["text", "search", "url", "tel", "email",
-                                        "textarea", "rich", "plain", "iframe-input", "iframe-rich"])
+        self.assertEqual(parser.fields, list(BROWSER_FIELDS))
         for field in ["text", "search", "url", "tel", "email"]:
             tag, attrs = parser.elements[field]
             self.assertEqual((tag, attrs.get("type")), ("input", field))
