@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import os
 import pathlib
 import sys
 import tempfile
@@ -122,6 +123,13 @@ class FocusedDiscoveryTests(unittest.TestCase):
 
 class FocusedExecutionTests(unittest.TestCase):
     TARGET = "bin:lay-ibus-engine"
+
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        environment = mock.patch.dict(os.environ, HOME=home.name)
+        environment.start()
+        self.addCleanup(environment.stop)
 
     def test_invalid_duplicate_and_zero_requested_targets_are_rejected(self) -> None:
         for values in ([], ["doc:missing"], [self.TARGET, self.TARGET]):

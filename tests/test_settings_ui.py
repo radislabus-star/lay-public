@@ -75,11 +75,27 @@ xdotool search --onlyvisible --all --pid "$child" --name '^Настройки La
                     selected.write_text(before)
             fake = home / '.local/bin'
             fake.mkdir(parents=True)
+            if hung:
+                (home / 'hung-engine').touch()
             commands = {
                 'systemctl': 'exit 1',
-                'ibus': 'exec sleep 12' if hung else 'echo lay-ime-ru',
-                'lay-runtime-control': 'if [ "$1" = daemon-is-active ]; then exit 0; fi\n'
-                                       'echo "$*" >>"$HOME/actions"',
+                'ibus': r'''
+pause_engine=no
+if [ -e "$HOME/hung-engine" ]; then pause_engine=yes; fi
+printf '%s\n' "$*" >>"$HOME/engine-probes"
+if [ "$*" != engine ]; then exit 2; fi
+if [ "$pause_engine" = yes ]; then exec sleep 12; fi
+if [ -f "$HOME/engine-response" ]; then cat "$HOME/engine-response"; else echo lay-ime-ru; fi
+if [ -f "$HOME/engine-exit" ]; then exit "$(cat "$HOME/engine-exit")"; fi
+''',
+                'lay-runtime-control': r'''
+if [ "$*" = daemon-is-active ]; then
+    printf '%s\n' "$*" >>"$HOME/daemon-probes"
+    if [ -f "$HOME/daemon-exit" ]; then exit "$(cat "$HOME/daemon-exit")"; fi
+    exit 0
+fi
+echo "$*" >>"$HOME/actions"
+''',
             }
             kind = 'xrdp' if transient else 'standard'
             commands['lay-runtime-control'] = (
@@ -91,15 +107,27 @@ xdotool search --onlyvisible --all --pid "$child" --name '^Настройки La
                 path.chmod(0o755)
             script = home / 'check.mjs'
             module = (ROOT / 'extension/lay@radislabus-star.github.io/settings_view.js').as_uri()
-            script.write_text('''
+            script.write_text(r'''
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk';
 import {LaySettingsView} from MODULE;
 Adw.init();
 const view = new LaySettingsView();
 const file = Gio.File.new_for_path(GLib.getenv('LAY_CONFIG_PATH'));
-function read() { return JSON.parse(new TextDecoder().decode(file.load_contents(null)[1])); }
+const home = Gio.File.new_for_path(GLib.get_home_dir());
+function readText(source) { return new TextDecoder().decode(source.load_contents(null)[1]); }
+function read() { return JSON.parse(readText(file)); }
+function fixture(name, text) {
+    const [saved] = home.get_child(name).replace_contents(new TextEncoder().encode(text), null,
+        false, Gio.FileCreateFlags.NONE, null);
+    check(saved, 'Failed to prepare fixture: ' + name);
+}
+function probes(name) {
+    const log = home.get_child(name + '-probes');
+    return log.query_exists(null) ? readText(log).trim().split('\n').filter(Boolean) : [];
+}
 function find(widget, title) {
     if (widget instanceof Adw.ActionRow && widget.title === title) return widget;
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
@@ -108,13 +136,37 @@ function find(widget, title) {
     }
     return null;
 }
-function row(title) {
-    const found = find(view.page, title);
+function row(title, settings = view) {
+    const found = find(settings.page, title);
     if (!found) throw new Error('Missing setting: ' + title);
     return found;
 }
 const learn = row('Запоминать ручные правки').activatable_widget;
 function check(condition, message) { if (!condition) throw new Error(message); }
+function showPreferences(settings = view) {
+    const window = new Adw.PreferencesWindow({default_width: 640, default_height: 780});
+    window.add(settings.page);
+    window.present();
+    return window;
+}
+function delay(milliseconds) {
+    return new Promise(resolve => {
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, milliseconds, () => {
+            resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+}
+async function waitFor(condition, message) {
+    const deadline = GLib.get_monotonic_time() + 2_500_000;
+    while (!condition()) {
+        check(GLib.get_monotonic_time() < deadline, message);
+        await delay(10);
+    }
+}
+function refreshSpinning(button) {
+    return button.get_child().has_css_class('lay-refresh-spinning');
+}
 '''.replace('MODULE', json.dumps(module)) + body + '\nprint("verified");\n')
             env = dict(os.environ, HOME=str(home), LAY_CONFIG_PATH=str(selected),
                        PATH=str(fake) + os.pathsep + os.environ['PATH'])
@@ -192,12 +244,203 @@ check(row('Параметр не сохранён').visible, 'No collision feedb
 
     def test_private_session_uses_the_runtime_controller_to_check_daemon(self):
         self.check_widget('''
-const status = row('Состояние служб').subtitle;
-check(status.includes('Демон работает') && status.includes('lay-ime-ru'), status);
+const window = showPreferences();
+const status = row('Состояние служб');
+await waitFor(() => status.activatable_widget.sensitive, 'Initial status never arrived');
+check(status.subtitle.includes('Демон работает') && status.subtitle.includes('lay-ime-ru'),
+    status.subtitle);
+check(probes('daemon').join() === 'daemon-is-active' && probes('engine').join() === 'engine',
+    'Initial status did not use both runtime probes once');
+window.close();
+''')
+
+    def test_diagnostics_refresh_confirms_identical_status_twice_in_one_second(self):
+        self.check_widget('''
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+check(refresh instanceof Gtk.Button, 'Missing refresh button');
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+const initial = status.subtitle;
+const now = GLib.DateTime.new_now_local;
+try {
+    let previous = initial;
+    for (const [second, suffix] of [[30, ''], [30, ' (×2)'], [31, '']]) {
+        GLib.DateTime.new_now_local = () => GLib.DateTime.new_local(2026, 12, 24, 10, 20, second);
+        refresh.emit('clicked');
+        check(!refresh.sensitive && status.subtitle !== previous && status.subtitle.includes('Провер'),
+            'Identical status refresh gave no visible progress');
+        await waitFor(() => refresh.sensitive, 'Refresh never finished');
+        const updated = status.subtitle;
+        check(updated.includes(initial) && updated.includes('Обновлено') &&
+            updated.endsWith('10:20:' + second + suffix) && updated !== previous,
+            'Refresh did not visibly confirm identical status: ' + updated);
+        previous = updated;
+    }
+    check(probes('daemon').length === 4 && probes('engine').length === 4,
+        'Each completed refresh must query both services once');
+} finally {
+    GLib.DateTime.new_now_local = now;
+    window.close();
+}
 ''')
 
     def test_slow_engine_does_not_block_settings(self):
-        self.check_widget("check(learn.sensitive, 'Settings not usable');", hung=True)
+        self.check_widget('''
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+check(!refresh.sensitive && status.subtitle.includes('Провер'), 'Initial status did not report progress');
+await waitFor(() => probes('engine').length === 1, 'Initial engine probe never started');
+check(learn.sensitive && !refresh.sensitive, 'Settings are not usable during the initial probe');
+learn.active = true;
+check(read().learning_log, 'Independent preference did not respond during the probe');
+await waitFor(() => refresh.sensitive, 'Initial engine probe was not bounded');
+check(status.subtitle.includes('Демон работает') && status.subtitle.includes('Движок IBus неизвестен'),
+    status.subtitle);
+window.close();
+''', hung=True)
+
+    def test_diagnostics_refresh_ignores_extra_clicks_while_the_engine_times_out(self):
+        self.check_widget('''
+Gtk.Settings.get_default().gtk_enable_animations = true;
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+check(!refreshSpinning(refresh), 'Refresh icon is spinning at rest');
+fixture('hung-engine', 'yes');
+refresh.emit('clicked');
+await waitFor(() => probes('engine').length === 2, 'Manual engine probe never started');
+for (let click = 0; click < 5; click++) refresh.emit('clicked');
+check(!refresh.sensitive && refreshSpinning(refresh) && status.subtitle.includes('Провер'),
+    'Busy check or its rotation was interrupted');
+await waitFor(() => refresh.sensitive, 'Manual engine probe was not bounded');
+check(status.subtitle.includes('Демон работает') && status.subtitle.includes('Движок IBus неизвестен') &&
+    status.subtitle.includes('Ошибка проверки') && !status.subtitle.includes('Обновлено'), status.subtitle);
+check(!refreshSpinning(refresh), 'Timed-out refresh kept spinning');
+await delay(50);
+check(probes('daemon').length === 2 && probes('engine').length === 2 && refresh.sensitive,
+    'Repeated clicks started extra or queued probes');
+window.close();
+''')
+
+    def test_diagnostics_fast_refresh_finishes_while_its_icon_is_still_rotating(self):
+        self.check_widget('''
+Gtk.Settings.get_default().gtk_enable_animations = true;
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+check(!refreshSpinning(refresh), 'Refresh icon is spinning before the click');
+for (let click = 0; click < 2; click++) {
+    refresh.emit('clicked');
+    check(!refresh.sensitive && refreshSpinning(refresh), 'Manual check did not start rotating');
+    await waitFor(() => refresh.sensitive, 'Fast status never arrived');
+    check(refreshSpinning(refresh) && status.subtitle.includes('Обновлено'),
+        'Status or next click waited for the animation, or the animation ended too soon');
+}
+await waitFor(() => !refreshSpinning(refresh), 'Refresh icon never stopped');
+check(refresh.sensitive && probes('daemon').length === 3 && probes('engine').length === 3,
+    'Visual feedback affected the refresh button or repeated a probe');
+refresh.emit('clicked');
+await waitFor(() => refresh.sensitive, 'Fast status never arrived before close');
+check(refreshSpinning(refresh), 'No visual feedback to clean up on close');
+window.remove(view.page);
+check(!refreshSpinning(refresh), 'Refresh icon still spinning after unmap');
+window.close();
+''')
+
+    def test_diagnostics_refresh_respects_reduced_motion(self):
+        self.check_widget('''
+const settings = Gtk.Settings.get_default();
+settings.gtk_enable_animations = false;
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+check(!refreshSpinning(refresh), 'Initial check ignored disabled animations');
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+refresh.emit('clicked');
+check(!refresh.sensitive && !refreshSpinning(refresh), 'Manual check ignored disabled animations');
+await waitFor(() => refresh.sensitive, 'Refresh never finished with animations disabled');
+check(!refreshSpinning(refresh) && status.subtitle.includes('Обновлено'),
+    'Reduced motion hid the result or delayed the rotation');
+settings.gtk_enable_animations = true;
+refresh.emit('clicked');
+check(refreshSpinning(refresh), 'Refresh icon did not resume animation after enabling it');
+settings.gtk_enable_animations = false;
+check(!refreshSpinning(refresh), 'Disabling animations did not stop the rotation');
+await waitFor(() => refresh.sensitive, 'Refresh never finished after disabling animations');
+check(!refreshSpinning(refresh) && status.subtitle.includes('Обновлено'),
+    'Rotation resumed during a check with animations disabled');
+window.close();
+''')
+
+    def test_diagnostics_refresh_reports_changed_status_and_failed_probes(self):
+        self.check_widget('''
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+async function update() {
+    refresh.emit('clicked');
+    await waitFor(() => refresh.sensitive, 'Refresh never finished');
+    return status.subtitle;
+}
+function labelContains(widget, text) {
+    if (widget instanceof Gtk.Label && widget.get_text().includes(text)) return true;
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling())
+        if (labelContains(child, text)) return true;
+    return false;
+}
+const engine = '<b>lay-ime-en</b> &';
+fixture('daemon-exit', '3');
+fixture('engine-response', engine);
+let updated = await update();
+check(updated.includes('Демон остановлен') && updated.includes('Обновлено') &&
+    labelContains(status, engine), 'Changed status was not rendered as plain text: ' + updated);
+fixture('daemon-exit', '4');
+updated = await update();
+check(updated.includes('Состояние демона неизвестно') && labelContains(status, engine) &&
+    updated.includes('Ошибка проверки') && !updated.includes('Обновлено'), updated);
+fixture('daemon-exit', '0');
+fixture('engine-exit', '1');
+updated = await update();
+check(updated.includes('Демон работает') && updated.includes('Движок IBus неизвестен') &&
+    !labelContains(status, engine) && updated.includes('Ошибка проверки') &&
+    !updated.includes('Обновлено'), updated);
+window.close();
+''')
+
+    def test_diagnostics_close_and_reopen_while_refresh_is_pending(self):
+        for reuse_page in (False, True):
+            with self.subTest(reuse_page=reuse_page):
+                self.check_widget('''
+const reusePage = REUSE_PAGE;
+const window = showPreferences();
+const status = row('Состояние служб');
+const refresh = status.activatable_widget;
+await waitFor(() => refresh.sensitive, 'Initial status never arrived');
+fixture('hung-engine', 'yes');
+refresh.emit('clicked');
+await waitFor(() => probes('engine').length === 2, 'Old refresh never started');
+const pending = status.subtitle;
+window.remove(view.page);
+window.close();
+home.get_child('hung-engine').delete(null);
+fixture('engine-response', 'lay-ime-en');
+const reopenedView = reusePage ? view : new LaySettingsView();
+const reopened = showPreferences(reopenedView);
+const newStatus = row('Состояние служб', reopenedView);
+await waitFor(() => newStatus.activatable_widget.sensitive, 'Reopened status never arrived');
+const current = newStatus.subtitle;
+check(current.includes('lay-ime-en') && !current.includes('Обновлено'), current);
+await delay(1_300);
+check((reusePage || status.subtitle === pending) && newStatus.subtitle === current &&
+    probes('engine').length === 3 && probes('daemon').length === 3,
+    'Old refresh changed a closed or reopened page or retriggered the probes');
+reopened.close();
+'''.replace('REUSE_PAGE', json.dumps(reuse_page)))
 
     def test_enable_force_keys_persists_two_distinct_keys(self):
         self.check_widget('''
@@ -302,7 +545,7 @@ function visit(widget) {
     return count;
 }
 if (visit(view.page) < 20) throw Error('Unexpected artwork inventory');
-// Drive the three buttons against private command and URI witnesses.
+// Keep the neighboring log and project buttons routed through their commands.
 const events = [];
 const spawn = Gio.Subprocess.new;
 const launch = Gio.AppInfo.launch_default_for_uri;
@@ -312,8 +555,8 @@ try {
         return spawn(['/bin/true'], Gio.SubprocessFlags.STDOUT_PIPE);
     };
     Gio.AppInfo.launch_default_for_uri = uri => { events.push(uri); return true; };
-    for (const [title, expected] of [['Состояние служб', 'daemon-is-active'],
-        ['Журнал Lay', 'open-logs'], ['Lay ' + APP_VERSION, 'https://github.com/radislabus-star/lay-public']]) {
+    for (const [title, expected] of [['Журнал Lay', 'open-logs'],
+        ['Lay ' + APP_VERSION, 'https://github.com/radislabus-star/lay-public']]) {
         events.length = 0;
         const button = row(title).activatable_widget;
         if (!(button instanceof Gtk.Button)) throw Error(title);

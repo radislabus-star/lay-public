@@ -13,12 +13,20 @@ import tempfile
 
 from .contracts import (KNOWN_SCHEMA, ContractError, canonical_json, file_sha256,
                         validate_manifest_shape)
-from .execution import HARNESS_PATH
+from .discovery import build_directory
+from .execution import HARNESS_PATH, sandbox_root
 
 # These records describe prior runs. A compiler reference still takes precedence.
 NOTES = {"CONTINUE.md", "DEVELOPMENT.md", "tech_debt/README.md",
          "docs/development/lay2-handoff.md", "docs/development/td121-core-experiments.md",
          "tests/manual/window_checklist.md"}
+# These standalone suites have independent gates in check-lay-{changed,full}.
+# Do not extend this to helpers, data or a glob. As with notes, a direct
+# compiler input is part of every consuming target's identity.
+DESKTOP_SUITES = {
+    "tests/test_firefox_compat_adapter.py", "tests/test_firefox_double_shift_probe.py",
+    "tests/test_kde_ime_startup.py", "tests/test_ime_client_setup.py",
+}
 # The architecture gate runs independently. Its generated Rust input is
 # covered by dep-info for direct consumers and the binary hash for linkers.
 GRAPH_OUTPUTS = {"graphify-out/" + name for name in (
@@ -40,12 +48,40 @@ def fingerprint(path: Path) -> str:
     return value.hexdigest()
 
 
+REQUEST_ENV = "LAY_DEVELOPMENT_SOURCE_REQUEST"
+
+
+def input_names(root: Path, roots: tuple[str, ...] = ()) -> set[str]:
+    """Keep normal Git discovery plus every file delivered to this mirror."""
+    listed = subprocess.check_output(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", *roots], cwd=root
+    )
+    names = set(listed.decode().split("\0")) - {""}
+    marker = os.environ.get(REQUEST_ENV)
+    if not marker:
+        return names
+    request = Path(marker)
+    if root != request.parent.parent / "workspace":
+        return names  # A separate fixture in a child process has its own inventory.
+    # A tracked file can match .gitignore on the source machine. A mirror
+    # without that Git history would silently omit it. Never write its index.
+    snapshot = json.loads(request.read_bytes())
+    if snapshot.get("workspace_dir") != str(root):
+        raise ValueError("development source request belongs to another workspace")
+    for row in snapshot["files"]:
+        name = row["path"]
+        path = Path(name)
+        if (not path.parts or path.is_absolute() or path.as_posix() != name
+                or ".." in path.parts or ".git" in path.parts or "\0" in name):
+            raise ValueError("invalid development source name")
+        if not roots or path.parts[0] in roots:
+            names.add(name)
+    return names
+
+
 def inputs(root: Path) -> dict[str, str]:
-    names = subprocess.check_output(
-        ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root
-    ).decode().split("\0")
     result = {}
-    for name in set(names) - {""}:
+    for name in input_names(root):
         path = root / name
         if path.is_symlink():
             raise ValueError("unresolved symlink")
@@ -84,8 +120,12 @@ def dependencies(root: Path, executable: Path) -> set[str]:
     if not sources or sources != rules[1].removeprefix(f"{executable}: "):
         raise ValueError("inconsistent dep-info")
     paths = set()
+    logical = sandbox_root(root)
     for path in shlex.split(sources):
-        source = (root / path).resolve()
+        dependency = Path(path)
+        if dependency.is_relative_to(logical):
+            dependency = dependency.relative_to(logical)
+        source = (root / dependency).resolve()
         build = executable.parent.parent / "build"
         if source.is_relative_to(build) and source.relative_to(build).match("lay-*/out/*.rs"):
             paths.add(str(source))
@@ -130,16 +170,26 @@ def registry_inputs(manifest: dict, known: dict, shared: dict) -> tuple[dict, di
 
 
 def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker: str,
-                *, known: dict, diagnostics: dict | None = None, inventories=None) -> dict:
+                *, target_dir: Path, known: dict, diagnostics: dict | None = None, inventories=None) -> dict:
     """Only unit tests can reuse. Integration tests scan files dynamically."""
     units = {row["target"] for row in manifest["tests"]
              if row["lane"] == "correctness" and row["target"].startswith(("bin:", "lib:"))}
+    build = build_directory(root, target_dir)
+
+    def build_path(path: Path) -> str:
+        if build == target_dir:
+            return str(path)
+        # Cargo's target directory moves with each snapshot. Its internal
+        # layout, generated file contents, executable mode and bytes must match.
+        return path.resolve(strict=True).relative_to(build).as_posix()
+
     deps = {}
     generated = {}
     for target in units:
         paths = dependencies(root, Path(artifacts[target]["executable"]))
-        generated[target] = {p: fingerprint(Path(p)) for p in paths if Path(p).is_absolute()}
-        paths -= generated[target].keys()
+        outputs = {p for p in paths if Path(p).is_absolute()}
+        generated[target] = {build_path(Path(p)): fingerprint(Path(p)) for p in outputs}
+        paths -= outputs
         if not paths or paths - files.keys():
             raise ValueError("untracked compiler input")
         deps[target] = paths
@@ -149,7 +199,7 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
     # consumer participates even when a file belongs to a different directory.
     owned = {path for paths in deps.values() for path in paths
              if path.startswith("src/bin/") and path.endswith(".rs")}
-    private = owned | NOTES | GRAPH_OUTPUTS
+    private = owned | NOTES | DESKTOP_SUITES | GRAPH_OUTPUTS
     receipt = "src/generated/architecture_graph_receipt.json"
     if receipt in deps.get("lib:lay", set()):
         private.add(receipt)
@@ -167,7 +217,7 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
         if name.startswith("bin:"):
             owner = name.split(":")[1].replace("-", "_")
             paths.update(p for p in owned if p.startswith(f"src/bin/{owner}/"))
-        executable = [str(exe), exe.stat().st_mode, fingerprint(exe)]
+        executable = [build_path(exe), exe.stat().st_mode, fingerprint(exe)]
         sources = {path: files[path] for path in paths}
         owner_rows = rows.get(name, [])
         keys[name] = digest([base, name, owner_rows, *executable, generated[name], sources])
@@ -249,6 +299,10 @@ def store_path(root: Path, target_dir: Path) -> Path | None:
     metadata = directory.lstat()
     if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
         raise ValueError("untrusted evidence directory")
+    if sandbox_root(root) != root:
+        # One last successful candidate per exclusive worker. All checkouts
+        # consume the same slot, including focused invalidations and failures.
+        return directory / "dedicated-20cpu-v1.json"
     return directory / (digest([str(root), str(target_dir)]) + ".json")
 
 
@@ -334,6 +388,7 @@ class Evidence:
                     or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
                 return
             self.files = inputs(root)
+            self.target_dir = args.target_dir
             self.worker = environment()
             self.path = path
             if not os.environ.get("LAY_FORCE_FRESH"):
@@ -352,7 +407,7 @@ class Evidence:
         try:
             self.known = known
             self.keys = target_keys(self.root, manifest, artifacts, self.files, self.worker,
-                                    known=known, diagnostics=self.details,
+                                    target_dir=self.target_dir, known=known, diagnostics=self.details,
                                     inventories=self.current_inputs)
             for name in sorted(self.keys):
                 if self.hit(name):
@@ -381,7 +436,7 @@ class Evidence:
         try:
             if (self.files != inputs(self.root) or self.worker != environment()
                     or self.keys != target_keys(self.root, manifest, artifacts, self.files, self.worker,
-                                                known=self.known)):
+                                                target_dir=self.target_dir, known=self.known)):
                 raise ContractError("test evidence inputs changed during verification")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             raise ContractError(f"unable to confirm test evidence inputs: {error}") from error

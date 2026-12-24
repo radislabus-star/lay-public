@@ -83,8 +83,9 @@ class ComponentChecks(unittest.TestCase):
         manifest = {"tests": [row]}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            environment = {"HOME": tmp, "LAY_RESOURCE_GUARD_ACTIVE": "1"}
             for drift in (False, True):
-                with self.subTest(drift=drift), mock.patch.dict(os.environ, {"LAY_RESOURCE_GUARD_ACTIVE": "1"}), \
+                with self.subTest(drift=drift), mock.patch.dict(os.environ, environment), \
                      mock.patch.object(component, "source_closure_identity", return_value={"sha256": "frozen"}), \
                      mock.patch.object(component, "file_sha256", return_value="manifest"), \
                      mock.patch.object(component, "load_json", return_value=manifest), \

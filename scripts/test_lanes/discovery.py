@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 from typing import Any
 
+from .execution import sandbox_root, source_mount
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA = "lay.test-lanes.v1"
@@ -588,11 +590,12 @@ def cargo_sandbox_command(command: list[str], target_dir: pathlib.Path) -> list[
         "/run",
         "--tmpfs",
         "/tmp",
+        *source_mount(ROOT),
         "--bind",
         str(target_dir),
         str(target_dir),
         "--chdir",
-        str(ROOT),
+        str(sandbox_root(ROOT)),
         *command,
     ]
 
@@ -634,6 +637,19 @@ def focused_cargo_args(requested_targets: set[str]) -> list[str]:
     return args
 
 
+def build_directory(root: pathlib.Path, target: pathlib.Path) -> pathlib.Path:
+    """Keep Cargo's mtime cache private to one physical source mirror."""
+    if sandbox_root(root) == root:
+        return target
+    directory = root.resolve(strict=True)
+    identity = directory.stat()
+    label = hashlib.sha256(os.fsencode(directory) + f":{identity.st_dev}:{identity.st_ino}".encode())
+    build = target / ("lay-source-" + label.hexdigest()[:24])
+    if build.is_symlink():
+        raise OSError("unexpected symbolic link in the Cargo test cache")
+    return build
+
+
 def cargo_discovery(
     target_dir: pathlib.Path,
     requested_targets: set[str] | None = None,
@@ -644,11 +660,15 @@ def cargo_discovery(
         else focused_cargo_args(requested_targets)
     )
     target_dir.mkdir(parents=True, exist_ok=True)
+    build = build_directory(ROOT, target_dir)
     with tempfile.NamedTemporaryFile(prefix="lay-test-discovery-", suffix=".jsonl") as output:
         environment = cargo_build_environment(target_dir)
         command = [
-            str(ROOT / "scripts" / "cargo-guard.sh"),
+            str(sandbox_root(ROOT) / "scripts" / "cargo-guard.sh"),
             *cargo_args,
+            # Keep CARGO_TARGET_DIR on the parent so the guard charges all
+            # mirrors against one budget, including previously built shards.
+            *(["--target-dir", str(build)] if build != target_dir else []),
             "--message-format=json",
         ]
         completed = subprocess.run(

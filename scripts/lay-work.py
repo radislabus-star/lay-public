@@ -80,12 +80,12 @@ def sections(path, td, limit):
     return found
 
 
-def inspect_task(td, index=False):
+def inspect_task(td, index=False, *, compact=False):
     if not re.fullmatch(r"TD-[0-9]+", td):
         raise ValueError("use a TD number, e.g. TD-171")
     with (ROOT / REGISTER).open() as stream:
         row = None
-        for line in stream:
+        for line_number, line in enumerate(stream, 1):
             if line.strip() == "## Архив":
                 break
             if not line.startswith("|"):
@@ -97,14 +97,21 @@ def inspect_task(td, index=False):
                 break
     if not row:
         raise ValueError("unknown task " + td)
-    notes = sections(HANDOFF, td, 7)
-    history = sections(HISTORY, td, 4)
+    notes = sections(HANDOFF, td, 0 if compact else 7)
+    history = sections(HISTORY, td, 0 if compact else 4)
     if index:
         return [{"file": item["file"], "line": item["line"], "title": item["title"]}
                 for item in notes + history]
     maps = ["".join(item.pop("_map")) for item in notes + history]
-    result = dict(task=td, register=row, handoff=notes[:1], history=history[-2:],
-                  section_count=len(notes) + len(history))
+    count = len(notes) + len(history)
+    if compact:
+        cells = row.split("|", 4)
+        register = dict(file=REGISTER, line=line_number, status=cells[2].strip()[:80],
+                        summary=cells[3].strip()[:160] if len(cells) > 3 else "")
+        evidence = [{"file": item["file"], "line": item["line"]} for item in notes[:1] + history[-2:]]
+        result = dict(task=td, register=register, evidence=evidence, section_count=count)
+    else:
+        result = dict(task=td, register=row, handoff=notes[:1], history=history[-2:], section_count=count)
     # Maps live beside the original experiment. They guide reading only.
     if any(maps):
         summary = next(m for m in reversed(maps) if m)
@@ -116,7 +123,9 @@ def inspect_task(td, index=False):
             changes += git("ls-files", "-oz", "--exclude-standard").split("\0")
             relevant = sorted({p for p in changes if p and (p in paths or
                                (p not in GENERATED and not p.endswith(".md")))})
-            result.update(map_base=baseline, recheck_count=len(relevant), recheck_paths=relevant[:12])
+            result.update(map_base=baseline, recheck_count=len(relevant))
+            if not compact:
+                result["recheck_paths"] = relevant[:12]
             result["inspect_first"] = [p for p in relevant if p in paths]
     return result
 
@@ -132,7 +141,8 @@ def resume(previous=None, show_all=False):
                 note.append(line.rstrip()[:220])
     head = revision("HEAD")
     branch = git("branch", "--show-current").strip()
-    changes = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all").split("\0")[:-1]
+    changes = git("--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames",
+                  "--untracked-files=all").split("\0")[:-1]
     state = hashlib.sha256(git("diff", "--cached", "--raw", "--no-abbrev", "-z").encode(errors="surrogateescape"))
     for entry in changes:
         path = ROOT / entry[3:]
@@ -163,6 +173,80 @@ def resume(previous=None, show_all=False):
     return dict(branch=branch, head=head, changes=changes if show_all else changes[:12],
                 worktree=state.hexdigest(), changed=len(changes),
                 warnings=warnings, note=note)
+
+
+def brief_run(directory):
+    from lay_progress import run_state
+
+    directory = directory.resolve()
+    report = directory / "RESULT.json"
+    result = dict(status=run_state(directory), report=str(report))
+    if result["status"] not in {"compare", "failed"}:
+        return result
+    try:
+        data = json.loads(report.read_text())
+        if not isinstance(data, dict):
+            raise ValueError("expected a result object")
+    except (OSError, ValueError):
+        return dict(result, status="incomplete")
+
+    stats = data.get("tests")
+    if isinstance(stats, dict):
+        result["counts"] = {key: stats[key] for key in ("selected", "executed", "reused", "passed", "failed")
+                            if type(stats.get(key)) is int and stats[key] >= 0}
+    failures = data.get("test_failures")
+    if isinstance(failures, list) and failures and isinstance(failures[0], dict):
+        first = {key: "".join(c for c in value[:160] if c.isprintable())
+                 for key in ("target", "test")
+                 if isinstance(value := failures[0].get(key), str)}
+        if any(first.values()):
+            return dict(result, first_failure=first)
+    if result["status"] == "failed":
+        commands = data.get("commands")
+        if isinstance(commands, list):
+            for index, command in enumerate(commands, 1):
+                if isinstance(command, dict) and type(code := command.get("returncode")) is int and code:
+                    return dict(result, first_failure=dict(command=index, returncode=code))
+        if "error" in data:
+            result["first_failure"] = {"field": "error"}
+    return result
+
+
+def brief(td, previous=None, run=None):
+    from lay_cards import SNAPSHOT_FIELDS
+
+    state = resume(show_all=True)
+    result = inspect_task(td, compact=True)
+    result.update(checkout=str(ROOT), branch=state["branch"], head=state["head"],
+                  worktree=state["worktree"], warnings=state["warnings"])
+    heading = state["note"][0]
+    result["handoff"] = dict(file=HANDOFF, line=1, title=heading[:160])
+    if (any(line.startswith(("ПАУЗА", "PAUSED")) for line in state["note"])
+            or re.search(rf"\b{td}\b", heading) and re.search(r"\b(?:пауза|paused)\b", heading, re.I)):
+        result["warnings"].append("PAUSED")
+    authored = [entry[3:] for entry in state["changes"] if entry[3:] not in GENERATED]
+    result["changes"] = dict(authored=len(authored), generated=state["changed"] - len(authored))
+    result["inspect_first"] = list(dict.fromkeys(result.get("inspect_first", []) + authored))[:12]
+    if run is not None:
+        result["run"] = brief_run(run)
+    if previous is not None:
+        saved = json.loads(previous.read_text())
+        if (not isinstance(saved, dict) or saved.get("task") != td
+                or not all(isinstance(saved.get(key), str) for key in SNAPSHOT_FIELDS)):
+            raise ValueError("compare expects a previous brief for " + td)
+        drift = [key for key in SNAPSHOT_FIELDS if saved[key] != result[key]]
+        if drift:
+            result["warnings"].append("CHANGED_SINCE_SNAPSHOT")
+        if saved.get("run") != result.get("run"):
+            drift.append("run")
+        result["drift"] = drift
+        if not drift:
+            for key in ("register", "evidence", "handoff", "inspect_first", "map_base"):
+                result.pop(key, None)
+    final = resume()
+    if any(state[key] != final[key] for key in ("head", "branch", "worktree")):
+        raise ValueError("checkout changed during brief preparation")
+    return result
 
 
 def cards(args):
@@ -201,6 +285,10 @@ def main():
     task = sub.add_parser("task")
     task.add_argument("number")
     task.add_argument("--index", action="store_true")
+    brief_cmd = sub.add_parser("brief", help="read-only task pointers, checkout drift and optional check status")
+    brief_cmd.add_argument("number")
+    brief_cmd.add_argument("--compare", type=Path, help="previous brief saved outside the checkout")
+    brief_cmd.add_argument("--run", type=Path, action="append", default=[], help="one existing dev-check directory")
     packet = sub.add_parser("card", help="small current TD brief or private assignment")
     packet.add_argument("number")
     mode = packet.add_mutually_exclusive_group()
@@ -236,6 +324,10 @@ def main():
         result = review(args.base, args.tip, args.patch)
     elif args.action == "task":
         result = inspect_task(args.number, args.index)
+    elif args.action == "brief":
+        if len(args.run) > 1:
+            parser.error("brief accepts one --run directory")
+        result = brief(args.number, args.compare, args.run[0] if args.run else None)
     elif args.action in {"card", "parallel"}:
         result = cards(args)
         if args.action == "parallel":

@@ -24,6 +24,21 @@ python3 -B scripts/lay-work.py review HEAD
 python3 -B scripts/lay-work.py review c97d3665 bc9233e9 --patch
 ```
 
+For subsequent handoffs on the same TD, send a compact reading list instead
+of repeating the transcript, full logs or generated diff. Save the first
+packet outside the checkout. Compare to that complete packet on the next pass.
+
+```bash
+python3 -B scripts/lay-work.py brief TD-300 > "$series/td300.json"
+python3 -B scripts/lay-work.py brief TD-300 --compare "$series/td300.json"
+# To include a completed check, add --run "$completed_dev_check" to either.
+```
+
+An unchanged packet omits repeated evidence. If the task or worktree moved,
+read the changed files and first failed check in the referenced log. A brief
+is a navigation aid. Keep the initial resume, task, full scope review and
+verification requirements. Never dispatch a check on the strength of a brief.
+
 The review lists added and deleted lines separately. Counts exclude binary
 and untracked contents. The patch also displays new files. It folds only
 five named graph products and the generated architecture receipt. Use
@@ -126,6 +141,13 @@ generated files by hash, scope and generator verification, expanding the
 diff when a mismatch requires it. On pause save a resume snapshot and the
 last accepted state, rejected hypotheses, next discriminating check and
 evidence. Resume from that record and the latest user request.
+
+Keep the implementer responsible through the first failing test, correction
+and any review returns. Pass the original packet and only the changed facts
+to the next owner. The lead makes decisions and checks the result once.
+Batch unrelated inspection. Use the job's completion handle instead of
+starting status commands. Investigate again only when evidence has changed
+or a specific question remains unanswered. Record that question on the TD.
 
 ### Compact assignments
 
@@ -233,6 +255,16 @@ including waits. Repeat `--run` for distinct, verified comparable all-target
 runs. These counters describe source test reuse only. Record partial or
 failed runs separately, retaining the original verdict. Neither a report
 nor a card grants release eligibility.
+
+If several TDs have one verified root cause, give those entries the same
+optional `"cause":"service-refresh"` label. Use a short lowercase identifier.
+Keep the rejected attempts and follow-up work. `by_cause` groups them and
+`credits_per_accepted` divides by accepted causes in the class. Omitting the
+label keeps the TD as the unit. Do not mix unrelated causes to improve a
+ratio. A shared interval without a unique owner has no per-cause price.
+Keep release costs separate. Compare counts, input volume and accepted work
+over non-overlapping intervals. A smaller output packet alone does not
+measure billed savings.
 
 ### Order of work
 
@@ -427,6 +459,19 @@ scripts/check-lay-tests.sh sample --jobs 5 --round 0 --results-dir "$out/run"
 
 ### Selecting tests on the worker
 
+The full source gate checks the independent desktop scripts and window
+matrix before the Rust lanes. In a combined release the selected Cargo
+check and replay also follow those prechecks. Fix a failed precheck first.
+The development all-target command runs the four named desktop suites from
+`DESKTOP_SUITES` when their tests changed, including prior and reviewed
+paths. It runs all four when the comparison base is unknown.
+
+When moving gate logic run `tests.test_resource_guard.CombinedReleaseTests`
+and `tests.test_resource_guard.ResourceEntrypointContractTests` on the worker.
+Also run `python3 -B scripts/dev-check.py check --target test:text_mutation_monopoly_contract`
+before the broad check. This integration test reads the changed-check script
+directly. The changed entrypoint owns the replay and unsafe-edit commands.
+
 The broad plan (`mode=all`) covers the entire correctness and package manifest.
 After Cargo discovery the worker determines which test executables to run.
 It reads the matching rustc dependency files, including cross-directory
@@ -441,22 +486,39 @@ shared inputs, worker identity, per-target sources and executable bytes
 still match. Discovery and comparison of the full manifest always run.
 Only the two canonical registries with a verified empty failure list allow
 target-specific row reuse. Moving a row invalidates both targets. A compiler
-dependency on either registry still uses its full contents. Only documented notes
-listed in `scripts/test_lanes/reuse.py` can change outside the shared key
-unless a compiler dependency names them. Unclassified changes invalidate
+dependency on either registry still uses its full contents. Changes to
+documented notes and the four independently checked desktop test files
+in `scripts/test_lanes/reuse.py` invalidate direct compiler consumers.
+Helpers, data and unclassified changes still invalidate
 all unit results. Generated Graphify indexes are checked independently.
 The compiled graph receipt invalidates its direct compiler consumers and
 any changed linked executable. The leased worker consumes its private receipt before
 discovery and writes a new one only after a complete clean lane. A missing
 or invalid receipt or dependency list causes fresh execution.
 
+On the dedicated 20-CPU worker, discovery and execution see the read-only
+source at `/run/lay-source` inside the private sandbox. Each physical checkout
+has its own Cargo build directory under the guarded budget. Do not share
+Cargo's timestamp cache across mirrors. While the worker holds its exclusive
+lease it can compare the last completed unit results across directories.
+All artifact paths within a build, bytes, modes, dependency identities and
+worker inputs still have to match. A failed or interrupted run consumes the
+candidate. Other profiles retain their per-directory records.
+
+The private mirror must account for every file sent in the source snapshot.
+Compare the delivered list with the worker inventory when a tracked file
+also matches an ignore rule. Give simulated component and focused runs a
+temporary home. Their calls to invalidate results are real. A self-test
+must leave the calling worker's evidence intact even on simulated failure.
+When investigating a miss, keep a control for actual focused failures too.
+
 The compact record separates `executed` and `reused`. They add up to
 `selected`. The lane's `SUMMARY.json` retains origin, target and key.
 `reuse_reason` summarizes misses. `reuse_misses` in that file identifies
-each affected target. `missing_record` is normal after a fresh checkout,
-an interrupted run or a different target path. `invalid_record` means a
+each affected target. `missing_record` is normal on a new worker or after
+an interrupted run. `invalid_record` means a
 record failed validation. `shared` includes unknown dynamic inputs, including
-Python tests. `sources` includes direct compiler consumers. Compare the
+unclassified Python files. `sources` includes direct compiler consumers. Compare the
 worker, manifest, executable and generated-input changes separately. Keep
 the same guarded development workspace for comparable runs. Never move or
 edit evidence to obtain a hit. New diagnostic hashes do not authorize reuse.

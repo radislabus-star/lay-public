@@ -65,16 +65,9 @@ SOURCE_EXCLUDES = {
 
 
 def source_closure_identity() -> dict[str, Any]:
-    listed = subprocess.run(
-        ["git", "ls-files", "-co", "--exclude-standard", "--", *SOURCE_ROOTS],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.splitlines()
     paths = sorted(
         relative
-        for relative in set(listed)
+        for relative in reuse.input_names(ROOT, SOURCE_ROOTS)
         if relative not in SOURCE_EXCLUDES and (ROOT / relative).is_file()
     )
     digest = hashlib.sha256()

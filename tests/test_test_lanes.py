@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,6 +110,35 @@ class SampleTests(unittest.TestCase):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_shared_target_builds_under_distinct_workspace_directories_with_one_budget(self):
+        worker = {"LAY_RESOURCE_PROFILE": "dedicated-20cpu", "LAY_RESOURCE_GUARD_ACTIVE": "1",
+                  "LAY_RESOURCE_LEASE_HELD": "1"}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, worker):
+            root = pathlib.Path(directory)
+            a, b, target = root / "a", root / "b", root / "target"
+            for path in (a, b, target):
+                path.mkdir()
+            commands = []
+            def invoke(command, **kwargs):
+                commands.append((command, kwargs["env"]["CARGO_TARGET_DIR"]))
+                return subprocess.CompletedProcess(command, 1)
+
+            for source in (a, b, a):
+                with mock.patch.object(discovery, "ROOT", source), \
+                        mock.patch.object(discovery, "cargo_build_environment",
+                                          return_value={"CARGO_TARGET_DIR": str(target)}), \
+                        mock.patch.object(discovery.subprocess, "run", side_effect=invoke), \
+                        self.assertRaises(discovery.DiscoveryError):
+                    discovery.cargo_discovery(target)
+            paths = [pathlib.Path(cmd[cmd.index("--target-dir") + 1]) for cmd, _ in commands]
+            self.assertNotEqual(paths[0], paths[1])
+            self.assertEqual(paths[0], paths[2])
+            self.assertTrue(all(path.parent == target for path in paths))
+            self.assertEqual([str(target)] * 3, [budget for _, budget in commands])
+            paths[0].symlink_to(paths[1])
+            with self.assertRaises(OSError):
+                discovery.build_directory(a, target)
+
     def test_failed_cargo_discovery_retains_rendered_error_after_cleanup(self) -> None:
         diagnostic = {
             "reason": "compiler-message",
@@ -500,6 +530,22 @@ class ContractTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_worker_build_and_execution_use_the_same_read_only_source_mount(self):
+        if not pathlib.Path("/usr/bin/bwrap").is_file():
+            self.skipTest("bubblewrap unavailable")
+        worker = {"LAY_RESOURCE_PROFILE": "dedicated-20cpu", "LAY_RESOURCE_GUARD_ACTIVE": "1",
+                  "LAY_RESOURCE_LEASE_HELD": "1"}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, worker):
+            root = pathlib.Path(directory)
+            probe = ["/bin/sh", "-ec",
+                     'test "$PWD" = /run/lay-source; test -r Cargo.toml; test ! -w Cargo.toml']
+            for command in (discovery.cargo_sandbox_command(probe, root),
+                            execution.sandbox_command(probe, root)):
+                self.assertIn("--unshare-net", command)
+                self.assertEqual(0, subprocess.run(command, check=False).returncode)
+            with mock.patch.dict(os.environ, LAY_RESOURCE_LEASE_HELD="0"):
+                self.assertNotIn("/run/lay-source", discovery.cargo_sandbox_command(probe, root))
+
     def test_process_isolated_rows_are_partitioned_from_target_batch(self) -> None:
         rows = [
             {"name": "bulk", "isolation": "target"},
@@ -704,6 +750,89 @@ class ReuseTests(unittest.TestCase):
                      observation_sha256=policy * 64)
         self.put("scripts/test-lanes/known_failures.json", contracts.canonical_json(known))
         cli.load_known_failures.return_value = known
+
+    def copy_artifacts(self):
+        build = discovery.build_directory(self.root, self.args.target_dir)
+        build.mkdir(parents=True, exist_ok=True)
+        for artifact in self.artifacts.values():
+            old = pathlib.Path(artifact["executable"])
+            path = build / old.name
+            shutil.copy2(old, path)
+            artifact["executable"] = str(path)
+            dep = old.with_suffix(".d").read_text()
+            path.with_suffix(".d").write_text(dep.replace(str(old.parent), str(build)))
+        return build
+
+    def move_workspace(self):
+        other = self.root.parent / "other-checkout"
+        shutil.copytree(self.root, other)
+        self.root = other
+        self.args.target_dir = self.root.parent / "new-target"
+        return self.copy_artifacts()
+
+    @mock.patch.dict(os.environ, LAY_RESOURCE_PROFILE="dedicated-20cpu")
+    def test_guarded_equivalent_worker_roots_reuse_only_identical_units(self):
+        self.copy_artifacts()
+        self.assertEqual(len(self.execute()), 3)
+        build = self.move_workspace()
+        self.assertFalse(self.execute())
+        self.assertEqual(self.summary["reused"], 3)
+        (build / "daemon").write_bytes(b"new")
+        self.assertEqual(self.execute(), {"bin:daemon"})
+        self.put("unknown-runtime-data", "new")
+        self.assertEqual(len(self.execute()), 3)
+
+    @mock.patch.dict(os.environ, LAY_RESOURCE_PROFILE="dedicated-20cpu")
+    def test_worker_consumes_evidence_even_across_interrupted_and_focused_copies(self):
+        self.copy_artifacts()
+        self.execute()
+        old = self.root, self.args.target_dir
+        self.move_workspace()
+        reuse.invalidate(*old, {"bin:ime"})
+        self.assertEqual(self.execute(), {"bin:ime"})
+        with self.subTest("interrupted before discovery"):
+            with mock.patch.object(self.args, "target_dir", old[1]):
+                reuse.Evidence(old[0], self.args)
+            self.assertEqual(len(self.execute()), 3)
+
+    def test_independent_roots_still_run_without_a_dedicated_mount(self):
+        self.execute()
+        self.move_workspace()
+        self.assertEqual(len(self.execute()), 3)
+
+    def test_only_independent_desktop_suites_are_neutral_and_direct_consumers_still_run(self):
+        worksheet = "tests/test_firefox_double_shift_probe.py"
+        self.put(worksheet, "original")
+        self.execute()
+        self.put(worksheet, "updated")
+        self.assertFalse(self.execute())
+        dep = self.args.target_dir / "ime.d"
+        dep.write_text("".join(line + " " + worksheet + "\n" for line in dep.read_text().splitlines()))
+        self.assertEqual(self.execute(), {"bin:ime"})
+        self.put(worksheet, "direct input")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        for path in ("tests/test_new_worksheet.py", "tests/fixtures/probe.py",
+                     "scripts/compat/firefox_double_shift_probe.py"):
+            self.put(path, "unclassified")
+            self.assertEqual(len(self.execute()), 3)
+
+    @mock.patch.dict(os.environ, LAY_RESOURCE_PROFILE="dedicated-20cpu")
+    def test_logical_compiler_path_and_file_mode_are_bound_to_actual_sources(self):
+        build = self.copy_artifacts()
+        self.put("tests/manual/window_checklist.md", "old")
+        dep = build / "ime.d"
+        dep.write_text("".join(line + " /run/lay-source/tests/manual/window_checklist.md\n"
+                               for line in dep.read_text().splitlines()))
+        self.execute()
+        self.assertFalse(self.execute())
+        self.put("tests/manual/window_checklist.md", "new")
+        self.assertEqual(self.execute(), {"bin:ime"})
+        exe = build / "daemon"
+        exe.chmod(exe.stat().st_mode ^ 0o100)
+        self.assertEqual(self.execute(), {"bin:daemon"})
+        dep.write_text(dep.read_text().replace("/run/lay-source/", "/run/unverified/"))
+        self.assertEqual(len(self.execute()), 3)
+        self.assertEqual(self.summary["reuse_reason"], "unknown_dependencies")
 
     def test_canonical_test_rows_are_scoped_to_their_compiled_owner(self):
         rows = self.manifest["tests"]
@@ -966,6 +1095,38 @@ class ReuseTests(unittest.TestCase):
                 self.assertEqual(len(self.execute()), 3)
         self.args.reuse_confirmed = False
         self.assertEqual(len(self.execute()), 3)
+
+
+class EvidenceIsolationTests(unittest.TestCase):
+    def test_mocked_checks_preserve_worker_evidence(self):
+        from tests.test_component_checks import ComponentChecks
+        from tests.test_focused_lanes import FocusedExecutionTests
+
+        cases = (
+            FocusedExecutionTests("test_affected_ime_cannot_pass_without_runnable_owner"),
+            ComponentChecks("test_real_failure_is_reported_and_manifest_drift_never_runs_tests"),
+        )
+        worker = {
+            "LAY_RESOURCE_PROFILE": "dedicated-20cpu",
+            "LAY_RESOURCE_GUARD_ACTIVE": "1",
+            "LAY_RESOURCE_LEASE_HELD": "1",
+        }
+        entries = {
+            target: {"origin": "caller", "key": target}
+            for target in ("bin:lay-daemon", "bin:lay-ibus-engine", "lib:lay")
+        }
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, worker, HOME=home):
+            record = reuse.store_path(ROOT, pathlib.Path(home) / "target")
+            self.assertIsNotNone(record)
+            for case in cases:
+                with self.subTest(case=case.id()):
+                    reuse.publish(record, entries)
+                    before = record.read_bytes()
+                    result = case.run()
+                    self.assertEqual(1, result.testsRun)
+                    self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
+                    self.assertEqual([], result.skipped)
+                    self.assertEqual(before, record.read_bytes())
 
 
 class WriteManifestTests(unittest.TestCase):

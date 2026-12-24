@@ -28,6 +28,23 @@ class PerformanceAssertionError(RuntimeError):
     pass
 
 
+def sandbox_root(root: pathlib.Path) -> pathlib.Path:
+    """Keep the compiled manifest path and the test cwd identical on the leased worker."""
+    if (os.environ.get("LAY_RESOURCE_PROFILE") == "dedicated-20cpu"
+            and os.environ.get("LAY_RESOURCE_GUARD_ACTIVE") == "1"
+            and os.environ.get("LAY_RESOURCE_LEASE_HELD") == "1"):
+        return pathlib.Path("/run/lay-source")
+    return root
+
+
+def source_mount(root: pathlib.Path) -> list[str]:
+    # Inside the existing private /run only. No link, staging tree or host mount.
+    logical = sandbox_root(root)
+    if logical == root:
+        return []
+    return ["--ro-bind", str(root), str(logical)]
+
+
 def clean_environment(sandbox: pathlib.Path, inherited: dict[str, str] | None = None) -> dict[str, str]:
     environment: dict[str, str] = {}
     home = sandbox / "home"
@@ -89,11 +106,12 @@ def sandbox_command(
         "/run",
         "--tmpfs",
         "/tmp",
+        *source_mount(ROOT),
         "--bind",
         str(sandbox),
         str(sandbox),
         "--chdir",
-        str(ROOT),
+        str(sandbox_root(ROOT)),
     ]
     home = real_home or pathlib.Path(os.environ.get("HOME", ""))
     for relative in (".local/share/lay", ".config/lay", ".cache/lay"):

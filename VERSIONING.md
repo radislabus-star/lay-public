@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.177`
+- `1.0.178`
+
+1.0.178 keeps the settings window responsive while refreshing service status. The button shows progress and the time of the last result, including when the status is unchanged.
 
 1.0.176 repairs a mismatched V90 pair during upgrades. It improves repeated spelling corrections in GNOME browsers and Plasma WezTerm, preserves text after returning to Chrome, handles verified editor gestures on Plasma and aligns suggested endings in Kate and KWrite.
 

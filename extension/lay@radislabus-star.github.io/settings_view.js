@@ -24,25 +24,60 @@ import {
     saveSettingsChanges,
 } from './tray_support.js';
 
+const UNKNOWN_STATUS = {code: -1, text: ''};
+
+function spawnStatusCommand(args) {
+    return Gio.Subprocess.new(['/usr/bin/timeout', '-k', '0.2s', '1s', ...args],
+        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+}
+
+function commandStatus(process, stdout) {
+    return {
+        code: process.get_if_exited() ? process.get_exit_status() : -1,
+        text: process.get_successful() ? String(stdout ?? '').trim() : '',
+    };
+}
+
 function runStatusCommand(args) {
     try {
-        const process = Gio.Subprocess.new(['/usr/bin/timeout', '-k', '0.2s', '1s', ...args],
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        const process = spawnStatusCommand(args);
         const [, stdout] = process.communicate_utf8(null, null);
-        return {code: process.get_if_exited() ? process.get_exit_status() : -1,
-            text: process.get_successful() ? String(stdout ?? '').trim() : ''};
-    } catch (e) {
-        return {code: -1, text: ''};
+        return commandStatus(process, stdout);
+    } catch (_e) {
+        return UNKNOWN_STATUS;
     }
 }
 
-function runtimeStatus() {
+function runStatusCommandAsync(args) {
+    return new Promise(resolve => {
+        try {
+            const process = spawnStatusCommand(args);
+            process.communicate_utf8_async(null, null, (child, result) => {
+                try {
+                    const [, stdout] = child.communicate_utf8_finish(result);
+                    resolve(commandStatus(child, stdout));
+                } catch (_e) {
+                    resolve(UNKNOWN_STATUS);
+                }
+            });
+        } catch (_e) {
+            resolve(UNKNOWN_STATUS);
+        }
+    });
+}
+
+async function runtimeStatus() {
     const controller = GLib.get_home_dir() + '/.local/bin/lay-runtime-control';
-    const daemon = runStatusCommand([controller, 'daemon-is-active']);
-    const engine = runStatusCommand(['ibus', 'engine']).text;
+    const [daemon, engine] = await Promise.all([
+        runStatusCommandAsync([controller, 'daemon-is-active']),
+        runStatusCommandAsync(['ibus', 'engine']),
+    ]);
     const label = daemon.code === 0 ? 'Демон работает'
         : daemon.code === 3 ? 'Демон остановлен' : 'Состояние демона неизвестно';
-    return engine ? `${label} · ${engine}` : label;
+    return {
+        text: `${label} · ${engine.text || 'Движок IBus неизвестен'}`,
+        complete: (daemon.code === 0 || daemon.code === 3) && Boolean(engine.text),
+    };
 }
 
 const ROW_ICONS = {
@@ -60,6 +95,18 @@ function glyph(name, size = 20) {
     });
 }
 
+const REFRESH_TURN_MS = 480;
+const REFRESH_SPIN_CLASS = 'lay-refresh-spinning';
+const REFRESH_MOTION_CSS = `
+    @keyframes lay-settings-refresh-turn {
+        from { -gtk-icon-transform: rotate(0deg); }
+        to { -gtk-icon-transform: rotate(360deg); }
+    }
+    .lay-settings image.${REFRESH_SPIN_CLASS} {
+        animation: lay-settings-refresh-turn ${REFRESH_TURN_MS}ms linear infinite;
+    }
+`;
+
 // Scope every selector to this preferences page, including in the shared
 // GNOME Extensions preferences process. Remove the provider on unmap.
 function stylePage(page) {
@@ -74,7 +121,7 @@ function stylePage(page) {
     };
     const apply = () => {
         if (manager.high_contrast) {
-            setCss('');
+            setCss(REFRESH_MOTION_CSS);
             return;
         }
         const [paper, ink, accent, rule, hover, tile] = manager.dark
@@ -97,6 +144,7 @@ function stylePage(page) {
             .lay-settings switch:checked slider { background: ${tile}; }
             .lay-settings .lay-command { background-color: ${hover}; border-radius: 10px; }
             .lay-settings .lay-command:hover { background-color: alpha(${accent}, .22); }
+            ${REFRESH_MOTION_CSS}
         `);
     };
     let subscriptions = [];
@@ -110,6 +158,60 @@ function stylePage(page) {
         subscriptions.forEach(id => manager.disconnect(id));
         Gtk.StyleContext.remove_provider_for_display(page.get_display(), provider);
     });
+}
+
+function refreshIconMotion(page, icon) {
+    let settings = null;
+    let settingsChanged = 0;
+    let cleanupSource = 0;
+    let keepSpinningUntil = 0;
+    const cancelCleanup = () => {
+        if (cleanupSource) {
+            GLib.Source.remove(cleanupSource);
+            cleanupSource = 0;
+        }
+    };
+    const stop = () => {
+        cancelCleanup();
+        keepSpinningUntil = 0;
+        icon.remove_css_class(REFRESH_SPIN_CLASS);
+    };
+    page.connect('map', () => {
+        settings = page.get_settings();
+        settingsChanged = settings.connect('notify::gtk-enable-animations', () => {
+            if (!settings.gtk_enable_animations)
+                stop();
+        });
+    });
+    page.connect('unmap', () => {
+        settings.disconnect(settingsChanged);
+        settings = null;
+        stop();
+    });
+    return {
+        start(manual) {
+            cancelCleanup();
+            if (!settings.gtk_enable_animations)
+                return;
+            if (manual) {
+                // Allow GTK a frame to start the animation even when the probes finish immediately.
+                keepSpinningUntil = GLib.get_monotonic_time() + (REFRESH_TURN_MS + 40) * 1000;
+            }
+            icon.add_css_class(REFRESH_SPIN_CLASS);
+        },
+        finish() {
+            const remainingMs = Math.ceil((keepSpinningUntil - GLib.get_monotonic_time()) / 1000);
+            if (remainingMs <= 0) {
+                stop();
+                return;
+            }
+            cleanupSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, remainingMs, () => {
+                cleanupSource = 0;
+                stop();
+                return GLib.SOURCE_REMOVE;
+            });
+        },
+    };
 }
 
 function brandHeader() {
@@ -407,11 +509,55 @@ export class LaySettingsView {
 
         const statusRow = new Adw.ActionRow({
             title: 'Состояние служб',
-            subtitle: runtimeStatus(),
+            subtitle: 'Проверяем состояние…',
+            use_markup: false,
         });
         statusRow.add_prefix(glyph('diagnostics'));
-        addSuffixButton(statusRow, 'Обновить состояние', 'refresh', () => {
-            statusRow.subtitle = runtimeStatus();
+        let mapToken = null;
+        let checking = false;
+        let previousSecond = null;
+        let checksThisSecond = 0;
+        const refreshStatus = async (manual) => {
+            if (checking || !mapToken)
+                return;
+            const startedOn = mapToken;
+            checking = true;
+            refreshButton.sensitive = false;
+            statusRow.subtitle = 'Проверяем состояние…';
+            motion.start(manual);
+            const {text, complete} = await runtimeStatus();
+            if (mapToken !== startedOn) {
+                checking = false;
+                if (mapToken)
+                    refreshStatus(false);
+                return;
+            }
+            if (manual) {
+                const now = GLib.DateTime.new_now_local();
+                const second = now.to_unix();
+                checksThisSecond = second === previousSecond ? checksThisSecond + 1 : 1;
+                previousSecond = second;
+                const repeat = checksThisSecond > 1 ? ` (×${checksThisSecond})` : '';
+                const result = complete ? 'Обновлено' : 'Ошибка проверки';
+                statusRow.subtitle = `${text} · ${result} ${now.format('%H:%M:%S')}${repeat}`;
+            } else {
+                statusRow.subtitle = text;
+            }
+            motion.finish();
+            checking = false;
+            refreshButton.sensitive = true;
+        };
+        const refreshButton = addSuffixButton(statusRow, 'Обновить состояние', 'refresh',
+            () => refreshStatus(true));
+        const motion = refreshIconMotion(this.page, refreshButton.get_child());
+        refreshButton.sensitive = false;
+        this.page.connect('map', () => {
+            mapToken = {};
+            if (!refreshButton.sensitive)
+                refreshStatus(false);
+        });
+        this.page.connect('unmap', () => {
+            mapToken = null;
         });
         group.add(statusRow);
 

@@ -1,21 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "9a61a558c736afa9d5a691021c2a3516b7f86b79",
+  "base": "fe09f4e9f2a9b650e67b74ebe1a5a20dd5fffccb",
   "components": [
-    "gnome",
     "tooling"
   ],
   "shared_paths": [
-    "scripts/lay-kde-tray.py",
-    "install.sh",
-    "uninstall.sh",
-    "src/bin/lay_ibus_engine/xml.rs",
-    "Cargo.lock",
     "Cargo.toml",
+    "Cargo.lock",
     "VERSIONING.md",
-    "scripts/package-extension.sh",
-    "scripts/check-gnome-extension-runtime.sh",
-    "install-extension.sh"
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "scripts/check-lay-changed.sh",
+    "scripts/check-lay-full.sh",
+    "scripts/dev-check.py",
+    "scripts/lay-work.py",
+    "scripts/lay_report.py"
   ],
-  "decision": "docs/architecture/decisions/2026-12-24-lay-ui-177.json"
+  "decision": "docs/architecture/decisions/2026-12-24-service-refresh-and-worker.json"
 }

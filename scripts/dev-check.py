@@ -147,9 +147,15 @@ def affected_paths(plan):
 
 def all_commands(plan):
     mode = "--no-reuse-confirmed" if plan.get("fresh") else "--reuse-confirmed"
-    return [["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
+    paths = affected_paths(plan)
+    suites = reuse.DESKTOP_SUITES
+    if plan.get("review", {}).get("basis") != "unknown":
+        suites = suites.intersection(paths)
+    modules = [path[:-3].replace("/", ".") for path in sorted(suites)]
+    checks = [["python3", "-m", "unittest", *modules]] if modules else []
+    return [*checks, ["scripts/cargo-guard.sh", "fmt", "--all", "--check"],
             ["scripts/check-lay-tests.sh", "self-test"],
-            *tooling.diagnostics_commands(affected_paths(plan)),
+            *tooling.diagnostics_commands(paths),
             ["scripts/check-lay-tests.sh", "all", mode]]
 
 
@@ -570,7 +576,8 @@ def worker(request_path: Path) -> int:
         for command in commands:
             tick = time.monotonic()
             print("development_command=" + shlex.join(command), flush=True)
-            status = subprocess.run(command, cwd=ROOT).returncode
+            status = subprocess.run(command, cwd=ROOT,
+                                    env={**os.environ, reuse.REQUEST_ENV: str(request_path)}).returncode
             result["commands"].append({"argv": command, "returncode": status,
                                        "elapsed_seconds": time.monotonic() - tick})
             if status:

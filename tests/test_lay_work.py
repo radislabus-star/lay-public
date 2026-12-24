@@ -245,6 +245,103 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(work.resume()["warnings"], ["BRANCH_CHANGED", "HEAD_MOVED_SINCE_HANDOFF"])
         self.assertEqual(work.inspect_task("TD-171")["recheck_count"], 1)
 
+    def test_brief_gives_counts_and_pointers_without_history(self):
+        self.put(work.REGISTER, "# Register\n| TD-171 | Verified | Retain target | Detailed note |\n")
+        self.put(work.HANDOFF, f"## TD-171 · work\nBranch trial base {self.base}\nDetailed handoff\n")
+        self.put("src/shared.rs", "changed\n")
+        self.put("graphify-out/graph.json", "changed\n")
+        self.put("graphify-out/unknown.json", "new\n")
+        for i in range(12):
+            self.put(f"a/{i}.py", "new\n")
+        result = work.brief("TD-171")
+        self.assertEqual(result["checkout"], str(self.root))
+        self.assertEqual(result["section_count"], 2)
+        self.assertEqual(result["register"], dict(file=work.REGISTER, line=2, status="Verified",
+                                                  summary="Retain target"))
+        self.assertEqual(result["evidence"], [dict(file=work.HANDOFF, line=1),
+                                              dict(file=work.HISTORY, line=1)])
+        self.assertEqual(result["changes"], dict(authored=16, generated=1))
+        self.assertLessEqual(len(result["inspect_first"]), 12)
+        self.assertEqual(result["inspect_first"][0], "src/shared.rs")
+        self.assertNotIn("graphify-out/graph.json", result["inspect_first"])
+        self.assertNotIn("Detailed", json.dumps(result))
+
+    def test_brief_compare_keeps_warnings_and_detects_dirty_byte_drift(self):
+        self.put(work.HANDOFF, f"## TD-171 · Пауза\nBranch trial base {self.base}\n")
+        self.put("src/shared.rs", "one\n")
+        snapshot = self.root.with_suffix(".json")
+        self.addCleanup(snapshot.unlink, missing_ok=True)
+        first = work.brief("TD-171")
+        snapshot.write_text(json.dumps(first))
+        same = work.brief("TD-171", previous=snapshot)
+        self.assertEqual(same["drift"], [])
+        self.assertEqual(same["warnings"], ["DIRTY_CHECKOUT", "PAUSED"])
+        self.assertEqual(same["head"], first["head"])
+        for key in ("register", "handoff", "evidence", "inspect_first"):
+            self.assertNotIn(key, same)
+        snapshot.write_text(json.dumps(same))
+        self.assertNotIn("CHANGED_SINCE_SNAPSHOT", work.resume(snapshot)["warnings"])
+        self.assertEqual(work.brief("TD-171", previous=snapshot), same)
+        self.put("src/shared.rs", "two\n")
+        changed = work.brief("TD-171", previous=snapshot)
+        self.assertEqual(changed["changes"], first["changes"])
+        self.assertEqual(changed["drift"], ["worktree"])
+        self.assertEqual(changed["warnings"], ["DIRTY_CHECKOUT", "PAUSED", "CHANGED_SINCE_SNAPSHOT"])
+        self.assertIn("register", changed)
+        self.assertIn("CHANGED_SINCE_SNAPSHOT", work.resume(snapshot)["warnings"])
+
+    def test_brief_rejects_checkout_changes_during_readout(self):
+        snapshot = self.root.with_suffix(".json")
+        self.addCleanup(snapshot.unlink, missing_ok=True)
+        snapshot.write_text(json.dumps(work.brief("TD-171")))
+        inspect_task = work.inspect_task
+
+        def edit_register(*args, **kwargs):
+            self.put(work.REGISTER, "| TD-171 | Reopened |\n")
+            return inspect_task(*args, **kwargs)
+
+        with patch.object(work, "inspect_task", side_effect=edit_register), \
+                self.assertRaisesRegex(ValueError, "checkout changed during brief preparation"):
+            work.brief("TD-171", previous=snapshot)
+        updated = work.brief("TD-171", previous=snapshot)
+        self.assertEqual(updated["drift"], ["worktree"])
+        self.assertEqual(updated["register"]["status"], "Reopened")
+
+    def test_brief_run_keeps_interruption_and_first_failure_visible(self):
+        area = tempfile.TemporaryDirectory()
+        self.addCleanup(area.cleanup)
+        run = Path(area.name)
+        report = run / "RESULT.json"
+        self.assertEqual(work.brief("TD-171", run=run)["run"]["status"], "missing_request")
+        (run / "request.json").write_text("{}")
+        report.write_text('{"returncode":0,"verdict":"PASS"}')
+        argv = ["lay-work.py", "brief", "TD-171", "--run", str(run)]
+        with patch.object(sys, "argv", argv), patch("builtins.print") as output, \
+                patch("lay_progress.guide") as plan, patch("lay_batch.dispatch") as dispatch:
+            work.main()
+            plan.assert_not_called()
+            dispatch.assert_not_called()
+        first = json.loads(output.call_args.args[0])
+        self.assertEqual(first["run"], dict(status="running_or_interrupted", report=str(report)))
+        snapshot = run / "brief.json"
+        snapshot.write_text(json.dumps(first))
+        transport = run / "transport.json"
+        transport.write_text('{"returncode":1,"result_fetched":true}')
+        report.write_text(json.dumps(dict(returncode=1, verdict="FAIL",
+                                          tests=dict(selected=2, executed=2, failed=2, passed=True),
+                                          test_failures=[dict(target="ime", test="x" * 240,
+                                                              failure_block="raw secret"),
+                                                         dict(target="other", test="later failure")])))
+        failed = work.brief("TD-171", previous=snapshot, run=run)
+        self.assertEqual(failed["drift"], ["run"])
+        self.assertEqual(failed["run"], dict(status="failed", report=str(report),
+                                            counts=dict(selected=2, executed=2, failed=2),
+                                            first_failure=dict(target="ime", test="x" * 160)))
+        transport.write_text('{"returncode":0,"result_fetched":true}')
+        report.write_text('{"returncode":0,"verdict":"PASS"}')
+        completed = work.brief("TD-171", run=run)["run"]
+        self.assertEqual(completed, dict(status="compare", report=str(report)))
+
     def test_baseline_with_checkout_path_and_malformed_suffix(self):
         def warnings(suffix):
             self.put(work.HANDOFF, f"## TD-268\nBranch trial base {self.base}{suffix}\n")

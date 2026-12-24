@@ -53,7 +53,7 @@ defaults, config normalization, or runtime commands.
 | Keys | Dedicated RU/EN keys | daemon force-layout hotkey owner |
 | Compatibility | Layout environment | layout backend resolver |
 | Diagnostics | Detailed action journal | action and NANDA trace flags |
-| Diagnostics | Service status | read-only `systemctl` observation |
+| Diagnostics | Service status | read-only `lay-runtime-control daemon-is-active` and `ibus engine` |
 | Diagnostics | Open logs | read-only `journalctl` view |
 
 ## Removed surfaces
@@ -328,3 +328,23 @@ Verify the panel at 16, 22, 32 and 48 px, both menu palettes, mode and
 diagnostic submenus, the settings commands and an install to a private home.
 The menu tests cover the action contracts. Inspect the rendered icons as
 well, since valid XML alone cannot prove the shapes.
+
+## TD-300 · Refresh service status
+
+The shared GTK page reads the daemon for the current session and the active
+IBus engine concurrently. A manual click immediately changes the subtitle
+and temporarily disables the button. The two arrows rotate clockwise while
+waiting. On a quick reply the animation can finish after the result is
+visible. Honour disabled GTK animations and keep text feedback in all themes.
+The result includes the local check time, even if neither value changed.
+An unavailable probe leaves the other result visible. Unmapping the page
+stops motion and invalidates the pending display update.
+
+On Mini, the original synchronous callback blocked the UI through a delayed
+reply and a repeated answer left the same label. The corrected GTK fixture
+covered that reply, a state change, errors, repeat clicks and remapping.
+The isolated X11 recording showed 11 distinct arrow frames during a slow
+check and 10 during a fast one in each palette. With motion off both counts
+were one. See `motion-verify.log` and `ui300motion.log` in the
+[TD-300 handoff](development/lay2-handoff.md). The probes were controlled.
+This changes presentation only. The button never starts or restarts services.

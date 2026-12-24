@@ -1,4 +1,26 @@
 #!/usr/bin/env bash
+
+check_cargo_and_replay() {
+  echo "== cargo check --lib --bins =="
+  cargo check --lib --bins
+
+  local recent_actions="${XDG_DATA_HOME:-$HOME/.local/share}/lay/recent_actions.jsonl"
+  if [[ -s "$recent_actions" ]]; then
+    echo "== transition replay release gate =="
+    cargo run --quiet --bin lay-debug-actions -- --transition-replay
+
+    echo "== unsafe edit release gate =="
+    cargo run --quiet --bin lay-debug-actions -- --unsafe-gate
+  else
+    echo "== transition replay release gate skipped: no recent_actions.jsonl =="
+  fi
+}
+
+# The full gate sources these checks for a combined release.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
+
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,7 +76,7 @@ finish() {
         UpdateMenuTests.test_xrdp_refuses_missing_or_ambiguous_live_input \
         UpdateMenuTests.test_xrdp_new_tag_refuses_unverified_pair_files_and_incomplete_other_login
     fi
-    LAY_AUDIT_50=1 LAY_CHECK_PERFORMANCE=1 scripts/check-lay-full.sh --base "$base"
+    LAY_AUDIT_50=1 LAY_CHECK_PERFORMANCE=1 scripts/check-lay-full.sh "$@" --base "$base"
   fi
   echo "== lay changed check OK =="
   exit 0
@@ -269,38 +291,28 @@ elif ! has_file_matching '(^src/|^tests/|^data/|^Cargo\.toml$|^Cargo\.lock$)'; t
   finish
 fi
 
-if ! "$release"; then
-  echo "== cargo fmt --check =="
-  cargo fmt --check
-
-  echo "== hermetic Rust correctness and package lanes =="
-  LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
-  if [[ "${LAY_CHANGED_PERFORMANCE:-0}" == "1" ]]; then
-    echo "== serialized Rust performance lane =="
-    scripts/check-lay-tests.sh performance
-  fi
+if "$release"; then
+  finish --with-check-and-replay
 fi
 
-echo "== cargo check --lib --bins =="
-cargo check --lib --bins
+echo "== cargo fmt --check =="
+cargo fmt --check
 
-recent_actions="${XDG_DATA_HOME:-$HOME/.local/share}/lay/recent_actions.jsonl"
-if [[ -s "$recent_actions" ]]; then
-  echo "== transition replay release gate =="
-  cargo run --quiet --bin lay-debug-actions -- --transition-replay
-
-  echo "== unsafe edit release gate =="
-  cargo run --quiet --bin lay-debug-actions -- --unsafe-gate
-else
-  echo "== transition replay release gate skipped: no recent_actions.jsonl =="
+echo "== hermetic Rust correctness and package lanes =="
+LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
+if [[ "${LAY_CHANGED_PERFORMANCE:-0}" == "1" ]]; then
+  echo "== serialized Rust performance lane =="
+  scripts/check-lay-tests.sh performance
 fi
 
-if ! "$release" && [[ "${LAY_CHANGED_CLIPPY:-0}" == "1" ]]; then
+check_cargo_and_replay
+
+if [[ "${LAY_CHANGED_CLIPPY:-0}" == "1" ]]; then
   echo "== Lay lint contract =="
   scripts/check-lay-lints.sh
 fi
 
-if ! "$release" && [[ "${LAY_CHANGED_RELEASE:-0}" == "1" ]]; then
+if [[ "${LAY_CHANGED_RELEASE:-0}" == "1" ]]; then
   echo "== cargo build --release --bins --features research-tools =="
   cargo build --release --bins --features research-tools
 fi

@@ -12,6 +12,11 @@ if [[ "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != "1" ]]; then
 fi
 cd "$ROOT"
 
+with_check_and_replay=false
+if [[ "${1:-}" == --with-check-and-replay ]]; then
+  with_check_and_replay=true
+  shift
+fi
 base=HEAD
 if [[ "${1:-}" == --base && $# == 2 ]]; then base="$2"; fi
 python3 scripts/check_architecture_canon.py --base "$base"
@@ -32,20 +37,7 @@ else
   scripts/check-architecture.sh
 fi
 
-echo "== hermetic Rust test-lane contracts =="
-scripts/check-lay-tests.sh self-test
-scripts/check-lay-tests.sh fetch
-LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
-if [[ "${LAY_CHECK_PERFORMANCE:-0}" == "1" ]]; then
-  echo "== serialized Rust performance lane =="
-  scripts/check-lay-tests.sh performance
-else
-  echo "== skip performance lane (set LAY_CHECK_PERFORMANCE=1) =="
-fi
-
-echo "== scripts/check-lay-lints.sh =="
-scripts/check-lay-lints.sh
-
+# Run independent desktop checks before fetching or compiling Rust work.
 echo "== node --check GNOME extension =="
 python3 -m json.tool extension/lay@radislabus-star.github.io/metadata.json >/dev/null
 node --check extension/lay@radislabus-star.github.io/lay-impl.js
@@ -61,6 +53,25 @@ python3 -m unittest tests.test_firefox_compat_adapter tests.test_firefox_double_
 echo "== KDE IME startup regressions =="
 python3 -m unittest tests.test_kde_ime_startup
 python3 -m unittest tests.test_ime_client_setup
+
+if "$with_check_and_replay"; then
+  source "$ROOT/scripts/check-lay-changed.sh"
+  check_cargo_and_replay
+fi
+
+echo "== hermetic Rust test-lane contracts =="
+scripts/check-lay-tests.sh self-test
+scripts/check-lay-tests.sh fetch
+LAY_TEST_REUSE=1 scripts/check-lay-tests.sh all
+if [[ "${LAY_CHECK_PERFORMANCE:-0}" == "1" ]]; then
+  echo "== serialized Rust performance lane =="
+  scripts/check-lay-tests.sh performance
+else
+  echo "== skip performance lane (set LAY_CHECK_PERFORMANCE=1) =="
+fi
+
+echo "== scripts/check-lay-lints.sh =="
+scripts/check-lay-lints.sh
 
 echo "== CLI explain smoke =="
 LAY_CONFIG_PATH="$ROOT/scripts/proof/autocorrect-proof-config.json" \

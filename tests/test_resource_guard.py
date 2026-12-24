@@ -612,7 +612,7 @@ class CombinedReleaseTests(unittest.TestCase):
         for name in ("install.sh", "update.sh", "dev-reload.sh", "scripts/example.py", "scripts/install-remote.sh"):
             (self.root / name).touch()
         self.env = dict(os.environ, XDG_CACHE_HOME=str(self.root / ".git/cache"),
-                        XDG_DATA_HOME=str(self.root / "data"), LAY_RESOURCE_GUARD_ACTIVE="1",
+                        XDG_DATA_HOME=str(self.root / ".git/data"), LAY_RESOURCE_GUARD_ACTIVE="1",
                         PATH=str(scripts) + os.pathsep + os.environ["PATH"])
         # Reproduce standalone defaults even when this test runs inside the release audit.
         for key in ("LAY_AUDIT_50", "LAY_CHECK_PERFORMANCE", "LAY_CHECK_NGRAM",
@@ -638,6 +638,12 @@ fi
 if [[ $1 == run ]]; then echo 'confidence: 1';fi
 """)
             f.chmod(0o700)
+        bash = scripts / "bash"
+        bash.write_text("""#!/bin/bash
+if [[ ${1:-} == -n ]]; then echo "bash $*" >> .git/calls; fi
+exec /bin/bash "$@"
+""")
+        bash.chmod(0o700)
         for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Lay", "-c",
                      "user.email=lay@example.invalid", "commit", "-qm", "base"], ["tag", "v1.0.0"]):
             subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
@@ -652,10 +658,38 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         path.touch()
         return path
 
+    def add_recent_actions(self):
+        journal = pathlib.Path(self.env["XDG_DATA_HOME"]) / "lay/recent_actions.jsonl"
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text("{}\n")
+
+    def assert_prechecks_once_before(self, calls, next_call="check-lay-tests.sh fetch"):
+        extension = "extension/lay@radislabus-star.github.io"
+        scripts = self.root / "scripts"
+        python_files = " ".join(str(path.relative_to(self.root))
+                                for path in sorted(scripts.glob("*.py")))
+        shell_files = ("install.sh", "update.sh", "dev-reload.sh",
+                       *(str(path.relative_to(self.root)) for path in sorted(scripts.glob("*.sh"))))
+        prechecks = (
+            f"python3 -m json.tool {extension}/metadata.json",
+            f"node --check {extension}/lay-impl.js",
+            f"node --check {extension}/extension.js",
+            f"python3 -m py_compile {python_files}",
+            *(f"bash -n {path}" for path in shell_files),
+            "python3 -m unittest tests.test_firefox_compat_adapter tests.test_firefox_double_shift_probe",
+            "python3 -m unittest tests.test_kde_ime_startup",
+            "python3 -m unittest tests.test_ime_client_setup",
+        )
+        prior_calls = calls[:calls.index(next_call)]
+        for check in prechecks:
+            self.assertEqual(calls.count(check), 1, check)
+            self.assertIn(check, prior_calls)
+
     def test_release_runs_shared_gates_once_and_preserves_changed_only_work(self):
-        (self.root / "tests").mkdir()
-        (self.root / "tests/test_kde_ime_startup.py").touch()
-        (self.root / "scripts/dev-check.py").touch()
+        self.add_path("tests/test_kde_ime_startup.py")
+        self.add_path("tests/test_firefox_double_shift_probe.py")
+        self.add_path("scripts/dev-check.py")
+        self.add_recent_actions()
         p = self.invoke("--release")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         result = json.loads(p.stdout)
@@ -663,10 +697,17 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertEqual((result["executed"], result["reused"]), (12, 5))
         calls = (self.root / ".git/calls").read_text().splitlines()
         for call in ("check-lay-tests.sh all", "check-lay-tests.sh self-test",
-                     "check-lay-tests.sh performance", "cargo-guard.sh check --lib --bins",
-                     "python3 -m unittest tests.test_kde_ime_startup", "check-lay-lints.sh ",
-                     "check-lay-audit-50.sh "):
+                     "check-lay-tests.sh performance",
+                     "check-lay-lints.sh ", "check-lay-audit-50.sh "):
             self.assertEqual(calls.count(call), 1, call)
+        change_checks = [
+            "cargo-guard.sh check --lib --bins",
+            "cargo-guard.sh run --quiet --bin lay-debug-actions -- --transition-replay",
+            "cargo-guard.sh run --quiet --bin lay-debug-actions -- --unsafe-gate",
+        ]
+        self.assertEqual([call for call in calls if call in change_checks], change_checks)
+        self.assert_prechecks_once_before(calls, change_checks[0])
+        self.assertLess(calls.index(change_checks[-1]), calls.index("check-lay-tests.sh fetch"))
         self.assertEqual(len(p.stdout.splitlines()), 1)
         self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
 
@@ -712,13 +753,52 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertIn("example.txt", json.loads(p.stdout)["diagnostic"])
         self.assertFalse((self.root / ".git/calls").exists())
 
+    def test_full_python_failure_stops_before_rust_in_both_entrypoints(self):
+        self.add_path("src/change.rs")
+        self.add_recent_actions()
+        call_log = self.root / ".git/calls"
+        for entry, mode, failure in (
+            ("full", "--compact", "-m unittest tests.test_kde_ime_startup"),
+            ("changed", "--release",
+             "-m unittest tests.test_firefox_compat_adapter tests.test_firefox_double_shift_probe"),
+        ):
+            with self.subTest(entry=entry):
+                call_log.unlink(missing_ok=True)
+                p = self.invoke(mode, entry=entry, failure=failure)
+                self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
+                result = json.loads(p.stdout)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn("deliberate failure", result["diagnostic"])
+                calls = call_log.read_text().splitlines()
+                self.assertEqual(calls[-1], f"python3 {failure}")
+                self.assertFalse(any(call.startswith("check-lay-tests.sh ") for call in calls), calls)
+                self.assertNotIn("cargo-guard.sh check --lib --bins", calls)
+                self.assertFalse(any("--bin lay-debug-actions" in call for call in calls), calls)
+
+    def test_release_replay_failure_stops_before_rust_lanes(self):
+        self.add_path("src/change.rs")
+        self.add_recent_actions()
+        failure = "run --quiet --bin lay-debug-actions -- --unsafe-gate"
+        p = self.invoke("--release", failure=failure)
+        self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
+        result = json.loads(p.stdout)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("deliberate failure", result["diagnostic"])
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        self.assert_prechecks_once_before(calls, "cargo-guard.sh check --lib --bins")
+        self.assertEqual(calls[-1], f"cargo-guard.sh {failure}")
+        self.assertFalse(any(call.startswith("check-lay-tests.sh ") for call in calls), calls)
+
     def test_clean_release_and_failed_child_cannot_be_reported_as_pass(self):
         p = self.invoke("--release", failure="all")
         self.assertEqual(p.returncode, 23, p.stderr + p.stdout)
         result = json.loads(p.stdout)
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("deliberate failure", result["diagnostic"])
-        self.assertNotIn("check-lay-lints.sh", (self.root / ".git/calls").read_text())
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        self.assert_prechecks_once_before(calls)
+        self.assertEqual(calls[-1], "check-lay-tests.sh all")
+        self.assertNotIn("check-lay-lints.sh ", calls)
 
     def test_standalone_changed_checks_second_shell_file(self):
         (self.root / "a.sh").touch()
@@ -815,6 +895,7 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertIn("check-lay-audit-50.sh ", calls)
 
         call_log.unlink()
+        self.add_recent_actions()
         self.env["LAY_CHANGED_PERFORMANCE"] = "1"
         self.env["LAY_CHANGED_CLIPPY"] = "1"
         self.env["LAY_CHANGED_RELEASE"] = "1"
@@ -824,6 +905,9 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
         self.assertIn("check-lay-tests.sh performance", calls)
         self.assertIn("check-lay-lints.sh ", calls)
         self.assertIn("cargo-guard.sh build --release --bins --features research-tools", calls)
+        self.assertEqual(calls.count("cargo-guard.sh check --lib --bins"), 1)
+        self.assertEqual(calls.count("cargo-guard.sh run --quiet --bin lay-debug-actions -- --transition-replay"), 1)
+        self.assertEqual(calls.count("cargo-guard.sh run --quiet --bin lay-debug-actions -- --unsafe-gate"), 1)
 
     def test_ci_and_forced_fresh_tooling_changes_keep_rust_checks(self):
         self.add_path("tests/test_lay_work.py")
@@ -842,10 +926,18 @@ if [[ $1 == run ]]; then echo 'confidence: 1';fi
                 self.assertIn("cargo-guard.sh check --lib --bins", calls)
 
     def test_full_alone_keeps_all_tests(self):
+        self.add_recent_actions()
         p = self.invoke("--compact", entry="full")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         self.assertEqual(json.loads(p.stdout)["selected"], 17)
-        self.assertIn("check-architecture.sh", (self.root / ".git/calls").read_text())
+        calls = (self.root / ".git/calls").read_text().splitlines()
+        self.assertEqual(calls.count("check-architecture.sh "), 1)
+        self.assertEqual(calls.count("cargo-guard.sh fmt --all --check"), 1)
+        self.assertNotIn("check-lay-audit-50.sh ", calls)
+        self.assertNotIn("check-lay-tests.sh performance", calls)
+        self.assertNotIn("cargo-guard.sh check --lib --bins", calls)
+        self.assertFalse(any("--bin lay-debug-actions" in call for call in calls), calls)
+        self.assert_prechecks_once_before(calls)
 
 
 class ResourceEntrypointContractTests(unittest.TestCase):
@@ -867,8 +959,18 @@ class ResourceEntrypointContractTests(unittest.TestCase):
             "cargo check --lib --bins",
             "--transition-replay",
             "--unsafe-gate",
+            "check_cargo_and_replay",
+            "finish --with-check-and-replay",
         ):
             self.assertIn(marker, changed)
+        self.assertIn(
+            'if "$with_check_and_replay"; then\n'
+            '  source "$ROOT/scripts/check-lay-changed.sh"\n'
+            '  check_cargo_and_replay\n'
+            'fi',
+            full,
+        )
+        self.assertEqual(full.count("check_cargo_and_replay"), 1)
         for marker in (
             "scripts/check-lay-tests.sh all",
             "scripts/check-lay-lints.sh",
