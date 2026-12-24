@@ -948,12 +948,20 @@ impl LayIbusEngine {
     ) -> impl Future<Output = NativeResult<Observation>> + '_ {
         Box::pin(async move {
             let deadline = Instant::now() + OBSERVATION_BUDGET;
+            let pair_selection = self.pending_native_pair_selection();
             // All source reads retain the original deadline and field checks;
             // projected append data never becomes an actual source receipt.
             read_with_owned_append_resampling(
                 deadline,
                 |deadline, geometry| {
-                    self.read_native_document_until(deadline, bus::DocumentRead::ordinary(geometry))
+                    let read = match pair_selection {
+                        Some(selection) => bus::DocumentRead::PairResult {
+                            selection,
+                            with_hint_geometry: geometry,
+                        },
+                        None => bus::DocumentRead::ordinary(geometry),
+                    };
+                    self.read_native_document_until(deadline, read)
                 },
                 |snapshot| self.native_owned_append_observation_is_pending(snapshot),
                 self.native_owned_append_preparation_is_current(),
@@ -992,7 +1000,7 @@ impl LayIbusEngine {
     async fn read_native_document_until(
         &self,
         deadline: Instant,
-        read: bus::DocumentRead,
+        read: bus::DocumentRead<'_>,
     ) -> NativeResult<Observation> {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || self.atomic.active
@@ -1037,19 +1045,34 @@ impl LayIbusEngine {
                         && binding.layout_generation == self.layout_gesture.layout_generation
                 });
             let (connection, mut identity, snapshot) = if let Some(binding) = reusable {
-                let snapshot = bus::read_bound(
-                    &binding.connection,
-                    &binding.identity,
-                    matches!(read, bus::DocumentRead::Hint),
-                )
-                .await?;
+                let bound_read = match read {
+                    bus::DocumentRead::Hint | bus::DocumentRead::PairResult { .. } => read,
+                    _ => bus::DocumentRead::Text,
+                };
+                let snapshot =
+                    match bus::read_bound_for(&binding.connection, &binding.identity, bound_read)
+                        .await
+                    {
+                        Err(reason) if reason != pair::EXECUTOR_SELECTION_ECHO => {
+                            return Err(reason)
+                        }
+                        result => result,
+                    };
                 (
                     binding.connection.clone(),
                     binding.identity.clone(),
                     snapshot,
                 )
             } else {
-                Box::pin(bus::read_focused_for(desktop.clone(), read)).await?
+                let read = match read {
+                    bus::DocumentRead::PairResult {
+                        with_hint_geometry, ..
+                    } => bus::DocumentRead::ordinary(with_hint_geometry),
+                    _ => read,
+                };
+                let (connection, identity, snapshot) =
+                    Box::pin(bus::read_focused_for(desktop.clone(), read)).await?;
+                (connection, identity, Ok(snapshot))
             };
             let final_desktop = super::desktop::kde::observe_focused_window_until(deadline)?;
             if !super::desktop::kde::native_window_continues(&desktop, &final_desktop) {
@@ -1060,7 +1083,7 @@ impl LayIbusEngine {
             let NativeSnapshot {
                 snapshot,
                 hint_rect,
-            } = snapshot;
+            } = snapshot?;
             let hint_geometry = hint_rect.map(|rect| NativeHintGeometry {
                 snapshot: snapshot.clone(),
                 rect,
@@ -1388,7 +1411,10 @@ impl LayIbusEngine {
         // its intermediate selection is not another input owner. It supplies
         // no edit proof: discard the snapshot and await the unchanged final
         // verifier, which still requires the full actual unselected document.
-        let awaiting_native_selection = reason == "native_selection_present"
+        let executor_selection = reason == pair::EXECUTOR_SELECTION_ECHO
+            && self.pending_native_pair_selection().is_some();
+        let awaiting_native_selection = (reason == "native_selection_present"
+            || executor_selection)
             && self
                 .committed_tail
                 .pending_visible_postcondition
@@ -1466,7 +1492,11 @@ impl LayIbusEngine {
             // The ordinary observation still invalidates every actual edit
             // proof; a new complete matching document is mandatory to edit.
             let preparation = self.client_context.managed_word_start.clone();
+            let previous_revision = self.client_context.surrounding_observation_revision;
             self.observe_document_snapshot(None);
+            if executor_selection {
+                self.advance_native_pair_selection_receipt(previous_revision);
+            }
             if self
                 .client_context
                 .native_document_binding

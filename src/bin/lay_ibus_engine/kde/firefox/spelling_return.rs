@@ -11,6 +11,9 @@ use crate::protocol::PendingImeAutoUndo;
 use lay::text_edit::VisibleTailSource;
 use std::time::Instant;
 
+#[path = "pair_range.rs"]
+mod pair_range;
+
 impl LayIbusEngine {
     fn stock_return_document(&self) -> bool {
         let c = &self.client_context;
@@ -71,7 +74,16 @@ impl LayIbusEngine {
         // Staging is synchronous. Pin the unique accessible under the same
         // deadline as KWin, without waiting for a particular text result.
         let editor = !is_firefox_process(&exe);
-        let field = if !editor {
+        let field = if !editor
+            && record.boundary_forward_action.is_some()
+            && self
+                .client_context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|s| !s.has_selection() && !s.unselected_end())
+        {
+            async_io::block_on(bounded(deadline, bus::firefox_pair_identity(window))).ok()?
+        } else if !editor {
             async_io::block_on(bounded(deadline, bus::focused_document_identity(window))).ok()?
         } else if record.boundary_forward_action.is_some() {
             async_io::block_on(bounded(deadline, bus::focused_editor_pair_identity(window))).ok()?
@@ -103,6 +115,7 @@ impl LayIbusEngine {
             layout: self.layout_gesture.layout_generation,
             field,
             editor: false,
+            range_only: false,
         }))
     }
 
@@ -251,8 +264,18 @@ impl LayIbusEngine {
         &mut self,
         origin: NativeFieldIdentity,
     ) -> bool {
-        if self.refuse_unobserved_interior_repeat() {
-            return false;
+        if self
+            .committed_tail
+            .pending_visible_postcondition
+            .as_ref()
+            .and_then(|p| p.expected_external_snapshot.as_ref())
+            .is_some_and(|s| !s.unselected_end())
+        {
+            let confirmed = self.read_interior_pair(&origin).await;
+            if !confirmed {
+                self.retire_firefox_repeat();
+            }
+            return confirmed;
         }
         let read = Self::read_return_document(&origin).await;
         if read.is_err() {

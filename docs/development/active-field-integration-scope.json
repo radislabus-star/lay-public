@@ -1,20 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "76a20b3081ac72c951fc536abede2dbd32a6492e",
+  "base": "2d5bf931833e086ae58b34ffb282fb1a984117ed",
   "components": [
     "kde-common",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
-    "src/bin/lay_ibus_engine/engine/types.rs",
-    "src/bin/lay_ibus_engine/managed.rs",
-    "src/bin/lay_ibus_engine/tail_memory.rs",
-    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
     "scripts/test-lanes/manifest.json",
-    "scripts/test-lanes/known_failures.json"
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/tests.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-22-wezterm-observed-space-pair.json"
+  "decision": "docs/architecture/decisions/2026-12-24-plasma-pair-receipts.json"
 }

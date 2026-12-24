@@ -39,6 +39,7 @@ pub(crate) struct CommittedTailReplaceRequest {
     outcome_feedback: Option<PendingSystemOutcomeFeedback>,
     layout_postcondition_owner: LayoutPostconditionOwner,
     space_pair_scope: Option<super::engine::SpaceBoundaryPairScope>,
+    pub(crate) firefox_pair_range: Option<Box<crate::kde::correction_return::FirefoxReturn>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +66,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
+            firefox_pair_range: None,
         }
     }
 
@@ -88,6 +90,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
+            firefox_pair_range: None,
         }
     }
 
@@ -107,6 +110,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
+            firefox_pair_range: None,
         }
     }
 
@@ -126,6 +130,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
+            firefox_pair_range: None,
         }
     }
 
@@ -149,6 +154,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Caller,
             space_pair_scope: None,
+            firefox_pair_range: None,
         }
     }
 
@@ -638,7 +644,15 @@ impl LayIbusEngine {
                                     == Some(lay::text_edit::TransitionProof::UndoRecord)
                         })
                 });
-        let text_target_decision = self.text_target_decision(backspaces);
+        let pair_range = request.firefox_pair_range.as_deref();
+        if pair_range.is_some()
+            && (intent != TextTransitionIntent::ImeAutoUndo
+                || backspaces == 0
+                || request.winner_action.is_none())
+        {
+            return Ok(false);
+        }
+        let text_target_decision = self.text_target_for_replacement(backspaces, pair_range);
         let output_profile = text_target_decision.route;
         let external_snapshot = self
             .client_context
@@ -870,6 +884,7 @@ impl LayIbusEngine {
         let total_started = Instant::now();
         let clear_started = Instant::now();
         let mut effect_progress = LocalEffectProgress::CursorOrPreedit;
+        let mut selected_context = None;
         self.clear_preedit(emitter)
             .await
             .map_err(|source| LocalExecutionFailure::new(effect_progress, source))?;
@@ -899,11 +914,15 @@ impl LayIbusEngine {
             let selected_at = Instant::now();
             // This is one phase of the verifier-issued AuthorizedEdit above.
             // Even a rejected/failed selection can have changed the client.
-            self.select_native_document_range(
-                native_source.as_ref().expect("native source checked above"),
-                physical_backspaces,
-            )
-            .await
+            let expected = native_source.as_ref().expect("native source checked above");
+            if let Some(pin) = pair_range {
+                Box::pin(self.select_firefox_pair_range(pin, expected, physical_backspaces))
+                    .await
+                    .map(|current| selected_context = Some(current))
+            } else {
+                self.select_native_document_range(expected, physical_backspaces)
+                    .await
+            }
             .map_err(|reason| {
                 LocalExecutionFailure::new(
                     LocalEffectProgress::CursorOrPreedit,
@@ -958,6 +977,9 @@ impl LayIbusEngine {
         }
         if logical_text.chars().last().is_some_and(char::is_whitespace) {
             self.composition.word_input_mode = None;
+        }
+        if let (Some(pin), Some(current)) = (pair_range, selected_context) {
+            self.settle_firefox_range_dispatch(pin, current);
         }
         self.publish_tail_handoff();
         self.composition.buffer.clear();

@@ -2228,6 +2228,17 @@ impl ContextAdmissionAdapter {
             .and_then(|reducer| reducer.admission_token())
     }
 
+    pub(crate) fn selection_result_context(
+        &self,
+        source: &AdmissionToken,
+    ) -> Option<AdmissionToken> {
+        self.shared
+            .reducer
+            .lock()
+            .ok()?
+            .selection_result_context(source)
+    }
+
     pub(crate) fn current_layout_intent_token_for(
         &self,
         owner: &EngineOwner,

@@ -123,6 +123,55 @@ fn observed_boundary_successor_preserves_all_token_identity_fences() {
 }
 
 #[test]
+fn selected_range_requires_a_clean_live_context_on_both_sides_of_reset() {
+    for event in [
+        "none",
+        "reset",
+        "twice",
+        "revoke",
+        "key_before",
+        "key_after",
+        "other",
+    ] {
+        let mut r = td159_fresh_manual_reducer();
+        let before = r.bridge_admission_token().unwrap();
+        let key = |r: &mut ContextAdmissionReducer<u64>| {
+            assert!(r.observe_key_start(
+                &before.owner,
+                header(before.connection, 91),
+                KeyWordEffect::PossibleMutation
+            ));
+        };
+        assert_eq!(r.selection_result_context(&before), Some(before.clone()));
+        if event == "key_before" {
+            key(&mut r);
+            assert!(r.selection_result_context(&before).is_none());
+        }
+        if event == "none" {
+            continue;
+        }
+        if event == "revoke" {
+            r.malformed_or_unobserved_lifecycle();
+        } else {
+            r.observed_word_reset();
+        }
+        match event {
+            "twice" => r.observed_word_reset(),
+            "key_after" => key(&mut r),
+            "other" => r.owner_loss_or_disconnect(),
+            _ => (),
+        }
+        let result = r.selection_result_context(&before);
+        assert_eq!(result.is_some(), event == "reset", "{event}");
+        assert!(!r.revalidate_bridge(&before));
+        if let Some(after) = result {
+            assert_eq!(after.lineage.completeness, WordCompleteness::UnknownStart);
+            assert!(r.revalidate_bridge(&after));
+        }
+    }
+}
+
+#[test]
 fn word_reset_preserves_admitted_context_metadata_without_word_authority() {
     for content_type in [None, Some((0, 0)), Some((0, 2048)), Some((8, 0))] {
         let mut reducer: ContextAdmissionReducer<u64> = ContextAdmissionReducer::new(

@@ -1568,6 +1568,19 @@ impl LayIbusEngine {
             // cause a Reset. This is not permission to execute the request.
             if !complete_manual_layout && !fragment_word_mode && self.stock_pair_client() {
                 pair_origin = self.checked_pair_return_origin(&pending, read_pair_origin)?;
+                if let Some(pin) = pending
+                    .kde_repeat
+                    .as_ref()
+                    .and_then(|r| r.firefox_origin_at_current_revision(self))
+                    .filter(|pin| pin.range_only)
+                {
+                    // The pin just matched a fresh observation above. Only
+                    // this recorded inverse may consume its absolute range.
+                    request.firefox_pair_range = Some(Box::new(pin.clone()));
+                    if let Some(origin) = pair_origin.as_mut() {
+                        origin.range_only = true;
+                    }
+                }
             }
         }
         if causal_precondition_snapshot {

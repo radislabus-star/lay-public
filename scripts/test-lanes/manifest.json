@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3737,
+    "correctness": 3741,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3308
+    "target": 3312
   },
   "package_fixtures": [
     {
@@ -5114,6 +5114,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "context_admission::tests::selected_range_requires_a_clean_live_context_on_both_sides_of_reset",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "context_admission::tests::settled_word_scope_updates_lineage_and_the_only_sealable_tail_revision",
       "target": "bin:lay-ibus-engine"
     },
@@ -8125,6 +8132,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde::chrome::tests::native_prefix_scope_preserves_other_kde_clients",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::correction_return::boundary_return::firefox_pair_selection_echo_requires_exact_endpoints_and_both_neighbors",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25443,6 +25457,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::tests::fragment_native_mode_rejects_stale_owners_receipts_and_unrelated_mode_changes",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::tests::native_chrome_pair_transient_selection_preserves_next_inverse",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::tests::native_chrome_pair_transient_selection_rejects_changed_authority",
       "target": "bin:lay-ibus-engine"
     },
     {

@@ -730,6 +730,10 @@ pub(crate) struct ContextAdmissionReducer<P = zbus::message::Sequence> {
     // word Reset can preserve inert replay provenance and committed layout
     // intent across this floor. Neither restores word or text-edit authority.
     last_non_reset_revocation: u64,
+    // Whether the most recent word Reset retired an otherwise settled
+    // context. A Reset discards pending keys, so checking only afterwards
+    // would lose evidence of an intervening keystroke.
+    reset_was_settled: bool,
     owner: Option<EngineOwner>,
     activation: Option<FocusActivation>,
     lineage: WordLineage,
@@ -767,6 +771,7 @@ where
             profile,
             revocation: 1,
             last_non_reset_revocation: 1,
+            reset_was_settled: false,
             owner: None,
             activation: None,
             lineage: WordLineage {
@@ -2061,6 +2066,7 @@ where
     }
 
     pub(crate) fn observed_word_reset(&mut self) {
+        let settled = self.lifecycle_is_settled() && !self.has_pending_word_input();
         let floor = self.last_non_reset_revocation;
         let fresh_manual_source_available = self.fresh_manual_source_available;
         // Reset retires the word in this activation; it does not change the
@@ -2069,6 +2075,7 @@ where
         let content_type = self.settled_content_type;
         self.revoke();
         self.last_non_reset_revocation = floor;
+        self.reset_was_settled = settled;
         self.settled_content_type = content_type;
         self.fresh_manual_source_available = fresh_manual_source_available;
     }
@@ -2081,6 +2088,17 @@ where
             && self.activation.as_ref() == Some(&source.activation)
             && source.revocation >= self.last_non_reset_revocation
             && source.revocation < self.revocation
+    }
+
+    // Only identifies the context in which to verify an already dispatched
+    // selection. Never revalidate the old token or recover its word scope.
+    fn selection_result_context(&self, source: &AdmissionToken) -> Option<AdmissionToken> {
+        let current = self.bridge_admission_token()?;
+        (source == &current
+            || (self.reset_was_settled
+                && source.revocation.checked_add(1) == Some(current.revocation)
+                && self.exact_replay_reset_provenance_is_current(source)))
+        .then_some(current)
     }
 
     /// A completed, independently receipted native replay can reconcile the
@@ -2675,6 +2693,7 @@ where
     }
 
     fn revoke(&mut self) {
+        self.reset_was_settled = false;
         self.settled_content_type = None;
         self.exact_manual_snapshot = None;
         self.fresh_manual_source_available = false;

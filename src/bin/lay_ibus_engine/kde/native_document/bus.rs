@@ -1,3 +1,4 @@
+use super::pair::{ExecutorSelection, EXECUTOR_SELECTION_ECHO};
 use super::{
     checked_snapshot, FocusedWindow, NativeFieldIdentity, NativeResult, NativeSnapshot,
     SurroundingTextSnapshot, MAX_APPLICATIONS, MAX_DOCUMENT_CHARS,
@@ -188,6 +189,14 @@ async fn read_text(
     connection: &Connection,
     identity: &NativeFieldIdentity,
 ) -> NativeResult<(String, i32, i32)> {
+    read_text_for(connection, identity, None).await
+}
+
+async fn read_text_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    executor_selection: Option<ExecutorSelection<'_>>,
+) -> NativeResult<(String, i32, i32)> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
     // Both are metadata; privacy must pass before either text read. This also
@@ -220,6 +229,15 @@ async fn read_text(
     }
     let selected = selected?;
     if selected != 0 {
+        if let (1, Some(expected), Ok(caret)) = (selected, executor_selection, caret) {
+            if text.chars().count() == count as usize
+                && selected_range(connection, identity)
+                    .await?
+                    .is_some_and(|range| expected.matches(&text, caret, range))
+            {
+                return Err(EXECUTOR_SELECTION_ECHO);
+            }
+        }
         return Err("native_selection_present");
     }
     Ok((text, count, caret?))
@@ -228,9 +246,13 @@ async fn read_text(
 async fn text_snapshot(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-    read: DocumentRead,
+    read: DocumentRead<'_>,
 ) -> NativeResult<SurroundingTextSnapshot> {
-    let (text, count, caret) = read_text(connection, identity).await?;
+    let executor_selection = match read {
+        DocumentRead::PairResult { selection, .. } => Some(selection),
+        _ => None,
+    };
+    let (text, count, caret) = read_text_for(connection, identity, executor_selection).await?;
     if matches!(read, DocumentRead::ChromeClosedWord)
         && count > 0
         && count < caret
@@ -308,21 +330,46 @@ async fn search_snapshot(
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum DocumentRead {
+pub(super) enum DocumentRead<'a> {
     Text,
     Hint,
     // Do not rediscover a different field during a layout handoff.
     InheritedLine,
     // Only the explicit manual request after the Chrome / XRDP eligibility checks.
     ChromeClosedWord,
+    PairResult {
+        selection: ExecutorSelection<'a>,
+        with_hint_geometry: bool,
+    },
 }
 
-impl DocumentRead {
+impl DocumentRead<'_> {
     pub(super) fn ordinary(with_hint_geometry: bool) -> Self {
         if with_hint_geometry {
             Self::Hint
         } else {
             Self::Text
+        }
+    }
+
+    fn with_hint_geometry(self) -> bool {
+        matches!(
+            self,
+            Self::Hint
+                | Self::PairResult {
+                    with_hint_geometry: true,
+                    ..
+                }
+        )
+    }
+
+    fn text_only(self) -> Self {
+        match self {
+            Self::PairResult { selection, .. } => Self::PairResult {
+                selection,
+                with_hint_geometry: false,
+            },
+            _ => Self::Text,
         }
     }
 }
@@ -343,33 +390,41 @@ async fn snapshot(
 async fn snapshot_for(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-    read: DocumentRead,
+    read: DocumentRead<'_>,
 ) -> NativeResult<NativeSnapshot> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
-    // A pending CommitText can change the count during the first read. Sample
-    // the same field once more within the caller's original bounded future;
-    // later geometry/identity/privacy failures still refuse this observation.
-    let snapshot = match text_snapshot(connection, identity, read).await {
-        Err("native_document_changed") => {
-            text_snapshot(connection, identity, DocumentRead::Text).await?
+    let actual = async {
+        // A pending CommitText can change the count during the first read. Sample
+        // the same field once more within the caller's original bounded future.
+        let snapshot = match text_snapshot(connection, identity, read).await {
+            Err("native_document_changed") => {
+                text_snapshot(connection, identity, read.text_only()).await?
+            }
+            result => result?,
+        };
+        let hint_rect = if read.with_hint_geometry() {
+            hint_rect(connection, identity, &snapshot).await
+        } else {
+            None
+        };
+        // Geometry may await while text, selection or caret changes.
+        if hint_rect.is_some()
+            && text_snapshot(connection, identity, read.text_only()).await? != snapshot
+        {
+            return Err("native_document_changed");
         }
-        result => result?,
-    };
-    let hint_rect = if matches!(read, DocumentRead::Hint) {
-        hint_rect(connection, identity, &snapshot).await
-    } else {
-        None
-    };
-    // Geometry may await while text, selection or caret changes. Revalidate
-    // its actual document before the final field/privacy checks below.
-    if hint_rect.is_some()
-        && text_snapshot(connection, identity, DocumentRead::Text).await? != snapshot
-    {
-        return Err("native_document_changed");
+        Ok(NativeSnapshot {
+            snapshot,
+            hint_rect,
+        })
     }
-    // Focus may move between fields in the same Chrome window while the
-    // awaited document reads run. The top-level KWin check cannot catch it.
+    .await;
+    if matches!(actual, Err(reason) if reason != EXECUTOR_SELECTION_ECHO) {
+        return actual;
+    }
+    // Both a complete document and an executor selection echo must finish
+    // the field and privacy checks. KWin cannot see a same-window field move.
     let (field, state) = futures_lite::future::zip(
         focused_field(connection, owner, &identity.application),
         state(connection, owner, path),
@@ -379,10 +434,7 @@ async fn snapshot_for(
         return Err("native_field_changed");
     }
     state?;
-    Ok(NativeSnapshot {
-        snapshot,
-        hint_rect,
-    })
+    actual
 }
 
 // Querying real character bounds enables Chrome's lazy inline text boxes.
@@ -467,6 +519,18 @@ pub(super) async fn focused_document_identity(
     Ok(identity)
 }
 
+// Gecko may not populate its accessible text cache before the first
+// Text-interface request. No returned offset or length is proof of an edit.
+pub(super) async fn firefox_pair_identity(
+    desktop: FocusedWindow,
+) -> NativeResult<NativeFieldIdentity> {
+    let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    let path = identity.field.as_str();
+    state(&connection, &identity.owner, path).await?;
+    property(&connection, &identity.owner, path, "CharacterCount").await?;
+    Ok(identity)
+}
+
 /// Reuse the bounded focused-object traversal on stock Plasma editors
 /// without Collection. Only pin the field, never read or write its text.
 pub(super) async fn focused_editor_pair_identity(
@@ -517,12 +581,20 @@ pub(super) async fn read_same_document(
     desktop: FocusedWindow,
     expected: &NativeFieldIdentity,
 ) -> NativeResult<(NativeFieldIdentity, NativeSnapshot)> {
+    let (connection, identity) = same_document_connection(desktop, expected).await?;
+    let actual = snapshot(&connection, &identity, false).await?;
+    Ok((identity, actual))
+}
+
+pub(super) async fn same_document_connection(
+    desktop: FocusedWindow,
+    expected: &NativeFieldIdentity,
+) -> NativeResult<(Connection, NativeFieldIdentity)> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
     if !identity.continues_from(expected) {
         return Err("native_field_changed");
     }
-    let actual = snapshot(&connection, &identity, false).await?;
-    Ok((identity, actual))
+    Ok((connection, identity))
 }
 
 pub(super) async fn read_focused(
@@ -599,7 +671,7 @@ pub(super) async fn read_writer_paragraph(
 
 pub(super) async fn read_focused_for(
     desktop: FocusedWindow,
-    read: DocumentRead,
+    read: DocumentRead<'_>,
 ) -> NativeResult<(Connection, NativeFieldIdentity, NativeSnapshot)> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
     let actual = snapshot_for(&connection, &identity, read).await?;
@@ -901,6 +973,19 @@ pub(super) async fn read_bound(
     identity: &NativeFieldIdentity,
     with_hint_geometry: bool,
 ) -> NativeResult<NativeSnapshot> {
+    read_bound_for(
+        connection,
+        identity,
+        DocumentRead::ordinary(with_hint_geometry),
+    )
+    .await
+}
+
+pub(super) async fn read_bound_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    read: DocumentRead<'_>,
+) -> NativeResult<NativeSnapshot> {
     if connection.server_guid().as_str() != identity.bus {
         return Err("native_field_peer");
     }
@@ -914,7 +999,7 @@ pub(super) async fn read_bound(
     {
         return Err("native_field_peer");
     }
-    snapshot(connection, identity, with_hint_geometry).await
+    snapshot_for(connection, identity, read).await
 }
 
 // The two-argument ABI works with AT-SPI 2.44 and newer registries. The
@@ -1013,6 +1098,29 @@ pub(super) async fn select_exact(
     expected: &SurroundingTextSnapshot,
     range: (i32, i32),
 ) -> NativeResult<()> {
+    select_exact_for(
+        connection,
+        identity,
+        expected,
+        range,
+        SelectionRead::Document,
+    )
+    .await
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum SelectionRead<'a> {
+    Document,
+    FirefoxPair(&'a (dyn Fn() -> bool + Sync)),
+}
+
+pub(super) async fn select_exact_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    expected: &SurroundingTextSnapshot,
+    range: (i32, i32),
+    read: SelectionRead<'_>,
+) -> NativeResult<()> {
     if &snapshot(connection, identity, false).await?.snapshot != expected {
         return Err("native_source_changed");
     }
@@ -1041,6 +1149,11 @@ pub(super) async fn select_exact(
         &text_event_registration("object:text-selection-changed"),
     )
     .await?;
+    if let SelectionRead::FirefoxPair(original_is_live) = read {
+        if !original_is_live() {
+            return Err("firefox_pair_source_changed");
+        }
+    }
     let accepted: bool = call(
         connection,
         &identity.owner,
@@ -1066,21 +1179,60 @@ pub(super) async fn select_exact(
             return Err("native_selection_mismatch");
         }
     }
+    verify_selected_range(connection, identity, expected, range, read).await
+}
+
+pub(super) async fn verify_selected_range(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    expected: &SurroundingTextSnapshot,
+    range: (i32, i32),
+    read: SelectionRead<'_>,
+) -> NativeResult<()> {
     state(connection, &identity.owner, identity.field.as_str()).await?;
+    // Gecko returns an empty string if the requested end is past the
+    // field. Read its exact length, and reject a newly appended suffix.
+    let end = match read {
+        SelectionRead::Document => MAX_DOCUMENT_CHARS,
+        SelectionRead::FirefoxPair(_) => expected.text.chars().count() as i32,
+    };
     let actual: String = call(
         connection,
         &identity.owner,
         identity.field.as_str(),
         TEXT,
         "GetText",
-        &(0i32, MAX_DOCUMENT_CHARS),
+        &(0i32, end),
     )
     .await?
     .body()
     .deserialize()
     .map_err(|_| "native_selected_text")?;
-    if actual != expected.text {
+    if actual != expected.text
+        || matches!(read, SelectionRead::FirefoxPair(_))
+            && (property(
+                connection,
+                &identity.owner,
+                identity.field.as_str(),
+                "CharacterCount",
+            )
+            .await?
+                != end
+                || selected_range(connection, identity).await? != Some(range))
+    {
         return Err("native_selected_source_changed");
+    }
+    if matches!(read, SelectionRead::FirefoxPair(_)) {
+        let owner = &identity.owner;
+        let (field, state) = futures_lite::future::zip(
+            focused_field(connection, owner, &identity.application),
+            state(connection, owner, identity.field.as_str()),
+        )
+        .await;
+        if field? != identity.field {
+            return Err("native_field_changed");
+        }
+        state?;
     }
     Ok(())
 }

@@ -926,13 +926,15 @@ impl LayImeBridge {
         // otherwise an active terminal word is rejected before its probe runs.
         engine.refresh_terminal_focus_if_ready().await;
         let mut xim_spelling = None;
+        let pair_view = engine.manual_pair_view();
+        let engine = &mut *pair_view.engine;
         {
             let mut output = EngineOutput::legacy(emitter);
-            if !WindowInteraction::refresh_native_document(&mut engine, &mut output).await? {
+            if !WindowInteraction::refresh_native_document(engine, &mut output).await? {
                 return Ok(ImeManualToggleOutcome::NotHandled);
             }
             if accept_editable_selection
-                && self.bridge_token_is_live(&engine, token.as_ref())
+                && self.bridge_token_is_live(engine, token.as_ref())
                 && !engine
                     .kde_observe_closed_manual_word(&output, &mut xim_spelling)
                     .await
@@ -959,7 +961,7 @@ impl LayImeBridge {
                 || engine.reset_projection_inverse_is_current()
                 || engine.stock_spelling_repeat_is_current()
                 || engine.stock_boundary_inverse_is_current());
-        let bridge_token_live = self.bridge_token_is_live(&engine, token.as_ref());
+        let bridge_token_live = self.bridge_token_is_live(engine, token.as_ref());
         let acquire_fresh_manual_source = bridge_token_live
             && !manual_toggle_allowed
             && engine.can_acquire_fresh_exact_manual_source();
@@ -1162,6 +1164,14 @@ impl LayIbusEngine {
         self.text_target_decision(backspaces).route
     }
     pub(crate) fn text_target_decision(&self, backspaces: u32) -> TextTargetDecision {
+        self.text_target_for_replacement(backspaces, None)
+    }
+
+    pub(crate) fn text_target_for_replacement(
+        &self,
+        backspaces: u32,
+        pair_range: Option<&crate::kde::correction_return::FirefoxReturn>,
+    ) -> TextTargetDecision {
         TextTargetDecision::from_facts(TextTargetCapabilityFacts {
             backspaces,
             // A qualified native terminal can advertise SurroundingText without
@@ -1171,7 +1181,9 @@ impl LayIbusEngine {
             surrounding_text_supported: self.client_context.surrounding_text_supported
                 && !self.uses_native_terminal_input()
                 && self.client_context.native_document_binding.is_none(),
-            native_range_supported: self.native_document_is_current(),
+            // A stale request must fail in the range executor. It cannot
+            // fall through to a relative deletion at an unknown caret.
+            native_range_supported: pair_range.is_some() || self.native_document_is_current(),
             terminal_erase_supported: (self.has_proven_terminal_input()
                 && self.client_context.cursor_cell_width > 0)
                 // Pin the chosen executor even on expiry. A stale receipt

@@ -1,4 +1,6 @@
 """Exercise install/remove in a disposable user profile, without desktop input."""
+import hashlib
+import io
 import json
 import importlib.util
 import os
@@ -8,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/lay-ime-client-setup.py"
@@ -774,6 +776,91 @@ class ClientSetupTests(unittest.TestCase):
                     self.assertFalse(any('выключены' in item or 'Быстрый ввод' in item
                                          or 'проверить настройки' in item for item in report['problems']))
         self.assertFalse(self.config.exists())
+
+    def wezterm_diagnostic_fixture(self):
+        spec = importlib.util.spec_from_file_location("lay_setup", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        binary = self.home / "wezterm-gui"
+        stock = b"stock WezTerm executable fixture"
+        binary.write_bytes(stock)
+        binary.chmod(0o755)
+        package = patch.multiple(module, WEZTERM_GUI=binary,
+                                 WEZTERM_XIM_AFFECTED_SIZE=len(stock),
+                                 WEZTERM_XIM_AFFECTED_SHA256=hashlib.sha256(stock).hexdigest())
+        package.start()
+        self.addCleanup(package.stop)
+        env = dict(self.env, **module.MODULES, XDG_CURRENT_DESKTOP="KDE",
+                   XDG_SESSION_TYPE="x11", DISPLAY=":11", WAYLAND_DISPLAY="")
+        return module, binary, env
+
+    def test_explicit_diagnostics_show_wezterm_xim_advice_once_and_keep_acceptance_unknown(self):
+        module, _binary, env = self.wezterm_diagnostic_fixture()
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(module, "hint_status", return_value="enabled"), \
+                patch.object(module, "kitty_without_ibus", return_value=[]), \
+                patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout="lay-ime-ru\n")) as invoke, \
+                patch.object(hashlib, "sha256", wraps=hashlib.sha256) as checksum, \
+                patch.object(module, "show_dialog") as dialog:
+            with patch.object(sys, "argv", [str(SCRIPT), "--json"]), \
+                    patch.object(sys, "stdout", new_callable=io.StringIO) as stdout:
+                module.main()
+            report = json.loads(stdout.getvalue())
+            self.assertEqual(report["client_acceptance"], "NOT_TESTED")
+            self.assertEqual(len(report["problems"]), 1)
+            advice = report["problems"][0]
+            for value in ("20240203-110809-5046fc22", "wezterm/wezterm#5125", "20261218-131945-e832d45d"):
+                self.assertIn(value, advice)
+            self.assertEqual(checksum.call_count, 1)
+
+            with patch.object(sys, "argv", [str(SCRIPT), "--gui"]):
+                module.main()
+            dialog.assert_called_once_with(wezterm_advisory=advice)
+            self.assertEqual(checksum.call_count, 2)
+
+            dialog.reset_mock()
+            with patch.object(sys, "argv", [str(SCRIPT), "--show-if-needed"]):
+                module.main()
+                dialog.assert_not_called()
+                with patch.object(module, "needs_setup", return_value=True):
+                    module.main()
+            dialog.assert_called_once_with()
+            self.assertEqual(checksum.call_count, 2)
+            self.assertTrue(all(call.args[0] == ["ibus", "engine"] for call in invoke.call_args_list))
+
+    def test_wezterm_advice_skips_other_sessions_and_unknown_builds(self):
+        module, binary, env = self.wezterm_diagnostic_fixture()
+        for session in ({"XDG_CURRENT_DESKTOP": "GNOME"}, {"XDG_SESSION_TYPE": "wayland"},
+                        {"DISPLAY": ""}, {"WAYLAND_DISPLAY": "wayland-0"}):
+            with self.subTest(session=session), patch.dict(os.environ, dict(env, **session), clear=True), \
+                    patch("builtins.open", side_effect=AssertionError("unexpected executable probe")):
+                self.assertIsNone(module.wezterm_xim_advisory())
+
+        with patch.dict(os.environ, env, clear=True):
+            binary.write_bytes(b"!" * binary.stat().st_size)
+            self.assertIsNone(module.wezterm_xim_advisory())
+            binary.write_bytes(b"different package size")
+            with patch.object(hashlib, "sha256", side_effect=AssertionError("unexpected checksum")):
+                self.assertIsNone(module.wezterm_xim_advisory())
+            binary.unlink()
+            self.assertIsNone(module.wezterm_xim_advisory())
+
+    def test_wezterm_advice_discards_a_package_replaced_during_diagnostics(self):
+        module, binary, env = self.wezterm_diagnostic_fixture()
+        replacement = binary.with_name("new-package")
+        replacement.write_bytes(binary.read_bytes())
+        replacement.chmod(0o755)
+        digest = hashlib.sha256()
+
+        def finish_checksum():
+            replacement.replace(binary)
+            return digest.hexdigest()
+
+        checksum = Mock(wraps=digest)
+        checksum.hexdigest.side_effect = finish_checksum
+        with patch.dict(os.environ, env, clear=True), patch.object(hashlib, "sha256", return_value=checksum):
+            self.assertIsNone(module.wezterm_xim_advisory())
 
     def test_automatic_setup_does_not_mistake_native_session_defaults_for_failure(self):
         spec = importlib.util.spec_from_file_location("lay_ime_client_setup", SCRIPT)

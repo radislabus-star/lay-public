@@ -185,7 +185,9 @@ pub(crate) struct FieldReceipt {
 #[derive(Clone, Debug)]
 enum FieldSource {
     Terminal(TerminalField),
-    NativePair(Box<crate::window_interaction::NativeFieldIdentity>),
+    NativePair {
+        field: Box<crate::window_interaction::NativeFieldIdentity>,
+    },
     Xim(Box<crate::window_interaction::XimSpellingReturn>),
     Surrounding(Option<Box<FirefoxReturn>>),
     // A transfer can carry this identity, never an editable snapshot.
@@ -207,12 +209,15 @@ enum ChromeSpellingChoice {
 
 /// Extra identity for a missing notification only. A real IBus result
 /// continues through the ordinary surrounding-text receipt.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct FirefoxReturn {
     pub(crate) token: crate::context_admission::AdmissionToken,
     pub(crate) layout: u64,
     pub(crate) field: crate::window_interaction::NativeFieldIdentity,
     pub(crate) editor: bool,
+    // The field confirmed the last change without an IBus caret callback.
+    // Its position must never seed a relative DeleteSurroundingText.
+    pub(crate) range_only: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -297,6 +302,17 @@ impl FieldReceipt {
         .then_some(origin)
     }
 
+    pub(crate) fn require_firefox_range(&mut self) -> bool {
+        let FieldSource::Surrounding(Some(origin)) = &mut self.source else {
+            return false;
+        };
+        if origin.editor {
+            return false;
+        }
+        origin.range_only = true;
+        true
+    }
+
     pub(crate) fn is_chrome_spelling(&self) -> bool {
         matches!(self.source, FieldSource::Chrome { .. })
     }
@@ -318,7 +334,7 @@ impl FieldReceipt {
             FieldSource::Terminal(field) => {
                 self.revision == revision && TerminalField::capture(engine).as_ref() == Some(field)
             }
-            FieldSource::NativePair(field) => {
+            FieldSource::NativePair { field, .. } => {
                 self.revision == revision && self.matches_native_pair(engine, field)
             }
             FieldSource::Xim(pin) => self.revision == revision && pin.current(engine),
@@ -351,6 +367,45 @@ impl FieldReceipt {
 }
 
 impl LayIbusEngine {
+    pub(crate) fn native_pair_awaiting_selection(&self) -> Option<&PendingImeAutoUndo> {
+        let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
+        let record = pending.kde_correction_return.as_deref()?;
+        let receipt = record.kde_repeat.as_ref()?;
+        let FieldSource::NativePair { field } = &receipt.source else {
+            return None;
+        };
+        (receipt.same_field(self)
+            && receipt.epoch == pending.dispatched_epoch
+            && receipt.revision == self.client_context.surrounding_observation_revision
+            && pending.native_document.as_ref().is_some_and(|binding| {
+                binding.is_preedit_pair() && binding.identity().continues_from(field)
+            }))
+        .then_some(record)
+    }
+
+    pub(crate) fn advance_native_pair_selection_receipt(&mut self, previous_revision: u64) {
+        let revision = self.client_context.surrounding_observation_revision;
+        if previous_revision.checked_add(1) != Some(revision) {
+            return;
+        }
+        let Some(receipt) = self
+            .committed_tail
+            .pending_visible_postcondition
+            .as_mut()
+            .and_then(|pending| pending.kde_correction_return.as_mut())
+            .and_then(|record| record.kde_repeat.as_mut())
+        else {
+            return;
+        };
+        if matches!(receipt.source, FieldSource::NativePair { .. })
+            && receipt.revision == previous_revision
+        {
+            // Each verified selection can advance one adjacent revision.
+            // The exact unselected result still has to confirm the inverse.
+            receipt.revision = revision;
+        }
+    }
+
     /// Only a recorded two-word operation may be repeated. The live
     /// transport witnesses the same field, never an inferred replacement.
     pub(crate) fn confirmed_pair_repeat_action(
@@ -360,7 +415,7 @@ impl LayIbusEngine {
         let receipt = record.kde_repeat.as_ref()?;
         if !matches!(
             receipt.source,
-            FieldSource::Terminal(_) | FieldSource::NativePair(_) | FieldSource::Xim(_)
+            FieldSource::Terminal(_) | FieldSource::NativePair { .. } | FieldSource::Xim(_)
         ) {
             return self.firefox_pair_repeat_action(record);
         }
@@ -742,7 +797,8 @@ impl LayIbusEngine {
             // must still match that activation and the client must report
             // the complete replacement before another gesture is allowed.
             pair_origin.filter(|pin| {
-                engine.context_token.as_ref() == Some(&pin.token)
+                (engine.context_token.as_ref() == Some(&pin.token)
+                    || engine.same_firefox_range_dispatch(pin))
                     && engine.layout_gesture.layout_generation == pin.layout
             })
         });
@@ -877,7 +933,7 @@ impl LayIbusEngine {
             if dispatch.space_boundary_commit.is_some()
                 || dispatch.expected_suffix.strip_suffix(&record.replacement) != Some(prefix)
                 || record.kde_repeat.as_ref().is_some_and(|receipt| {
-                    !matches!(&receipt.source, FieldSource::NativePair(previous)
+                    !matches!(&receipt.source, FieldSource::NativePair { field: previous, .. }
                         if binding.identity().continues_from(previous))
                 })
                 || (!manual_feedback
@@ -925,9 +981,9 @@ impl LayIbusEngine {
             epoch: dispatch.dispatched_epoch,
             revision: self.client_context.surrounding_observation_revision,
             source: match dispatch.native_document.as_ref() {
-                Some(binding) if native_pair => {
-                    FieldSource::NativePair(Box::new(binding.identity().clone()))
-                }
+                Some(binding) if native_pair => FieldSource::NativePair {
+                    field: Box::new(binding.identity().clone()),
+                },
                 Some(binding) => FieldSource::Chrome {
                     identity: Box::new(binding.identity().clone()),
                     choice,

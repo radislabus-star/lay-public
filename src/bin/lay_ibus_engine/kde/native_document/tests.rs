@@ -862,6 +862,275 @@ fn native_pair_caps_nine_requires_a_current_matching_result() {
     assert!(!engine.native_document_is_current());
 }
 
+fn native_chrome_pair_fixture() -> LayIbusEngine {
+    use crate::context_admission::WordCompleteness;
+
+    let forward = crate::space_boundary_pair_tests::sealed_pair_for_reset();
+    let (mut engine, mut binding) =
+        observed_native_engine_with_component(WordCompleteness::KnownStart, "lay-ime-ru");
+    engine.set_client_capabilities(9);
+    engine.layout_gesture.layout_is_ru = true;
+    engine.committed_tail.buffer = format!("они {}", forward.to_text());
+    assert!(engine.publish_tail_handoff());
+    binding.preedit_pair = true;
+    engine.client_context.native_document_binding = Some(binding.for_result(&engine));
+    engine.observe_document_snapshot(Some(native_chrome_pair_point(
+        &engine.committed_tail.buffer,
+    )));
+    engine.remember_pending_ime_boundary_undo(forward);
+    engine
+}
+
+fn native_chrome_pair_point(tail: &str) -> SurroundingTextSnapshot {
+    let before_caret = format!("Вчера {tail}");
+    let caret = before_caret.chars().count() as u32;
+    SurroundingTextSnapshot::new(format!("{before_caret}вместе"), caret, caret)
+}
+
+fn dispatch_native_chrome_pair(
+    engine: &mut LayIbusEngine,
+    before: &str,
+    after: &str,
+) -> Observation {
+    use crate::engine::{PendingSystemOutcomeFeedback, RecentCommittedTailReplace};
+    use lay::text_edit::{plan_recorded_boundary_inverse, VisibleTailSource};
+
+    assert!(engine.confirmed_native_pair());
+    let record = engine.take_pending_ime_auto_undo().unwrap();
+    let action = if record.kde_repeat.is_some() {
+        engine.confirmed_pair_repeat_action(&record)
+    } else {
+        plan_recorded_boundary_inverse(record.boundary_forward_action.as_ref().unwrap())
+    }
+    .unwrap();
+    assert_eq!((action.from_text(), action.to_text()), (before, after));
+
+    // Model the completed executor dispatch. The actual field has yet to
+    // settle, so the dispatch carries only an expected result.
+    let dispatched_at = Instant::now();
+    engine.client_context.surrounding_text_snapshot = None;
+    engine.committed_tail.buffer = format!("они {after}");
+    assert!(engine.publish_tail_handoff());
+    engine.committed_tail.recent_replace = Some(RecentCommittedTailReplace {
+        at: dispatched_at,
+        backspaces: before.chars().count() as u32,
+        text: after.into(),
+    });
+    let snapshot = native_chrome_pair_point(&engine.committed_tail.buffer);
+    engine.arm_exact_visible_postcondition_from_surrounding_dispatch(
+        dispatched_at,
+        Some(PendingSystemOutcomeFeedback::from_winner(
+            VisibleTailSource::ImeCommittedTail,
+            &action,
+        )),
+        None,
+        snapshot.clone(),
+    );
+    engine.stage_kde_correction_return(record, None);
+    assert!(engine
+        .committed_tail
+        .pending_visible_postcondition
+        .as_ref()
+        .is_some_and(|pending| pending.kde_correction_return.is_some()));
+    let binding = engine
+        .client_context
+        .native_document_binding
+        .as_ref()
+        .unwrap();
+    Observation {
+        binding: binding.for_result(engine),
+        snapshot,
+    }
+}
+
+fn confirm_native_chrome_pair(engine: &mut LayIbusEngine, actual: Observation) {
+    assert_eq!(
+        engine.check_native_pair_observation(&actual),
+        pair::PairObservation::Current
+    );
+    assert!(engine.install_native_document(actual));
+    assert_eq!(
+        engine.observe_native_document_postcondition(),
+        crate::window_interaction::OutcomeProof::ExistingPostconditionConfirmed
+    );
+}
+
+#[test]
+fn native_chrome_pair_transient_selection_preserves_next_inverse() {
+    let name = "window_interaction::native_document::tests::native_chrome_pair_transient_selection_preserves_next_inverse";
+    if !crate::space_boundary_pair_tests::isolated_case(name) {
+        return;
+    }
+    let mut engine = native_chrome_pair_fixture();
+    const CORRECTED: &str = "должны быть ";
+    const ORIGINAL: &str = "должн ыбыть ";
+    let turns = [
+        (CORRECTED, ORIGINAL),
+        (ORIGINAL, CORRECTED),
+        (CORRECTED, ORIGINAL),
+    ];
+    for (turn, (before, after)) in turns.into_iter().enumerate() {
+        let source = engine
+            .client_context
+            .surrounding_text_snapshot
+            .clone()
+            .unwrap();
+        let actual = dispatch_native_chrome_pair(&mut engine, before, after);
+        let revision = engine.client_context.surrounding_observation_revision;
+        if turn == 1 {
+            let range = exact_range(&source, before.chars().count() as u32).unwrap();
+            for echo in 1..=2 {
+                assert!(engine.pending_native_pair_selection().unwrap().matches(
+                    &source.text,
+                    source.cursor_pos as i32,
+                    range
+                ));
+                assert!(engine.native_observation_failed(pair::EXECUTOR_SELECTION_ECHO));
+                assert_eq!(
+                    engine.client_context.surrounding_observation_revision,
+                    revision + echo
+                );
+                assert!(!engine.native_document_is_current());
+                assert_eq!(
+                    engine.text_target_edit_route(4),
+                    TextTargetEditRoute::Unsupported
+                );
+                assert!(engine.shared.lock().unwrap().pending_auto_undo.is_none());
+            }
+        }
+        assert!(engine.shared.lock().unwrap().pending_auto_undo.is_none());
+        let expected = actual.snapshot.clone();
+        confirm_native_chrome_pair(&mut engine, actual);
+        assert_eq!(
+            engine.client_context.surrounding_text_snapshot.as_ref(),
+            Some(&expected)
+        );
+        let repeat = engine
+            .shared
+            .lock()
+            .unwrap()
+            .pending_auto_undo
+            .clone()
+            .unwrap_or_else(|| panic!("missing inverse after turn {}", turn + 1));
+        let next = engine.confirmed_pair_repeat_action(&repeat).unwrap();
+        assert_eq!((next.from_text(), next.to_text()), (after, before));
+    }
+}
+
+#[test]
+fn native_chrome_pair_transient_selection_rejects_changed_authority() {
+    let name = "window_interaction::native_document::tests::native_chrome_pair_transient_selection_rejects_changed_authority";
+    if !crate::space_boundary_pair_tests::isolated_case(name) {
+        return;
+    }
+    for changed in [
+        "range",
+        "text",
+        "caret",
+        "unknown",
+        "second_range",
+        "second_unknown",
+        "extra_gap",
+        "result",
+        "field",
+        "focus",
+        "lease",
+        "epoch",
+        "layout",
+        "expired",
+    ] {
+        let mut engine = native_chrome_pair_fixture();
+        let source = engine
+            .client_context
+            .surrounding_text_snapshot
+            .clone()
+            .unwrap();
+        let mut actual = dispatch_native_chrome_pair(&mut engine, "должны быть ", "должн ыбыть ");
+        let range = exact_range(&source, "должны быть ".chars().count() as u32).unwrap();
+        let caret = source.cursor_pos as i32;
+        match changed {
+            "range" | "text" | "caret" | "unknown" | "second_range" | "second_unknown" => {
+                if changed.starts_with("second_") {
+                    assert!(engine.pending_native_pair_selection().unwrap().matches(
+                        &source.text,
+                        caret,
+                        range
+                    ));
+                    assert!(engine.native_observation_failed(pair::EXECUTOR_SELECTION_ECHO));
+                }
+                let expected = engine.pending_native_pair_selection().unwrap();
+                let matches = match changed {
+                    "range" | "second_range" => {
+                        expected.matches(&source.text, caret, (range.0 + 1, range.1))
+                    }
+                    "text" => expected.matches(&format!("{}!", source.text), caret, range),
+                    "caret" => expected.matches(&source.text, caret + 1, range),
+                    _ => false,
+                };
+                assert!(!matches, "{changed}");
+                assert!(engine.native_observation_failed("native_selection_present"));
+                assert!(
+                    engine.pending_native_pair_selection().is_none(),
+                    "{changed}"
+                );
+                confirm_native_chrome_pair(&mut engine, actual);
+            }
+            "extra_gap" => {
+                assert!(engine.native_observation_failed(pair::EXECUTOR_SELECTION_ECHO));
+                assert!(engine.native_observation_failed("native_deadline"));
+                assert!(
+                    engine.pending_native_pair_selection().is_none(),
+                    "{changed}"
+                );
+                confirm_native_chrome_pair(&mut engine, actual);
+            }
+            "result" | "field" => {
+                assert!(engine.native_observation_failed(pair::EXECUTOR_SELECTION_ECHO));
+                if changed == "result" {
+                    actual.snapshot.text.push('!');
+                } else {
+                    actual.binding.identity.field = "/neighbor".try_into().unwrap();
+                }
+                assert_eq!(
+                    engine.check_native_pair_observation(&actual),
+                    pair::PairObservation::Conflict
+                );
+                engine.retire_native_pair_transport();
+            }
+            _ => {
+                match changed {
+                    "focus" => engine.client_context.focus_serial += 1,
+                    "lease" => engine.client_context.runtime_owner_lease_identity += 1,
+                    "epoch" => engine.committed_tail.epoch += 1,
+                    "layout" => engine.layout_gesture.layout_generation += 1,
+                    "expired" => {
+                        engine
+                            .committed_tail
+                            .pending_visible_postcondition
+                            .as_mut()
+                            .unwrap()
+                            .dispatched_at -= Duration::from_secs(2)
+                    }
+                    _ => unreachable!(),
+                }
+                assert!(
+                    engine.pending_native_pair_selection().is_none(),
+                    "{changed}"
+                );
+                assert_eq!(
+                    engine.check_native_pair_observation(&actual),
+                    pair::PairObservation::Conflict,
+                    "{changed}"
+                );
+            }
+        }
+        assert!(
+            engine.shared.lock().unwrap().pending_auto_undo.is_none(),
+            "{changed}"
+        );
+    }
+}
+
 #[test]
 fn native_pair_pending_work_joins_only_after_actual_space_in_either_order() {
     let name = "window_interaction::native_document::tests::native_pair_pending_work_joins_only_after_actual_space_in_either_order";
@@ -2303,6 +2572,16 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         "foreign_prefix",
         "lost_field",
         "interior_without_callback",
+        "range_exact",
+        "range_prefix",
+        "range_suffix",
+        "range_lease",
+        "range_field",
+        "range_editor",
+        "range_selection",
+        "range_caret",
+        "range_focus",
+        "range_expired",
         "editor_delete",
         "suffix_changed",
         "callback_suffix",
@@ -2332,7 +2611,8 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
                 | "interior_without_callback"
                 | "suffix_changed"
                 | "callback_suffix"
-        ) {
+        ) || case.starts_with("range_")
+        {
             " справа\nи ниже"
         } else {
             ""
@@ -2362,11 +2642,85 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         );
         e.stage_kde_return_with_origin(record, |engine, _| {
             let mut field = engine.pin_firefox_return(binding.identity.clone())?;
-            field.editor = case == "editor_delete";
+            field.editor = matches!(case, "editor_delete" | "range_editor");
             Some(field)
         });
         assert!(!e.stock_boundary_inverse_is_current());
         let mut identity = binding.identity;
+        if case.starts_with("range_") {
+            // After CommitText, a relative cursor is unavailable until a
+            // real IBus callback. Only an absolute repeat may be staged.
+            e.client_context.surrounding_text_snapshot = None;
+            let mut observed = expected.clone();
+            match case {
+                "range_exact" | "range_editor" => (),
+                "range_prefix" => observed.text.replace_range(..2, "а"),
+                "range_suffix" => observed.text.push('!'),
+                "range_lease" => e.client_context.runtime_owner_lease_identity += 1,
+                "range_field" => identity.field = "/adjacent".try_into().unwrap(),
+                "range_selection" => observed.anchor_pos -= 1,
+                "range_caret" => {
+                    observed.anchor_pos -= 1;
+                    observed.cursor_pos -= 1;
+                }
+                "range_focus" => e.client_context.focus_serial += 1,
+                "range_expired" => {
+                    e.committed_tail
+                        .pending_visible_postcondition
+                        .as_mut()
+                        .unwrap()
+                        .dispatched_at -= std::time::Duration::from_secs(2)
+                }
+                _ => unreachable!(),
+            }
+            let valid = case == "range_exact";
+            if matches!(
+                case,
+                "range_editor" | "range_expired" | "range_focus" | "range_lease"
+            ) {
+                assert!(!e.interior_pair_ready(), "{case}");
+            }
+            {
+                let view = e.manual_pair_view();
+                let e = &mut *view.engine;
+                assert_eq!(
+                    e.confirm_interior_pair(&identity, observed),
+                    valid,
+                    "{case}"
+                );
+                assert_eq!(e.stock_boundary_inverse_is_current(), valid, "{case}");
+                assert!(e.client_context.native_document_binding.is_none());
+                if valid {
+                    let record = e.shared.lock().unwrap().pending_auto_undo.clone().unwrap();
+                    let pin = record
+                        .kde_repeat
+                        .as_ref()
+                        .unwrap()
+                        .firefox_origin_at_current_revision(e)
+                        .unwrap();
+                    assert!(pin.range_only);
+                    assert_eq!(
+                        e.text_target_for_replacement(4, Some(pin)).route,
+                        TextTargetEditRoute::NativeRangeCommit
+                    );
+                    assert_eq!(
+                        e.text_target_edit_route(4),
+                        TextTargetEditRoute::ExactSurroundingText
+                    );
+                    let next = e.confirmed_pair_repeat_action(&record).unwrap();
+                    assert_eq!(next.from_text(), inverse.to_text());
+                    assert_eq!(next.to_text(), inverse.from_text());
+                }
+            }
+            // Stopping before the authorized selection simulates early
+            // return or cancellation. No other edit can use this caret.
+            assert!(
+                e.client_context.surrounding_text_snapshot.is_none(),
+                "{case}"
+            );
+            assert!(!e.stock_boundary_inverse_is_current(), "{case}");
+            continue;
+        }
         if case.starts_with("callback_") {
             let mut other = expected.clone();
             match case {

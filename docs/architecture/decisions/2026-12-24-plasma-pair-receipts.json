@@ -1,0 +1,44 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "2d5bf931833e086ae58b34ffb282fb1a984117ed",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/pair.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/native_boundary_tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/pair_range.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "scripts/lay-ime-client-setup.py",
+    "tests/test_ime_client_setup.py",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/tests.rs"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "User resumed three field defects. TD-296: Chrome confirms the second manual change after a transient native read but the inverse is absent on the third gesture. TD-224: Firefox loses an interior repeat after the first inverse. TD-175 needs evidence at XIM start before declaring any product files.",
+  "decision": "Preserve a sealed pair only for the same verified field and actual exact result, with focus, authority, revision, layout, neighbors and caret intact. Keep the existing observation and manual return owners. Investigate XIM start in private fixtures only at this stage. A count alone cannot identify the temporary selection made by the executor. Permit a bounded same-field read inside the existing native Chrome pair observation only. A different range, unconfirmed owner or unexpected result must never authorize the next gesture. On triMenu the real Firefox field confirmed absolute ranges [0,14) and [4,16) after undo. TD-224 is a shared integration for a single verified Firefox XRDP pair. Pin a native-only request if a full real same-field result is observed when IBus omits the interior callback. Pass scoped capability through committed_tail and state into the existing target decision and existing verified selection/commit. Never use a relative delete for this result, bind a second document observer or change default selection, transport, verifier or deadlines. Reject stale or mismatched receipts, changed neighbors and partial effects. Other callers retain the same capability facts. Old WezTerm failed in 1/6 GIO starts on the same IME, including after refocus. With the verified upstream package bound inside private sessions 6/6 launches worked both times. Detect the known affected client in explicit Plasma X11 diagnostics, explain the verified client-side remedy and leave session setup and auto-launch unchanged. No runtime input, installer or terminal edits. For an already authorized absolute selection only, witness an uninterrupted activation and at most one authenticated Reset with a previously settled bridge. No restoration of old word, known start, token or authority. Require a live newly admitted bridge and verify the actual entire source, selection endpoints, active field and window under that token again immediately before commit. No unobserved, further, stale, pending input, private or mismatching case. No general revalidation, output protocol or ordinary route changes. Discard if the actual client does not certify the result.",
+  "alternatives": [
+    "No inference of an editable caret from AT-SPI alone in Firefox. No changed timing thresholds, selection, layout or lexical fallback.",
+    "Do not change GNOME, general admission, daemon gesture ownership, executor, system settings or services."
+  ],
+  "verification": "Controlled denial and success tests, active-word and native Plasma X11 original, neighboring and clean controls. Inspect each double Shift and both neighbors. Check architecture and source gates. Roll back each isolated diff if text or field identity diverges.",
+  "not_tested": "Preflight grants no installed-runtime, general shell, physical keyboard or release acceptance.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/three-input-20261224-xVH8rOpX"
+  }
+}

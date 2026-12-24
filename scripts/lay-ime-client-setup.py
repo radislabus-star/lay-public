@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -18,6 +19,9 @@ EXEC_PREFIX = "/usr/bin/env GLFW_IM_MODULE=ibus "
 COMMAND_MARKER = "# Managed by Lay: Kitty IBus command"
 MODULES = {"GTK_IM_MODULE": "ibus", "QT_IM_MODULE": "ibus",
            "XMODIFIERS": "@im=ibus", "GLFW_IM_MODULE": "ibus"}
+WEZTERM_GUI = Path("/usr/bin/wezterm-gui")
+WEZTERM_XIM_AFFECTED_SIZE = 73901152
+WEZTERM_XIM_AFFECTED_SHA256 = "047f8dfea95b43108cfb85981ff3c4009c6746d921399327c0724cc3b3d327d1"
 
 
 def user_dir(key, default):
@@ -424,7 +428,7 @@ def kitty_without_ibus():
     return sorted(pids)
 
 
-def status():
+def status(*, wezterm_advisory=None):
     """Read configuration and bus state, never claim client acceptance."""
     env = {key: os.environ.get(key) for key in MODULES}
     conflicts = [key for key, value in MODULES.items()
@@ -481,6 +485,8 @@ def status():
     command_needed = bool(selected) and not env["GLFW_IM_MODULE"]
     if command_needed and not command_configured:
         problems.append("Обычная команда kitty ещё не настроена для IBus. Нажми «Настроить приложения для подсказок».")
+    if wezterm_advisory:
+        problems.append(wezterm_advisory)
     return dict(engine=engine, modules=env, conflicts=conflicts, hint_status=hints,
                 kitty_launcher_configured=configured, kitty_without_ibus=kitty,
                 kitty_command_configured=command_configured,
@@ -495,7 +501,45 @@ def plasma_desktop():
                for item in desktop.casefold().split(":"))
 
 
-def show_dialog():
+def wezterm_xim_advisory():
+    if (not plasma_desktop() or os.environ.get("XDG_SESSION_TYPE", "").lower() != "x11"
+            or not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return None
+
+    def open_executable(path, flags):
+        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    try:
+        with open(WEZTERM_GUI, "rb", opener=open_executable) as binary:
+            before = os.fstat(binary.fileno())
+            if (not stat.S_ISREG(before.st_mode) or not before.st_mode & 0o111
+                    or before.st_size != WEZTERM_XIM_AFFECTED_SIZE):
+                return None
+            import hashlib
+            digest = hashlib.sha256()
+            remaining = before.st_size
+            while remaining:
+                chunk = binary.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    return None
+                digest.update(chunk)
+                remaining -= len(chunk)
+            if digest.hexdigest() != WEZTERM_XIM_AFFECTED_SHA256:
+                return None
+            # A package update can replace the file while its old descriptor is open.
+            after = WEZTERM_GUI.lstat()
+            if (not os.path.samestat(before, after) or before.st_size != after.st_size
+                    or before.st_mtime_ns != after.st_mtime_ns
+                    or before.st_ctime_ns != after.st_ctime_ns):
+                return None
+    except OSError:
+        return None
+    return ("Системный WezTerm 20240203-110809-5046fc22 иногда не подключает XIM при запуске в Plasma X11. "
+            "Обнови WezTerm до сборки с исправлением инициализации XIM (wezterm/wezterm#5125, "
+            "проверена сборка 20261218-131945-e832d45d) и запусти его заново.")
+
+
+def show_dialog(*, wezterm_advisory=None):
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk
@@ -510,7 +554,7 @@ def show_dialog():
     box.pack_start(label, True, True, 0)
 
     def refresh(note=""):
-        current = status()
+        current = status(wezterm_advisory=wezterm_advisory)
         text = "\n\n".join(current["problems"]) or "IBus доступен, выбран Lay. Проверить подсказку в приложении можно набором «пров» и нажатием Tab."
         label.set_text((note + "\n\n" if note else "") + text)
 
@@ -577,10 +621,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.json:
-            print(json.dumps(status(), ensure_ascii=False))
-        elif args.gui or args.show_if_needed:
-            report = status()
-            if args.gui or needs_setup(report):
+            print(json.dumps(status(wezterm_advisory=wezterm_xim_advisory()), ensure_ascii=False))
+        elif args.gui:
+            show_dialog(wezterm_advisory=wezterm_xim_advisory())
+        elif args.show_if_needed:
+            if needs_setup(status()):
                 show_dialog()
         else:
             print(configure(args.remove))

@@ -48,7 +48,102 @@ enum Phase {
     Dispatched,
     Reset,
     Cleared,
+    SelectionStart,
+    SelectionEnd,
     Observed(u64),
+}
+
+impl Phase {
+    // GTK may publish both endpoints of the executor's selection with
+    // identical cursor and anchor. These intermediate views cannot grant
+    // another edit. Reject any other source, order or caret.
+    fn selected_pair_echo(
+        self,
+        original: &str,
+        replacement: &str,
+        expected: Option<&SurroundingTextSnapshot>,
+        actual: &SurroundingTextSnapshot,
+    ) -> Option<Self> {
+        let expected = expected?;
+        if expected.unselected_end()
+            || actual.has_selection()
+            || expected
+                .suffix_before_cursor(replacement.chars().count())
+                .as_deref()
+                != Some(replacement)
+            || original.chars().count() != replacement.chars().count()
+        {
+            return None;
+        }
+        let source = crate::state::surrounding_replacement_final_snapshot(
+            Some(expected),
+            replacement.chars().count() as u32,
+            original,
+        )?;
+        if source.text != actual.text {
+            return None;
+        }
+        match self {
+            Self::Reset
+                if actual
+                    .cursor_pos
+                    .checked_add(original.chars().count() as u32)
+                    == Some(source.cursor_pos) =>
+            {
+                Some(Self::SelectionStart)
+            }
+            Self::SelectionStart if actual.cursor_pos == source.cursor_pos => {
+                Some(Self::SelectionEnd)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn firefox_pair_selection_echo_requires_exact_endpoints_and_both_neighbors() {
+    let original = "должн ыбыть ";
+    let replacement = "должны быть ";
+    for (prefix, suffix) in [("", " далее"), ("тут ", " справа\nещё")] {
+        let start = prefix.chars().count() as u32;
+        let end = start + original.chars().count() as u32;
+        let target =
+            SurroundingTextSnapshot::new(format!("{prefix}{replacement}{suffix}"), end, end);
+        let source =
+            |pos| SurroundingTextSnapshot::new(format!("{prefix}{original}{suffix}"), pos, pos);
+        let check = |phase: Phase, actual: &SurroundingTextSnapshot| {
+            phase.selected_pair_echo(original, replacement, Some(&target), actual)
+        };
+        assert_eq!(
+            check(Phase::Reset, &source(start)),
+            Some(Phase::SelectionStart)
+        );
+        assert_eq!(
+            check(Phase::SelectionStart, &source(end)),
+            Some(Phase::SelectionEnd)
+        );
+        for (phase, pos) in [
+            (Phase::Dispatched, start),
+            (Phase::Reset, start + 1),
+            (Phase::Reset, end),
+            (Phase::SelectionStart, start),
+            (Phase::SelectionEnd, start),
+            (Phase::SelectionEnd, end),
+        ] {
+            assert_eq!(check(phase, &source(pos)), None);
+        }
+        for (phase, pos) in [(Phase::Reset, start), (Phase::SelectionStart, end)] {
+            let mut selected = source(pos);
+            selected.anchor_pos += 1;
+            let mut changed = source(pos);
+            changed.text.push('!');
+            let mut before = source(pos);
+            before.text.insert(0, 'x');
+            for other in [selected, changed, before, target.clone()] {
+                assert_eq!(check(phase, &other), None);
+            }
+        }
+    }
 }
 
 impl PairReceipt {
@@ -280,7 +375,7 @@ impl LayIbusEngine {
         expected: Option<&SurroundingTextSnapshot>,
     ) -> bool {
         if let Some(receipt) = record.kde_repeat.as_ref() {
-            if let super::FieldSource::NativePair(field) = &receipt.source {
+            if let super::FieldSource::NativePair { field, .. } = &receipt.source {
                 return exact
                     && receipt.epoch == epoch
                     && receipt.revision.checked_add(1)
@@ -300,7 +395,11 @@ impl LayIbusEngine {
         let super::FieldSource::Surrounding(Some(origin)) = &mut receipt.source else {
             return false;
         };
-        let offset = if proof.phase == Phase::Cleared { 2 } else { 1 };
+        let offset = match proof.phase {
+            Phase::Cleared | Phase::SelectionStart => 2,
+            Phase::SelectionEnd => 3,
+            _ => 1,
+        };
         if !self.stock_pair_client()
             || !proof.same_field(self, &token)
             || proof.epoch != epoch
@@ -316,7 +415,24 @@ impl LayIbusEngine {
         };
         if exact && expected == Some(snapshot) {
             origin.token = token;
+            // A result confirmed from accessibility without the Reset
+            // callback must still force the absolute selection executor.
+            if proof.phase != Phase::Dispatched {
+                origin.range_only = false;
+            }
             record.kde_pair = None;
+            return true;
+        }
+        if origin.range_only {
+            let Some(phase) = proof.phase.selected_pair_echo(
+                record.original.as_str(),
+                record.replacement.as_str(),
+                expected,
+                snapshot,
+            ) else {
+                return false;
+            };
+            proof.phase = phase;
             return true;
         }
         // A pinned editor may publish the exact deletion before the

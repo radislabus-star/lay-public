@@ -2,11 +2,43 @@
 //! The field before the first letter is inert. A real post-commit document is
 //! still required by the existing one-shot Space continuation.
 use super::{
-    bus, observer, Instant, LayIbusEngine, Observation, SurroundingTextSnapshot, OBSERVATION_BUDGET,
+    bus, exact_range, observer, Instant, LayIbusEngine, Observation, SurroundingTextSnapshot,
+    OBSERVATION_BUDGET,
 };
 use crate::engine::PendingSpaceBoundaryCommit;
 use crate::output::EngineOutput;
 use crate::window_interaction::ManagedWordStartWitness;
+use std::time::Duration;
+
+const MAX_PAIR_RESULT_AGE: Duration = Duration::from_millis(1500);
+pub(super) const EXECUTOR_SELECTION_ECHO: &str = "native_pair_executor_selection";
+
+#[derive(Clone, Copy)]
+pub(super) struct ExecutorSelection<'a> {
+    result: &'a SurroundingTextSnapshot,
+    removed: &'a str,
+    inserted: &'a str,
+    backspaces: u32,
+}
+
+impl ExecutorSelection<'_> {
+    pub(super) fn matches(self, text: &str, caret: i32, range: (i32, i32)) -> bool {
+        let insert_chars = self.inserted.chars().count();
+        if self.result.suffix_before_cursor(insert_chars).as_deref() != Some(self.inserted) {
+            return false;
+        }
+        let Some(source) = crate::state::surrounding_replacement_final_snapshot(
+            Some(self.result),
+            insert_chars as u32,
+            self.removed,
+        ) else {
+            return false;
+        };
+        text == source.text
+            && exact_range(&source, self.backspaces) == Ok(range)
+            && (caret == range.0 || caret == range.1)
+    }
+}
 
 fn trace(stage: &str, reason: &str) {
     if crate::trace::enabled() {
@@ -170,6 +202,41 @@ impl LayIbusEngine {
                 })
     }
 
+    pub(super) fn pending_native_pair_selection(&self) -> Option<ExecutorSelection<'_>> {
+        let record = self.native_pair_awaiting_selection()?;
+        let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
+        let binding = self.client_context.native_document_binding.as_ref()?;
+        let expected = pending.native_document.as_ref()?;
+        let edit = self.committed_tail.recent_replace.as_ref()?;
+        let result = pending.expected_external_snapshot.as_ref()?;
+        // The authorized executor already acknowledged this range before
+        // CommitText. Use the staged inverse only to recognize that same
+        // selected source, never to install it as a new document.
+        if self.context_handoff_sealed
+            || !binding.preedit_pair
+            || !expected.is_current(self)
+            || !binding.same_observation_owner(expected)
+            || binding.token != expected.token
+            || !observer::current(self, binding)
+            || pending.dispatched_epoch != self.committed_tail.epoch
+            || pending.dispatched_at.elapsed() > MAX_PAIR_RESULT_AGE
+            || pending.space_boundary_commit.is_some()
+            || pending.expected_suffix != self.committed_tail.buffer
+            || pending.expected_suffix != record.visible_tail
+            || edit.at != pending.dispatched_at
+            || edit.backspaces as usize != record.original.chars().count()
+            || edit.text != record.replacement
+        {
+            return None;
+        }
+        Some(ExecutorSelection {
+            result,
+            removed: &record.original,
+            inserted: &record.replacement,
+            backspaces: edit.backspaces,
+        })
+    }
+
     pub(super) fn check_native_pair_observation(
         &self,
         observation: &Observation,
@@ -201,7 +268,7 @@ impl LayIbusEngine {
                 Conflict
             };
         };
-        if p.dispatched_at.elapsed() > std::time::Duration::from_millis(1500)
+        if p.dispatched_at.elapsed() > MAX_PAIR_RESULT_AGE
             || p.dispatched_epoch != self.committed_tail.epoch
             || !p.native_document.as_ref().is_some_and(|old| {
                 old.preedit_pair && observation.binding.identity.continues_from(old.identity())
