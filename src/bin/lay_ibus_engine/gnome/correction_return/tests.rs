@@ -136,6 +136,27 @@ fn gnome_pair_turns_require_a_sealed_action_and_the_complete_surrounding_field()
     let (a, b) = ("должн ыбыть ", "должны быть ");
     for field in [None, Some(firefox_field())] {
         let (mut e, _peer) = corrected_engine(a, b);
+        if let Some(first) = &field {
+            let token = e.live_context_token().unwrap();
+            let mut other = first.clone();
+            other.field = "/org/a11y/atspi/accessible/43".try_into().unwrap();
+            // Same Firefox window, same text. If focus visited B while
+            // priming, a return to A must not permit even a text probe.
+            assert!(e.primed_gnome_pair_field(&token, first, other).is_none());
+            assert!(e
+                .primed_gnome_pair_field(&token, first, first.clone())
+                .is_some());
+            let mut other_owner = first.clone();
+            other_owner.owner = ":1.45".into();
+            assert!(e
+                .primed_gnome_pair_field(&token, first, other_owner)
+                .is_none());
+            let saved = e.context_token.take();
+            assert!(e
+                .primed_gnome_pair_field(&token, first, first.clone())
+                .is_none());
+            e.context_token = saved;
+        }
         let unsealed = e.take_pending_ime_auto_undo().unwrap();
         assert!(GnomeSpelling::capture(&e, &unsealed, window(), field.clone()).is_none());
         e.remember_pending_ime_boundary_undo(forward.clone());

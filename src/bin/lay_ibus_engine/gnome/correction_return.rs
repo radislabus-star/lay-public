@@ -107,6 +107,18 @@ async fn foreground(deadline: Instant) -> Option<FocusedWindow> {
 }
 
 impl LayIbusEngine {
+    // The metadata read may have followed focus to a different editor.
+    // Only the original field can be passed on to the full text read.
+    fn primed_gnome_pair_field(
+        &self,
+        token: &AdmissionToken,
+        original: &NativeFieldIdentity,
+        primed: NativeFieldIdentity,
+    ) -> Option<NativeFieldIdentity> {
+        (primed.same_receipt_as(original) && self.live_context_token().as_ref() == Some(token))
+            .then_some(primed)
+    }
+
     // Equal-width replacements may have no IBus callback in Firefox.
     // On the explicit gesture only, check the unchanged admission and the
     // entire field against the recorded action before using an observation.
@@ -131,6 +143,15 @@ impl LayIbusEngine {
         else {
             return Ok(());
         };
+        // On first use Gecko may expose an empty accessibility cache with
+        // caret -1. Prime the text interface, then require a fresh read of
+        // the pinned field. The initial count never authorizes a replacement.
+        let primed = bounded(deadline, bus::firefox_pair_identity(window.clone()))
+            .await
+            .map_err(|_| changed())?;
+        let field = self
+            .primed_gnome_pair_field(&token, &field, primed)
+            .ok_or_else(changed)?;
         let (current, actual) = bounded(deadline, bus::read_same_document(window.clone(), &field))
             .await
             .map_err(|_| changed())?;

@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "d75879a8fdba6dec26dd7be77098845cafd2c82b",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "First pair gesture reached defer but Gecko returned count=0 and caret=-1. D-Bus returned Firefox boundary field changed. Later reads were valid.",
+  "decision": "Prime Gecko metadata only after the GNOME Firefox pair pin. Verify the same exact receipt, current document, token and window in the existing budget. No inference from empty metadata.",
+  "alternatives": [
+    "Do not trust an empty snapshot, wait a fixed time or extend the observation budget.",
+    "Do not change common state, the native transport implementation, gesture ownership, Plasma input or delivery."
+  ],
+  "verification": "Private GNOME Firefox, first phrase and reverse order, exact controls, cold AT-SPI capture, changed source checks and matching browser tests. Keep the prior fallback when identity is unavailable. A failed verification after the pin must abort the gesture.",
+  "not_tested": "This preflight does not certify the installed runtime, other applications, physical keyboard or release.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/xim-gnome-20261224-WrgIpVkc"
+  }
+}

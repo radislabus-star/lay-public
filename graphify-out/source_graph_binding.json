@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "2cc5c5760eaf093e41ca5e7a41a63da9ca3adc3fb23b28164fc95e344dd92e45",
-  "manifest_fingerprint": "ebe1263e4818102b245d2577ae6ef61227e7ef753d221ebb91c5a5ea5525fdf4",
+  "graph_fingerprint": "9edc20101629123d9cdbfda9be4908502335cbfd5ccd9056e347b935b4c699e7",
+  "manifest_fingerprint": "56585df1fd0b1502692baa8ad5c6bd714d909765ff02a14fe206d9ef5f765065",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -220,8 +220,8 @@
     "src/bin/lay_ibus_engine/fragment_layout.rs": "2e6d260dcfc7a37c3777d6ad50a1b2b16f08c35eac41412b5f822133a7d266c8",
     "src/bin/lay_ibus_engine/fragment_layout/reply.rs": "f3fbd20eadc7baf811c009d0e9c2ac46ef6646577d391361d956480b687e97ff",
     "src/bin/lay_ibus_engine/fragment_layout/reply/tests.rs": "45490706b6e7c754f8eaa0aecbe0a80a467eb3054970a767b390be1fc0d66bd9",
-    "src/bin/lay_ibus_engine/gnome/correction_return.rs": "5faeeaf18641aa1416d0cafc4b6715d78afc7375b8d48c50f4838d52563360b4",
-    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs": "4101195df452d127eb9ebf91c33d1395468e4a047383d46e887e160e624b8db0",
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs": "eeadc6e976a1cad674e664ea7fcf345e373af18efa42f5c7cde470a9694298ac",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs": "c5280944b92766bba9a7111b97517c50111a209288d5a24198d724cb91321cb9",
     "src/bin/lay_ibus_engine/gnome/desktop.rs": "961191b247bff4a2222aca8364f4bdb7820910dc557868859621e152cf536581",
     "src/bin/lay_ibus_engine/gnome/display.rs": "e60abbffb480b6fe02a9888788a8e28edc831df06f04af6ba17b7da39c7eccf1",
     "src/bin/lay_ibus_engine/gnome/empty_layout.rs": "0c00516f266cdc01fecd2d9f05bd9dd3e30d4e74bc1842b93a70c24299f6765f",
