@@ -80,6 +80,8 @@ class UpdateInstallTests(unittest.TestCase):
             shutil.copy2(ROOT / "systemd" / name, path)
         extension = self.source / "extension" / UUID
         extension.mkdir(parents=True)
+        shutil.copytree(ROOT / "extension" / UUID / "icons", extension / "icons")
+        shutil.copy2(ROOT / "extension" / UUID / "stylesheet.css", extension)
         (extension / "metadata.json").write_text("{}")
         (extension / "extension.js").write_text("// entry")
         (extension / "tray_support.js").write_text("// helper")
@@ -113,6 +115,13 @@ class UpdateInstallTests(unittest.TestCase):
         module = home / ".local/share/gnome-shell/extensions" / UUID / "settings.js"
         self.shell(commands / "gjs", 'printf "%s\\n" "$@" > "$HOME/argv"')
         self.assert_desktop_command(settings, ["-m", str(module)])
+        icon = "io.github.radislabus_star.LaySettings"
+        self.assertIn("Icon=" + icon, settings.read_text().splitlines())
+        installed = home / ".local/share/icons/hicolor/scalable/apps" / (icon + ".svg")
+        source = ROOT / "extension" / UUID
+        self.assertEqual(installed.read_bytes(), (source / "icons/lay.svg").read_bytes())
+        for path in [source / "stylesheet.css", *(source / "icons").glob("*.svg")]:
+            self.assertEqual((module.parent / path.relative_to(source)).read_bytes(), path.read_bytes())
 
         result = self.autostart()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -120,6 +129,34 @@ class UpdateInstallTests(unittest.TestCase):
         self.shell(self.source / "scripts/lay-kde-tray.py",
                    'printf "%s\\n" "$0" "$#" > "$HOME/argv"')
         self.assert_desktop_command(entry, [str(commands / "lay-kde-tray"), "0"])
+
+    def test_update_refreshes_only_existing_default_lay_icons(self):
+        entry = self.home / ".config/autostart/lay-kde-tray.desktop"
+        component = self.home / ".local/share/ibus/component/lay-ime.xml"
+        for path in (entry, component):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        desktop = b"[Desktop Entry]\r\nIcon=input-keyboard\r\nHidden=true\r\n[Desktop Action other]\r\nIcon=input-keyboard\r\n"
+        xml = (b"<component><name>org.freedesktop.IBus.Lay</name><engines>"
+               b"<engine><name>lay-ime-us</name><icon>input-keyboard</icon></engine>"
+               b"<engine><name>lay-ime-ru</name><icon>input-keyboard</icon></engine>"
+               b"<engine><name>other</name><icon>input-keyboard</icon></engine></engines></component>")
+        entry.write_bytes(desktop)
+        component.write_bytes(xml)
+        component.chmod(0o600)
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        icon = b"io.github.radislabus_star.LaySettings"
+        self.assertEqual(entry.read_bytes(), desktop.replace(b"input-keyboard", icon, 1))
+        self.assertEqual(component.read_bytes(), xml.replace(b"input-keyboard", icon, 2))
+        self.assertEqual(component.stat().st_mode & 0o777, 0o600)
+
+        entry.unlink()
+        custom = xml.replace(b"input-keyboard", b"user-icon")
+        component.write_bytes(custom)
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(entry.exists())
+        self.assertEqual(component.read_bytes(), custom)
 
     def autostart(self):
         # Use the actual Plasma autostart writer without the fresh install

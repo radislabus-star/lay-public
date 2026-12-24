@@ -13,12 +13,13 @@ Fix the last word typed in the wrong keyboard layout, then keep writing.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-d97706)](#compatibility)
 [![License: non-commercial](https://img.shields.io/badge/license-non--commercial-64748b)](LICENSE)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/publicity/readme-hero-dark.svg">
-  <img src="docs/publicity/readme-hero.svg" alt="Illustration: ghbdtn → two successive left Shift taps → привет. Also works in reverse: руддщ → hello." width="100%">
-</picture>
+<a href="docs/publicity/Lay-Linux.mp4">
+  <img src="docs/publicity/Lay-Cover.png" alt="Lay turns ghbdtn into привет with two Shift taps" width="100%">
+</a>
 
-<sub>Illustration of manual layout correction.</sub>
+**[Watch Lay in action · 0:39](docs/publicity/Lay-Linux.mp4)**
+
+<sub>Layout changes, misplaced spaces, undo and inline suggestions · In Russian</sub>
 
 </div>
 

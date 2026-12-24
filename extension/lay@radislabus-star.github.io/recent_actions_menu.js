@@ -8,12 +8,14 @@ import {
     COMPACT_SUBTITLE_STYLE,
     RECENT_ACTIONS_PATH,
     clearRecentActions,
+    layIcon,
     loadRecentActions,
     summarizeRecentActions,
 } from './tray_support.js';
 
 export function createRecentActionsMenu(indicator) {
-    const item = new PopupMenu.PopupSubMenuMenuItem('Последние действия', false);
+    const item = new PopupMenu.PopupSubMenuMenuItem('Последние действия', true);
+    item.icon.gicon = layIcon('history');
     indicator._recentActionsItem = item;
     populateRecentActionsMenu(indicator, item);
     return item;
@@ -69,7 +71,7 @@ function recentActionRow(indicator, action) {
 }
 
 function clearRecentActionsItem(indicator) {
-    const item = new PopupMenu.PopupMenuItem('Очистить последние действия');
+    const item = new PopupMenu.PopupImageMenuItem('Очистить последние действия', layIcon('close'));
     item.connect('activate', () => {
         if (clearRecentActions()) {
             refreshRecentActions(indicator);

@@ -17,12 +17,13 @@
 
 <a id="demo"></a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/publicity/readme-hero-dark.svg">
-  <img src="docs/publicity/readme-hero.svg" alt="Схема: ghbdtn → два последовательных нажатия левого Shift → привет. Также работает в обратную сторону: руддщ → hello." width="100%">
-</picture>
+<a href="docs/publicity/Lay-Linux.mp4">
+  <img src="docs/publicity/Lay-Cover.png" alt="Показ работы Lay. Два Shift превращают ghbdtn в привет" width="100%">
+</a>
 
-<sub>Иллюстрация ручного исправления раскладки.</sub>
+**[Смотреть ролик о Lay · 0:39](docs/publicity/Lay-Linux.mp4)**
+
+<sub>Переключение раскладки, перенос буквы через пробел, отмена исправления и подсказки</sub>
 
 </div>
 

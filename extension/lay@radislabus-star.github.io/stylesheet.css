@@ -1,0 +1,38 @@
+/* Only Lay's actors. Shell owns the popup border, focus and switch geometry. */
+.lay-panel { spacing: 4px; padding: 0 2px; }
+.lay-panel .lay-layout { font-weight: 600; }
+.lay-menu.popup-menu-content { padding: 6px; }
+.lay-menu .popup-menu-item {
+    padding: 6px 12px;
+    spacing: 10px;
+    border-radius: 9px;
+}
+.lay-menu .popup-menu-item:focus, .lay-menu .popup-menu-item:hover {
+    background-color: rgba(99, 153, 241, 0.21);
+}
+.lay-menu .popup-menu-item:active { background-color: rgba(99, 153, 241, 0.33); }
+.lay-menu .popup-menu-icon { icon-size: 18px; }
+.lay-menu .popup-separator-menu-item { padding: 3px 12px; }
+.lay-menu .popup-separator-menu-item .popup-separator-menu-item-separator { height: 1px; }
+.lay-menu .popup-sub-menu { border-radius: 9px; }
+.lay-menu .popup-sub-menu .popup-menu-item { padding: 6px 16px; }
+.lay-menu .lay-header { padding: 9px 12px; }
+.lay-menu .lay-mark { icon-size: 23px; }
+.lay-menu .lay-title { font-size: 1.28em; font-weight: 600; }
+.lay-menu .lay-version { font-size: 0.86em; opacity: 0.8; }
+/* Keep the system's high contrast colors when neither palette is active. */
+.lay-menu.lay-dark { background-color: #0a1d34; color: #f1f6fd; }
+.lay-menu.lay-light { background-color: #f9f9f6; color: #142339; }
+.lay-menu.lay-dark .lay-header { color: #f1f6fd; }
+.lay-menu.lay-light .lay-header { color: #142339; }
+.lay-menu.lay-dark .popup-sub-menu { background-color: #102944; }
+.lay-menu.lay-light .popup-sub-menu { background-color: #eaf0fb; }
+.lay-menu.lay-dark .lay-mark, .lay-menu.lay-dark .popup-menu-icon { color: #8bfae1; }
+.lay-menu.lay-light .lay-mark, .lay-menu.lay-light .popup-menu-icon { color: #214fde; }
+.lay-menu.lay-dark .toggle-switch:checked { background-color: #214fde; }
+.lay-menu.lay-light .toggle-switch:checked { background-color: #214fde; }
+.lay-menu.lay-dark .lay-running { color: #8bfae1; }
+.lay-menu.lay-light .lay-running { color: #007764; }
+.lay-menu.lay-dark .lay-stopped { color: #ff9986; }
+.lay-menu.lay-light .lay-stopped { color: #be431a; }
+.lay-menu .lay-waiting { color: #d49819; }

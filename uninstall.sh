@@ -170,6 +170,7 @@ rm -f \
     "$HOME/.config/systemd/user/lay-ibus-engine.service" \
     "$HOME/.config/autostart/lay-kde-tray.desktop" \
     "$HOME/.local/share/applications/io.github.radislabus_star.LaySettings.desktop" \
+    "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.radislabus_star.LaySettings.svg" \
     "$HOME/.local/share/ibus/component/lay-ime.xml" \
     "$HOME/.local/share/ibus/component/lay.xml"
 rm -rf \

@@ -15,6 +15,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +43,61 @@ DEFAULTS: dict[str, Any] = {
     "auto_replace": False,
     "nanda_precognition": False,
 }
+
+MENU_PALETTES = {
+    False: dict(surface="#F9F9F6", ink="#142339", muted="#53657B",
+                accent="#214FDE", hover="#DCE7FF", rule="#B9C9DB"),
+    True: dict(surface="#0A1D34", ink="#F1F6FD", muted="#B6C7E0",
+               accent="#8BFAE1", hover="#244B61", rule="#476280"),
+}
+MENU_ICON_FALLBACKS = {
+    "access": "security-high", "assist": "tools-wizard", "auto-update": "view-refresh",
+    "close": "window-close", "diagnostics": "utilities-system-monitor", "display": "video-display",
+    "fragments": "edit-select", "hint": "dialog-information", "history": "document-open-recent",
+    "info": "dialog-information", "input": "preferences-desktop-keyboard", "keyboard": "input-keyboard",
+    "layers": "view-list-details", "layout": "input-keyboard", "log": "utilities-terminal",
+    "play": "media-playback-start", "power": "system-shutdown", "replace": "edit-find-replace",
+    "restart": "view-refresh", "service": "system-run", "settings": "preferences-system",
+    "stop": "media-playback-stop", "update": "system-software-update",
+}
+
+
+def symbolic_icon_source(name: str) -> bytes:
+    extension = PROJECT_DIR / "extension" / "lay@radislabus-star.github.io"
+    for root in (extension, INSTALLED_SETTINGS_JS.parent):
+        try:
+            return (root / "icons" / f"lay-{name}-symbolic.svg").read_bytes()
+        except OSError:
+            continue
+    return b""
+
+
+def use_plasma_context_signal(qt_major: int, platform: str, host_ready: Callable[[], bool]) -> bool:
+    desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("XDG_SESSION_DESKTOP")
+               or os.environ.get("DESKTOP_SESSION", "")).lower().split(":")
+    return (qt_major == 5 and platform == "xcb" and os.environ.get("XDG_SESSION_TYPE") == "x11"
+            and bool({"kde", "plasma", "plasmax11", "plasma-x11"}.intersection(desktop))
+            and host_ready())
+
+
+def plasma_notifier_host_ready(bus: Any, message_type: Any, block: Any) -> bool:
+    api = bus.interface()
+    if api is None:
+        return False
+    watcher = "org.kde.StatusNotifierWatcher"
+    owner = api.serviceOwner(watcher)
+    shell = api.serviceOwner("org.kde.plasmashell")
+    if not (owner.isValid() and owner.value() and shell.isValid() and shell.value()):
+        return False
+    request = message_type.createMethodCall(owner.value(), "/StatusNotifierWatcher",
+                                           "org.freedesktop.DBus.Properties", "Get")
+    request.setArguments([watcher, "IsStatusNotifierHostRegistered"])
+    reply = bus.call(request, block, 500)
+    kind = getattr(message_type, "MessageType", message_type)
+    if reply.type() != kind.ReplyMessage or len(reply.arguments()) != 1:
+        return False
+    value = reply.arguments()[0]
+    return (value.variant() if hasattr(value, "variant") else value) is True
 
 
 class InlineHintProjection:
@@ -562,19 +619,345 @@ def main() -> int:
     os.environ["KSNI_NO_DBUSMENU"] = "1"
 
     try:
-        from PyQt6.QtCore import QEvent, QObject, QPoint, QProcess, QTimer, Qt, pyqtSlot
-        from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
-        from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
-        from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
+        from PyQt6.QtCore import (
+            QEvent, QObject, QPoint, QPointF, QProcess, QRect, QRectF, QSize, QTimer, Qt, pyqtSlot,
+        )
+        from PyQt6.QtDBus import (
+            QDBus, QDBusConnection, QDBusInterface, QDBusMessage, QDBusPendingCallWatcher, QDBusPendingReply,
+            QDBusServiceWatcher,
+        )
+        from PyQt6.QtGui import (
+            QAction, QActionGroup, QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF,
+            QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap,
+        )
+        from PyQt6.QtWidgets import (
+            QApplication, QLabel, QMenu, QMessageBox, QProxyStyle, QStyle, QStyleOptionMenuItem, QSystemTrayIcon,
+        )
+        qt_major = 6
     except ImportError:
         try:
-            from PyQt5.QtCore import QEvent, QObject, QPoint, QProcess, QTimer, Qt, pyqtSlot
-            from PyQt5.QtDBus import QDBusConnection, QDBusInterface, QDBusPendingCallWatcher, QDBusPendingReply, QDBusServiceWatcher
-            from PyQt5.QtGui import QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPixmap
-            from PyQt5.QtWidgets import QAction, QActionGroup, QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
+            from PyQt5.QtCore import (
+                QEvent, QObject, QPoint, QPointF, QProcess, QRect, QRectF, QSize, QTimer, Qt, pyqtSlot,
+            )
+            from PyQt5.QtDBus import (
+                QDBus, QDBusConnection, QDBusInterface, QDBusMessage, QDBusPendingCallWatcher, QDBusPendingReply,
+                QDBusServiceWatcher,
+            )
+            from PyQt5.QtGui import (
+                QColor, QCursor, QFont, QFontDatabase, QFontMetrics, QFontMetricsF, QIcon, QPainter,
+                QPainterPath, QPalette, QPen, QPixmap,
+            )
+            from PyQt5.QtWidgets import (
+                QAction, QActionGroup, QApplication, QLabel, QMenu, QMessageBox, QProxyStyle, QStyle,
+                QStyleOptionMenuItem, QSystemTrayIcon,
+            )
+            qt_major = 5
         except ImportError as exc:
             print(f"lay-kde-tray: install PyQt6 or PyQt5: {exc}", file=sys.stderr)
             return 1
+
+    align = getattr(Qt, "AlignmentFlag", Qt)
+    brush = getattr(Qt, "BrushStyle", Qt)
+    colors = getattr(Qt, "GlobalColor", Qt)
+    pen_style = getattr(Qt, "PenStyle", Qt)
+    antialiasing = getattr(QPainter, "RenderHint", QPainter).Antialiasing
+
+    def notifier_host_ready() -> bool:
+        block = getattr(QDBus, "CallMode", QDBus).Block
+        return plasma_notifier_host_ready(QDBusConnection.sessionBus(), QDBusMessage, block)
+
+    def dark_palette(app: QApplication) -> bool:
+        role = getattr(QPalette, "ColorRole", QPalette).Window
+        return app.palette().color(role).lightness() < 128
+
+    def rounded_pen(color: QColor, width: float) -> QPen:
+        pen = QPen(color)
+        pen.setWidthF(width)
+        pen.setCapStyle(getattr(Qt, "PenCapStyle", Qt).RoundCap)
+        pen.setJoinStyle(getattr(Qt, "PenJoinStyle", Qt).RoundJoin)
+        return pen
+
+    def chevrons() -> QPainterPath:
+        path = QPainterPath()
+        for bottom in (11, 19):
+            path.moveTo(3, bottom)
+            path.lineTo(12, bottom - 5.5)
+            path.lineTo(21, bottom)
+        return path
+
+    @lru_cache(maxsize=6)
+    def panel_icon(active: bool | None, dark: bool) -> QIcon:
+        theme = MENU_PALETTES[dark]
+        accent, muted, outline = (QColor(theme[role]) for role in ("accent", "muted", "surface"))
+        path = chevrons().translated(0, -2.5)
+        icon = QIcon()
+        for size in (16, 22, 32, 48):
+            pixmap = QPixmap(size, size)
+            pixmap.fill(colors.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(antialiasing)
+            painter.scale(size / 24, size / 24)
+            painter.setPen(rounded_pen(outline, 3.6))
+            painter.drawPath(path)
+            painter.setPen(rounded_pen(accent, 2))
+            painter.drawPath(path)
+            if active is False:
+                # The dash, dot and ring remain distinct without color.
+                for color, width in ((outline, 3.2), (muted, 1.8)):
+                    painter.setPen(rounded_pen(color, width))
+                    painter.drawLine(QPointF(9.7, 21), QPointF(14.3, 21))
+            elif active is True:
+                painter.setPen(rounded_pen(outline, 1))
+                painter.setBrush(accent)
+                painter.drawEllipse(QPointF(12, 21), 1.9, 1.9)
+            else:
+                for color, width in ((outline, 2.8), (muted, 1.45)):
+                    painter.setPen(rounded_pen(color, width))
+                    painter.drawEllipse(QPointF(12, 21), 1.9, 1.9)
+            painter.end()
+            icon.addPixmap(pixmap)
+        return icon
+
+    @lru_cache(maxsize=64)
+    def menu_icon(name: str, dark: bool) -> QIcon:
+        theme = MENU_PALETTES[dark]
+        source = symbolic_icon_source(name)
+        mode = getattr(QIcon, "Mode", QIcon)
+        icon = QIcon()
+        # Qt can load the bundled SVGs via its image plugin. If the plugin
+        # or assets are missing, use the desktop's icons and raster fallbacks.
+        for icon_mode, color in ((mode.Normal, theme["accent"]), (mode.Disabled, theme["muted"])):
+            pixmap = QPixmap()
+            if not (source and pixmap.loadFromData(source.replace(b"#142339", color.encode("ascii")))):
+                if name != "lay":
+                    standard = getattr(QStyle, "StandardPixmap", QStyle)
+                    fallback = QProxyStyle("Fusion").standardIcon(standard.SP_FileIcon)
+                    return QIcon.fromTheme(MENU_ICON_FALLBACKS[name], fallback)
+                pixmap = QPixmap(24, 24)
+                pixmap.fill(colors.transparent)
+                painter = QPainter(pixmap)
+                painter.setRenderHint(antialiasing)
+                painter.setPen(rounded_pen(QColor(theme["accent"]), 2))
+                painter.drawPath(chevrons())
+                painter.end()
+            icon.addPixmap(pixmap, icon_mode)
+        return icon
+
+    class TrayMenuStyle(QProxyStyle):
+        """Paint the tray's own QMenus while Qt retains layout and input."""
+
+        contents = getattr(QStyle, "ContentsType", QStyle)
+        control = getattr(QStyle, "ControlElement", QStyle)
+        primitive = getattr(QStyle, "PrimitiveElement", QStyle)
+        state = getattr(QStyle, "StateFlag", QStyle)
+        item = getattr(QStyleOptionMenuItem, "MenuItemType", QStyleOptionMenuItem)
+        check = getattr(QStyleOptionMenuItem, "CheckType", QStyleOptionMenuItem)
+
+        def __init__(self, app: QApplication) -> None:
+            super().__init__("Fusion")
+            self.setParent(app)
+            self.dark = dark_palette(app)
+
+        def icon(self, name: str) -> QIcon:
+            return menu_icon(name, self.dark)
+
+        def style_submenu(self, menu: QMenu, icon: str) -> None:
+            menu.setStyle(self)
+            menu.setIcon(self.icon(icon))
+
+        @staticmethod
+        def _is_header(option: QStyleOptionMenuItem, widget: QMenu | None) -> bool:
+            return widget is not None and option.text == widget.property("layVersionTitle")
+
+        def sizeFromContents(self, kind, option, size, widget=None):
+            if kind != self.contents.CT_MenuItem:
+                return super().sizeFromContents(kind, option, size, widget)
+            if option.menuItemType == self.item.Separator:
+                return QSize(1, 9)
+            height = 43 if self._is_header(option, widget) else 30
+            return QSize(size.width() + 101, max(height, size.height() + 10))
+
+        def drawPrimitive(self, element, option, painter, widget=None):
+            if element != self.primitive.PE_PanelMenu:
+                return super().drawPrimitive(element, option, painter, widget)
+            theme = MENU_PALETTES[self.dark]
+            painter.save()
+            painter.fillRect(option.rect, QColor(theme["surface"]))
+            painter.setPen(QColor(theme["rule"]))
+            painter.drawRect(option.rect.adjusted(0, 0, -1, -1))
+            painter.restore()
+
+        def drawControl(self, element, option, painter, widget=None):
+            if element != self.control.CE_MenuItem:
+                return super().drawControl(element, option, painter, widget)
+            theme = MENU_PALETTES[self.dark]
+            rect = option.rect
+            painter.save()
+            if option.menuItemType == self.item.Separator:
+                painter.setPen(QColor(theme["rule"]))
+                painter.drawLine(rect.left() + 12, rect.center().y(), rect.right() - 12, rect.center().y())
+            else:
+                painter.setRenderHint(antialiasing)
+                self._draw_row(option, painter, widget, theme)
+            painter.restore()
+
+        def _draw_row(self, option, painter, widget, theme):
+            rect = option.rect
+            enabled = bool(option.state & self.state.State_Enabled)
+            header = self._is_header(option, widget)
+            surface, ink, muted, accent, hover = (QColor(theme[key]) for key in (
+                "surface", "ink", "muted", "accent", "hover"))
+
+            def visual(box: QRect) -> QRect:
+                return self.visualRect(option.direction, rect, box)
+
+            if enabled and option.state & self.state.State_Selected:
+                painter.setPen(pen_style.NoPen)
+                painter.setBrush(hover)
+                painter.drawRoundedRect(rect.adjusted(5, 1, -5, -1), 6, 6)
+                painter.setBrush(accent)
+                painter.drawRoundedRect(visual(QRect(rect.left() + 6, rect.top() + 8, 2, rect.height() - 16)), 1, 1)
+
+            extent = 24 if header else 18
+            icon_rect = QRect(rect.left() + (46 - extent) // 2, rect.center().y() - (extent - 1) // 2,
+                              extent, extent)
+            mode = getattr(QIcon, "Mode", QIcon)
+            option.icon.paint(painter, visual(icon_rect), align.AlignCenter,
+                              mode.Normal if enabled or header else mode.Disabled)
+            painter.setPen(ink if enabled or header else muted)
+            painter.setFont(option.font)
+            text = getattr(Qt, "TextFlag", Qt)
+            vcenter = int(getattr(align.AlignVCenter, "value", align.AlignVCenter))
+            single_line = int(getattr(text.TextSingleLine, "value", text.TextSingleLine))
+            mnemonic = int(getattr(text.TextShowMnemonic, "value", text.TextShowMnemonic))
+            trailing = 1 if option.direction == getattr(Qt, "LayoutDirection", Qt).LeftToRight else -1
+            leading_align = (align.AlignLeft if trailing == 1 else align.AlignRight) | align.AlignAbsolute
+            left = int(getattr(leading_align, "value", leading_align))
+            label_rect = visual(rect.adjusted(42, 0, -58, 0))
+            if header:
+                title_font = QFont(option.font)
+                title_font.setBold(True)
+                painter.setFont(title_font)
+                painter.drawText(label_rect, left | vcenter | single_line, "Lay")
+                painter.setFont(option.font)
+                painter.setPen(muted)
+                edge = (align.AlignRight if trailing == 1 else align.AlignLeft) | align.AlignAbsolute
+                right = int(getattr(edge, "value", edge))
+                version = option.text.removeprefix("Установлено ").removeprefix("lay ")
+                painter.drawText(visual(rect.adjusted(84, 0, -15, 0)), right | vcenter | single_line, version)
+                title_width = QFontMetrics(title_font).horizontalAdvance("Lay")
+                version_width = option.fontMetrics.horizontalAdvance(version)
+                wave = visual(rect.adjusted(58 + title_width, 0, -(31 + version_width), 0))
+                self._draw_wave(painter, wave, accent, trailing)
+            else:
+                painter.drawText(label_rect, left | vcenter | single_line | mnemonic, option.text)
+
+            center = QPointF(visual(QRect(rect.right() - 27, rect.center().y(), 1, 1)).center())
+            painter.setBrush(brush.NoBrush)
+            painter.setPen(rounded_pen(muted, 1.4))
+            projected_radios = widget.property("layExclusiveActions") if widget is not None else ()
+            if option.menuItemType == self.item.SubMenu:
+                x, y = center.x(), center.y()
+                path = QPainterPath(QPointF(x - 2 * trailing, y - 4))
+                path.lineTo(x + 2 * trailing, y)
+                path.lineTo(x - 2 * trailing, y + 4)
+                painter.drawPath(path)
+            elif option.checkType == self.check.Exclusive or option.text in (projected_radios or ()):
+                painter.drawEllipse(center, 6, 6)
+                if option.checked:
+                    painter.setPen(pen_style.NoPen)
+                    painter.setBrush(accent if enabled else muted)
+                    painter.drawEllipse(center, 3, 3)
+            elif option.checkType == self.check.NonExclusive:
+                track = QRectF(center.x() - 14, center.y() - 7.5, 28, 15)
+                if option.checked:
+                    painter.setPen(pen_style.NoPen)
+                    painter.setBrush(accent if enabled else muted)
+                elif not enabled:
+                    painter.setPen(rounded_pen(QColor(theme["rule"]), 1.4))
+                painter.drawRoundedRect(track, 7.5, 7.5)
+                painter.setPen(pen_style.NoPen)
+                painter.setBrush(surface if option.checked else muted)
+                knob = center + QPointF((6.5 if option.checked else -6.5) * trailing, 0)
+                painter.drawEllipse(knob, 4.3, 4.3)
+
+        @staticmethod
+        def _draw_wave(painter: QPainter, rect: QRect, accent: QColor, direction: int) -> None:
+            if rect.width() <= 0:
+                return
+            width, height = rect.width(), min(rect.height(), 32)
+            painter.save()
+            painter.translate(rect.left() if direction == 1 else rect.right(), rect.center().y() - height / 2)
+            painter.scale(direction, 1)
+            color = QColor(accent)
+            color.setAlphaF(0.48)
+            painter.setPen(rounded_pen(color, 0.7))
+            painter.setBrush(brush.NoBrush)
+            # Match the curves in the shared settings header.
+            for index in range(7):
+                path = QPainterPath(QPointF(0, height * (0.32 + index * 0.05)))
+                path.cubicTo(width * 0.33, height * (1.55 - 0.09 * index),
+                             width * 0.65, height * (-0.44 + 0.11 * index),
+                             width, height * (0.65 - 0.045 * index))
+                painter.drawPath(path)
+            painter.restore()
+
+    class TrayMenuProjection(QObject):
+        """Share the tray style with Qt 6's in-process copy of its context menu."""
+
+        def __init__(self, app: QApplication, source: QMenu, style: TrayMenuStyle) -> None:
+            super().__init__(app)
+            self.source = source
+            self.style = style
+
+        @staticmethod
+        def _rows(menu: QMenu) -> tuple:
+            return tuple(None if action.isSeparator() else
+                         (action.text(), action.isCheckable(), action.menu() is not None)
+                         for action in menu.actions())
+
+        @classmethod
+        def _menus(cls, menu: QMenu):
+            yield menu
+            for action in menu.actions():
+                submenu = action.menu()
+                if submenu is not None:
+                    yield from cls._menus(submenu)
+
+        def eventFilter(self, watched: QObject, event: Any) -> bool:
+            kind = getattr(QEvent, "Type", QEvent)
+            if event.type() not in (kind.ActionAdded, kind.ActionChanged, kind.Polish, kind.Show):
+                return False
+            if not isinstance(watched, QMenu) or watched is self.source:
+                return False
+            styled = watched.style() is self.style
+            if styled and event.type() != kind.Show:
+                return False
+            rows = self._rows(watched)
+            if not rows:
+                return False
+            for source in self._menus(self.source):
+                if source is watched:
+                    return False
+                if self._rows(source) != rows:
+                    continue
+                watched.setProperty("layVersionTitle", source.property("layVersionTitle"))
+                # Platform copies can omit QActionGroup even when they copy checked states.
+                watched.setProperty("layExclusiveActions", [
+                    action.text() for action in source.actions()
+                    if action.actionGroup() is not None and action.actionGroup().isExclusive()
+                ])
+                if not styled:
+                    watched.setStyle(self.style)
+                    if event.type() == kind.Show:
+                        # A late copy already sized itself with the platform style.
+                        area = watched.screen().availableGeometry()
+                        size = watched.sizeHint().boundedTo(area.size())
+                        x = max(area.left(), min(watched.x(), area.right() - size.width() + 1))
+                        y = max(area.top(), min(watched.y(), area.bottom() - size.height() + 1))
+                        watched.setGeometry(QRect(QPoint(x, y), size))
+                break
+            return False
 
     class CheckboxMenuFilter(QObject):
         """Keep switches open in both source and KDE platform menus."""
@@ -584,8 +967,10 @@ def main() -> int:
             self.menu_hidden = menu_hidden
 
         @staticmethod
-        def _is_checkbox(action: Any) -> bool:
+        def _is_checkbox(menu: QMenu, action: Any) -> bool:
             if action is None or not action.isEnabled() or not action.isCheckable() or action.menu():
+                return False
+            if action.text() in (menu.property("layExclusiveActions") or ()):
                 return False
             group = action.actionGroup()
             return group is None or not group.isExclusive()
@@ -597,14 +982,14 @@ def main() -> int:
             if event.type() == kind.MouseButtonRelease:
                 button = getattr(Qt, "MouseButton", Qt)
                 action = watched.actionAt(event.pos())
-                if event.button() == button.LeftButton and self._is_checkbox(action):
+                if event.button() == button.LeftButton and self._is_checkbox(watched, action):
                     action.trigger()
                     event.accept()
                     return True
             elif event.type() == kind.KeyPress:
                 key = getattr(Qt, "Key", Qt)
                 action = watched.activeAction()
-                if event.key() in (key.Key_Space, key.Key_Return, key.Key_Enter) and self._is_checkbox(action):
+                if event.key() in (key.Key_Space, key.Key_Return, key.Key_Enter) and self._is_checkbox(watched, action):
                     if not event.isAutoRepeat():
                         action.trigger()
                     event.accept()
@@ -780,7 +1165,9 @@ def main() -> int:
             self.update_process: subprocess.Popen[bytes] | None = None
             self.input_access_process: subprocess.Popen[bytes] | None = None
             self.config_reload_pending = False
+            self.menu_style = TrayMenuStyle(self.app)
             self.menu = QMenu()
+            self.menu.setStyle(self.menu_style)
             self.checkbox_menu_filter = CheckboxMenuFilter(self.app, self._flush_menu_config)
             self.app.installEventFilter(self.checkbox_menu_filter)
             self.app.aboutToQuit.connect(self._flush_menu_config)
@@ -790,74 +1177,65 @@ def main() -> int:
             self.timer.timeout.connect(self._refresh_status)
             self.timer.start(2000)
             self._build_menu()
-            self.tray.setContextMenu(self.menu)
+            if qt_major == 6:
+                self.menu_projection = TrayMenuProjection(self.app, self.menu, self.menu_style)
+                self.app.installEventFilter(self.menu_projection)
+            # Qt 5's Plasma X11 host can send Context directly. Qt 6 needs
+            # the registered menu to deliver a right click in the same session.
+            if not use_plasma_context_signal(qt_major, self.app.platformName(), notifier_host_ready):
+                self.tray.setContextMenu(self.menu)
             self.tray.show()
             self.layout_watch = LayoutWatch(self.app)
-
-        @staticmethod
-        def _icon(active: bool | None) -> QIcon:
-            pixmap = QPixmap(48, 48)
-            pixmap.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(pixmap)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setBrush(QColor("#20242a"))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(4, 4, 40, 40, 7, 7)
-            painter.setBrush(QColor({True: "#2ec27e", False: "#e01b24", None: "#f6d32d"}[active]))
-            painter.drawEllipse(31, 31, 9, 9)
-            painter.setPen(QColor("#ffffff"))
-            font = painter.font()
-            font.setBold(True)
-            font.setPointSize(15)
-            painter.setFont(font)
-            painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "L")
-            painter.end()
-            return QIcon(pixmap)
 
         def _build_menu(self) -> None:
             cfg = load_config()
             self.menu.clear()
+            self.menu_style.dark = dark_palette(self.app)
+            icon = self.menu_style.icon
 
-            title = QAction(f"Установлено {lay_version()}", self.menu)
+            title = QAction(icon("lay"), f"Установлено {lay_version()}", self.menu)
             title.setEnabled(False)
+            self.menu.setProperty("layVersionTitle", title.text())
             self.menu.addAction(title)
             self.menu.addSeparator()
 
             self.temporary = temporary_session()
             if self.temporary:
-                note = QAction("XRDP · ввод и запуск задаёт сеанс", self.menu)
+                note = QAction(icon("display"), "XRDP · ввод и запуск задаёт сеанс", self.menu)
                 note.setEnabled(False)
                 self.menu.addAction(note)
-            enabled = QAction("Lay включён", self.menu)
+            enabled = QAction(icon("power"), "Lay включён", self.menu)
             self.enabled_action = enabled
             enabled.setCheckable(True)
             enabled.triggered.connect(self._set_enabled)
             self.menu.addAction(enabled)
-            full_restart = QAction("Полный перезапуск Lay", self.menu)
+            full_restart = QAction(icon("restart"), "Полный перезапуск Lay", self.menu)
             full_restart.setEnabled(not self.temporary)
             full_restart.triggered.connect(self._full_restart)
             self.menu.addAction(full_restart)
             daemon_menu = self.menu.addMenu("Демон Lay")
+            self.menu_style.style_submenu(daemon_menu, "service")
             self.daemon_actions = {}
-            for operation, label in (("start", "Запустить демон"),
-                                     ("stop", "Остановить демон"),
-                                     ("restart", "Перезапустить демон")):
-                action = QAction(label, daemon_menu)
+            for operation, label, glyph in (("start", "Запустить демон", "play"),
+                                            ("stop", "Остановить демон", "stop"),
+                                            ("restart", "Перезапустить демон", "restart")):
+                action = QAction(icon(glyph), label, daemon_menu)
                 action.triggered.connect(lambda _checked, selected=operation: self._control_daemon(selected))
                 daemon_menu.addAction(action)
                 self.daemon_actions[operation] = action
             self.menu.addSeparator()
 
-            layout = QAction("Переключить раскладку RU / EN", self.menu)
+            layout = QAction(icon("layout"), "Переключить раскладку RU / EN", self.menu)
             layout.triggered.connect(self._switch_layout)
             self.menu.addAction(layout)
 
             mode_menu = self.menu.addMenu(f"Режим ввода: {input_mode_label(cfg.get('text_backend'))}")
+            self.menu_style.style_submenu(mode_menu, "input")
             mode_menu.setEnabled(not self.temporary)
             mode_group = QActionGroup(mode_menu)
             mode_group.setExclusive(True)
-            for value, label in (("uinput", "Быстрый ввод"), ("ime", "IME-подсказки")):
-                action = QAction(label, mode_menu)
+            for value, label, glyph in (("uinput", "Быстрый ввод", "keyboard"), ("ime", "IME-подсказки", "hint")):
+                action = QAction(icon(glyph), label, mode_menu)
                 action.setCheckable(True)
                 action.setChecked(cfg.get("text_backend") == value)
                 action.triggered.connect(lambda _checked, selected=value: self._set_input_mode(selected))
@@ -872,15 +1250,15 @@ def main() -> int:
             self._add_switch("Автопереворот по фрагментам", "fragment_layout_autoflip", cfg)
             self.menu.addSeparator()
 
-            settings = QAction("Настройки", self.menu)
+            settings = QAction(icon("settings"), "Настройки", self.menu)
             settings.triggered.connect(self._open_settings)
             self.menu.addAction(settings)
 
-            updates = QAction(QIcon.fromTheme("system-software-update"), "Проверить обновления", self.menu)
+            updates = QAction(icon("update"), "Проверить обновления", self.menu)
             updates.triggered.connect(self._open_updates)
             self.menu.addAction(updates)
 
-            auto_update = QAction("Автообновление", self.menu)
+            auto_update = QAction(icon("auto-update"), "Автообновление", self.menu)
             self.auto_update_action = auto_update
             auto_update.setCheckable(True)
             state, error = auto_update_control("--auto-status")
@@ -891,40 +1269,45 @@ def main() -> int:
             self.menu.addAction(auto_update)
 
             diagnostics = self.menu.addMenu("Диагностика")
+            self.menu_style.style_submenu(diagnostics, "diagnostics")
             diagnostic_status = QAction(diagnostics)
+            diagnostic_status.setIcon(icon("info"))
             diagnostic_status.setEnabled(False)
             diagnostics.addAction(diagnostic_status)
             self.status_action = diagnostic_status
-            components = QAction("Компоненты текущего сеанса", diagnostics)
+            components = QAction(icon("layers"), "Компоненты текущего сеанса", diagnostics)
             components.triggered.connect(lambda: QMessageBox.information(None, "Lay", status_text()))
             diagnostics.addAction(components)
-            access = QAction("Доступ к клавиатуре…", diagnostics)
+            access = QAction(icon("access"), "Доступ к клавиатуре…", diagnostics)
             access.triggered.connect(self._open_input_access)
             diagnostics.addAction(access)
-            ime_setup = QAction("Настроить подсказки…", diagnostics)
+            ime_setup = QAction(icon("hint"), "Настроить подсказки…", diagnostics)
             ime_setup.triggered.connect(self._open_ime_setup)
             diagnostics.addAction(ime_setup)
-            logs = QAction("Открыть журнал", diagnostics)
+            logs = QAction(icon("log"), "Открыть журнал", diagnostics)
             logs.triggered.connect(self._open_logs)
             diagnostics.addAction(logs)
             recent = diagnostics.addMenu("Последние действия")
+            self.menu_style.style_submenu(recent, "history")
             actions = load_recent_actions()
             if not actions:
-                empty = QAction("пока нет действий", recent)
+                empty = QAction(icon("history"), "пока нет действий", recent)
                 empty.setEnabled(False)
                 recent.addAction(empty)
             for item in actions:
-                row = QAction(recent_action_label(item), recent)
+                row = QAction(icon("history"), recent_action_label(item), recent)
                 row.setEnabled(False)
                 recent.addAction(row)
 
-            close_tray = QAction("Закрыть значок", diagnostics)
+            close_tray = QAction(icon("close"), "Закрыть значок", diagnostics)
             close_tray.triggered.connect(self._close_tray)
             diagnostics.addAction(close_tray)
             self._refresh_status()
 
         def _add_switch(self, label: str, key: str, cfg: dict[str, Any]) -> None:
-            action = QAction(label, self.menu)
+            glyph = {"typing_assist": "assist", "kde_allow_competing_hints": "hint",
+                     "auto_replace": "replace", "fragment_layout_autoflip": "fragments"}[key]
+            action = QAction(self.menu_style.icon(glyph), label, self.menu)
             action.setCheckable(True)
             action.setChecked(bool(cfg.get(key)))
             action.triggered.connect(lambda checked: self._set_bool(action, key, checked))
@@ -1089,7 +1472,7 @@ def main() -> int:
             active = daemon_active()
             self.enabled_action.setChecked(active is True)
             self.enabled_action.setEnabled(active is not None and not self.temporary)
-            self.tray.setIcon(self._icon(active))
+            self.tray.setIcon(panel_icon(active, dark_palette(self.app)))
             label = f"Службы: {daemon_label(active)}"
             self.tray.setToolTip(f"Lay\n{label}")
             self.status_action.setText(label)

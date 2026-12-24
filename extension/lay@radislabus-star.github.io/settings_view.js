@@ -4,6 +4,8 @@ import Gtk from 'gi://Gtk';
 import GLib from 'gi://GLib';
 
 import {
+    APP_ICON_NAME,
+    drawLayWave,
     APP_RELEASE_DATE,
     APP_URL,
     APP_VERSION,
@@ -14,6 +16,7 @@ import {
     TRIGGER_OPTIONS,
     applyInputChannel,
     isPlasmaDesktop,
+    layIcon,
     loadConfig,
     openDiagnosticsLog,
     openUri,
@@ -42,12 +45,97 @@ function runtimeStatus() {
     return engine ? `${label} · ${engine}` : label;
 }
 
+const ROW_ICONS = {
+    text_backend: 'input', typing_assist: 'assist', auto_replace: 'replace',
+    correction_safety: 'shield', auto_switch_layout: 'follow',
+    fragment_layout_autoflip: 'fragments', learning_log: 'learn',
+    ime_bracket_candidates: 'brackets', trigger: 'shortcut', undo_on_backspace: 'history',
+    tap_max_ms: 'keyboard', shift_window_ms: 'history', force_ru_key: 'language',
+    force_en_key: 'language', force_layout_hotkeys: 'keyboard', layout_backend: 'display', debug_action_log: 'log',
+};
+
+function glyph(name, size = 20) {
+    return new Gtk.Image({
+        gicon: layIcon(name), pixel_size: size, css_classes: ['lay-glyph'],
+    });
+}
+
+// Scope every selector to this preferences page, including in the shared
+// GNOME Extensions preferences process. Remove the provider on unmap.
+function stylePage(page) {
+    page.add_css_class('lay-settings');
+    const provider = new Gtk.CssProvider();
+    const manager = Adw.StyleManager.get_for_display(page.get_display());
+    const setCss = css => {
+        if (provider.load_from_string)
+            provider.load_from_string(css);
+        else
+            provider.load_from_data(css, -1);
+    };
+    const apply = () => {
+        if (manager.high_contrast) {
+            setCss('');
+            return;
+        }
+        const [paper, ink, accent, rule, hover, tile] = manager.dark
+            ? ['#0a1d34', '#f1f6fd', '#8bfae1', '#476280', '#244b61', '#102944']
+            : ['#f9f9f6', '#142339', '#214fde', '#b9c9db', '#dce7ff', '#ffffff'];
+        setCss(`
+            .lay-settings { background-color: ${paper}; color: ${ink}; }
+            .lay-settings .lay-glyph, .lay-settings .heading { color: ${accent}; }
+            .lay-settings .subtitle, .lay-settings .dim-label {
+                color: ${manager.dark ? '#b6c7e0' : '#53657b'}; opacity: 1;
+            }
+            .lay-settings .lay-title { font-size: 1.65em; font-weight: 600; }
+            .lay-settings .lay-version { font-size: 0.94em; font-weight: 500; }
+            .lay-settings .boxed-list {
+                background-color: ${tile}; color: ${ink}; border-radius: 14px;
+                box-shadow: 0 0 0 1px alpha(${rule}, .7);
+            }
+            .lay-settings .boxed-list > row:hover { background-color: alpha(${hover}, .7); }
+            .lay-settings switch:checked { background-color: ${accent}; }
+            .lay-settings switch:checked slider { background: ${tile}; }
+            .lay-settings .lay-command { background-color: ${hover}; border-radius: 10px; }
+            .lay-settings .lay-command:hover { background-color: alpha(${accent}, .22); }
+        `);
+    };
+    let subscriptions = [];
+    page.connect('map', () => {
+        apply();
+        Gtk.StyleContext.add_provider_for_display(page.get_display(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        subscriptions = ['notify::dark', 'notify::high-contrast'].map(s => manager.connect(s, apply));
+    });
+    page.connect('unmap', () => {
+        subscriptions.forEach(id => manager.disconnect(id));
+        Gtk.StyleContext.remove_provider_for_display(page.get_display(), provider);
+    });
+}
+
+function brandHeader() {
+    const group = new Adw.PreferencesGroup();
+    const row = new Gtk.Box({spacing: 8, valign: Gtk.Align.CENTER});
+    row.append(glyph('lay', 31));
+    row.append(new Gtk.Label({label: 'Lay', css_classes: ['lay-title']}));
+    const ribbon = new Gtk.DrawingArea({hexpand: true, height_request: 32, margin_start: 12, margin_end: 12});
+    ribbon.add_css_class('lay-glyph');
+    ribbon.set_draw_func((area, cr, w, h) => {
+        const color = area.get_style_context().get_color();
+        drawLayWave(cr, w, h, color.red, color.green, color.blue);
+        cr.$dispose();
+    });
+    row.append(ribbon);
+    row.append(new Gtk.Label({label: APP_VERSION, css_classes: ['lay-version']}));
+    group.add(row);
+    return group;
+}
+
 function addSuffixButton(row, label, iconName, callback) {
     const button = new Gtk.Button({
-        icon_name: iconName,
+        child: glyph(iconName, 18),
         tooltip_text: label,
         valign: Gtk.Align.CENTER,
-        css_classes: ['flat'],
+        css_classes: ['flat', 'lay-command'],
     });
     button.connect('clicked', callback);
     row.add_suffix(button);
@@ -60,8 +148,10 @@ export class LaySettingsView {
         this.cfg = loadConfig();
         this.page = new Adw.PreferencesPage({
             title: 'Lay',
-            icon_name: 'input-keyboard-symbolic',
+            icon_name: APP_ICON_NAME,
         });
+        stylePage(this.page);
+        this.page.add(brandHeader());
         this.saved = {...this.cfg};
         this._buildInputGroup();
         this._buildShortcutsGroup();
@@ -97,6 +187,7 @@ export class LaySettingsView {
 
     _switchRow(title, subtitle, key, options = {}, onChanged = null) {
         const row = new Adw.ActionRow({title, subtitle});
+        row.add_prefix(glyph(ROW_ICONS[key]));
         const toggle = new Gtk.Switch({
             active: !!this.cfg[key],
             valign: Gtk.Align.CENTER,
@@ -119,7 +210,7 @@ export class LaySettingsView {
     _debugLogRow() {
         return this._switchRow(
             'Подробный журнал действий',
-            'Записывать решения, backend и NANDA trace',
+            'Записывать решения и данные диагностики',
             'debug_action_log',
             {},
             active => {
@@ -132,6 +223,7 @@ export class LaySettingsView {
     _comboRow(title, subtitle, key, options, saveOptions = {}) {
         const model = Gtk.StringList.new(options.map(([, label]) => label));
         const row = new Adw.ComboRow({title, subtitle, model});
+        row.add_prefix(glyph(ROW_ICONS[key]));
         const selected = Math.max(0, options.findIndex(([id]) => id === this.cfg[key]));
         row.selected = selected;
         if (key === 'text_backend' && isPlasmaDesktop()) {
@@ -158,6 +250,7 @@ export class LaySettingsView {
 
     _timingRow(title, subtitle, key, minimum, maximum, step) {
         const row = new Adw.ActionRow({title, subtitle});
+        row.add_prefix(glyph(ROW_ICONS[key]));
         const spin = Gtk.SpinButton.new_with_range(minimum, maximum, step);
         spin.valign = Gtk.Align.CENTER;
         spin.numeric = true;
@@ -183,10 +276,11 @@ export class LaySettingsView {
         this.errorRow = new Adw.ActionRow({
             title: 'Параметр не сохранён', visible: false, use_markup: false,
         });
+        this.errorRow.add_prefix(glyph('info'));
         group.add(this.errorRow);
         group.add(this._comboRow(
             'Режим ввода',
-            'Быстрый ввод или подсказки внутри строки',
+            'Быстрый ввод или подсказки в строке',
             'text_backend',
             INPUT_MODE_OPTIONS
         ));
@@ -204,7 +298,7 @@ export class LaySettingsView {
         ));
         group.add(this._comboRow(
             'Осторожность',
-            'Сколько независимых доказательств нужно для замены',
+            'Сколько подтверждений нужно для замены',
             'correction_safety',
             SAFETY_OPTIONS,
             {restart: true}
@@ -217,7 +311,7 @@ export class LaySettingsView {
         ));
         group.add(this._switchRow(
             'Автопереворот по фрагментам',
-            'Отдельный компактный метод выбора русской или английской раскладки слова',
+            'Менять раскладку по мере набора букв',
             'fragment_layout_autoflip',
             {restart: true}
         ));
@@ -228,7 +322,7 @@ export class LaySettingsView {
         ));
         group.add(this._switchRow(
             'Показывать хвост в скобках',
-            'Форматировать IME-продолжение как [хвост]',
+            'Например, при[вет]',
             'ime_bracket_candidates',
             {restart: true}
         ));
@@ -242,7 +336,7 @@ export class LaySettingsView {
         });
         group.add(this._comboRow(
             'Исправить последнее слово',
-            'Двойной пробел меняет раскладку и оставляет оба пробела; другие сочетания также отменяют автозамену',
+            'Двойной пробел оставляет пробелы. Другие сочетания также отменяют автозамену',
             'trigger',
             TRIGGER_OPTIONS,
             {restart: true}
@@ -255,7 +349,7 @@ export class LaySettingsView {
         ));
         group.add(this._timingRow(
             'Длительность одиночной клавиши',
-            'Лимит для одиночных Shift/Ctrl/Alt; Double Shift от удержания не зависит',
+            'Для Shift, Ctrl и Alt. На двойной Shift не влияет',
             'tap_max_ms',
             100,
             800,
@@ -296,7 +390,7 @@ export class LaySettingsView {
         });
         group.add(this._comboRow(
             'Среда переключения раскладки',
-            'Менять только при неверном автоматическом определении среды',
+            'Оставьте автовыбор, если раскладка меняется',
             'layout_backend',
             LAYOUT_BACKEND_OPTIONS,
             {restart: true}
@@ -315,16 +409,18 @@ export class LaySettingsView {
             title: 'Состояние служб',
             subtitle: runtimeStatus(),
         });
-        addSuffixButton(statusRow, 'Обновить состояние', 'view-refresh-symbolic', () => {
+        statusRow.add_prefix(glyph('diagnostics'));
+        addSuffixButton(statusRow, 'Обновить состояние', 'refresh', () => {
             statusRow.subtitle = runtimeStatus();
         });
         group.add(statusRow);
 
         const logsRow = new Adw.ActionRow({
             title: 'Журнал Lay',
-            subtitle: 'Последние сообщения daemon и онлайн-полей',
+            subtitle: 'Последние сообщения служб Lay',
         });
-        addSuffixButton(logsRow, 'Открыть журнал', 'utilities-terminal-symbolic', () => openDiagnosticsLog());
+        logsRow.add_prefix(glyph('log'));
+        addSuffixButton(logsRow, 'Открыть журнал', 'right', () => openDiagnosticsLog());
         group.add(logsRow);
         this.page.add(group);
     }
@@ -335,7 +431,8 @@ export class LaySettingsView {
             title: `Lay ${APP_VERSION}`,
             subtitle: `Версия от ${APP_RELEASE_DATE}`,
         });
-        addSuffixButton(row, 'Открыть GitHub', 'web-browser-symbolic', () => openUri(APP_URL));
+        row.add_prefix(glyph('lay'));
+        addSuffixButton(row, 'Открыть GitHub', 'link', () => openUri(APP_URL));
         group.add(row);
         this.page.add(group);
     }

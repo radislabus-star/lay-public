@@ -30,7 +30,9 @@ import {
 // ─── Tray support ──────────────────────────────────────────
 
 import {
-    APP_ICON_NAME,
+    layIcon,
+    drawLayWave,
+    useExtensionArtwork,
     APP_VERSION,
     COMPACT_SUBTITLE_STYLE,
     MENU_WIDTH,
@@ -56,8 +58,18 @@ import {
 // An already-loaded pre-1.0.92 entrypoint stages only the original four modules.
 const {ImeHintStyle, InlineHintView} = await importImeHintStyle(import.meta.url);
 
-function persistentSwitchItem(label, active, params = {}) {
-    const item = new PopupMenu.PopupSwitchMenuItem(label, active, params);
+// Leave the native switch, its accessible label and its event target intact.
+function withIcon(item, name) {
+    item.insert_child_below(new St.Icon({
+        gicon: layIcon(name),
+        style_class: 'popup-menu-icon',
+        y_align: Clutter.ActorAlign.CENTER,
+    }), item.label);
+    return item;
+}
+
+function persistentSwitchItem(label, active, icon) {
+    const item = withIcon(new PopupMenu.PopupSwitchMenuItem(label, active), icon);
     item.activate = function() {
         this.toggle();
     };
@@ -80,10 +92,10 @@ class LayIndicator extends PanelMenu.Button {
         this._cfg = normalizeConfig(loadConfig());
 
         this._panelBox = new St.BoxLayout({
-            style: 'spacing:4px; padding:0 2px;',
+            style_class: 'lay-panel',
         });
         this._panelIcon = new St.Icon({
-            icon_name: APP_ICON_NAME,
+            gicon: layIcon('lay'),
             icon_size: PANEL_ICON_SIZE,
             style_class: 'system-status-icon',
             y_align: Clutter.ActorAlign.CENTER,
@@ -91,7 +103,7 @@ class LayIndicator extends PanelMenu.Button {
         this._label = new St.Label({
             text: '--',
             y_align: Clutter.ActorAlign.CENTER,
-            style: 'font-weight:bold; padding:0 2px;',
+            style_class: 'lay-layout',
         });
         this._panelBox.add_child(this._panelIcon);
         this._panelBox.add_child(this._label);
@@ -115,8 +127,22 @@ class LayIndicator extends PanelMenu.Button {
         this._refreshLayout();
     }
 
+    _styleMenu() {
+        this.menu.box.style = `min-width:${MENU_WIDTH}px;`;
+        this.menu.box.add_style_class_name('lay-menu');
+        // A Shell theme can be light even if applications prefer dark.
+        this.menu.box.connect('notify::mapped', box => {
+            box.remove_style_class_name('lay-light');
+            box.remove_style_class_name('lay-dark');
+            if (!box.mapped || St.Settings.get().high_contrast)
+                return;
+            const fg = box.get_theme_node().get_foreground_color();
+            box.add_style_class_name(fg.red + fg.green + fg.blue < 384 ? 'lay-light' : 'lay-dark');
+        });
+    }
+
     _buildMenu() {
-        this.menu.box.style = `min-width:${MENU_WIDTH}px; padding:2px 0;`;
+        this._styleMenu();
         this._statusRefreshIds = [];
         this._configSwitches = new Map();
         this._inputModeRows = new Map();
@@ -126,17 +152,7 @@ class LayIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this.menu.addMenuItem(this._enabledSwitchItem());
-        this.menu.addAction('Полный перезапуск Lay', () => {
-            const process = fullRestart();
-            if (!process) {
-                Main.notifyError('Lay', 'Не удалось запустить полный перезапуск');
-                return;
-            }
-            process.wait_check_async(null, (child, result) => {
-                try { child.wait_check_finish(result); }
-                catch (error) { Main.notifyError('Lay: ошибка перезапуска', String(error)); }
-            });
-        });
+        this.menu.addAction('Полный перезапуск Lay', () => this._fullRestart(), layIcon('restart'));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addMenuItem(this._layoutSwitchItem());
         this.menu.addMenuItem(this._inputModeMenu());
@@ -154,21 +170,32 @@ class LayIndicator extends PanelMenu.Button {
         this._refreshStatus();
     }
 
+    _fullRestart() {
+        const process = fullRestart();
+        if (!process) {
+            Main.notifyError('Lay', 'Не удалось запустить полный перезапуск');
+            return;
+        }
+        process.wait_check_async(null, (child, result) => {
+            try { child.wait_check_finish(result); }
+            catch (error) { Main.notifyError('Lay: ошибка перезапуска', String(error)); }
+        });
+    }
+
     _headerItem() {
         const item = new PopupMenu.PopupBaseMenuItem({activate: false, reactive: false, can_focus: false});
         item.reactive = false;
         item.can_focus = false;
-        item.style = 'padding:5px 8px 4px 8px;';
+        item.add_style_class_name('lay-header');
         const row = new St.BoxLayout({
             x_expand: true,
             style: 'spacing:8px;',
         });
-        const titleBox = new St.BoxLayout({x_expand: true, style: 'spacing:6px;'});
+        const titleBox = new St.BoxLayout({style: 'spacing:6px;'});
         const title = new St.Label({
-            text: `Lay ${APP_VERSION}`,
+            text: 'Lay',
             y_align: Clutter.ActorAlign.CENTER,
-            x_expand: true,
-            style: 'font-weight:bold;',
+            style_class: 'lay-title',
         });
         this._statusLabel = new St.Label({
             text: 'проверка...',
@@ -178,12 +205,32 @@ class LayIndicator extends PanelMenu.Button {
         this._statusDot = new St.Label({
             text: '●',
             y_align: Clutter.ActorAlign.CENTER,
-            style: 'font-size:90%; color:#f6c343;',
+            style_class: 'lay-waiting',
         });
+        titleBox.add_child(new St.Icon({
+            gicon: layIcon('lay'), style_class: 'lay-mark',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
         titleBox.add_child(title);
-        titleBox.add_child(this._statusLabel);
+        titleBox.add_child(new St.Label({
+            text: APP_VERSION, style_class: 'lay-version',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const ribbon = new St.DrawingArea({
+            x_expand: true, style_class: 'lay-mark',
+            y_align: Clutter.ActorAlign.CENTER, height: 14,
+        });
+        ribbon.connect('repaint', area => {
+            const cr = area.get_context();
+            const [w, h] = area.get_surface_size();
+            const c = area.get_theme_node().get_foreground_color();
+            drawLayWave(cr, w, h, c.red / 255, c.green / 255, c.blue / 255);
+            cr.$dispose();
+        });
         row.add_child(titleBox);
+        row.add_child(ribbon);
         row.add_child(this._statusDot);
+        row.add_child(this._statusLabel);
         item.add_child(row);
         return item;
     }
@@ -193,7 +240,7 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _layoutSwitchItem() {
-        const item = new PopupMenu.PopupImageMenuItem('Раскладка: --', 'input-keyboard-symbolic');
+        const item = new PopupMenu.PopupImageMenuItem('Раскладка: --', layIcon('layout'));
         item.connect('activate', () => {
             const target = currentInputModeKind() === 'ru' ? 'us' : 'ru';
             if (activateLayoutId(target))
@@ -204,7 +251,7 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _enabledSwitchItem() {
-        const item = persistentSwitchItem('Lay включён', false);
+        const item = persistentSwitchItem('Lay включён', false, 'power');
         item.connect('toggled', (_item, state) => {
             if (this._updatingEnabledSwitch)
                 return;
@@ -224,12 +271,12 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _inputModeMenu() {
-        const item = new PopupMenu.PopupSubMenuMenuItem(`Режим ввода: ${this._inputModeLabel()}`, false);
+        const item = withIcon(new PopupMenu.PopupSubMenuMenuItem(`Режим ввода: ${this._inputModeLabel()}`, false), 'input');
         for (const [id, label] of [
             ['uinput', 'Быстрый ввод'],
             ['ime', 'IME-подсказки'],
         ]) {
-            const row = new PopupMenu.PopupMenuItem(label);
+            const row = new PopupMenu.PopupImageMenuItem(label, layIcon(id === 'ime' ? 'hint' : 'keyboard'));
             row.connect('activate', () => this._setInputMode(id));
             item.menu.addMenuItem(row);
             this._inputModeRows.set(id, row);
@@ -261,7 +308,9 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _quickSwitchItem(label, key, needsRestart) {
-        const item = persistentSwitchItem(label, !!this._cfg[key]);
+        const item = persistentSwitchItem(label, !!this._cfg[key], {
+            typing_assist: 'assist', fragment_layout_autoflip: 'fragments', auto_replace: 'replace',
+        }[key]);
         item.connect('toggled', (_item, state) => {
             if (this._updatingConfigSwitches)
                 return;
@@ -305,16 +354,16 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _diagnosticsMenu() {
-        const item = new PopupMenu.PopupSubMenuMenuItem('Диагностика', false);
+        const item = withIcon(new PopupMenu.PopupSubMenuMenuItem('Диагностика', false), 'diagnostics');
         this._diagnosticsStatusItem = this._mutedTextRow('проверка служб...');
         item.menu.addMenuItem(this._diagnosticsStatusItem);
-        const access = new PopupMenu.PopupImageMenuItem('Доступ к клавиатуре…', 'input-keyboard-symbolic');
+        const access = new PopupMenu.PopupImageMenuItem('Доступ к клавиатуре…', layIcon('access'));
         access.connect('activate', () => openInputAccess(message => this._notify('Доступ к клавиатуре', message, true)));
         item.menu.addMenuItem(access);
-        const imeSetup = new PopupMenu.PopupImageMenuItem('Настроить подсказки…', 'input-keyboard-symbolic');
+        const imeSetup = new PopupMenu.PopupImageMenuItem('Настроить подсказки…', layIcon('hint'));
         imeSetup.connect('activate', () => openInputAccess(message => this._notify('Подсказки Lay', message, true), true));
         item.menu.addMenuItem(imeSetup);
-        const logs = new PopupMenu.PopupImageMenuItem('Открыть журнал', 'utilities-terminal-symbolic');
+        const logs = new PopupMenu.PopupImageMenuItem('Открыть журнал', layIcon('log'));
         logs.connect('activate', () => {
             if (!openDiagnosticsLog())
                 this._notify('Журнал не открыт', 'Не найден терминал для journalctl', true);
@@ -326,19 +375,19 @@ class LayIndicator extends PanelMenu.Button {
     }
 
     _preferencesItem() {
-        const item = new PopupMenu.PopupImageMenuItem('Настройки', 'emblem-system-symbolic');
+        const item = new PopupMenu.PopupImageMenuItem('Настройки', layIcon('settings'));
         item.connect('activate', () => openPreferences());
         return item;
     }
 
     _updateItem() {
-        const item = new PopupMenu.PopupImageMenuItem('Проверить обновления', 'software-update-available-symbolic');
+        const item = new PopupMenu.PopupImageMenuItem('Проверить обновления', layIcon('update'));
         item.connect('activate', () => openUpdateCheck(message => this._notify('Обновление Lay', message, true)));
         return item;
     }
 
     _autoUpdateItem() {
-        const item = persistentSwitchItem('Автообновление', false);
+        const item = persistentSwitchItem('Автообновление', false, 'auto-update');
         this._autoUpdateSwitch = item;
         item.connect('toggled', (_item, enabled) => {
             if (this._updatingAutoUpdate || this._autoUpdatePending)
@@ -449,7 +498,7 @@ class LayIndicator extends PanelMenu.Button {
         if (this._statusLabel)
             this._statusLabel.text = active ? 'демон работает' : 'демон остановлен';
         if (this._diagnosticsStatusItem?._layLabel)
-            this._diagnosticsStatusItem._layLabel.text = active ? 'Службы: работают' : 'Службы: daemon остановлен';
+            this._diagnosticsStatusItem._layLabel.text = active ? 'Службы: работают' : 'Службы: демон остановлен';
         if (this._enabledSwitch?.setToggleState) {
             this._updatingEnabledSwitch = true;
             this._enabledSwitch.setToggleState(active);
@@ -483,11 +532,11 @@ class LayIndicator extends PanelMenu.Button {
             return;
 
         if (active) {
-            this._statusDot.style = 'font-size:90%; color:#26a269;';
+            this._statusDot.style_class = 'lay-running';
             this._statusDot.opacity = 255;
         } else {
             this._statusDot.opacity = 255;
-            this._statusDot.style = 'font-size:90%; color:#c01c28;';
+            this._statusDot.style_class = 'lay-stopped';
         }
     }
 
@@ -502,7 +551,9 @@ class LayIndicator extends PanelMenu.Button {
 // ─── Entry point ───────────────────────────────────────────
 
 export class LayImpl {
-    constructor(_ext) {}
+    constructor(extension) {
+        useExtensionArtwork(extension.dir);
+    }
 
     enable() {
         this._hintStyle = new ImeHintStyle(getIBusManager());

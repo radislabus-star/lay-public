@@ -266,6 +266,8 @@ check(actions === 1 && cfg.typing_assist && !cfg.auto_replace &&
             script.write_text('''
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
+import Gio from 'gi://Gio';
+const {APP_VERSION} = await import(MODULE.replace('settings_view.js', 'tray_support.js'));
 import {LaySettingsView} from MODULE;
 Adw.init();
 const view = new LaySettingsView();
@@ -282,6 +284,45 @@ function row(title) {
     const found = findRow(view.page, title);
     if (!found) throw new Error('Missing setting: ' + title);
     return found;
+}
+// The launcher and GNOME preferences share this widget tree. Check every
+// exposed row, including commands hidden below the initial viewport.
+function visit(widget) {
+    if (widget instanceof Gtk.Image && widget.has_css_class('lay-glyph')) {
+        const file = widget.gicon.get_file();
+        if (!file.query_exists(null)) throw Error('Missing artwork: ' + file.get_basename());
+        return 1;
+    }
+    let count = 0;
+    for (let c = widget.get_first_child(); c; c = c.get_next_sibling()) count += visit(c);
+    if (widget instanceof Adw.ActionRow && count < 1)
+        throw Error('Missing row icon: ' + widget.title);
+    if (widget.has_css_class('lay-command') && (!count || !widget.tooltip_text))
+        throw Error('Unlabelled command');
+    return count;
+}
+if (visit(view.page) < 20) throw Error('Unexpected artwork inventory');
+// Drive the three buttons against private command and URI witnesses.
+const events = [];
+const spawn = Gio.Subprocess.new;
+const launch = Gio.AppInfo.launch_default_for_uri;
+try {
+    Gio.Subprocess.new = argv => {
+        events.push(argv.join(' '));
+        return spawn(['/bin/true'], Gio.SubprocessFlags.STDOUT_PIPE);
+    };
+    Gio.AppInfo.launch_default_for_uri = uri => { events.push(uri); return true; };
+    for (const [title, expected] of [['Состояние служб', 'daemon-is-active'],
+        ['Журнал Lay', 'open-logs'], ['Lay ' + APP_VERSION, 'https://github.com/radislabus-star/lay-public']]) {
+        events.length = 0;
+        const button = row(title).activatable_widget;
+        if (!(button instanceof Gtk.Button)) throw Error(title);
+        button.emit('clicked');
+        if (!events.some(cmd => cmd.endsWith(expected))) throw Error(title + ' disconnected');
+    }
+} finally {
+    Gio.Subprocess.new = spawn;
+    Gio.AppInfo.launch_default_for_uri = launch;
 }
 const learn = row('Запоминать ручные правки').activatable_widget;
 if (!(learn instanceof Gtk.Switch)) throw new Error('No learning switch');
@@ -302,7 +343,7 @@ if (view.cfg.tap_max_ms !== 275) throw new Error('Timing not saved');
 print(JSON.stringify({adwaita: Adw.get_major_version() + '.' + Adw.get_minor_version()}));
 '''.replace('MODULE', json.dumps((ROOT / 'extension/lay@radislabus-star.github.io/settings_view.js').as_uri())))
             env = dict(os.environ, HOME=str(home), LAY_CONFIG_PATH=str(selected),
-                       PATH=str(fake) + os.pathsep + os.environ['PATH'])
+                       XDG_CURRENT_DESKTOP='KDE', PATH=str(fake) + os.pathsep + os.environ['PATH'])
             result = subprocess.run(['gjs', '-m', str(script)], env=env,
                                     text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

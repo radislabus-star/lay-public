@@ -16,7 +16,7 @@ pub(crate) fn component_xml(exec_path: &str) -> String {
       <language>en</language>
       <license>MIT</license>
       <author>radislabus</author>
-      <icon>input-keyboard</icon>
+      <icon>io.github.radislabus_star.LaySettings</icon>
       <layout>us</layout>
       <longname>Lay IME US</longname>
       <description>Lay IME US input-method bridge</description>
@@ -27,7 +27,7 @@ pub(crate) fn component_xml(exec_path: &str) -> String {
       <language>ru</language>
       <license>MIT</license>
       <author>radislabus</author>
-      <icon>input-keyboard</icon>
+      <icon>io.github.radislabus_star.LaySettings</icon>
       <layout>ru</layout>
       <longname>Lay IME RU</longname>
       <description>Lay IME RU input-method bridge</description>

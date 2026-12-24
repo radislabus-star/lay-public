@@ -36,7 +36,9 @@ loaded_version() {
 }
 
 sync_files() {
-  mkdir -p "$DST" "$CACHE"
+  mkdir -p "$DST/icons" "$CACHE"
+  cp -f "$SRC"/icons/*.svg "$DST/icons/"
+  cp -f "$SRC/stylesheet.css" "$DST/stylesheet.css"
   cp -f "$SRC/metadata.json" "$DST/metadata.json"
   for js in "$SRC"/*.js; do
     name="$(basename "$js")"
@@ -76,8 +78,8 @@ fi
 
 drift=0
 if [[ "$missing" == "0" ]]; then
-  for file in "$SRC"/metadata.json "$SRC"/*.js; do
-    name="$(basename "$file")"
+  for file in "$SRC"/metadata.json "$SRC"/*.js "$SRC"/stylesheet.css "$SRC"/icons/*.svg; do
+    name="${file#"$SRC"/}"
     if ! cmp -s "$file" "$DST/$name"; then
       echo "runtime drift: $name" >&2
       drift=1

@@ -14,7 +14,9 @@ if [ ! -d "$SRC" ]; then
 fi
 
 echo "=== копирую extension → $DST ==="
-mkdir -p "$DST"
+mkdir -p "$DST/icons"
+cp -v "$SRC"/icons/*.svg "$DST/icons/"
+cp -v "$SRC/stylesheet.css" "$DST/"
 mkdir -p "$CACHE"
 cp -v "$SRC/metadata.json" "$DST/"
 for js in "$SRC"/*.js; do

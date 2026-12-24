@@ -62,7 +62,7 @@ Type=Application
 Name=Lay
 Comment=RU/EN layout helper tray
 Exec=/usr/bin/env "@HOME@/.local/bin/lay-kde-tray"
-Icon=input-keyboard
+Icon=io.github.radislabus_star.LaySettings
 Terminal=false
 X-KDE-autostart-after=panel
 X-KDE-autostart-phase=2
@@ -351,6 +351,69 @@ echo "✓ lay-host-vm-guard → ~/.local/bin/lay-host-vm-guard"
 echo ""
 echo "=== desktop entry для окна настроек ==="
 mkdir -p "$HOME/.local/share/applications"
+# Refresh existing user-owned metadata without enabling autostart, replacing
+# a custom icon, or running the fresh-install IBus and system service steps.
+python3 - "$DIR/extension/lay@radislabus-star.github.io/icons/lay.svg" "$UPDATE_EXISTING" <<'LAY_ARTWORK'
+import os, re, stat, sys, tempfile
+from pathlib import Path
+
+home = Path.home()
+icon = "io.github.radislabus_star.LaySettings"
+
+def update(path, transform, create=False):
+    mode = 0o644
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if not create:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = None
+    else:
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or info.st_uid != os.getuid() or info.st_size > 1024 * 1024):
+            if create:
+                sys.exit(f"Проверьте файл значка Lay: {path}")
+            return
+        mode = info.st_mode & 0o777
+        old = path.read_bytes()
+    new = transform(old)
+    if new == old:
+        return
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        try:
+            out.write(new)
+            out.close()
+            os.chmod(out.name, mode)
+            os.replace(out.name, path)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+
+def tray(data):
+    section = None
+    lines = data.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.startswith(b"["):
+            section = line.rstrip()
+        if section == b"[Desktop Entry]" and line.rstrip(b"\r\n") == b"Icon=input-keyboard":
+            lines[i] = line.replace(b"input-keyboard", icon.encode())
+    return b"".join(lines)
+
+def component(data):
+    if b"<name>org.freedesktop.IBus.Lay</name>" not in data:
+        return data
+    def engine(match):
+        if re.search(rb"<name>lay-ime-(?:us|ru)</name>", match[0]):
+            return match[0].replace(b"<icon>input-keyboard</icon>", f"<icon>{icon}</icon>".encode())
+        return match[0]
+    return re.sub(rb"<engine>.*?</engine>", engine, data, flags=re.S)
+
+update(home / ".local/share/icons/hicolor/scalable/apps" / (icon + ".svg"),
+       lambda _: Path(sys.argv[1]).read_bytes(), create=True)
+if sys.argv[2] == "1":
+    update(home / ".config/autostart/lay-kde-tray.desktop", tray)
+    update(home / ".local/share/ibus/component/lay-ime.xml", component)
+LAY_ARTWORK
 render_desktop_entry "$HOME/.local/share/applications/io.github.radislabus_star.LaySettings.desktop" \
     < "$DIR/extension/lay-settings.desktop"
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
@@ -431,6 +494,9 @@ DST="$HOME/.local/share/gnome-shell/extensions/$UUID"
 LAY_GJS_CACHE="$HOME/.cache/lay"
 mkdir -p "$DST"
 mkdir -p "$LAY_GJS_CACHE"
+mkdir -p "$DST/icons"
+cp "$DIR/extension/$UUID/icons/"*.svg "$DST/icons/"
+cp "$DIR/extension/$UUID/stylesheet.css" "$DST/"
 cp "$DIR/extension/$UUID/metadata.json" "$DST/"
 cp "$DIR/extension/$UUID/"*.js "$DST/"
 for js in "$DIR/extension/$UUID/"*.js; do

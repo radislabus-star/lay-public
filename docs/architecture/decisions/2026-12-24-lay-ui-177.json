@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9a61a558c736afa9d5a691021c2a3516b7f86b79",
+  "invariants": [
+    "C01",
+    "C06",
+    "C07",
+    "C10"
+  ],
+  "protected_paths": [
+    "scripts/lay-kde-tray.py",
+    "install.sh",
+    "uninstall.sh",
+    "src/bin/lay_ibus_engine/xml.rs",
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "scripts/package-extension.sh",
+    "scripts/check-gnome-extension-runtime.sh",
+    "install-extension.sh",
+    "extension/lay@radislabus-star.github.io/lay-impl.js"
+  ],
+  "decision": "TD-297 and TD-298. The owner requested the approved thin double chevron from the Lay presentation across both trays, settings, launcher, engine menu icons and public cover. Change presentation and asset packaging only. Keep the existing QMenu, Shell, Adw and user action owners. The IBus XML change is limited to the icon identifier. Preserve existing input, hints and clipboard behavior.",
+  "alternatives": [
+    "No new service or input route. No desktop-wide theme. Keep desktop-specific menu renderers and use shared symbolic artwork."
+  ],
+  "verification": "Check left and right activation, dismissal of exclusive actions in Qt 6 menu copies, focused action contracts, both settings paths, light and dark states, native panels and installer. Verify stable release against 1.0.176, build installed binaries and check publication gates.",
+  "not_tested": "The scope does not authorize replacing an installed Lay or changing user settings.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/design-177-20261224-vwTVp6T2"
+  },
+  "runtime_authority_changed": false,
+  "reason": "The tray and launcher present inconsistent generic artwork. The GNOME loader stages JS on its own. Resolving marks from the extension directory and shipping them in both packages keeps the same actions recognizable after reload."
+}

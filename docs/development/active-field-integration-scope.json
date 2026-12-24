@@ -1,13 +1,21 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "d75879a8fdba6dec26dd7be77098845cafd2c82b",
+  "base": "9a61a558c736afa9d5a691021c2a3516b7f86b79",
   "components": [
     "gnome",
     "tooling"
   ],
   "shared_paths": [
-    "scripts/test-lanes/known_failures.json",
-    "scripts/test-lanes/manifest.json"
+    "scripts/lay-kde-tray.py",
+    "install.sh",
+    "uninstall.sh",
+    "src/bin/lay_ibus_engine/xml.rs",
+    "Cargo.lock",
+    "Cargo.toml",
+    "VERSIONING.md",
+    "scripts/package-extension.sh",
+    "scripts/check-gnome-extension-runtime.sh",
+    "install-extension.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-24-gnome-initial-pair.json"
+  "decision": "docs/architecture/decisions/2026-12-24-lay-ui-177.json"
 }

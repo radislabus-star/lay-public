@@ -5,13 +5,36 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.176';
-export const APP_RELEASE_DATE = '2026-12-21';
+export const APP_VERSION = '1.0.177';
+export const APP_RELEASE_DATE = '2026-12-24';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
-export const APP_ICON_NAME = 'input-keyboard-symbolic';
-export const PANEL_ICON_SIZE = 14;
-export const MENU_WIDTH = 300;
-export const COMPACT_SUBTITLE_STYLE = 'font-weight:normal; font-size:76%; opacity:180;';
+export const APP_ICON_NAME = 'io.github.radislabus_star.LaySettings';
+export const PANEL_ICON_SIZE = 18;
+export const MENU_WIDTH = 358;
+export const COMPACT_SUBTITLE_STYLE = 'font-weight:normal; font-size:88%; opacity:215;';
+
+// Shell stages its JS modules in a fresh cache directory on every enable.
+// Preferences are also launched directly from the installed extension.
+let artwork = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('icons');
+
+export function useExtensionArtwork(directory) {
+    artwork = directory.get_child('icons');
+}
+
+export function layIcon(name) {
+    return Gio.FileIcon.new(artwork.get_child(`lay-${name}-symbolic.svg`));
+}
+
+export function drawLayWave(cr, w, h, red, green, blue) {
+    cr.setSourceRGBA(red, green, blue, 0.52);
+    cr.setLineWidth(0.7);
+    for (let i = 0; i < 7; i++) {
+        cr.moveTo(0, h * (0.15 + i * 0.081));
+        cr.curveTo(w * 0.33, h * (1.75 - 0.105 * i),
+            w * 0.65, h * (-0.64 + 0.17 * i), w, h * (0.89 - 0.105 * i));
+        cr.stroke();
+    }
+}
 
 export function importImeHintStyle(implementationUri) {
     const target = Gio.File.new_for_uri(implementationUri).get_parent().get_child('ime_hint_style.js');

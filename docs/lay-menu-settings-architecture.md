@@ -286,3 +286,45 @@ handling with a harmless fixture, source/packaging checks and read-only device
 preflight. It does not certify an installed new menu, stock GNOME/Plasma interaction,
 real privilege changes, Double Shift or Tab. Receipts and native exclusions:
 `docs/development/input-access-recovery-2026-10-20.md`.
+
+## 1.0.177 · TD-297 and TD-298
+
+The two rising strokes in the [cover](publicity/Lay-Cover.png) identify Lay.
+The Shell panel retains the language label. The Qt tray draws a dot when
+running, a dash when stopped and a ring while the state is unknown. The
+settings launcher and both IBus engine entries use the installed application
+icon. Neither palette changes the user's desktop theme.
+
+Keep the shared 24-unit artwork under
+`extension/lay@radislabus-star.github.io/icons`. Use filled **outlines**
+for symbolic SVGs. GTK's symbolic loader fills open strokes, turning the
+chevrons into two triangles. Qt tints the same paths. Preferences resolve
+files beside their module. Shell must resolve them from the extension
+directory since its loader stages only JavaScript. Keep the installer,
+repair command and extension ZIP in sync. The uninstall script removes
+only the Lay launcher artwork from the icon theme.
+
+Shell styles are scoped to this indicator. The Adwaita provider lives only
+while the settings page is mapped. The Qt proxy style belongs to the tray's
+menus. On Plasma X11 with a registered Plasma tray host, Qt 5 uses the
+tray Context activation for the same menu as primary activation. Elsewhere
+Qt 5 keeps platform menu registration. Qt 6 keeps the registered context
+menu. Only a matching in-process copy receives the menu style. Match the
+entire sequence of labels, separators, toggles and child menus. Carry the
+exclusive choices over from the source since a copy may omit QActionGroup.
+Choosing an input mode closes its menu. An independent switch stays open.
+The application style and inline hint view retain their existing owners.
+
+On the private Plasma X11 desktop the first right click and the next left
+click produced identical frames per binding. Escape dismissed each menu.
+Qt 6 lost exclusive grouping on the copied input mode actions. The new
+test failed on Enter before the fix. Both Enter and click now trigger one
+action and close that submenu. The fixture isolates the mode command.
+See native-ui3.log, projection-test-before.log and projection-test-after.log
+in the TD-297 evidence directory recorded in the architecture decision.
+This checks presentation and activation. It does not certify the live IME.
+
+Verify the panel at 16, 22, 32 and 48 px, both menu palettes, mode and
+diagnostic submenus, the settings commands and an install to a private home.
+The menu tests cover the action contracts. Inspect the rendered icons as
+well, since valid XML alone cannot prove the shapes.
