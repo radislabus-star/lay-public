@@ -161,10 +161,14 @@ function stylePage(page) {
 }
 
 function refreshIconMotion(page, icon) {
+    const isGnome = /(^|:)gnome(:|$)/i.test(GLib.getenv('XDG_CURRENT_DESKTOP') ?? '');
+    const reducedMotion = isGnome ? Gtk.ReducedMotion : null;
     let settings = null;
-    let settingsChanged = 0;
+    let settingsChanged = [];
     let cleanupSource = 0;
     let keepSpinningUntil = 0;
+    let turnProvider = null;
+    let turnTick = 0;
     const cancelCleanup = () => {
         if (cleanupSource) {
             GLib.Source.remove(cleanupSource);
@@ -174,25 +178,64 @@ function refreshIconMotion(page, icon) {
     const stop = () => {
         cancelCleanup();
         keepSpinningUntil = 0;
+        if (turnTick) {
+            icon.remove_tick_callback(turnTick);
+            turnTick = 0;
+        }
+        if (turnProvider) {
+            icon.get_style_context().remove_provider(turnProvider);
+            turnProvider = null;
+        }
         icon.remove_css_class(REFRESH_SPIN_CLASS);
     };
     page.connect('map', () => {
         settings = page.get_settings();
-        settingsChanged = settings.connect('notify::gtk-enable-animations', () => {
-            if (!settings.gtk_enable_animations)
+        settingsChanged = [settings.connect('notify::gtk-enable-animations', () => {
+            if (!settings.gtk_enable_animations || turnTick)
                 stop();
-        });
+        })];
+        if (reducedMotion) {
+            settingsChanged.push(settings.connect('notify::gtk-interface-reduced-motion', () => {
+                if (settings.gtk_interface_reduced_motion === reducedMotion.REDUCE || turnTick)
+                    stop();
+            }));
+        }
     });
     page.connect('unmap', () => {
-        settings.disconnect(settingsChanged);
+        settingsChanged.forEach(id => settings.disconnect(id));
         settings = null;
         stop();
     });
     return {
         start(manual) {
             cancelCleanup();
-            if (!settings.gtk_enable_animations)
+            const preference = reducedMotion && settings.gtk_interface_reduced_motion;
+            if (reducedMotion && preference === reducedMotion.REDUCE) {
+                stop();
                 return;
+            }
+            if (!settings.gtk_enable_animations) {
+                if (!manual || !reducedMotion || preference !== reducedMotion.NO_PREFERENCE)
+                    return;
+                // GTK disables CSS keyframes here, so set the icon angle for one turn.
+                stop();
+                turnProvider = new Gtk.CssProvider();
+                icon.get_style_context().add_provider(turnProvider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+                let startTime = null;
+                turnTick = icon.add_tick_callback((_icon, clock) => {
+                    const time = clock.get_frame_time();
+                    startTime ??= time;
+                    const progress = (time - startTime) / (REFRESH_TURN_MS * 1000);
+                    if (progress >= 1) {
+                        turnTick = 0;
+                        stop();
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    turnProvider.load_from_string(`image { -gtk-icon-transform: rotate(${(360 * progress).toFixed(2)}deg); }`);
+                    return GLib.SOURCE_CONTINUE;
+                });
+                return;
+            }
             if (manual) {
                 // Allow GTK a frame to start the animation even when the probes finish immediately.
                 keepSpinningUntil = GLib.get_monotonic_time() + (REFRESH_TURN_MS + 40) * 1000;
@@ -200,6 +243,8 @@ function refreshIconMotion(page, icon) {
             icon.add_css_class(REFRESH_SPIN_CLASS);
         },
         finish() {
+            if (turnTick)
+                return;
             const remainingMs = Math.ceil((keepSpinningUntil - GLib.get_monotonic_time()) / 1000);
             if (remainingMs <= 0) {
                 stop();
