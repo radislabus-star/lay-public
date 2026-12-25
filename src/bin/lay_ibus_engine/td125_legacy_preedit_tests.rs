@@ -13,6 +13,9 @@ use crate::window_interaction::{
 };
 
 const IBUS_CAP_FOCUS: u32 = 1 << 3;
+const STOCK_GTK_CAPABILITIES: u32 =
+    IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS | IBUS_CAP_SURROUNDING_TEXT;
+const STOCK_GTK3_CLIENT: &str = "gtk3-im:example";
 
 #[test]
 fn observed_literal_prefix_keeps_desktop_presentation_isolated() {
@@ -304,6 +307,133 @@ fn td125_legacy_preedit_word_commits_ready_space_correction_without_delete() {
     assert_eq!(engine.committed_tail.buffer, "привет ");
     assert_eq!(shared_tail(&engine), "привет ");
     assert!(engine.composition.buffer.is_empty());
+}
+
+#[test]
+fn td309_stock_gtk3_gnome_commits_each_literal_letter() {
+    use crate::context_admission::{ActivationOutcome, ContextAdmissionAdapter, WordCompleteness};
+
+    let path = "/td309/gtk3_gnome";
+    for word in ["при", "пров"] {
+        let (adapter, grant, _peer) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_309",
+            WordCompleteness::KnownStart,
+            17,
+        );
+        let mut engine = LayIbusEngine::new_from_component(
+            path.into(),
+            Arc::new(Mutex::new(Default::default())),
+            Some(adapter),
+            "lay-ime-us",
+            true,
+            LayConfig {
+                layout_backend: "gnome".into(),
+                nanda_precognition: true,
+                text_backend: "ime".into(),
+                ..LayConfig::default()
+            },
+        );
+        engine.set_client_capabilities(STOCK_GTK_CAPABILITIES);
+        assert!(engine.install_context_activation(ActivationOutcome::SourceFree(grant)));
+        assert!(engine.live_context_token().is_some());
+        assert_stock_gtk3_literal_commits(&mut engine, word);
+    }
+}
+
+#[test]
+fn td310_stock_gtk3_kde_commits_each_literal_letter() {
+    for word in ["при", "пров"] {
+        let mut engine = legacy_engine("/td310/gtk3_kde", STOCK_GTK_CAPABILITIES);
+        engine.config.layout_backend = "kde".into();
+        engine.config.nanda_precognition = true;
+        assert_stock_gtk3_literal_commits(&mut engine, word);
+    }
+}
+
+fn assert_stock_gtk3_literal_commits(engine: &mut LayIbusEngine, word: &str) {
+    assert!(engine.bind_focus_receipt("/context/gtk3".into(), STOCK_GTK3_CLIENT.into()));
+    assert!(engine.client_context.surrounding_text_snapshot.is_none());
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+
+    for (index, ch) in word.chars().enumerate() {
+        assert!(press(engine, &mut output, ch as u32));
+        assert_eq!(output.committed_texts.len(), index + 1, "{word}: {ch}");
+        assert_eq!(output.committed_texts[index], ch.to_string());
+        assert!(engine.composition.buffer.is_empty());
+        assert!(!engine.composition.legacy_word_preedit_active);
+        assert!(!engine.exact_managed_surrounding_word_is_current());
+    }
+    assert_eq!(engine.committed_tail.buffer, word);
+    assert!(output.surrounding_deletes.is_empty());
+    assert!(!output.effects.contains(&"forward-key"));
+}
+
+#[test]
+fn td309_stock_gtk3_keeps_other_legacy_preedit_policies() {
+    for (backend, client, prediction, exact_refresh, observed) in [
+        ("gnome", Some(STOCK_GTK3_CLIENT), false, false, true),
+        ("gnome", Some(STOCK_GTK3_CLIENT), true, true, true),
+        ("kde", Some(STOCK_GTK3_CLIENT), true, true, true),
+        ("x11", Some(STOCK_GTK3_CLIENT), true, false, true),
+        ("niri", Some(STOCK_GTK3_CLIENT), true, false, true),
+        ("kde", Some("opaque:gtk3-im:example"), true, false, false),
+        ("kde", None, true, false, false),
+    ] {
+        let caps = STOCK_GTK_CAPABILITIES
+            | if exact_refresh {
+                IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH
+            } else {
+                0
+            };
+        let mut engine = legacy_engine("/td309/preedit_controls", caps);
+        engine.config.layout_backend = backend.into();
+        engine.config.nanda_precognition = prediction;
+        if let Some(client) = client {
+            assert!(engine.bind_focus_receipt("/context/control".into(), client.into()));
+        }
+        if observed {
+            engine.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+                String::new(),
+                0,
+                0,
+            )));
+        }
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, 'a' as u32));
+        assert_eq!(engine.composition.buffer, "a", "{backend}, {client:?}");
+        assert!(engine.composition.legacy_word_preedit_active);
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
+fn td310_stock_gtk3_preserves_native_terminal_keys() {
+    let mut engine = legacy_engine("/td310/gtk3_terminal", STOCK_GTK_CAPABILITIES);
+    engine.config.layout_backend = "kde".into();
+    engine.config.nanda_precognition = true;
+    engine.set_content_type_state(IBUS_INPUT_PURPOSE_TERMINAL, 0);
+    assert!(engine.bind_focus_receipt("/context/terminal".into(), STOCK_GTK3_CLIENT.into()));
+    engine.client_context.cursor_cell_width = 8;
+    let receipt = engine.terminal_input_focus_receipt().unwrap();
+    assert!(engine.finish_terminal_focus_probe(Some(&receipt), true));
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+
+    assert!(!press(&mut engine, &mut output, 'a' as u32));
+    assert!(engine.composition.buffer.is_empty());
+    assert!(!engine.composition.legacy_word_preedit_active);
+    assert!(output.committed_texts.is_empty());
+    assert!(output.surrounding_deletes.is_empty());
 }
 
 #[test]

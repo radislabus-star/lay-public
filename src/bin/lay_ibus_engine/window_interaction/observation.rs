@@ -6433,6 +6433,11 @@ pub(crate) struct ClientContextState {
     /// Provenance of the actual document snapshot above. The legacy snapshot
     /// field name does not turn native data into an IBus callback/capability.
     pub(crate) native_document_binding: Option<super::NativeDocumentBinding>,
+    /// Borrowed for exactly one manual view. Cleared on every exit.
+    // A native GTK field can be borrowed only by the current manual bridge.
+    // It is never a capability for a later key or a relative deletion.
+    pub(crate) gtk_word_range: Option<Box<super::NativeFieldIdentity>>,
+    pub(crate) writer_pair_view: Option<Box<crate::kde::correction_return::DocumentReturn>>,
     pub(crate) native_replay_progress: Option<NativeReplayProgressReceipt>,
     pub(crate) surrounding_observation_revision: u64,
     /// Latest successful local managed effect; only a later actual exact
@@ -6469,6 +6474,8 @@ impl ClientContextState {
             exact_surrounding_refresh_available: false,
             surrounding_text_snapshot: None,
             native_document_binding: None,
+            gtk_word_range: None,
+            writer_pair_view: None,
             native_replay_progress: None,
             surrounding_observation_revision: 0,
             managed_commit_snapshot_floor: None,
@@ -7055,6 +7062,11 @@ impl WindowInteraction {
         event: WindowLifecycleEvent<'_, '_>,
         mut output: Option<&mut EngineOutput<'_, '_>>,
     ) -> fdo::Result<LifecycleReceipt> {
+        let departing = if matches!(&event, WindowLifecycleEvent::Reset { .. }) {
+            None
+        } else {
+            engine.departing_inline_offer()
+        };
         match event {
             WindowLifecycleEvent::FocusIn { header } => {
                 let changed = if engine.context_admission_required {
@@ -7072,6 +7084,9 @@ impl WindowInteraction {
                     engine.bind_focus_path()
                 };
                 Self::finish_focus_in(engine, changed);
+                if changed {
+                    engine.withdraw_departed_inline_offer(departing).await?;
+                }
                 Ok(LifecycleReceipt::Focused { changed })
             }
             WindowLifecycleEvent::FocusInId {
@@ -7104,6 +7119,12 @@ impl WindowInteraction {
                 };
                 let changed = changed || activated;
                 Self::finish_focus_in(engine, changed);
+                if changed {
+                    engine.withdraw_departed_inline_offer(departing).await?;
+                    if engine.is_writer_gtk_client() {
+                        Box::pin(engine.prime_writer_focus()).await;
+                    }
+                }
                 Ok(LifecycleReceipt::Focused { changed })
             }
             WindowLifecycleEvent::FocusOut { header } => {
@@ -7114,6 +7135,7 @@ impl WindowInteraction {
                     return Ok(LifecycleReceipt::Refused);
                 }
                 Self::finish_focus_out(engine);
+                engine.withdraw_departed_inline_offer(departing).await?;
                 Ok(LifecycleReceipt::FocusedOut)
             }
             WindowLifecycleEvent::Disable { header } => {
@@ -7125,6 +7147,7 @@ impl WindowInteraction {
                 engine.client_context.managed_word_start = None;
                 trace::record(r#"{"kind":"ibus_focus","stage":"disable"}"#);
                 engine.reset_for_ibus_soft_reset();
+                engine.withdraw_departed_inline_offer(departing).await?;
                 Ok(LifecycleReceipt::Disabled)
             }
             WindowLifecycleEvent::Reset { header } => {

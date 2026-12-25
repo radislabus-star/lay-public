@@ -126,6 +126,38 @@ session_daemon_unit() {
     fi
 }
 
+xrdp_daemon_missing() {
+    local load
+    load="$(user_systemctl show --property=LoadState --value "$1")" && [[ $load == not-found ]]
+}
+
+control_xrdp_daemon() {
+    local unit="$1" action="$2" mode="$3" rc helper
+    if user_systemctl is-active --quiet "$unit"; then
+        if [[ $mode == --missing-only ]]; then
+            echo "Демон XRDP уже работает." >&2
+            return 75
+        fi
+        action=--restart-daemon
+    else
+        rc=$?
+        if [[ $action != daemon-restart || $rc != 4 ]]; then
+            return "$rc"
+        fi
+        if [[ $mode == --active-only ]]; then
+            echo "Демон XRDP больше не работает. Обновите состояние служб." >&2
+            return 75
+        fi
+        if ! xrdp_daemon_missing "$unit"; then
+            echo "Не удалось подтвердить, что служба демона XRDP отсутствует." >&2
+            return 75
+        fi
+        action=--recover-daemon
+    fi
+    helper="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/compat/lay_xrdp_install.py"
+    exec /usr/bin/python3 -B "$helper" "$action" "$unit"
+}
+
 open_logs() {
     local daemon="$1" terminal mode
     local -a units=(-u "$daemon")
@@ -409,13 +441,21 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
 fi
 
 daemon_unit="$(session_daemon_unit)"
+if [[ ${1:-} == daemon-restart && ( ${2:-} == --active-only || ${2:-} == --missing-only ) ]]; then
+    if [[ $# != 2 ]]; then
+        echo "Для daemon-restart укажите только --active-only или --missing-only." >&2
+        exit 75
+    fi
+    if [[ $daemon_unit == lay-daemon.service ]]; then
+        echo "Этот режим перезапуска доступен в сеансе Plasma XRDP." >&2
+        exit 75
+    fi
+fi
 if [[ $daemon_unit != lay-daemon.service ]]; then
     # The login owns these transient units. Stopping one destroys its
     # definition. Never substitute the other desktop's persistent service.
     if [[ ${1:-} == daemon-restart || ${1:-} == restart ]]; then
-        user_systemctl is-active --quiet "$daemon_unit"
-        user_systemctl try-restart "$daemon_unit"
-        exit 0
+        control_xrdp_daemon "$daemon_unit" "$1" "${2:-}"
     fi
     case "${1:-status}" in
         start|stop|channel|full-restart|daemon-start|daemon-stop)
@@ -460,7 +500,19 @@ case "${1:-status}" in
         open_logs "$daemon_unit"
         ;;
     daemon-is-active)
-        user_systemctl is-active --quiet "$daemon_unit"
+        if user_systemctl is-active --quiet "$daemon_unit"; then
+            exit 0
+        else
+            status=$?
+        fi
+        if [[ $daemon_unit != lay-daemon.service && $status == 4 ]]; then
+            if xrdp_daemon_missing "$daemon_unit"; then
+                printf '%s\n' xrdp-missing
+            else
+                exit 75
+            fi
+        fi
+        exit "$status"
         ;;
     channel)
         if user_systemctl is-active --quiet lay-daemon.service; then
@@ -490,7 +542,7 @@ case "${1:-status}" in
         exit "$report_status"
         ;;
     *)
-        echo "usage: lay-runtime-control {daemon-start|daemon-stop|daemon-restart|daemon-is-active|session-kind|open-logs|start|stop|restart|full-restart|channel [ime|uinput|auto]|status}" >&2
+        echo "usage: lay-runtime-control {daemon-start|daemon-stop|daemon-restart [--active-only|--missing-only]|daemon-is-active|session-kind|open-logs|start|stop|restart|full-restart|channel [ime|uinput|auto]|status}" >&2
         exit 2
         ;;
 esac

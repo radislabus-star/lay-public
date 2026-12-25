@@ -163,6 +163,14 @@ impl LayIbusEngine {
                     .toggle_committed_tail_target_with_disposition(emitter)
                     .await;
             }
+            if self.gtk_word_range_current() {
+                trace::record(
+                    r#"{"kind":"ibus_manual_toggle_dispatch","source":"observed_suffix_ime_committed_tail","executor":"native_exact_range_commit"}"#,
+                );
+                return self
+                    .toggle_committed_tail_target_with_disposition(emitter)
+                    .await;
+            }
             let reset_rereceipt_bound =
                 self.consume_context_reset_rereceipt_for_exact_manual_handoff();
             let exact_manual_snapshot = self.exact_snapshot_manual_source_is_current();
@@ -241,7 +249,11 @@ impl LayIbusEngine {
                 return Ok((Some(target_layout_is_ru), ExecutionReceipt::LocalComplete));
             }
         }
-        if inverse_only || transferred_only || spelling_only {
+        if inverse_only
+            || transferred_only
+            || spelling_only
+            || self.client_context.writer_pair_view.is_some()
+        {
             // Only the recorded inverse is authorized by this receipt.
             // Failure must not fall through to a newly inferred edit.
             return Ok((None, ExecutionReceipt::Rejected));
@@ -249,6 +261,14 @@ impl LayIbusEngine {
         let authority = self.manual_toggle_authority();
         match authority {
             ManualToggleAuthority::ImeCommittedTail => {
+                if origin.is_manual() && self.gtk_word_range_current() {
+                    trace::record(
+                        r#"{"kind":"ibus_manual_toggle_dispatch","source":"ime_committed_tail","executor":"native_exact_range_commit"}"#,
+                    );
+                    return self
+                        .toggle_committed_tail_target_with_disposition(emitter)
+                        .await;
+                }
                 if self.terminal_committed_tail_executor_available()
                     || self.native_manual_word_is_current()
                     || self.atomic.speculation && !emitter.is_legacy()

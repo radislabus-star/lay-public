@@ -1,8 +1,10 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "fe09f4e9f2a9b650e67b74ebe1a5a20dd5fffccb",
+  "base": "1f3dda9f06a58a4acbce7afb27f90014ef28707c",
   "components": [
-    "tooling"
+    "tooling",
+    "gnome",
+    "kde-common"
   ],
   "shared_paths": [
     "Cargo.toml",
@@ -10,12 +12,44 @@
     "VERSIONING.md",
     "extension/lay@radislabus-star.github.io/metadata.json",
     "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "docs/development/ime-display-plan-179-183.md",
+    "tests/manual/window_checklist.md",
     "extension/lay@radislabus-star.github.io/settings_view.js",
-    "scripts/check-lay-changed.sh",
-    "scripts/check-lay-full.sh",
-    "scripts/dev-check.py",
-    "scripts/lay-work.py",
-    "scripts/lay_report.py"
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/writer.rs",
+    "scripts/lay-runtime-control.sh",
+    "scripts/compat/lay_xrdp_install.py",
+    "tests/test_runtime_layout_status.py",
+    "tests/test_xrdp_install.py",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_kde_tray_resilience.py",
+    "tests/test_kde_menu_persistence.py",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs",
+    "src/bin/lay_ibus_engine/kde/mod.rs",
+    "src/bin/lay_ibus_engine/kde/gtk.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/gnome/manual_tab.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/pair_range.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/execution.rs",
+    "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-24-service-refresh-and-worker.json"
+  "decision": "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json"
 }

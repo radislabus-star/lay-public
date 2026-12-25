@@ -1180,7 +1180,9 @@ impl LayIbusEngine {
             backend,
             lay::desktop::LayoutBackend::Gnome | lay::desktop::LayoutBackend::Kde
         ) && self.uses_native_terminal_input();
-        let fragment_word_mode = (!origin.is_manual() || self.fragment_word_mode_return_needed())
+        let fragment_word_mode = (!origin.is_manual()
+            || self.fragment_word_mode_return_needed()
+            || self.gnome_gtk_fragment_return())
             && !native_desktop_terminal;
         let exact_legacy_document = emitter.is_legacy()
             && self.text_target_edit_route(plan.backspaces)
@@ -1483,7 +1485,7 @@ impl LayIbusEngine {
             &Self,
             &crate::protocol::PendingImeAutoUndo,
         ) -> Result<
-            Option<Box<crate::kde::correction_return::FirefoxReturn>>,
+            Option<Box<crate::kde::correction_return::DocumentReturn>>,
             &'static str,
         >,
     ) -> Result<Option<bool>, LocalExecutionFailure> {
@@ -1567,16 +1569,24 @@ impl LayIbusEngine {
             // Capture the existing field identity before the first write can
             // cause a Reset. This is not permission to execute the request.
             if !complete_manual_layout && !fragment_word_mode && self.stock_pair_client() {
-                pair_origin = self.checked_pair_return_origin(&pending, read_pair_origin)?;
-                if let Some(pin) = pending
+                let writer = self.client_context.writer_pair_view.as_ref();
+                pair_origin = self.checked_pair_return_origin(&pending, |engine, record| {
+                    if let Some(pin) = writer {
+                        return Ok(Some(pin.clone()));
+                    }
+                    read_pair_origin(engine, record)
+                })?;
+                if writer.is_some() {
+                    request.document_pair_range = pair_origin.clone();
+                } else if let Some(pin) = pending
                     .kde_repeat
                     .as_ref()
-                    .and_then(|r| r.firefox_origin_at_current_revision(self))
+                    .and_then(|r| r.document_origin_at_current_revision(self))
                     .filter(|pin| pin.range_only)
                 {
                     // The pin just matched a fresh observation above. Only
                     // this recorded inverse may consume its absolute range.
-                    request.firefox_pair_range = Some(Box::new(pin.clone()));
+                    request.document_pair_range = Some(Box::new(pin.clone()));
                     if let Some(origin) = pair_origin.as_mut() {
                         origin.range_only = true;
                     }

@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, nullcontext
 import hashlib
+from io import StringIO
 import os
 from pathlib import Path
 import subprocess
@@ -96,6 +97,155 @@ class XrdpInstallTests(unittest.TestCase):
             with self.assertRaises(refresh.IncompletePair):
                 refresh.run(install=False, existing_only=True)
         replace.assert_not_called()
+
+    def daemon_recovery(self):
+        self.input_state = "passive:no-focus"
+        self.owns_active_text = False
+        self.ime_bus_pid = 72
+
+        def ready(pid, *, idle, updater_focused=False):
+            return self.ime_bus_pid == pid and (not idle or (not self.owns_active_text and
+                    (self.input_state == "passive:no-focus" or
+                     (updater_focused and self.input_state == "passive:daemon-word-buffer"))))
+
+        def bus_reply(*args):
+            method = args[args.index("--method") + 1].rsplit(".", 1)[-1]
+            if not self.ime_bus_pid:
+                raise subprocess.CalledProcessError(1, args)
+            return {"GetNameOwner": "(':1.34',)", "GetConnectionUnixProcessID": f"(uint32 {self.ime_bus_pid},)",
+                    "InputState": f"('{self.input_state}',)",
+                    "OwnsActiveText": f"({str(self.owns_active_text).lower()},)"}[method]
+
+        self.mock("verify_session", return_value=(12, 21))
+        self.mock("ime_ready", side_effect=ready)
+        self.mock("output", side_effect=bus_reply)
+        started = self.mock("start")
+        self.mock("stop")
+        self.mock("select_engine")
+        self.mock("install_files")
+        self.mock("installer_focused", return_value=False)
+        self.mock("inspect_unit", side_effect=lambda unit, name:
+                  (72, True) if unit == self.ime else (81, True) if started.called else None)
+        return started
+
+    def daemon_process(self, display):
+        process = self.proc / "87"
+        process.mkdir()
+        (process / "exe").symlink_to(self.old)
+        (process / "cmdline").write_bytes(os.fsencode(self.old) + b"\0")
+        env = dict(self.env, DISPLAY=display)
+        (process / "environ").write_bytes(b"\0".join(os.fsencode(k + "=" + v) for k, v in env.items()))
+
+    def test_explicit_recovery_starts_only_the_absent_transient_daemon(self):
+        started = self.daemon_recovery()
+        self.daemon_process(":27.0")
+        install.recover_daemon(self.daemon, self.ime)
+        started.assert_called_once_with(self.daemon, install.DAEMON)
+        self.assertIn(72, [probe.args[0] for probe in install.ime_ready.call_args_list])
+        install.stop.assert_not_called()
+        install.select_engine.assert_not_called()
+        install.install_files.assert_not_called()
+        self.assertEqual(self.settings.read_text(), "private settings")
+
+    def test_explicit_recovery_refuses_a_competing_direct_daemon(self):
+        started = self.daemon_recovery()
+        self.daemon_process(self.env["DISPLAY"])
+        with self.assertRaises(RuntimeError):
+            install.recover_daemon(self.daemon, self.ime)
+        started.assert_not_called()
+        install.stop.assert_not_called()
+
+    def test_explicit_recovery_requires_current_ime_bytes_and_owner(self):
+        started = self.daemon_recovery()
+        for ime_file, bus_owner in ((False, True), (True, False)):
+            with self.subTest(ime_file=ime_file, bus_owner=bus_owner):
+                install.inspect_unit.side_effect = lambda unit, name: (72, ime_file) if unit == self.ime else None
+                self.ime_bus_pid = 72 if bus_owner else None
+                with self.assertRaises(RuntimeError):
+                    install.recover_daemon(self.daemon, self.ime)
+        started.assert_not_called()
+
+    def test_explicit_recovery_preserves_passive_buffer_without_owned_text(self):
+        started = self.daemon_recovery()
+        self.input_state = "passive:daemon-word-buffer"
+        install.recover_daemon(self.daemon, self.ime)
+        started.assert_called_once_with(self.daemon, install.DAEMON)
+        install.stop.assert_not_called()
+        install.select_engine.assert_not_called()
+
+    def test_explicit_recovery_refuses_owned_text_or_unrecognized_input_state(self):
+        started = self.daemon_recovery()
+        for state, owned in (("passive:daemon-word-buffer", True), ("other", False)):
+            with self.subTest(state=state, owned=owned):
+                self.input_state = state
+                self.owns_active_text = owned
+                with self.assertRaises(RuntimeError):
+                    install.recover_daemon(self.daemon, self.ime)
+        started.assert_not_called()
+
+    def test_explicit_recovery_refuses_an_ime_or_login_change_before_start(self):
+        started = self.daemon_recovery()
+        install.verify_session.side_effect = [(12, 21), (12, 22)]
+        with self.assertRaises(RuntimeError):
+            install.recover_daemon(self.daemon, self.ime)
+        started.assert_not_called()
+
+    def test_simultaneous_daemon_controls_do_not_enter_the_mutating_path(self):
+        os.environ["XDG_RUNTIME_DIR"] = str(self.home)
+        restart = self.mock("restart_daemon")
+        recover = self.mock("recover_daemon")
+        with install.locked_file(self.home / f".lay-control-{self.daemon}"):
+            for action in ("--restart-daemon", "--recover-daemon"):
+                with self.subTest(action=action), self.assertRaises(BlockingIOError):
+                    install.control_daemon(action, self.daemon)
+        restart.assert_not_called()
+        recover.assert_not_called()
+
+    def test_active_and_missing_daemon_controls_refuse_busy_installer(self):
+        os.environ["XDG_RUNTIME_DIR"] = str(self.home)
+        restart = self.mock("restart_daemon")
+        recover = self.mock("recover_daemon")
+        with install.locked_file(self.bin.parent / ".xrdp-install.lock"):
+            for action in ("--restart-daemon", "--recover-daemon"):
+                with self.subTest(action=action), self.assertRaises(BlockingIOError):
+                    install.control_daemon(action, self.daemon)
+        restart.assert_not_called()
+        recover.assert_not_called()
+
+    def test_daemon_control_holds_installer_lock_through_the_operation(self):
+        os.environ["XDG_RUNTIME_DIR"] = str(self.home)
+
+        def verify_lock(*args):
+            with self.assertRaises(BlockingIOError):
+                with install.locked_file(self.bin.parent / ".xrdp-install.lock"):
+                    self.fail("installer lock was released before the daemon operation")
+
+        restart = self.mock("restart_daemon", side_effect=verify_lock)
+        recover = self.mock("recover_daemon", side_effect=verify_lock)
+        for action in ("--restart-daemon", "--recover-daemon"):
+            with self.subTest(action=action):
+                install.control_daemon(action, self.daemon)
+        restart.assert_called_once()
+        recover.assert_called_once_with(self.daemon, self.ime)
+
+    def test_try_restart_requires_a_new_pid_with_current_bytes(self):
+        inspect = self.mock("inspect_unit")
+        manager = self.mock("manager", return_value="")
+        self.mock("start_limit", return_value=(10_000_000, 5))
+        for after in ((71, True), (81, False), None):
+            with self.subTest(after=after):
+                inspect.side_effect = [(71, True), after]
+                with self.assertRaises(RuntimeError):
+                    install.restart_daemon(self.daemon, StringIO())
+        self.assertEqual(manager.call_args_list, [call("try-restart", self.daemon)] * 3)
+
+    def test_try_restart_accepts_current_bytes_after_replacing_a_stale_daemon(self):
+        inspect = self.mock("inspect_unit", side_effect=[(71, False), (81, True)])
+        manager = self.mock("manager", return_value="")
+        self.mock("start_limit", return_value=(10_000_000, 5))
+        install.restart_daemon(self.daemon, StringIO())
+        self.assertEqual(inspect.call_args_list, [call(self.daemon, install.DAEMON)] * 2)
+        manager.assert_called_once_with("try-restart", self.daemon)
 
     def test_failed_activation_restores_files_links_language_and_previous_services(self):
         self.lifecycle()

@@ -9781,3 +9781,55 @@ GNOME Wayland, gnStandard on verifiedGN. Firefox passed 40/40 in an ordinary win
 The focused pair scenarios are separate from this standard. The gnB Firefox and Chrome trials verified 43 intermediate text, caret and layout states. The additional check of Chrome was a four-case adjacent control. Only GNOME Firefox calls the added read. No full Chrome or KDE browser rerun was implied. The Wayland verdict uses the native field reports. Keep the auxiliary XRDP diagnostic rejections (missing XRDP device) distinct from them. No claim about physical key delivery or the installed IME.
 
 Under the evidence root above, see seq/td283-gfirefoxmx?rel-gnStandard.fields, seq/td*-gfFinal.fields and xim-gnome-20261224-WrgIpVkc/{gnStandard-metrics.json,exact-pair-results.json,confirmed-G.json,changed-G.log,proof.sha256}. The aggregation and checks are saved in ../protocol/. The digest list covers 228 files. TD-295 is the tenth independent verified fix in the current unreleased batch.
+
+#### TD-294 · absolute Writer range, preflight
+
+25 December 2026. Working tree at 1650edd0 plus the scoped .179 changes, public baseline 1f3dda9f. Actual Writer 31/31 via GTK, 32/32 via UNO and AT-SPI. Rereading never restores the final blank. The corrected document and both neighbours are known. Relative erasure is prohibited. Test the existing absolute selector on the same paragraph after confirming the prior sealed result and before committing its recorded inverse. New evidence is the selection signal and exact AddSelection endpoints in td294-selnew-route178f. Original 3 refusals and spelling control in td294-wiring-route178c. Both in Mini tools-1219/seq. No new authority.
+
+#### TD-294 · Writer range on the .179 development build
+
+The private raw traces live on Mini in
+`~/projects/lay-development-runner/session-recovery-171-q03VFoUP/1724/refresh-td294-*-tray.log`.
+Pair evidence is in `tools-1219/seq/td294-*.fields` under that directory.
+writerA refused before the output guard. writerB restored the exact long
+and short pairs but lost the staged repeat on a callback missing the last
+blank. writerD retained a single inert elided callback, requiring a full
+confirmed paragraph before another inverse. Cold activation still returned
+zero focused objects. On route179l the extra test-side tree walk produced
+a partial operation and a deadline after selection. Do not retry a partial
+write. An early metadata-only query before the first edit succeeded on
+route179n and route179o. writerE used the existing metadata reader on
+the actual Writer focus. The original actor and its reversed-order control
+both passed. See the [proof and limits](ime-display-plan-179-183.md#writer-td-294).
+The controller, verifier and executor retain authority. GNOME, Calc,
+other editors and the user's desktop are outside this result.
+
+#### TD-294, TD-318, TD-319, TD-321, TD-322, TD-323 · ExactI
+
+Independent review rejected the interim GTK IBus-only edit and both
+Writer repeat gaps. The physical controller and edit verifier are unchanged.
+Only a fresh independently authenticated native field can use the existing
+absolute range. Bare IBus tail authority still delegates. A projected
+Writer paragraph cannot become a relative deletion point. The blank must
+exist in the actual paragraph. No retry after an attempted selection.
+The before/after socket test reproduces backpressure with two notifications
+ahead of one reply on the same connection. 80 ms did not rescue a blocked
+reply. The selected-range acknowledgement budget remains 40 ms.
+The second gesture in the instrumented client reached GetNSelections
+7.5 ms after AddSelection. No timer, polling task or detached listener.
+See [range and rejection controls](ime-display-plan-179-183.md#writer-exact)
+and [bus evidence](ime-display-plan-179-183.md#signal-burst) with individual
+test environments and evidence paths. The working installation has not
+been replaced. This scope is limited to the recorded client cases.
+
+### 2026-12-25 · TD-324 и TD-325 — граница ручного подтверждения
+
+После перепланирования по двум независимым проверкам 179i два
+отрицательных теста сначала обнаружили прежний допуск. GTK требует
+нового точного диапазона того же поля для повтора. В Writer нельзя
+доверять совпавшему тексту следующего жеста при незавершённой ручной
+смене раскладки. На изменённых исходниках 16/16, реальный GTK GNOME
+9/9 и Writer Plasma 14/14. Изоляция, ограничения, источники и
+отдельные журналы приведены в [разборе](ime-display-plan-179-183.md#повтор-после-потери-подтверждения-поля).
+Права ввода не расширены. Проверка на физической клавиатуре и
+публикация в этот эксперимент не входили.

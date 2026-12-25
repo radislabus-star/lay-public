@@ -1041,6 +1041,11 @@ impl LayImeBridge {
         if accept_editable_selection && !engine.observe_kde_manual_line(xim_spelling).await {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
+        if accept_editable_selection
+            && engine.manual_toggle_authority() == ManualToggleAuthority::ImeCommittedTail
+        {
+            Box::pin(engine.pin_gtk_word_range()).await;
+        }
         let target_authority = WindowInteraction::admit_manual_toggle(&engine);
         if matches!(
             target_authority,
@@ -1170,7 +1175,7 @@ impl LayIbusEngine {
     pub(crate) fn text_target_for_replacement(
         &self,
         backspaces: u32,
-        pair_range: Option<&crate::kde::correction_return::FirefoxReturn>,
+        pair_range: Option<&crate::kde::correction_return::DocumentReturn>,
     ) -> TextTargetDecision {
         TextTargetDecision::from_facts(TextTargetCapabilityFacts {
             backspaces,
@@ -1183,7 +1188,9 @@ impl LayIbusEngine {
                 && self.client_context.native_document_binding.is_none(),
             // A stale request must fail in the range executor. It cannot
             // fall through to a relative deletion at an unknown caret.
-            native_range_supported: pair_range.is_some() || self.native_document_is_current(),
+            native_range_supported: pair_range.is_some()
+                || self.client_context.gtk_word_range.is_some()
+                || self.native_document_is_current(),
             terminal_erase_supported: (self.has_proven_terminal_input()
                 && self.client_context.cursor_cell_width > 0)
                 // Pin the chosen executor even on expiry. A stale receipt
@@ -1207,6 +1214,9 @@ impl WindowInteraction {
         if engine.content_is_sensitive() {
             return TextTargetAuthority::Reject(WindowRejectReason::SensitiveContent);
         }
+        if engine.client_context.gtk_word_range.is_some() && !engine.gtk_word_range_current() {
+            return TextTargetAuthority::Reject(WindowRejectReason::MissingProvenDeleteCapability);
+        }
         if engine.has_manual_terminal_line() && !engine.manual_terminal_line_is_current() {
             return TextTargetAuthority::Reject(WindowRejectReason::MissingProvenDeleteCapability);
         }
@@ -1221,6 +1231,9 @@ impl WindowInteraction {
                 if engine.terminal_committed_tail_executor_available() =>
             {
                 TextTargetAuthority::LocalTerminalErase
+            }
+            ManualToggleAuthority::ImeCommittedTail if engine.gtk_word_range_current() => {
+                TextTargetAuthority::LocalNativeRangeCommit
             }
             ManualToggleAuthority::ImeCommittedTail => TextTargetAuthority::DelegateExactImeTail,
             ManualToggleAuthority::DaemonWordBuffer => TextTargetAuthority::DelegateDaemonBuffer,

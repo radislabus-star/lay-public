@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3741,
+    "correctness": 3757,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3312
+    "target": 3328
   },
   "package_fixtures": [
     {
@@ -20871,6 +20871,34 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td309_stock_gtk3_gnome_commits_each_literal_letter",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td309_stock_gtk3_keeps_other_legacy_preedit_policies",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td310_stock_gtk3_kde_commits_each_literal_letter",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td310_stock_gtk3_preserves_native_terminal_keys",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "td125_terminal_edit_tests::td125_completion_executes_authorized_append_without_erasing_prefix",
       "target": "bin:lay-ibus-engine"
     },
@@ -25260,6 +25288,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::native_selection_burst_cannot_block_or_substitute_the_first_reply",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::writer_separator_requires_a_focused_document_paragraph_across_the_read",
       "target": "bin:lay-ibus-engine"
     },
@@ -25331,6 +25366,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::firefox_hint_geometry::tests::typed_prefix_covers_committed_and_owned_text_without_changing_case",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_gtk_spelling_repeat_needs_a_fresh_range_in_the_same_entry",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_gtk_spelling_request_still_needs_the_current_observed_document",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -26044,6 +26093,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_does_not_authorize_an_ordinary_relative_word_edit",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_full_echo_reacquires_only_the_same_paragraph",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::writer::tests::writer_separator_needs_the_entire_same_line_and_two_unselected_ends",
       "target": "bin:lay-ibus-engine"
     },
@@ -26052,6 +26115,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::writer::tests::writer_separator_pending_input_keeps_the_old_snapshot_and_revision",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_range_requires_a_live_exact_dispatch_and_expires_on_exit",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::writer::tests::writer_separator_second_gesture_cannot_settle_an_unbound_manual_result",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -26199,6 +26276,34 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::tests::current_terminal_receipt_ignores_advertised_surrounding_but_keeps_exact_contract",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::departed_inline_offer_cannot_cancel_a_newer_offer_on_the_same_path",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::departed_inline_offer_is_withdrawn_before_a_new_cursor",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::departed_inline_offer_keeps_another_engine_visible",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::departed_inline_offer_survives_same_receipt_but_not_a_new_field",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -26353,6 +26458,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::tests::window_interaction_terminal_execution_stays_client_unverified",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::xrdp_gtk_manual_receipt_requires_a_complete_owned_range_and_bridge",
       "target": "bin:lay-ibus-engine"
     },
     {

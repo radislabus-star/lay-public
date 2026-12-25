@@ -7,13 +7,16 @@ import tempfile
 import unittest
 
 
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
 class LayoutStatus(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.cmd = self.root / "lay-runtime-control.sh"
-        shutil.copyfile(Path(__file__).resolve().parents[1] / "scripts" / self.cmd.name, self.cmd)
+        shutil.copyfile(SCRIPTS / self.cmd.name, self.cmd)
         for name, body in {
             "systemctl": '[[ $2 == is-active ]] && echo active',
             "pgrep": 'echo 86',
@@ -32,6 +35,70 @@ class LayoutStatus(unittest.TestCase):
         path = self.root / name
         path.write_text('#!/bin/bash\necho "$0 $*" >> "$HOME/calls"\n' + body + '\n')
         path.chmod(0o700)
+
+    def xrdp_env(self):
+        env = dict(os.environ, HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
+                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="KDE",
+                   XDG_SESSION_TYPE="x11", DISPLAY=":10.0", WAYLAND_DISPLAY="",
+                   XDG_SESSION_ID="c1", XRDP_SESSION="",
+                   DBUS_SESSION_BUS_ADDRESS="unix:path=/private-fixture-bus")
+        units = self.root / "systemd/transient"
+        units.mkdir(parents=True)
+        (units / "lay-xrdp-c1-layout.service").touch()
+        return env
+
+    def copy_xrdp_helpers(self, env):
+        compat = self.root / "compat"
+        compat.mkdir()
+        for helper in ("lay_session.py", "compat/lay_xrdp_install.py",
+                       "compat/lay_xrdp_refresh.py", "compat/lay_xrdp_xkb.py"):
+            shutil.copyfile(SCRIPTS / helper, self.root / helper)
+        helper = compat / "lay_xrdp_install.py"
+        copied = helper.with_name("xrdp_install_fixture.py")
+        helper.rename(copied)
+        helper.write_text("import runpy\nfrom pathlib import Path\nimport lay_xrdp_refresh\n"
+                          "fixture = Path(__file__).resolve().parents[1]\n"
+                          "lay_xrdp_refresh.PROC = fixture / 'proc'\n"
+                          "runpy.run_path(str(Path(__file__).with_name('xrdp_install_fixture.py')), "
+                          "run_name='__main__')\n")
+        target = self.root / ".local/bin/lay-daemon"
+        target.parent.mkdir(parents=True)
+        target.touch()
+        (self.root / ".local/lib/lay").mkdir(parents=True)
+        environment = b"\0".join(os.fsencode(k + "=" + v) for k, v in env.items())
+        for pid in (87, 88, 89):
+            process = self.root / "proc" / str(pid)
+            process.mkdir(parents=True)
+            (process / "exe").symlink_to(target)
+            (process / "environ").write_bytes(environment)
+            (process / "cgroup").write_text("0::/fixture/lay-xrdp-c1-daemon.service\n")
+
+    def xrdp_manager(self):
+        self.stub("systemctl", """case "$2" in
+            show-environment) exit 0 ;;
+            is-active)
+                if [[ -f $HOME/lost ]]; then exit 4; fi
+                if [[ -f $HOME/stopped ]]; then exit 3; fi
+                if [[ $3 != --quiet ]]; then echo active; fi ;;
+            show)
+                load=loaded
+                if [[ -f $HOME/lost ]]; then load=not-found; fi
+                if [[ $* == *--value* ]]; then echo "$load"; exit 0; fi
+                count=$(cat "$HOME/restarts" 2>/dev/null || echo 0)
+                printf '%s\\n' Id=lay-xrdp-c1-daemon.service Transient=yes LoadState="$load" \\
+                    ActiveState=active SubState=running MainPID="$((87+count))" \\
+                    StartLimitIntervalUSec=10s StartLimitBurst=5 InactiveExitTimestampMonotonic=1 ;;
+            try-restart)
+                count=$(cat "$HOME/restarts" 2>/dev/null || echo 0)
+                echo "$((count+1))" > "$HOME/restarts"
+                if (( count >= 4 )); then touch "$HOME/lost"; exit 1; fi ;;
+            *) exit 88 ;;
+        esac""")
+        self.stub("busctl", "printf '%s\\n' 't 10000000' 'u 5'")
+
+    def control(self, action, env, *args):
+        return subprocess.run(["bash", self.cmd, action, *args], env=env, text=True,
+                              capture_output=True, timeout=5)
 
     def report(self, desktop="KDE"):
         env = dict(os.environ, HOME=str(self.root), PATH=str(self.root)+os.pathsep+os.environ["PATH"],
@@ -76,18 +143,13 @@ class LayoutStatus(unittest.TestCase):
                     self.assertNotIn("lay-xrdp-", logs[0])
 
     def test_xrdp_never_controls_the_other_login(self):
-        env = dict(os.environ, HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
-                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="KDE",
-                   XDG_SESSION_TYPE="x11", DISPLAY=":10.0", WAYLAND_DISPLAY="",
-                   XDG_SESSION_ID="c1", XRDP_SESSION="")
+        env = self.xrdp_env()
         units = self.root / "systemd/transient"
-        units.mkdir(parents=True)
-        (units / "lay-xrdp-c1-layout.service").touch()
-        self.stub("systemctl", "exit 0")
+        self.copy_xrdp_helpers(env)
+        self.xrdp_manager()
 
         def control(action, **overrides):
-            return subprocess.run(["bash", self.cmd, action], env=dict(env, **overrides),
-                                  text=True, capture_output=True, timeout=5).returncode
+            return self.control(action, dict(env, **overrides)).returncode
 
         self.assertEqual(control("daemon-is-active"), 0)
         self.assertIn("is-active --quiet lay-xrdp-c1-daemon.service",
@@ -102,6 +164,96 @@ class LayoutStatus(unittest.TestCase):
         self.assertNotIn(" lay-daemon.service", calls)
         self.assertEqual(calls.count("try-restart lay-xrdp-c1-daemon.service"), 2)
         self.assertNotIn("ibus ", calls)
+
+    def test_xrdp_burst_keeps_the_transient_unit_running(self):
+        env = self.xrdp_env()
+        self.copy_xrdp_helpers(env)
+        self.xrdp_manager()
+        for action in ("daemon-restart", "restart"):
+            result = self.control(action, env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        for _ in range(5):
+            result = self.control("daemon-restart", env)
+            self.assertEqual(result.returncode, 75, result.stderr)
+        self.assertEqual(self.control("daemon-is-active", env).returncode, 0)
+        self.assertEqual((self.root / "restarts").read_text().strip(), "2")
+
+    def test_active_only_restarts_a_running_xrdp_daemon(self):
+        env = self.xrdp_env()
+        self.copy_xrdp_helpers(env)
+        self.xrdp_manager()
+        result = self.control("daemon-restart", env, "--active-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "restarts").read_text().strip(), "1")
+
+    def test_xrdp_does_not_restart_the_login_inherited_from_another_display(self):
+        env = self.xrdp_env()
+        self.copy_xrdp_helpers(env)
+        self.xrdp_manager()
+        result = self.control("daemon-restart", dict(env, DISPLAY=":11.0"))
+        self.assertEqual(result.returncode, 75, result.stderr)
+        self.assertFalse((self.root / "restarts").exists())
+
+    def test_xrdp_missing_status_is_proven_by_the_manager(self):
+        env = self.xrdp_env()
+        self.xrdp_manager()
+        (self.root / "lost").touch()
+        missing = self.control("daemon-is-active", env)
+        self.assertEqual((missing.returncode, missing.stdout), (4, "xrdp-missing\n"))
+        self.stub("systemctl", "exit 4")
+        unavailable = self.control("daemon-is-active", env)
+        self.assertNotIn(unavailable.returncode, (0, 3, 4))
+        self.assertEqual(unavailable.stdout, "")
+
+    def test_only_explicit_daemon_restart_requests_missing_unit_recovery(self):
+        env = self.xrdp_env()
+        self.xrdp_manager()
+        (self.root / "lost").touch()
+        (self.root / "compat").mkdir()
+        (self.root / "compat/lay_xrdp_install.py").write_text(
+            "import sys\nfrom pathlib import Path\n"
+            "print(' '.join(sys.argv[1:]), file=(Path.home() / 'recover').open('a'))\n")
+        formerly_active = self.control("daemon-restart", env, "--active-only")
+        self.assertEqual(formerly_active.returncode, 75, formerly_active.stderr)
+        self.assertFalse((self.root / "recover").exists())
+        generic = self.control("restart", env)
+        self.assertNotEqual(generic.returncode, 0)
+        self.assertFalse((self.root / "recover").exists())
+        explicit = self.control("daemon-restart", env)
+        self.assertEqual(explicit.returncode, 0, explicit.stderr)
+        missing_only = self.control("daemon-restart", env, "--missing-only")
+        self.assertEqual(missing_only.returncode, 0, missing_only.stderr)
+        self.assertEqual((self.root / "recover").read_text().splitlines(),
+                         ["--recover-daemon lay-xrdp-c1-daemon.service"] * 2)
+
+    def test_temporary_daemon_flags_refuse_standard_after_xrdp_markers_disappear(self):
+        env = self.xrdp_env()
+        (self.root / "systemd/transient/lay-xrdp-c1-layout.service").unlink()
+        self.xrdp_manager()
+        for state in ("running", "stopped"):
+            if state == "stopped":
+                (self.root / "stopped").touch()
+            for mode in ("--active-only", "--missing-only"):
+                with self.subTest(state=state, mode=mode):
+                    (self.root / "calls").write_text("")
+                    result = self.control("daemon-restart", env, mode)
+                    self.assertEqual(result.returncode, 75, result.stderr)
+                    self.assertNotIn(" lay-daemon.service", (self.root / "calls").read_text())
+        self.assertFalse((self.root / "restarts").exists())
+
+    def test_missing_only_does_not_restart_a_daemon_that_came_back(self):
+        env = self.xrdp_env()
+        self.copy_xrdp_helpers(env)
+        self.xrdp_manager()
+        self.assertEqual(self.control("daemon-restart", env, "--missing-only").returncode, 75)
+        self.assertEqual(self.control("daemon-restart", dict(env, XDG_SESSION_ID="c2"),
+                                      "--missing-only").returncode, 75)
+        (self.root / "stopped").touch()
+        self.assertEqual(self.control("daemon-restart", env).returncode, 3)
+        self.assertEqual(self.control("restart", env).returncode, 3)
+        self.assertNotIn("try-restart", (self.root / "calls").read_text())
+        self.assertNotIn(" lay-daemon.service", (self.root / "calls").read_text())
+        self.assertFalse((self.root / "restarts").exists())
 
     def test_plasma_reports_its_own_layout_even_when_gnome_is_running(self):
         self.assertIn("kde_layout=lay-ime-us", self.report())

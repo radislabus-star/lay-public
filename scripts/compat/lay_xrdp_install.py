@@ -1,6 +1,6 @@
-"""Install the Lay binaries in one verified XRDP login, with rollback."""
+"""Install or control Lay in one verified XRDP login, with rollback."""
 
-from contextlib import ExitStack, nullcontext
+from contextlib import contextmanager, ExitStack, nullcontext
 import filecmp
 import fcntl
 import os
@@ -12,11 +12,12 @@ import socket
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
 from lay_xrdp_refresh import (PROC, ime_ready, inspect_unit, manager, process_environment,
-                              same_desktop, same_profile, UnitStarting)
+                              same_desktop, same_profile, session_units, UnitStarting)
 from lay_xrdp_xkb import replay_repeat
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -123,7 +124,7 @@ def direct_process(pid, name, ibus_pid):
     raise RuntimeError(f"другой профиль или сеанс {name}")
 
 
-def snapshot(units, ibus_pid):
+def snapshot(units, ibus_pid, *, require_idle=True):
     """Map each component to (pid, transient unit) or None, rejecting duplicates."""
     result = {}
     for unit, name in units.items():
@@ -147,9 +148,12 @@ def snapshot(units, ibus_pid):
         else:
             direct_process(pid, name, ibus_pid)
             result[name] = (pid, None)
-    if result[ENGINE] and not ime_ready(result[ENGINE][0], idle=True, updater_focused=installer_focused()):
-        raise RuntimeError("IME занят вводом или не подтверждён его владелец. "
-                           "Завершите ввод и повторите обновление в активном окне терминала.")
+    if result[ENGINE] and not ime_ready(result[ENGINE][0], idle=require_idle,
+                                       updater_focused=require_idle and installer_focused()):
+        if require_idle:
+            raise RuntimeError("IME занят вводом или не подтверждён его владелец. "
+                               "Завершите ввод и повторите обновление в активном окне терминала.")
+        raise RuntimeError("не подтверждён владелец IME в сеансе XRDP")
     return result
 
 
@@ -330,20 +334,168 @@ def activate(units, files, *, model_change=None):
         restart.pop_all()
 
 
+@contextmanager
+def locked_file(path):
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "r+", encoding="ascii") as lock:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise RuntimeError("не удалось подтвердить файл блокировки Lay в XRDP")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield lock
+
+
+def passive_recovery_ime(pid):
+    dbus = "org.freedesktop.DBus"
+    ime = "io.github.radislabus_star.LayIme"
+    ime_path = "/io/github/radislabus_star/LayIme"
+
+    def request(dest, path, method, *args):
+        return output("gdbus", "call", "--session", "--timeout", "1", "--dest", dest,
+                      "--object-path", path, "--method", method, *args)
+
+    def registry(method, name):
+        return request(dbus, "/org/freedesktop/DBus", f"{dbus}.{method}", name)
+
+    # Pin the unique bus owner while reading its text state. A passive daemon
+    # buffer without owned text can stay in place while the daemon is absent.
+    try:
+        owner_reply = registry("GetNameOwner", ime)
+        owner = re.fullmatch(r"\('(:[a-zA-Z0-9_.-]+)',\)", owner_reply)
+        if not owner or registry("GetConnectionUnixProcessID", owner[1]) != f"(uint32 {pid},)":
+            return False
+        return (request(owner[1], ime_path, f"{ime}.InputState") in
+                ("('passive:no-focus',)", "('passive:daemon-word-buffer',)")
+                and request(owner[1], ime_path, f"{ime}.OwnsActiveText") == "(false,)"
+                and registry("GetNameOwner", ime) == owner_reply)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def recover_daemon(daemon, ime):
+    units = {daemon: DAEMON, ime: ENGINE}
+    if units != session_units():
+        raise RuntimeError("служба Lay относится к другому сеансу")
+    os.environ.pop("IBUS_ADDRESS", None)
+    desktop = verify_session()
+    ibus_pid = desktop[1]
+    installed_ime = inspect_unit(ime, ENGINE)
+    if not installed_ime or not installed_ime[1]:
+        raise RuntimeError("не подтверждён установленный IME в сеансе XRDP")
+    expected = {DAEMON: None, ENGINE: (installed_ime[0], ime)}
+    if snapshot(units, ibus_pid, require_idle=False) != expected:
+        raise RuntimeError("отсутствие демона XRDP не подтверждено")
+    if (verify_session() != desktop or snapshot(units, ibus_pid, require_idle=False) != expected
+            or inspect_unit(ime, ENGINE) != installed_ime):
+        raise RuntimeError("сеанс XRDP или владелец IME изменился перед запуском")
+    if not passive_recovery_ime(installed_ime[0]):
+        raise RuntimeError("не подтверждён пассивный IME без принадлежащего ему текста")
+
+    start(daemon, DAEMON)
+    installed_daemon = inspect_unit(daemon, DAEMON)
+    if not installed_daemon or not installed_daemon[1]:
+        raise RuntimeError("не подтверждён запуск демона XRDP из установленного файла")
+    expected[DAEMON] = (installed_daemon[0], daemon)
+
+    def undo_created_daemon():
+        if verify_session() == desktop and inspect_unit(daemon, DAEMON) == installed_daemon:
+            stop(DAEMON, expected[DAEMON], ibus_pid)
+
+    with ExitStack() as rollback:
+        rollback.callback(undo_created_daemon)
+        if (verify_session() != desktop or snapshot(units, ibus_pid, require_idle=False) != expected
+                or inspect_unit(ime, ENGINE) != installed_ime):
+            raise RuntimeError("сеанс XRDP или владелец IME изменился при запуске демона")
+        rollback.pop_all()
+
+
+def start_limit(unit):
+    # Read the typed systemd values, independent of systemctl's time formatting.
+    escaped = re.sub(r"[^a-zA-Z0-9]", lambda match: f"_{ord(match[0]):02x}", unit)
+    bus = f"unix:path=/run/user/{os.getuid()}/bus"
+    limits = subprocess.check_output(
+        ["busctl", "--user", "--timeout=2s", "get-property", "org.freedesktop.systemd1",
+         f"/org/freedesktop/systemd1/unit/{escaped}", "org.freedesktop.systemd1.Unit",
+         "StartLimitIntervalUSec", "StartLimitBurst"],
+        env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=bus), timeout=3, text=True)
+    match = re.fullmatch(r"t ([0-9]+)\nu ([0-9]+)\n?", limits)
+    if not match:
+        raise RuntimeError("не удалось подтвердить предел запуска службы XRDP")
+    return int(match[1]), int(match[2])
+
+
+def restart_daemon(unit, record):
+    before = inspect_unit(unit, DAEMON)
+    if not before:
+        raise RuntimeError("не подтверждена активная временная служба демона XRDP")
+
+    interval, burst = start_limit(unit)
+    window = max(10_000_000, interval)
+    now = time.monotonic_ns() // 1000
+    previous = record.read(65)
+    if previous and not re.fullmatch(r"(?:[0-9]{1,20}\n){1,2}", previous):
+        raise RuntimeError("не подтверждена запись о перезапусках демона XRDP")
+    attempts = [int(value) for value in previous.splitlines()]
+    if any(timestamp > now for timestamp in attempts):
+        raise RuntimeError("не подтверждено время предыдущего перезапуска демона XRDP")
+    attempts = [timestamp for timestamp in attempts if now - timestamp <= window]
+
+    # Leave room for the original login start. Reserve the attempt before
+    # issuing the request so interruption or a systemctl error still counts.
+    if interval and burst:
+        allowed = min(2, max(1, burst - 1))
+    else:
+        allowed = 2
+    too_soon = len(attempts) >= allowed
+    if burst == 1 and interval:
+        started = int(manager("show", unit, "--property=InactiveExitTimestampMonotonic", "--value"))
+        too_soon = too_soon or started <= 0 or now - started <= interval
+    if too_soon:
+        raise RuntimeError("Перезапуски демона XRDP запрошены слишком часто. Повторите позже.")
+    record.seek(0)
+    record.writelines(f"{timestamp}\n" for timestamp in (*attempts, now))
+    record.truncate()
+    record.flush()
+    manager("try-restart", unit)
+    after = inspect_unit(unit, DAEMON)
+    if not after or after[0] == before[0] or not after[1]:
+        raise RuntimeError("не подтверждён новый процесс демона XRDP из установленного файла")
+
+
+def control_daemon(action, unit):
+    daemon, ime = session_units()
+    if unit != daemon:
+        raise RuntimeError("служба Lay относится к другому сеансу")
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    info = runtime.stat(follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RuntimeError("не подтверждён каталог сеанса XRDP")
+    install_lock = Path.home() / ".local/lib/lay/.xrdp-install.lock"
+    with locked_file(runtime / f".lay-control-{daemon}") as record, locked_file(install_lock):
+        if action == "--recover-daemon":
+            recover_daemon(daemon, ime)
+        else:
+            restart_daemon(daemon, record)
+
+
 def replace_session(units, *, install, model_change=None):
     os.environ.pop("IBUS_ADDRESS", None)
     root = Path.home() / ".local/lib/lay"
     root.mkdir(parents=True, exist_ok=True)
-    lock_path = root / ".xrdp-install.lock"
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    with os.fdopen(fd, "r+b") as lock:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
-            raise RuntimeError("не удалось подтвердить файл блокировки установки XRDP")
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with locked_file(root / ".xrdp-install.lock"):
         staging = tempfile.TemporaryDirectory(prefix=".install-", dir=root) if install else nullcontext()
         with staging as directory:
             files = prepare(Path(directory)) if install else []
             activate(units, files, model_change=model_change)
     print("✓ демон и IME Lay запущены из установленных файлов в текущем сеансе XRDP")
     return True
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("--restart-daemon", "--recover-daemon"):
+        sys.exit("usage: lay_xrdp_install.py {--restart-daemon|--recover-daemon} unit")
+    try:
+        control_daemon(sys.argv[1], sys.argv[2])
+    except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"Операция с демоном XRDP отложена. {error}", file=sys.stderr)
+        sys.exit(75)

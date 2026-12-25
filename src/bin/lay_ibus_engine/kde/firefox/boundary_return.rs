@@ -46,6 +46,7 @@ pub(crate) struct PairReceipt {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Dispatched,
+    WriterAwaitingParagraph,
     Reset,
     Cleared,
     SelectionStart,
@@ -417,10 +418,24 @@ impl LayIbusEngine {
             origin.token = token;
             // A result confirmed from accessibility without the Reset
             // callback must still force the absolute selection executor.
-            if proof.phase != Phase::Dispatched {
+            if proof.phase != Phase::Dispatched && origin.client != super::ReturnClient::Writer {
                 origin.range_only = false;
             }
             record.kde_pair = None;
+            return true;
+        }
+        if origin.client == super::ReturnClient::Writer {
+            // The one elided echo is inert. Keep the staged dispatch bound
+            // until the very next observation of the same full paragraph.
+            if !matches!(proof.phase, Phase::Dispatched | Phase::Reset)
+                || !origin.range_only
+                || !expected.is_some_and(|full| self.writer_pair_echo_matches(snapshot, full))
+            {
+                return false;
+            }
+            proof.phase = Phase::WriterAwaitingParagraph;
+            receipt.revision = self.client_context.surrounding_observation_revision;
+            origin.token = token;
             return true;
         }
         if origin.range_only {
@@ -437,7 +452,9 @@ impl LayIbusEngine {
         }
         // A pinned editor may publish the exact deletion before the
         // insertion without a Firefox Reset. Never accept a second gap.
-        if (proof.phase == Phase::Reset || (proof.phase == Phase::Dispatched && origin.editor))
+        if (proof.phase == Phase::Reset
+            || (proof.phase == Phase::Dispatched
+                && origin.client == crate::kde::correction_return::ReturnClient::Editor))
             && record
                 .visible_tail
                 .strip_suffix(&record.replacement)
@@ -490,7 +507,7 @@ impl LayIbusEngine {
             && record
                 .kde_repeat
                 .as_ref()
-                .is_some_and(|receipt| receipt.firefox_origin_at_current_revision(self).is_some())
+                .is_some_and(|receipt| receipt.document_origin_at_current_revision(self).is_some())
     }
 
     fn observed_pair_tail(&self, record: &PendingImeAutoUndo) -> bool {
@@ -503,7 +520,7 @@ impl LayIbusEngine {
     // The ordinary inverse always uses plan_recorded_boundary_inverse.
     // Only an observed manual return may also consume the sealed forward
     // action, with the original pending Space now physically present.
-    pub(crate) fn firefox_pair_repeat_action(
+    pub(crate) fn document_pair_repeat_action(
         &self,
         record: &PendingImeAutoUndo,
     ) -> Option<lay::text_edit::EditAction> {

@@ -514,6 +514,30 @@ impl LayIbusEngine {
         Some(result)
     }
 
+    /// A cursor update belongs to the new field. Only withdraw the frame
+    /// seen before the focus callback, never a later offer on the same path.
+    pub(crate) fn departing_inline_offer(&self) -> Option<u64> {
+        let state = self.shared.lock().expect("lay ime state poisoned");
+        let view = state.hint_view.as_ref()?;
+        (view.frame.owner == self.path && !view.frame.text.is_empty()).then_some(view.revision)
+    }
+
+    pub(crate) async fn withdraw_departed_inline_offer(
+        &self,
+        departing: Option<u64>,
+    ) -> fdo::Result<()> {
+        if let Some(revision) = departing {
+            // The empty publication cancels the existing popup and XIM
+            // observers without reading, committing or restoring any text.
+            if let Some(result) =
+                Box::pin(self.publish_inline_frame(String::new(), false, Some(revision))).await
+            {
+                result?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn refresh_inline_hint_geometry(&mut self) -> fdo::Result<()> {
         let current = {
             let state = self.shared.lock().expect("lay ime state poisoned");

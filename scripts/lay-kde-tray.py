@@ -18,7 +18,7 @@ import tempfile
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 
 CONFIG_PATH = Path(os.environ.get("LAY_CONFIG_PATH", Path.home() / ".config" / "lay" / "config.json"))
@@ -397,15 +397,23 @@ def lay_version() -> str:
     return "lay (IME недоступен)"
 
 
-def daemon_active() -> bool | None:
+DaemonStatus = bool | None | Literal["xrdp-missing"]
+
+
+def daemon_active() -> DaemonStatus:
     try:
         result = run_cmd([str(Path.home() / ".local/bin/lay-runtime-control"), "daemon-is-active"])
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
         return None
+    # Exit code 4 alone can also come from an older controller.
+    if result.returncode == 4 and result.stdout.strip() == "xrdp-missing":
+        return "xrdp-missing"
     return {0: True, 3: False}.get(result.returncode)
 
 
-def daemon_label(active: bool | None) -> str:
+def daemon_label(active: DaemonStatus) -> str:
+    if active == "xrdp-missing":
+        return "нет демона XRDP"
     if active is None:
         return "состояние недоступно"
     return "работают" if active else "остановлены"
@@ -1164,6 +1172,9 @@ def main() -> int:
             # must survive tray destruction, including with kitty and xterm.
             self.update_process: subprocess.Popen[bytes] | None = None
             self.input_access_process: subprocess.Popen[bytes] | None = None
+            self.recovery_process: subprocess.Popen[bytes] | None = None
+            self.missing_daemon = False
+            self.temporary = False
             self.config_reload_pending = False
             self.menu_style = TrayMenuStyle(self.app)
             self.menu = QMenu()
@@ -1199,7 +1210,9 @@ def main() -> int:
             self.menu.addAction(title)
             self.menu.addSeparator()
 
-            self.temporary = temporary_session()
+            # A tray cannot leave its own login. Losing a transient unit
+            # must never turn this menu into controls for another desktop.
+            self.temporary = self.temporary or temporary_session()
             if self.temporary:
                 note = QAction(icon("display"), "XRDP · ввод и запуск задаёт сеанс", self.menu)
                 note.setEnabled(False)
@@ -1331,6 +1344,14 @@ def main() -> int:
             ):
                 return
             self.config_reload_pending = False
+            if self.temporary:
+                if self.recovery_process is not None:
+                    # Changes made while the command was in flight must be
+                    # applied once when it completes and the menu has closed.
+                    self.config_reload_pending = True
+                    return
+                self._restart_xrdp_daemon("--active-only")
+                return
             if not runtime_control("restart"):
                 QMessageBox.warning(None, "Lay", "Настройки сохранены, но применить их к работающему Lay не удалось.")
             self._refresh_status()
@@ -1353,7 +1374,25 @@ def main() -> int:
             else:
                 QMessageBox.warning(None, "Lay", "Не удалось запустить полный перезапуск Lay.")
 
+        def _restart_xrdp_daemon(self, mode: str) -> None:
+            # The controller validates the actual login again, even if the
+            # service appeared after the menu was displayed. Keep Qt live.
+            try:
+                self.recovery_process = subprocess.Popen(
+                    [str(Path.home() / ".local/bin/lay-runtime-control"),
+                     "daemon-restart", mode],
+                    start_new_session=True,
+                )
+            except OSError as error:
+                QMessageBox.warning(None, "Lay", f"Не удалось запустить команду демона. {error}")
+            self._refresh_status()
+
         def _control_daemon(self, operation: str) -> None:
+            if self.recovery_process is not None:
+                return
+            if operation == "restart" and self.temporary:
+                self._restart_xrdp_daemon("--missing-only" if self.missing_daemon else "--active-only")
+                return
             detail = "Контроллер вернул ошибку."
             try:
                 succeeded = runtime_control(f"daemon-{operation}")
@@ -1469,16 +1508,36 @@ def main() -> int:
                     self.update_process = None
                     if code:
                         QMessageBox.warning(None, "Обновление Lay", "Не удалось выполнить обновление или открыть терминал. Запусти lay-update в терминале.")
-            active = daemon_active()
+            if self.recovery_process is not None:
+                code = self.recovery_process.poll()
+                if code is not None:
+                    self.recovery_process = None
+                    if code:
+                        QMessageBox.warning(None, "Lay", "Не удалось запустить демон в этом сеансе XRDP. "
+                                            "Откройте «Диагностика» и проверьте журнал служб.")
+                    if self.config_reload_pending:
+                        self._flush_menu_config()
+            observation = daemon_active()
+            self.missing_daemon = self.temporary and observation == "xrdp-missing"
+            active = observation if isinstance(observation, bool) else None
             self.enabled_action.setChecked(active is True)
             self.enabled_action.setEnabled(active is not None and not self.temporary)
-            self.tray.setIcon(panel_icon(active, dark_palette(self.app)))
-            label = f"Службы: {daemon_label(active)}"
+            self.tray.setIcon(panel_icon(False if self.missing_daemon else active, dark_palette(self.app)))
+            status = daemon_label(observation if self.missing_daemon else active)
+            label = f"Службы: {status}"
             self.tray.setToolTip(f"Lay\n{label}")
             self.status_action.setText(label)
             for operation, action in self.daemon_actions.items():
-                allowed = not self.temporary or operation == "restart"
-                action.setEnabled(allowed and active is not None and (not active if operation == "start" else active))
+                if operation == "restart":
+                    if self.recovery_process is not None:
+                        action.setText("Запуск демона…")
+                        action.setEnabled(False)
+                        continue
+                    action.setText("Восстановить демон" if self.missing_daemon else "Перезапустить демон")
+                    action.setEnabled(self.missing_daemon or active is True)
+                else:
+                    action.setEnabled(not self.temporary and active is not None
+                                      and (not active if operation == "start" else active))
 
         def _activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
             if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.Context):

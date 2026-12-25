@@ -1,4 +1,5 @@
 use super::output::EngineOutput;
+use lay::desktop::LayoutBackend;
 use std::time::Instant;
 use zbus::fdo;
 
@@ -746,19 +747,86 @@ impl LayIbusEngine {
         Ok(true)
     }
 
+    pub(crate) fn gtk_manual_surrounding_current(&self) -> bool {
+        if !self.stock_gtk3_input_method() {
+            return false;
+        }
+        let eligible = match self.config.active_layout_backend() {
+            LayoutBackend::Kde => self.kde_gtk_manual_client(),
+            LayoutBackend::Gnome => self.gnome_gtk_completed_word(),
+            _ => false,
+        };
+        eligible && self.exact_gtk_manual_receipt()
+    }
+
+    pub(crate) fn exact_gtk_manual_receipt(&self) -> bool {
+        if (self.is_writer_gtk_client() && self.client_context.gtk_word_range.is_none())
+            || !self.client_context.managed_input
+            || self.context_handoff_sealed
+            || !self.client_context.surrounding_text_callback_observed
+            || !self.client_context.preedit_text_supported
+            || !self.content_allows_text_assistance()
+            || !self.composition.buffer.is_empty()
+            || self.committed_tail.pending_visible_postcondition.is_some()
+            || self.layout_gesture.pending_manual_toggle
+            || self.has_proven_terminal_input()
+            || self.has_manual_terminal_line()
+            || !self.current_external_snapshot_agrees_with_owned_tail()
+            || !(self.context_word_is_known()
+                || self.context_observed_suffix_exact_manual_handoff_allowed()
+                || self.exact_snapshot_manual_source_is_current())
+        {
+            return false;
+        }
+        let Some(token) = self.context_bridge_token.as_ref() else {
+            return false;
+        };
+        self.live_context_token().as_ref() == Some(token)
+            && self
+                .context_admission
+                .as_ref()
+                .is_some_and(|admission| admission.revalidate_bridge(token))
+    }
+
+    pub(crate) fn stock_gtk3_input_method(&self) -> bool {
+        self.client_context
+            .focus_receipt
+            .as_deref()
+            .and_then(|receipt| receipt.split_once('\u{1f}'))
+            .is_some_and(|(_, client)| client.starts_with("gtk3-im:"))
+    }
+
     fn should_start_legacy_word_preedit(
         &self,
         emitter: &EngineOutput<'_, '_>,
         mode: WordInputMode,
         ch: char,
     ) -> bool {
+        let stock_prediction_enabled = self.config.nanda_precognition
+            && !self.uses_native_terminal_input()
+            && !self.client_context.exact_surrounding_refresh_available;
+        let backend = (!self.client_context.exact_surrounding_refresh_available
+            && (self.client_context.surrounding_text_supported || stock_prediction_enabled))
+            .then(|| self.config.active_layout_backend());
+
+        // Stock GTK3 can settle its preedit during a focus change. Keep the
+        // typed letters in the document through the existing ManagedCommit path.
+        if stock_prediction_enabled
+            && self.client_context.preedit_text_supported
+            && self.client_context.surrounding_text_supported
+            && matches!(backend, Some(LayoutBackend::Gnome | LayoutBackend::Kde))
+            && self.stock_gtk3_input_method()
+        {
+            return false;
+        }
+
         // KDE stock clients keep typed prefixes as document text. Other
         // desktops retain the pre-existing observed-boundary preedit contract.
+        let commits_observed_prefix =
+            backend.is_some_and(crate::display::commits_observed_literal_prefix);
         let observed_preedit_boundary = self.client_context.surrounding_text_supported
             && (self.client_context.exact_surrounding_refresh_available
-                || !crate::display::commits_observed_literal_prefix(
-                    self.config.active_layout_backend(),
-                ))
+                || !commits_observed_prefix)
             && self
                 .client_context
                 .surrounding_text_snapshot
@@ -768,12 +836,8 @@ impl LayIbusEngine {
         // widget never supplies it. Newly consumed letters may enter the same
         // literal preedit while admission is pending. Ready preserves it only
         // with the matching acquisition receipt; this grants no client edit.
-        let stock_without_snapshot = self.config.nanda_precognition
-            && !self.uses_native_terminal_input()
-            && !self.client_context.exact_surrounding_refresh_available
-            && if crate::display::commits_observed_literal_prefix(
-                self.config.active_layout_backend(),
-            ) {
+        let stock_without_snapshot = stock_prediction_enabled
+            && if commits_observed_prefix {
                 !self.client_context.surrounding_text_callback_observed
                     && self.client_context.native_document_binding.is_none()
             } else {

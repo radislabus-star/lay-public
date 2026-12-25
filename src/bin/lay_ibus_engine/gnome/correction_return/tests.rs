@@ -78,7 +78,8 @@ fn dispatch_spell_change(
         .expect("recorded spelling change");
     assert_eq!(record.replacement, before);
     assert_eq!(record.original, after);
-    let pin = GnomeSpelling::capture(engine, &record, window(), field).expect("live browser field");
+    let pin = GnomeSpelling::capture(engine, &record, window(), field.map(SpellingField::Firefox))
+        .expect("live browser field");
     let before_chars = before.chars().count() as u32;
     let mut request = CommittedTailReplaceRequest::ime_auto_undo(before_chars, after.into())
         .with_expected_tail(VisibleTailSnapshot::new(
@@ -158,7 +159,13 @@ fn gnome_pair_turns_require_a_sealed_action_and_the_complete_surrounding_field()
             e.context_token = saved;
         }
         let unsealed = e.take_pending_ime_auto_undo().unwrap();
-        assert!(GnomeSpelling::capture(&e, &unsealed, window(), field.clone()).is_none());
+        assert!(GnomeSpelling::capture(
+            &e,
+            &unsealed,
+            window(),
+            field.clone().map(SpellingField::Firefox)
+        )
+        .is_none());
         e.remember_pending_ime_boundary_undo(forward.clone());
         for (before, after) in [(b, a), (a, b), (b, a)] {
             dispatch_spell_change(&mut e, before, after, field.clone());
@@ -179,6 +186,86 @@ fn gnome_pair_turns_require_a_sealed_action_and_the_complete_surrounding_field()
         e.observe_external_surrounding_text(Some(snapshot("защита ")));
         assert!(e.take_pending_ime_auto_undo().is_none());
     }
+}
+
+#[test]
+fn gnome_gtk_spelling_request_still_needs_the_current_observed_document() {
+    let (mut engine, _peer) = corrected_engine(TYPO, CORRECTED);
+    let record = engine.take_pending_ime_auto_undo().unwrap();
+    engine.set_client_capabilities(41);
+    engine.client_context.focus_receipt = Some("/field\u{1f}gtk3-im:example".into());
+    let token = engine.live_context_token().unwrap();
+    let mut engine = engine.begin_context_bridge_output(Some(&token));
+    assert!(!engine.gnome_gtk_spelling_client(&record));
+    engine.client_context.gtk_word_range = Some(Box::new(firefox_field()));
+    assert!(engine.gnome_gtk_spelling_client(&record));
+    engine.client_context.surrounding_text_callback_observed = false;
+    assert!(!engine.gnome_gtk_spelling_client(&record));
+    engine.client_context.surrounding_text_callback_observed = true;
+    engine.client_context.focus_receipt = Some("/field\u{1f}other".into());
+    assert!(!engine.gnome_gtk_spelling_client(&record));
+    engine.client_context.focus_receipt = Some("/field\u{1f}gtk3-im:example".into());
+    engine.client_context.surrounding_text_snapshot = Some(snapshot(TYPO));
+    assert!(!engine.gnome_gtk_spelling_client(&record));
+    engine.client_context.surrounding_text_snapshot = Some(snapshot(CORRECTED));
+    engine.config.layout_backend = "kde".into();
+    assert!(!engine.gnome_gtk_spelling_client(&record));
+    engine.complete();
+}
+
+#[test]
+fn gnome_gtk_spelling_repeat_needs_a_fresh_range_in_the_same_entry() {
+    let (mut e, _peer) = corrected_engine(TYPO, CORRECTED);
+    dispatch_spell_change(&mut e, CORRECTED, TYPO, None);
+    e.observe_external_surrounding_text(Some(snapshot(TYPO)));
+    assert_eq!(
+        e.observe_visible_postcondition(),
+        OutcomeProof::ExistingPostconditionConfirmed
+    );
+    assert!(e.context_word_is_known());
+    let mut record = e.take_pending_ime_auto_undo().expect("confirmed undo");
+    e.set_client_capabilities(41);
+    e.client_context.focus_receipt = Some("/field\u{1f}gtk3-im:example".into());
+    let token = e.live_context_token().unwrap();
+    let mut bridge = e.begin_context_bridge_output(Some(&token));
+    assert!(bridge.current_external_snapshot_agrees_with_owned_tail());
+    assert!(bridge.gtk_manual_surrounding_current());
+    assert!(
+        !bridge.gnome_gtk_spelling_client(&record),
+        "IBus alone cannot authorize GTK replay"
+    );
+    let first = firefox_field();
+    record.gnome_repeat.as_mut().unwrap().field = Some(SpellingField::Gtk(first.clone()));
+    assert!(record
+        .gnome_repeat
+        .as_ref()
+        .unwrap()
+        .firefox_field()
+        .is_none());
+    bridge.client_context.gtk_word_range = Some(Box::new(first));
+    assert!(bridge.gnome_gtk_spelling_client(&record));
+    bridge.client_context.gtk_word_range.as_mut().unwrap().field =
+        "/org/a11y/atspi/accessible/43".try_into().unwrap();
+    assert!(!bridge.gnome_gtk_spelling_client(&record));
+    bridge.client_context.gtk_word_range = None;
+    assert!(!bridge.gnome_gtk_spelling_client(&record));
+    bridge.restore_pending_ime_auto_undo(record);
+    assert!(bridge.has_gnome_repeat());
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let result = zbus::block_on(bridge.undo_recorded_ime_autocorrect(
+        &mut EngineOutput::test(&mut output),
+        false,
+        |_, _| unreachable!(),
+    ))
+    .unwrap();
+    assert!(result.is_none());
+    assert!(output.surrounding_deletes.is_empty());
+    assert!(output.committed_texts.is_empty());
+    assert_eq!(bridge.committed_tail.buffer, TYPO);
+    bridge.complete();
 }
 
 #[test]

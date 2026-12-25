@@ -66,6 +66,15 @@ class DaemonControllerTests(unittest.TestCase):
                     str(Path.home() / ".local/bin/lay-runtime-control"), "daemon-is-active",
                 ])
 
+    def test_only_confirmed_missing_xrdp_daemon_has_recovery_status(self):
+        tray = load_tray()
+        for code, output, expected in ((4, "xrdp-missing\n", "xrdp-missing"),
+                                       (4, "", None), (4, "xrdp-missing-extra", None),
+                                       (1, "xrdp-missing\n", None), (3, "", False)):
+            response = subprocess.CompletedProcess([], code, output, "")
+            with self.subTest(code=code, output=output), patch.object(tray, "run_cmd", return_value=response):
+                self.assertEqual(tray.daemon_active(), expected)
+
     def test_daemon_commands_have_a_bounded_wait(self):
         tray = load_tray()
         for operation in ("start", "stop", "restart"):

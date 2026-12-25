@@ -6,7 +6,7 @@ use super::{
     bounded, bus, firefox_hint_geometry::is_firefox_process, LayIbusEngine, NativeFieldIdentity,
     SurroundingTextSnapshot, OBSERVATION_BUDGET,
 };
-use crate::kde::correction_return::FirefoxReturn;
+use crate::kde::correction_return::{DocumentReturn, ReturnClient};
 use crate::protocol::PendingImeAutoUndo;
 use lay::text_edit::VisibleTailSource;
 use std::time::Instant;
@@ -33,20 +33,22 @@ impl LayIbusEngine {
     pub(crate) fn firefox_spelling_origin(
         &self,
         record: &PendingImeAutoUndo,
-    ) -> Option<Box<FirefoxReturn>> {
+    ) -> Option<Box<DocumentReturn>> {
         self.probe_firefox_spelling_origin(record).ok().flatten()
     }
 
     pub(crate) fn probe_firefox_spelling_origin(
         &self,
         record: &PendingImeAutoUndo,
-    ) -> super::NativeResult<Option<Box<FirefoxReturn>>> {
+    ) -> super::NativeResult<Option<Box<DocumentReturn>>> {
         let Some((field, current, editor)) = self.firefox_spelling_observation(record) else {
             return Ok(None);
         };
         let mut origin = self.pin_observed_firefox_return(field, &current)?;
         if let Some(pin) = &mut origin {
-            pin.editor = editor;
+            if editor {
+                pin.client = ReturnClient::Editor;
+            }
         }
         Ok(origin)
     }
@@ -98,7 +100,7 @@ impl LayIbusEngine {
         &self,
         field: NativeFieldIdentity,
         current: &super::FocusedWindow,
-    ) -> super::NativeResult<Option<Box<FirefoxReturn>>> {
+    ) -> super::NativeResult<Option<Box<DocumentReturn>>> {
         if !kde::native_window_continues(&field.desktop, current) {
             // KWin may observe the change before IBus delivers FocusOut.
             return Err("changed_window");
@@ -109,12 +111,12 @@ impl LayIbusEngine {
     pub(super) fn pin_firefox_return(
         &self,
         field: NativeFieldIdentity,
-    ) -> Option<Box<FirefoxReturn>> {
-        Some(Box::new(FirefoxReturn {
+    ) -> Option<Box<DocumentReturn>> {
+        Some(Box::new(DocumentReturn {
             token: self.live_context_token()?,
             layout: self.layout_gesture.layout_generation,
             field,
-            editor: false,
+            client: ReturnClient::Firefox,
             range_only: false,
         }))
     }
@@ -125,7 +127,10 @@ impl LayIbusEngine {
         let origin = record
             .kde_repeat
             .as_ref()?
-            .firefox_origin_at_current_revision(self)?;
+            .document_origin_at_current_revision(self)?;
+        if origin.client == ReturnClient::Writer {
+            return None;
+        }
         let expected = pending.expected_external_snapshot.as_ref()?;
         if !self.client_context.surrounding_text_callback_observed
             || !self.stock_return_document()

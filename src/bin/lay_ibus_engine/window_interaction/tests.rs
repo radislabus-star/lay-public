@@ -496,6 +496,98 @@ fn admitted_engine() -> AdmittedEngine {
     }
 }
 
+fn engine_with_inline_offer() -> (LayIbusEngine, ContextAdmissionAdapter) {
+    let (adapter, _, connection) = ContextAdmissionAdapter::test_established(
+        "/engine/inline",
+        "/org/freedesktop/IBus/InputContext_inline",
+        WordCompleteness::UnknownStart,
+        17,
+    );
+    let mut engine = engine();
+    assert!(engine.bind_focus_path());
+    assert!(engine.bind_focus_receipt("/a".into(), "gtk3-im:test".into()));
+    engine.shared.lock().unwrap().hint_view = Some(crate::hint_view::HintViewBus::new(connection));
+    zbus::block_on(engine.publish_inline_hint("вет".into(), false))
+        .unwrap()
+        .unwrap();
+    assert!(current_inline_text(&engine, "вет"));
+    (engine, adapter)
+}
+
+fn current_inline_text(engine: &LayIbusEngine, text: &str) -> bool {
+    let state = engine.shared.lock().unwrap();
+    let snapshot = state.hint_view.as_ref().unwrap().snapshot();
+    let view: serde_json::Value = serde_json::from_str(&snapshot).unwrap();
+    view["text"] == text && (!text.is_empty() || view["rect"].is_null())
+}
+
+#[test]
+fn departed_inline_offer_is_withdrawn_before_a_new_cursor() {
+    let (mut engine, _adapter) = engine_with_inline_offer();
+    let out = callback_message("FocusOut");
+    let result = zbus::block_on(WindowInteraction::observe_lifecycle(
+        &mut engine,
+        WindowLifecycleEvent::FocusOut {
+            header: &out.header(),
+        },
+        None,
+    ));
+    assert_eq!(result.unwrap(), LifecycleReceipt::FocusedOut);
+    assert!(current_inline_text(&engine, ""));
+    assert!(engine.bind_focus_receipt("/b".into(), "gtk3-im:test".into()));
+    engine.bind_focus_path();
+    engine.remember_hint_geometry(70, 50, 1, 16);
+    zbus::block_on(engine.refresh_inline_hint_geometry()).unwrap();
+    assert!(current_inline_text(&engine, ""));
+}
+
+#[test]
+fn departed_inline_offer_survives_same_receipt_but_not_a_new_field() {
+    let (mut engine, _adapter) = engine_with_inline_offer();
+    for (field, expected) in [("/a", "вет"), ("/b", "")] {
+        let focus = callback_message("FocusInId");
+        zbus::block_on(WindowInteraction::observe_lifecycle(
+            &mut engine,
+            WindowLifecycleEvent::FocusInId {
+                header: &focus.header(),
+                object_path: field.into(),
+                client: "gtk3-im:test".into(),
+            },
+            None,
+        ))
+        .unwrap();
+        assert!(current_inline_text(&engine, expected));
+    }
+}
+
+#[test]
+fn departed_inline_offer_cannot_cancel_a_newer_offer_on_the_same_path() {
+    let (engine, _adapter) = engine_with_inline_offer();
+    let departing = engine.departing_inline_offer();
+    assert!(departing.is_some());
+    zbus::block_on(engine.publish_inline_hint("ерка".into(), false))
+        .unwrap()
+        .unwrap();
+    zbus::block_on(engine.withdraw_departed_inline_offer(departing)).unwrap();
+    assert!(current_inline_text(&engine, "ерка"));
+}
+
+#[test]
+fn departed_inline_offer_keeps_another_engine_visible() {
+    let (mut engine, _adapter) = engine_with_inline_offer();
+    engine.path = "/engine/older".into();
+    let out = callback_message("FocusOut");
+    zbus::block_on(WindowInteraction::observe_lifecycle(
+        &mut engine,
+        WindowLifecycleEvent::FocusOut {
+            header: &out.header(),
+        },
+        None,
+    ))
+    .unwrap();
+    assert!(current_inline_text(&engine, "вет"));
+}
+
 #[test]
 fn admitted_kitty_focus_probe_uses_live_field_without_legacy_focus_fallback() {
     let mut fixture = admitted_engine();
@@ -930,6 +1022,92 @@ fn window_interaction_sensitive_selection_and_stale_authority_refuse() {
 #[test]
 fn window_interaction_reset_rereceipt_uses_existing_one_shot_token() {
     zbus::block_on(crate::context_admission::assert_window_interaction_reset_rereceipt_contract());
+}
+
+#[test]
+fn xrdp_gtk_manual_receipt_requires_a_complete_owned_range_and_bridge() {
+    let mut fixture = admitted_engine();
+    let engine = &mut fixture.engine;
+    engine.config.layout_backend = "kde".into();
+    engine.set_client_capabilities(41);
+    engine.client_context.surrounding_text_callback_observed = true;
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk3-im:example".into());
+    let token = engine.live_context_token().unwrap();
+    let mut engine = engine.begin_context_bridge_output(Some(&token));
+    for (tail, text, caret, anchor, eligible) in [
+        ("пров", "пров", 4, 4, true),
+        ("привет ", "текст привет ", 13, 13, true),
+        ("ghbdtn ", "ghbdtn ", 7, 7, true),
+        ("пров", "опров", 5, 5, false),
+        ("пров", "проверка", 4, 4, false),
+        ("пров", "пров", 4, 1, false),
+        ("пров", "провод", 6, 6, false),
+        ("привет ", "привет", 6, 6, false),
+    ] {
+        engine.committed_tail.buffer = tail.into();
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(text.into(), caret, anchor));
+        assert_eq!(
+            engine.exact_gtk_manual_receipt(),
+            eligible,
+            "{text:?} {caret}"
+        );
+    }
+    engine.committed_tail.buffer = "слово".into();
+    engine.client_context.surrounding_text_snapshot =
+        Some(SurroundingTextSnapshot::new("слово".into(), 5, 5));
+    assert!(engine.exact_gtk_manual_receipt());
+    engine.context_bridge_token = None;
+    assert!(!engine.exact_gtk_manual_receipt());
+    engine.context_bridge_token = Some(token.clone());
+    engine.context_handoff_sealed = true;
+    assert!(!engine.exact_gtk_manual_receipt());
+    engine.context_handoff_sealed = false;
+    engine.config.layout_backend = "gnome".into();
+    assert!(!engine.gtk_manual_surrounding_current());
+    engine.committed_tail.buffer = "слово ".into();
+    engine.client_context.surrounding_text_snapshot =
+        Some(SurroundingTextSnapshot::new("слово ".into(), 6, 6));
+    assert!(engine.gtk_manual_surrounding_current());
+    // An IBus echo alone is never permission for a legacy GTK tail edit.
+    assert_eq!(
+        WindowInteraction::admit_manual_toggle(&engine),
+        TextTargetAuthority::DelegateExactImeTail
+    );
+    assert!(!engine.kde_gtk_manual_client());
+    engine.config.auto_switch_layout = true;
+    engine.set_layout_is_ru(true);
+    engine.layout_gesture.fragment_word_mode_generation =
+        Some(engine.layout_gesture.layout_generation);
+    assert!(engine.fragment_manual_return_has_mode_origin());
+    assert!(engine.gtk_manual_surrounding_current());
+    assert!(!engine.gnome_gtk_fragment_return());
+    engine.client_context.gtk_word_range =
+        Some(Box::new(super::NativeFieldIdentity::gtk_test_entry()));
+    assert!(engine.gnome_gtk_fragment_return());
+    assert_eq!(
+        WindowInteraction::admit_manual_toggle(&engine),
+        TextTargetAuthority::LocalNativeRangeCommit
+    );
+    engine.context_bridge_token = None;
+    assert!(!engine.gnome_gtk_fragment_return());
+    assert_eq!(
+        WindowInteraction::admit_manual_toggle(&engine),
+        TextTargetAuthority::Reject(super::WindowRejectReason::MissingProvenDeleteCapability)
+    );
+    engine.context_bridge_token = Some(token);
+    engine.layout_gesture.fragment_word_mode_generation = None;
+    assert!(!engine.gnome_gtk_fragment_return());
+    engine.client_context.gtk_word_range = None;
+    assert!(engine.gtk_manual_surrounding_current());
+    engine.config.layout_backend = "kde".into();
+    assert!(!engine.gnome_gtk_completed_word());
+    engine.client_context.focus_receipt = Some("/other\u{1f}qt".into());
+    assert!(!engine.gtk_manual_surrounding_current());
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk3-im:example".into());
+    engine.client_context.surrounding_text_snapshot = None;
+    assert!(!engine.exact_gtk_manual_receipt());
+    engine.complete();
 }
 
 #[test]

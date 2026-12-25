@@ -537,6 +537,49 @@ fn layout_only_accepts_a_lone_rich_line_break_but_never_a_glyph() {
 }
 
 #[test]
+fn native_selection_burst_cannot_block_or_substitute_the_first_reply() {
+    for (count, exact) in [(2, true), (64, true), (2, false), (0, true)] {
+        let (server, client, identity, document) = peer();
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .path("/field")
+            .unwrap()
+            .interface("org.a11y.atspi.Event.Object")
+            .unwrap()
+            .member("TextSelectionChanged")
+            .unwrap()
+            .build();
+        document.lock().unwrap().selected = i32::from(exact);
+        let got = zbus::block_on(async {
+            let events = zbus::MessageStream::for_match_rule(rule, &client, Some(1))
+                .await
+                .unwrap();
+            super::super::bounded(
+                Instant::now() + Duration::from_millis(350),
+                first_selection_matches(events, async {
+                    for _ in 0..count {
+                        server
+                            .emit_signal(
+                                None::<&str>,
+                                "/field",
+                                "org.a11y.atspi.Event.Object",
+                                "TextSelectionChanged",
+                                &(),
+                            )
+                            .await
+                            .unwrap();
+                    }
+                    // A method reply is queued behind the burst on this very socket.
+                    Ok(selections(&client, &identity).await? == 1)
+                }),
+            )
+            .await
+        });
+        assert_eq!(got, Ok(exact), "events={count} exact={exact}");
+    }
+}
+
+#[test]
 fn native_document_event_burst_keeps_read_receipts_live_while_engine_is_busy() {
     use std::sync::atomic::{AtomicBool, Ordering};
 

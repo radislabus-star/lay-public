@@ -22,6 +22,8 @@ mod firefox_presentation;
 mod firefox_spelling_return;
 #[path = "../gnome/correction_return.rs"]
 pub(super) mod gnome_correction_return;
+#[path = "../window_interaction/gtk_manual.rs"]
+mod gtk_manual;
 #[path = "native_document/observer.rs"]
 mod observer;
 #[path = "native_document/pair.rs"]
@@ -743,6 +745,9 @@ impl LayIbusEngine {
             }
             if !self.observe_writer_separator().await {
                 return false;
+            }
+            if self.client_context.writer_pair_view.is_some() {
+                return true;
             }
             self.pin_projection_source(Self::firefox_spelling_origin);
         }

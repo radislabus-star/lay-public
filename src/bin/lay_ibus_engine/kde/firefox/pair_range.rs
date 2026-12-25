@@ -14,7 +14,12 @@ pub(crate) struct ManualPairView<'a> {
 
 impl Drop for ManualPairView<'_> {
     fn drop(&mut self) {
-        if self.temporary
+        // A full Writer paragraph is valid only for this gesture. Never
+        // leave its final blank in the relative IBus observation slot.
+        let gtk = self.engine.client_context.gtk_word_range.take().is_some();
+        let writer = self.engine.client_context.writer_pair_view.take().is_some()
+            || (gtk && self.engine.is_writer_gtk_client());
+        if (self.temporary || writer)
             && self
                 .engine
                 .client_context
@@ -51,8 +56,8 @@ impl LayIbusEngine {
                 .is_some_and(|s| !s.unselected_end())
             && r.kde_repeat
                 .as_ref()
-                .and_then(|v| v.firefox_origin_at_current_revision(self))
-                .is_some_and(|origin| !origin.editor)
+                .and_then(|v| v.document_origin_at_current_revision(self))
+                .is_some_and(|origin| origin.client == ReturnClient::Firefox)
             && self.pending_firefox_field().is_some()
     }
 
@@ -68,7 +73,7 @@ impl LayIbusEngine {
                     .ok_or("mismatch")
             });
         crate::trace::record(format!(
-            r#"{{"kind":"ibus_firefox_pair_range","stage":"{}"}}"#,
+            r#"{{"kind":"ibus_document_pair_range","stage":"{}"}}"#,
             result.as_ref().err().copied().unwrap_or("confirmed")
         ));
         result.is_ok()
@@ -114,20 +119,27 @@ impl LayIbusEngine {
 
     // Called only for an authorized replay. Match the user's field before
     // reading text, again at selection, and once more before CommitText.
-    pub(crate) async fn select_firefox_pair_range(
+    pub(crate) async fn select_document_pair_range(
         &self,
-        pin: &FirefoxReturn,
+        pin: &DocumentReturn,
         expected: &SurroundingTextSnapshot,
         backspaces: u32,
     ) -> NativeResult<crate::context_admission::AdmissionToken> {
         let scope = || {
             pin.range_only
-                && !pin.editor
+                && pin.client != ReturnClient::Editor
                 && self.stock_return_document()
                 && self.stock_pair_client()
                 && self.layout_gesture.layout_generation == pin.layout
                 && self.context_token.as_ref() == Some(&pin.token)
-                && !expected.unselected_end()
+                && match pin.client {
+                    ReturnClient::Firefox => !expected.unselected_end(),
+                    ReturnClient::Writer => {
+                        expected.unselected_end()
+                            && self.client_context.writer_pair_view.as_deref() == Some(pin)
+                    }
+                    ReturnClient::Editor => false,
+                }
                 && self.client_context.surrounding_text_snapshot.as_ref() == Some(expected)
                 && expected
                     .pair_neighbors(&self.committed_tail.buffer)
@@ -148,7 +160,11 @@ impl LayIbusEngine {
             if !kde::native_window_continues(&pin.field.desktop, &current) {
                 return Err("changed_window");
             }
-            bus::same_document_connection(current, &pin.field).await
+            let pair = bus::same_document_connection(current, &pin.field).await?;
+            if pin.client == ReturnClient::Writer {
+                bus::verify_writer_paragraph(&pair.0, &pair.1).await?;
+            }
+            Ok(pair)
         })
         .await?;
         let deadline = Instant::now() + SELECTION_BUDGET;
@@ -166,7 +182,7 @@ impl LayIbusEngine {
                 &identity,
                 expected,
                 range,
-                bus::SelectionRead::FirefoxPair(&valid),
+                bus::SelectionRead::RecordedPair(&valid),
             ))
             .await?;
             // Gecko may synchronously Reset when it accepts AddSelection.
@@ -182,9 +198,12 @@ impl LayIbusEngine {
                     &identity,
                     expected,
                     range,
-                    bus::SelectionRead::FirefoxPair(&valid),
+                    bus::SelectionRead::RecordedPair(&valid),
                 ))
                 .await?;
+            }
+            if pin.client == ReturnClient::Writer {
+                bus::verify_writer_paragraph(&connection, &identity).await?;
             }
             if !kde::native_window_continues(
                 &identity.desktop,
@@ -203,16 +222,16 @@ impl LayIbusEngine {
     // post-Reset bridge. The observer still has to receive and match Reset.
     // Keep the new unknown scope paired with its own token. The original
     // pair pin stays inert until the real Reset callback and final result.
-    pub(crate) fn settle_firefox_range_dispatch(
+    pub(crate) fn settle_pair_range_dispatch(
         &mut self,
-        pin: &FirefoxReturn,
+        pin: &DocumentReturn,
         current: crate::context_admission::AdmissionToken,
     ) {
         if current == pin.token
             || self.context_bridge_token.as_ref() != Some(&pin.token)
             || self.context_token.as_ref() != Some(&pin.token)
             || !pin.range_only
-            || pin.editor
+            || pin.client == ReturnClient::Editor
             || self
                 .context_admission
                 .as_ref()
@@ -226,9 +245,9 @@ impl LayIbusEngine {
         self.context_bridge_token = Some(current);
     }
 
-    pub(crate) fn same_firefox_range_dispatch(&self, pin: &FirefoxReturn) -> bool {
+    pub(crate) fn same_pair_range_dispatch(&self, pin: &DocumentReturn) -> bool {
         pin.range_only
-            && !pin.editor
+            && pin.client != ReturnClient::Editor
             && self.stock_pair_client()
             && self.context_token.as_ref().is_some_and(|current| {
                 self.context_bridge_token.as_ref() == Some(current)

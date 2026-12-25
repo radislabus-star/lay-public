@@ -593,7 +593,7 @@ pub(super) fn observed_native_engine_with_completeness(
     observed_native_engine_with_component(completeness, "lay-ime-us")
 }
 
-fn observed_native_engine_with_component(
+pub(super) fn observed_native_engine_with_component(
     completeness: crate::context_admission::WordCompleteness,
     component: &str,
 ) -> (LayIbusEngine, NativeDocumentBinding) {
@@ -2552,7 +2552,7 @@ fn firefox_equal_width_spelling_return_requires_a_fresh_exact_field() {
 impl LayIbusEngine {
     pub(crate) fn pin_test_firefox_pair(
         &self,
-    ) -> Option<Box<crate::kde::correction_return::FirefoxReturn>> {
+    ) -> Option<Box<crate::kde::correction_return::DocumentReturn>> {
         let (_, binding) = observed_native_engine();
         self.pin_firefox_return(binding.identity)
     }
@@ -2642,7 +2642,9 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
         );
         e.stage_kde_return_with_origin(record, |engine, _| {
             let mut field = engine.pin_firefox_return(binding.identity.clone())?;
-            field.editor = matches!(case, "editor_delete" | "range_editor");
+            if matches!(case, "editor_delete" | "range_editor") {
+                field.client = crate::kde::correction_return::ReturnClient::Editor;
+            }
             Some(field)
         });
         assert!(!e.stock_boundary_inverse_is_current());
@@ -2696,7 +2698,7 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
                         .kde_repeat
                         .as_ref()
                         .unwrap()
-                        .firefox_origin_at_current_revision(e)
+                        .document_origin_at_current_revision(e)
                         .unwrap();
                     assert!(pin.range_only);
                     assert_eq!(
@@ -2826,7 +2828,9 @@ fn firefox_sealed_pair_needs_the_entire_same_field() {
             let read = |e: &LayIbusEngine, _: &crate::protocol::PendingImeAutoUndo| {
                 let mut pin = e.pin_observed_firefox_return(identity.clone(), &identity.desktop)?;
                 if let Some(p) = &mut pin {
-                    p.editor = case == "editor_delete";
+                    if case == "editor_delete" {
+                        p.client = crate::kde::correction_return::ReturnClient::Editor;
+                    }
                 }
                 Ok(pin)
             };

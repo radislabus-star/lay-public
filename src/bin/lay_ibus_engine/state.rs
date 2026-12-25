@@ -39,7 +39,7 @@ pub(crate) struct CommittedTailReplaceRequest {
     outcome_feedback: Option<PendingSystemOutcomeFeedback>,
     layout_postcondition_owner: LayoutPostconditionOwner,
     space_pair_scope: Option<super::engine::SpaceBoundaryPairScope>,
-    pub(crate) firefox_pair_range: Option<Box<crate::kde::correction_return::FirefoxReturn>>,
+    pub(crate) document_pair_range: Option<Box<crate::kde::correction_return::DocumentReturn>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
-            firefox_pair_range: None,
+            document_pair_range: None,
         }
     }
 
@@ -90,7 +90,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
-            firefox_pair_range: None,
+            document_pair_range: None,
         }
     }
 
@@ -110,7 +110,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
-            firefox_pair_range: None,
+            document_pair_range: None,
         }
     }
 
@@ -130,7 +130,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Ime,
             space_pair_scope: None,
-            firefox_pair_range: None,
+            document_pair_range: None,
         }
     }
 
@@ -154,7 +154,7 @@ impl CommittedTailReplaceRequest {
             outcome_feedback: None,
             layout_postcondition_owner: LayoutPostconditionOwner::Caller,
             space_pair_scope: None,
-            firefox_pair_range: None,
+            document_pair_range: None,
         }
     }
 
@@ -644,11 +644,30 @@ impl LayIbusEngine {
                                     == Some(lay::text_edit::TransitionProof::UndoRecord)
                         })
                 });
-        let pair_range = request.firefox_pair_range.as_deref();
+        let pair_range = request.document_pair_range.as_deref();
+        // A corroborating Writer view and the range request are inseparable.
+        // No other operation may use this projected caret as an IBus offset.
+        if self.client_context.writer_pair_view.as_deref()
+            != pair_range
+                .filter(|pin| pin.client == crate::kde::correction_return::ReturnClient::Writer)
+        {
+            return Ok(false);
+        }
         if pair_range.is_some()
             && (intent != TextTransitionIntent::ImeAutoUndo
                 || backspaces == 0
                 || request.winner_action.is_none())
+        {
+            return Ok(false);
+        }
+        if self.client_context.gtk_word_range.is_some()
+            && (pair_range.is_some()
+                || !self.gtk_word_range_current()
+                || !matches!(
+                    intent,
+                    TextTransitionIntent::ImeManualToggle | TextTransitionIntent::ImeAutoUndo
+                )
+                || backspaces == 0)
         {
             return Ok(false);
         }
@@ -916,9 +935,11 @@ impl LayIbusEngine {
             // Even a rejected/failed selection can have changed the client.
             let expected = native_source.as_ref().expect("native source checked above");
             if let Some(pin) = pair_range {
-                Box::pin(self.select_firefox_pair_range(pin, expected, physical_backspaces))
+                Box::pin(self.select_document_pair_range(pin, expected, physical_backspaces))
                     .await
                     .map(|current| selected_context = Some(current))
+            } else if let Some(gtk) = self.client_context.gtk_word_range.as_deref() {
+                Box::pin(self.select_gtk_word_range(gtk, expected, physical_backspaces)).await
             } else {
                 self.select_native_document_range(expected, physical_backspaces)
                     .await
@@ -979,7 +1000,7 @@ impl LayIbusEngine {
             self.composition.word_input_mode = None;
         }
         if let (Some(pin), Some(current)) = (pair_range, selected_context) {
-            self.settle_firefox_range_dispatch(pin, current);
+            self.settle_pair_range_dispatch(pin, current);
         }
         self.publish_tail_handoff();
         self.composition.buffer.clear();
@@ -1062,6 +1083,12 @@ impl LayIbusEngine {
                 trace::record(format!(
                     r#"{{"kind":"ibus_surrounding_replace","stage":"{stage}"}}"#
                 ));
+            }
+            if intent == TextTransitionIntent::ImeManualToggle
+                && self.client_context.gtk_word_range.is_some()
+                && self.is_writer_gtk_client()
+            {
+                Box::pin(self.observe_writer_manual_result()).await;
             }
         } else if surrounding_postcondition_available {
             self.arm_visible_postcondition_from_surrounding_dispatch(

@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.178`
+- `1.0.179`
+
+1.0.179 keeps typed GTK text in its original field and dismisses suggestions when focus moves. It restores repeated Double Shift in supported GTK fields, fixes undo in Writer on Plasma XRDP, and lets the tray recover a missing XRDP service.
 
 1.0.178 keeps the settings window responsive while refreshing service status. The button shows progress and the time of the last result, including when the status is unchanged.
 

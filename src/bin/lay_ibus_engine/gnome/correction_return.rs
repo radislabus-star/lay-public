@@ -1,4 +1,4 @@
-//! GNOME browsers report ordinary edits through IBus. Keep a spelling inverse
+//! GNOME browsers and stock GTK report edits through IBus. Keep a spelling inverse
 //! in the existing undo slot only after observing the exact result. Firefox
 //! can omit a callback when undo leaves the caret at the same offset.
 use super::super::{desktop, OutcomeProof};
@@ -12,11 +12,20 @@ use lay::text_edit::VisibleTailSource;
 use lay::typing_cpu::ObservedSystemTransition;
 use std::time::Instant;
 
+// The previous field is evidence of identity only. A GTK inverse always
+// needs a new, independently confirmed range. Only Firefox may probe a
+// missing same-length response or carry its observation across a Reset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SpellingField {
+    Firefox(NativeFieldIdentity),
+    Gtk(NativeFieldIdentity),
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct GnomeSpelling {
     token: AdmissionToken,
     window: FocusedWindow,
-    field: Option<NativeFieldIdentity>,
+    field: Option<SpellingField>,
     reset: bool,
     focus: u64,
     lease: u64,
@@ -65,13 +74,24 @@ fn eligible(engine: &LayIbusEngine, record: &PendingImeAutoUndo) -> bool {
 }
 
 impl GnomeSpelling {
+    fn firefox_field(&self) -> Option<&NativeFieldIdentity> {
+        match &self.field {
+            Some(SpellingField::Firefox(field)) => Some(field),
+            _ => None,
+        }
+    }
+
     fn capture(
         engine: &LayIbusEngine,
         record: &PendingImeAutoUndo,
         window: FocusedWindow,
-        field: Option<NativeFieldIdentity>,
+        field: Option<SpellingField>,
     ) -> Option<Box<Self>> {
-        if !eligible(engine, record) || field.as_ref().is_some_and(|id| id.desktop != window) {
+        if !eligible(engine, record)
+            || field.as_ref().is_some_and(|id| match id {
+                SpellingField::Firefox(id) | SpellingField::Gtk(id) => id.desktop != window,
+            })
+        {
             return None;
         }
         Some(Box::new(Self {
@@ -107,6 +127,32 @@ async fn foreground(deadline: Instant) -> Option<FocusedWindow> {
 }
 
 impl LayIbusEngine {
+    // Native GTK can confirm a completed word including the separator.
+    // The original open-word gesture keeps its normal desktop transport.
+    pub(crate) fn gnome_gtk_completed_word(&self) -> bool {
+        document(self) && self.committed_tail.buffer.ends_with(' ')
+    }
+
+    pub(crate) fn gnome_gtk_fragment_return(&self) -> bool {
+        // A fragment can select a decoder without replacing the desktop
+        // engine. Only the exact closed-word gesture can finish this mode.
+        self.fragment_manual_return_has_mode_origin() && self.gtk_word_range_current()
+    }
+
+    fn gnome_gtk_spelling_client(&self, record: &PendingImeAutoUndo) -> bool {
+        record.boundary_forward_action.is_none()
+            && self.stock_gtk3_input_method()
+            && self.client_context.managed_input
+            && self.client_context.preedit_text_supported
+            && !self.has_proven_terminal_input()
+            && self.gtk_word_range_current()
+            && record.gnome_repeat.as_ref().is_none_or(|old| {
+                matches!(&old.field, Some(SpellingField::Gtk(field))
+                    if self.client_context.gtk_word_range.as_deref() == Some(field))
+            })
+            && eligible(self, record)
+    }
+
     // The metadata read may have followed focus to a different editor.
     // Only the original field can be passed on to the full text read.
     fn primed_gnome_pair_field(
@@ -180,7 +226,13 @@ impl LayIbusEngine {
         &self,
         record: &PendingImeAutoUndo,
     ) -> Option<Box<GnomeSpelling>> {
-        if !eligible(self, record) {
+        if !eligible(self, record)
+            || (record
+                .gnome_repeat
+                .as_ref()
+                .is_some_and(|old| matches!(&old.field, Some(SpellingField::Gtk(_))))
+                && !self.gnome_gtk_spelling_client(record))
+        {
             return None;
         }
         let token = self.live_context_token()?;
@@ -188,14 +240,11 @@ impl LayIbusEngine {
         let window = foreground(deadline).await?;
         let exe = std::fs::read_link(format!("/proc/{}/exe", window.pid)).ok()?;
         let firefox = is_firefox_process(&exe);
-        if !firefox && !exe.file_name().is_some_and(|name| name == "chrome") {
-            return None;
-        }
         let field = if firefox {
             let field = match record
                 .gnome_repeat
                 .as_ref()
-                .and_then(|pin| pin.field.as_ref())
+                .and_then(|pin| pin.firefox_field())
             {
                 Some(id) => {
                     if id.desktop != window {
@@ -220,9 +269,15 @@ impl LayIbusEngine {
             if foreground(deadline).await? != window {
                 return None;
             }
-            field
-        } else {
+            field.map(SpellingField::Firefox)
+        } else if exe.file_name().is_some_and(|name| name == "chrome") {
             None
+        } else if self.gnome_gtk_spelling_client(record) {
+            Some(SpellingField::Gtk(
+                self.client_context.gtk_word_range.as_deref()?.clone(),
+            ))
+        } else {
+            return None;
         };
         if self.live_context_token().as_ref() != Some(&token)
             || record.gnome_repeat.as_ref().is_some_and(|old| {
@@ -317,7 +372,7 @@ impl LayIbusEngine {
             return;
         };
         if pin.reset
-            || pin.field.is_none()
+            || pin.firefox_field().is_none()
             || pin.epoch != self.committed_tail.epoch
             || pin.revision != self.client_context.surrounding_observation_revision
             || !current.shares_input_activation(&pin.token)
@@ -347,7 +402,7 @@ impl LayIbusEngine {
                     record
                         .gnome_repeat
                         .as_ref()
-                        .is_some_and(|pin| pin.field.is_some())
+                        .is_some_and(|pin| pin.firefox_field().is_some())
                         && crate::tail_memory::pending_ime_auto_undo_invalid_reason(self, record)
                             .is_none()
                 })
@@ -469,7 +524,7 @@ impl LayIbusEngine {
         let Some(pin) = record.gnome_repeat.as_ref() else {
             return false;
         };
-        let Some(field) = pin.field.as_ref() else {
+        let Some(field) = pin.firefox_field() else {
             return false;
         };
         if record.original.chars().count() != record.replacement.chars().count()

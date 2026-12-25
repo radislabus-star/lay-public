@@ -189,7 +189,7 @@ enum FieldSource {
         field: Box<crate::window_interaction::NativeFieldIdentity>,
     },
     Xim(Box<crate::window_interaction::XimSpellingReturn>),
-    Surrounding(Option<Box<FirefoxReturn>>),
+    Surrounding(Option<Box<DocumentReturn>>),
     // A transfer can carry this identity, never an editable snapshot.
     PendingProjection,
     Chrome {
@@ -207,14 +207,21 @@ enum ChromeSpellingChoice {
     NoLearning,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ReturnClient {
+    Firefox,
+    Editor,
+    Writer,
+}
+
 /// Extra identity for a missing notification only. A real IBus result
 /// continues through the ordinary surrounding-text receipt.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FirefoxReturn {
+pub(crate) struct DocumentReturn {
     pub(crate) token: crate::context_admission::AdmissionToken,
     pub(crate) layout: u64,
     pub(crate) field: crate::window_interaction::NativeFieldIdentity,
-    pub(crate) editor: bool,
+    pub(crate) client: ReturnClient,
     // The field confirmed the last change without an IBus caret callback.
     // Its position must never seed a relative DeleteSurroundingText.
     pub(crate) range_only: bool,
@@ -287,10 +294,10 @@ impl FieldReceipt {
             && self.revision < engine.client_context.surrounding_observation_revision
     }
 
-    pub(crate) fn firefox_origin_at_current_revision(
+    pub(crate) fn document_origin_at_current_revision(
         &self,
         engine: &LayIbusEngine,
-    ) -> Option<&FirefoxReturn> {
+    ) -> Option<&DocumentReturn> {
         let FieldSource::Surrounding(Some(origin)) = &self.source else {
             return None;
         };
@@ -306,7 +313,7 @@ impl FieldReceipt {
         let FieldSource::Surrounding(Some(origin)) = &mut self.source else {
             return false;
         };
-        if origin.editor {
+        if origin.client != ReturnClient::Firefox {
             return false;
         }
         origin.range_only = true;
@@ -417,7 +424,7 @@ impl LayIbusEngine {
             receipt.source,
             FieldSource::Terminal(_) | FieldSource::NativePair { .. } | FieldSource::Xim(_)
         ) {
-            return self.firefox_pair_repeat_action(record);
+            return self.document_pair_repeat_action(record);
         }
         if !receipt.is_current(self)
             || self.committed_tail.pending_visible_postcondition.is_some()
@@ -468,7 +475,7 @@ impl LayIbusEngine {
     // transfer until the same field reports the exact full result.
     pub(crate) fn pin_projection_source(
         &self,
-        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<DocumentReturn>>,
     ) {
         let known = self.context_word_is_known();
         if known && !self.config.auto_switch_layout {
@@ -756,8 +763,8 @@ impl LayIbusEngine {
         read: impl FnOnce(
             &Self,
             &PendingImeAutoUndo,
-        ) -> Result<Option<Box<FirefoxReturn>>, &'static str>,
-    ) -> zbus::fdo::Result<Option<Box<FirefoxReturn>>> {
+        ) -> Result<Option<Box<DocumentReturn>>, &'static str>,
+    ) -> zbus::fdo::Result<Option<Box<DocumentReturn>>> {
         let changed = || zbus::fdo::Error::Failed("Firefox correction field changed".into());
         let token = self.context_token.as_ref().ok_or_else(changed)?;
         let admission = self.context_admission.as_ref().ok_or_else(changed)?;
@@ -771,8 +778,8 @@ impl LayIbusEngine {
                 &p.token != token
                     || p.layout != self.layout_gesture.layout_generation
                     || record.kde_repeat.as_ref().is_some_and(|r| {
-                        r.firefox_origin_at_current_revision(self)
-                            .is_none_or(|old| old.field != p.field || old.editor != p.editor)
+                        r.document_origin_at_current_revision(self)
+                            .is_none_or(|old| old.field != p.field || old.client != p.client)
                     })
             })
         {
@@ -786,7 +793,7 @@ impl LayIbusEngine {
     pub(crate) fn stage_kde_correction_return(
         &mut self,
         record: PendingImeAutoUndo,
-        pair_origin: Option<Box<FirefoxReturn>>,
+        pair_origin: Option<Box<DocumentReturn>>,
     ) {
         self.stage_kde_return_with_origin(record, |engine, record| {
             if record.boundary_forward_action.is_none() {
@@ -798,7 +805,7 @@ impl LayIbusEngine {
             // the complete replacement before another gesture is allowed.
             pair_origin.filter(|pin| {
                 (engine.context_token.as_ref() == Some(&pin.token)
-                    || engine.same_firefox_range_dispatch(pin))
+                    || engine.same_pair_range_dispatch(pin))
                     && engine.layout_gesture.layout_generation == pin.layout
             })
         });
@@ -807,7 +814,7 @@ impl LayIbusEngine {
     pub(crate) fn stage_kde_return_with_origin(
         &mut self,
         mut record: PendingImeAutoUndo,
-        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<FirefoxReturn>>,
+        origin: impl FnOnce(&Self, &PendingImeAutoUndo) -> Option<Box<DocumentReturn>>,
     ) {
         if record.transition == ObservedSystemTransition::LayoutProjection {
             self.stage_firefox_projection_repeat(record);

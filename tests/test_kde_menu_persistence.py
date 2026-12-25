@@ -376,6 +376,70 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     self.assertFalse(action("Полный перезапуск Lay").isEnabled())
                     self.assertFalse(action("Lay включён").isEnabled())
                     self.assertTrue(action("Настройки").isEnabled())
+                    for observation in (None, False, "xrdp-missing", True):
+                        active[0] = observation
+                        menu.hide()
+                        popup()
+                        daemon_menu = next(item.menu() for item in menu.actions()
+                                           if item.menu() and item.menu().title() == "Демон Lay")
+                        enable, stop, restart = daemon_menu.actions()
+                        self.assertFalse(enable.isEnabled() or stop.isEnabled())
+                        self.assertFalse(action("Lay включён").isEnabled())
+                        self.assertEqual(action("Lay включён").isChecked(), observation is True)
+                        self.assertEqual(restart.isEnabled(), observation in (True, "xrdp-missing"))
+                        if observation in (True, "xrdp-missing"):
+                            missing = observation == "xrdp-missing"
+                            self.assertEqual(restart.text(), "Восстановить демон" if missing
+                                             else "Перезапустить демон")
+                            before = len(commands)
+                            with patch.object(tray.subprocess, "Popen") as start:
+                                start.return_value.poll.return_value = None
+                                restart.trigger()
+                                self.assertEqual(start.call_args.args[0], [
+                                    str(Path.home() / ".local/bin/lay-runtime-control"),
+                                    "daemon-restart", "--missing-only" if missing else "--active-only",
+                                ])
+                                self.assertFalse(restart.isEnabled())
+                                menu.hide()
+                                popup()
+                                item = next(item.menu() for item in menu.actions()
+                                            if item.menu() and item.menu().title() == "Демон Lay")
+                                self.assertFalse(item.actions()[-1].isEnabled())
+                                self.assertEqual(start.call_count, 1)
+                                start.return_value.poll.return_value = 75
+                                menu.hide()
+                                with patch.object(QtWidgets.QMessageBox, "warning") as warn:
+                                    popup()
+                                    warn.assert_called_once()
+                            self.assertEqual(commands[before:], [])
+                        else:
+                            self.assertEqual(restart.text(), "Перезапустить демон")
+                # A confirmed temporary menu must not start controlling the other
+                # desktop if its last marker disappears before the menu closes.
+                tray.save_config(dict(tray.DEFAULTS))
+                active[0] = True
+                before = len(commands)
+                with patch.object(tray, "temporary_session", return_value=True):
+                    popup()
+                    click("Автозамена")
+                with patch.object(tray, "temporary_session", return_value=False), \
+                        patch.object(tray.subprocess, "Popen") as start:
+                    start.return_value.poll.return_value = None
+                    QtTest.QTest.keyClick(menu, key.Key_Escape)
+                    app.processEvents()
+                    self.assertEqual(commands[before:], [])
+                    self.assertEqual(start.call_args.args[0][-2:], ["daemon-restart", "--active-only"])
+                    start.return_value.poll.return_value = 0
+                    popup()
+                    self.assertFalse(action("Lay включён").isEnabled())
+                    self.assertFalse(modes().isEnabled())
+                    self.assertFalse(action("Полный перезапуск Lay").isEnabled())
+                    menu.hide()
+                active[0] = "xrdp-missing"
+                menu.hide()
+                with patch.object(tray, "temporary_session", return_value=False):
+                    popup()
+                    self.assertFalse(action("Lay включён").isEnabled())
             except BaseException as error:
                 failures.append(error)
             finally:

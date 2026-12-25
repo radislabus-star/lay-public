@@ -1,0 +1,150 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "1f3dda9f06a58a4acbce7afb27f90014ef28707c",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json",
+    "docs/development/active-field-integration-scope.json",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "docs/development/ime-display-plan-179-183.md",
+    "tests/manual/window_checklist.md",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/writer.rs",
+    "scripts/lay-runtime-control.sh",
+    "scripts/compat/lay_xrdp_install.py",
+    "tests/test_runtime_layout_status.py",
+    "tests/test_xrdp_install.py",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_kde_tray_resilience.py",
+    "tests/test_kde_menu_persistence.py",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs",
+    "src/bin/lay_ibus_engine/kde/mod.rs",
+    "src/bin/lay_ibus_engine/kde/gtk.rs",
+    "src/bin/lay_ibus_engine/shift.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/gnome/manual_tab.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return.rs",
+    "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/kde/native_document.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/tests.rs",
+    "src/bin/lay_ibus_engine/kde/correction_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/pair_range.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/spelling_return.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/boundary_return.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/execution.rs",
+    "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
+  ],
+  "reason": "TD-309 and TD-310 on stock GTK3 at 1.0.178. GNOME IBus clears the combined hint with the prefix. On KDE GTK has committed the typed-only preedit in A, then its first surrounding callback triggers a late second CommitText which reaches B. Consequences include loss and cross-field disclosure.",
+  "decision": "Select existing literal letter delivery at the word start for the stock GTK input method with observed focus and advertised surrounding/preedit capabilities when predicting. Keep desktop-specific display policy, admission and exact mutation verifier. No completion or synthetic keystroke at focus loss. Never infer edit authority from a protocol name.",
+  "alternatives": [
+    "Retaining the old clear mode drops typed input on GNOME. Committing the combined GNOME frame writes an unaccepted completion.",
+    "Reissuing CommitText on FocusOut can address the next field, as observed. Do not retry or use a timer.",
+    "Keep the typed prefix in the document from the first ordinary key and project only the unaccepted portion using the existing output path. Test resulting client receipts before promotion."
+  ],
+  "test_isolation": "Private X11 and private bus for GTK. Unknown clients, terminal, no prediction, sensitive, atomic, exact refresh and nonselected desktops retain existing policy. Keep C02-C10 and the authorized executor. TD-300 is an already checked GNOME follow-up at 939a9cc9.",
+  "verification": "First-letter, multi-letter and post-Tab focus loss in both profiles. Repeat on actual desktops. Verify ordinary keys, exact text, Tab, space, manual gestures and control siblings. Log failures and gates separately.",
+  "not_tested": "A source decision does not establish a working field. See dated raw evidence in the owning handoff before accepting any release. No working installation change.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/route179-183-20261225"
+  },
+  "xrdp_daemon_loss": {
+    "evidence": "20:05 +02 KDE c1. Only the xrpd daemon transient unit was missing after start-limit-hit. The active engine and the existing tray did not make Double Shift work. See private kde-c1-recovery.log.",
+    "decision": "Protect a running XRDP daemon from rapid consecutive control requests. Offer explicit daemon recovery for XRDP if missing, with the existing session checks and launcher. Keep disabled ordinary daemon start, stop and full restart for XRDP. Do not alter the other desktop or restart IBus or IME. No global setting, model, input hook, rate-limit bypass or change in service ownership.",
+    "tests": "Preserve active target, verify transitions and same-session identity. Wrong owner, direct process, inactive login, unknown status, simultaneous enable and other desktop are negative controls. Check the tray and controller in isolation."
+  },
+  "withdraw_departed_hint": {
+    "reason": "TD-312. User explicitly requests disappearance at departure. Actual Plasma X11, td312-focus-route179c. B reports empty after Reset, FocusOut, FocusIn. InlineHintV1 nevertheless still carries the old suffix and may move it to the new cursor. Three actual repetitions including two preceding Tabs.",
+    "decision": "Only original Lay display publication. After verified loss of focus or changed context withdraw a previously observed suffix of the departing engine, before honoring new coordinates. Guard by publication revision and owner. No document commit, no reset for a stale callback, no key injection and no new authority.",
+    "verification": "Initial active-word, visible two-field trace before and after, after Tab, late old owner, same engine successor, native GNOME and Plasma, unaffected ordinary controls. Reject stale display even with correct documents.",
+    "rollback": "Restore the changed lifecycle display hooks and tests as one unit. No data migration."
+  },
+  "gtk_xrdp_manual_operation": {
+    "reason": "TD-318. The user explicitly requested a repair for KDE Double Shift with the approved 179–183 programme. Reproduced in a focused GtkEntry after Tab, and during input. XRDP delegates a complete, verified local word to physical replay; replay requires a physical grab unavailable for XRDP.",
+    "decision": "Reuse LocalSurroundingDeleteCommit, committed tail toggle plan and actual evidence under the existing bridge in an authenticated, unsealed, managed Plasma X11 XRDP GTK3 context only. Same eligibility for dispatch and authority. Require current exact text, caret, no selection, verified separators and a current admitted word or fully observed suffix. No new mutation mechanism, device fallbacks or relaxation of verifier. Keep recorded inverse priority. Do not change GNOME, terminal, native document, fragment or ordinary input paths.",
+    "verification": "td318-shift-route179i.trace. Test stale/changed/selected/partial text, missing bridge, other session and capability, active suffix and completed Tab, undo/redo and layout in genuine field. Preserve native ranges and prior GTK checks.",
+    "rollback": "Remove this bounded selector and both uses. Keep all existing delivery and isolation guards untouched."
+  },
+  "gtk_gnome_manual_operation": {
+    "reason": "TD-319. Reproduced on 178 and early 179 under private native GNOME Wayland, GTK3. After Tab the first replay works, next bridge has no admitted word. A spelling inverse is dropped outside the browser cohort and redo becomes a layout substitution.",
+    "decision": "Explicit desktop choice. Retain the proven KDE gate. In GNOME reuse authenticated exact local replacement only on the stock managed GTK3 line with a verified completed word, current snapshot and same bridge. Preserve exact uncommitted typing behavior. Accept single-word spelling returns through the existing GNOME pin only after the current field publishes the expected result. The application or GTK class alone is insufficient.",
+    "verification": "Compare native controls for held shift and actual input, repeated DS after Tab, spelling after Space, focus loss and next letter. Reject unobserved, cross-activation, stale, selected, interior and unrecognized contexts. Tests on both desktops. No GNOME transport under KDE. Retain native and browser guards.",
+    "rollback": "Remove only GNOME admission for this class. Keep desktop-specific policy separate, unchanged existing owner, verifier, execution, correction engine and keyboard routes."
+  },
+  "gtk_gnome_held_fragment_mode": {
+    "reason": "TD-319. Private GNOME stock GTK td319-mode-sgnB: first manual inverse via delegated replay causes seven Reset callbacks and the second gesture is refused. In sgnA the observed writer applies text, but the normal mode ignores the closed fragment.",
+    "decision": "For a verified closed GTK3 word with current GNOME fragment origin, complete the existing caller-owned word mode after the exact manual transaction. No generic replays, changes to decoder, verifier or desktop adapters outside stock GTK.",
+    "verification": "Check exact same active snapshot + token, stale conditions, four reversals with real key, automatic and disabled mode, isolation against Plasma.",
+    "rollback": "Revert the closed GTK mode flag and adapter branch as a unit."
+  },
+  "writer_qualified_pair_range": {
+    "reason": "TD-294. KDE/Plasma X11 XRDP Writer omits one trailing blank on three sealed corrections (td294-wiring-route178c). Repeated IBus refresh and split commit still report 31 vs 32. Invoking a relative delete here damages the left neighbour. A native absolute selection on long and short lines was confirmed in td294-selnew-route178f.",
+    "decision": "For this manual gesture only, qualify the existing NativeRangeCommit on the same Writer paragraph. Reuse typed document return and existing selection executor. Require the exact corrected field, active owner and sealed pair, observed absolute range, paragraph and both neighbours. No relative deletion based on the supplementary reading. No new transport, authority, verifier, shortcuts, configuration or personal session changes.",
+    "verification": "Reproduce on three real Writer pairs and a spelling control. Check retained separators, exact text, caret and selection after each turn. Reject stale, wrong client, mismatched source and ambiguous boundaries. Retain the Firefox range, GTK, XRDP and GNOME controls.",
+    "rollback": "Revert the typed document observation and range extension together. Preserve refusal when the stock position is incomplete."
+  },
+  "writer_metadata_and_registration": {
+    "reason": "WriterD selects exact short and long pairs from warm state but the first pair has no accessible focused field on a fresh instance, independent of order. Metadata experiments route179l..o. The unit test inventory and its SHA must also include new guards.",
+    "decision": "On a changed KDE XRDP gtk3-im:soffice focus, after confirming the Writer window and executable, use existing metadata-only collection read under IO_BUDGET. No idle polling. Preserve all test names and the empty known failure list when registering new tests.",
+    "verification": "Unmodified Writer actor after cold launch, reversed order, isolated identity and stale controls, exact manifest discovery and registry consistency.",
+    "rollback": "Drop the Writer focus probe with the extension. Rediscover the manifest when reverting tests."
+  },
+  "gtk_absolute_manual_scope": {
+    "reason": "Independent review of freeze-179b. Serial DeleteSurroundingText + CommitText would violate the GTK committed-tail contract. A native Writer blank outside an undo pair must never become relative authority. A following full IBus echo incorrectly disqualifies a registered Writer pin on the next gesture. Private GTK selection evidence td318-access-gtaA and td319-accessvb-gtaB (2/2 each).",
+    "decision": "Supersede the local relative GTK decisions above. Do not ship GTK committed-tail DeleteSurroundingText. For manual GTK require an independently authenticated native range first. Reuse LocalNativeRangeCommit and the verified in-flight selection plus one CommitText. Require exact matched complete unselected text with the same caret, unique owner, live token, GTK entry and focused desktop, revalidated through selection. The borrowed range ends with the original bridge, never during ordinary key or correction output. A mere IBus tail keeps DelegateExactImeTail and prior physical checks. No alternative after an edit or attempt. Writer is a separate paragraph client. Require a Writer pin independently revalidated on a full as well as an elided echo. No relative delete based on accessibility positions.",
+    "verification": "Prove existing code fails the relative disposition and mixed Writer cases. Run guarded active word, scoped tests and prior GNOME/Plasma native rows, preserve undo, Tab, Space and privacy. No new detector, physical replay, settings, service or write channel. Reject on missing or stale authority. Record failures and refresh the full source gate and independent review.",
+    "rollback": "Keep only independently verified changes and restore v178 delegation for ordinary GTK if a range cannot be authenticated. Never fall back to a relative GTK deletion."
+  },
+  "writer_exact_outcome": {
+    "reason": "TD-321 and TD-322 are concrete regressions detected on the TD-294/318 candidate. The same 1.0.178 field passes the open word and ordinary Space. gExactD proves a missing final separator delays confirmation until the next gesture, which then collides with the source change. WriterEchoBoundRed shows a full callback loses its redo range.",
+    "decision": "Keep working open Writer words on their existing route. For a closed Writer word with exactly the missing final blank use one independently checked native selection. A bounded read of the same selected paragraph after CommitText may confirm the exact existing pending outcome. No second edit, no layout change without that evidence, no synthetic Space. Full pair echoes must bind to the same current receipt and native field again. GTK range failure cannot select a different output. Leave the other desktop's desktop calls to its own provider.",
+    "verification": "Same actors and ordering against 178, TAB01 + separate cold orders, negative full paragraph/selection/owner cases, same-field exact postcondition and lease. Verify unaccepted suffix, handoff and space controls. Register the tests and refresh active-word, release gate and independent review.",
+    "rollback": "Drop the scoped native observation, preserve safe refusal rather than projecting the missing space. Do not retain duplicate output or the superseded relative route."
+  },
+  "selection_signal_backpressure": {
+    "reason": "TD-323, private Plasma XRDP Writer. P/../../refresh-td294-bus-probeG-tray.log shows TextSelectionChanged signals 154+157 before AddSelection reply 158, 6.56 ms. Stream capacity 1. No GetNSelections request. Separate 40ms and 80ms cases time out after the single request. zbus 5.16 MessageStream requires a consumer while requesting a reply.",
+    "decision": "Apply the observer.rs pattern for the existing exact range selector on all native documents. Drain only the existing subscription during one operation. No signal payload or count grants authority. An early signal wakes at most one existing reread. Keep exact source, focus and selected range verification, one AddSelection, one deadline and no fallback. Drop the diagnostic budget extension and temporary traces. Gate metadata lookup on Writer receipt before boxing.",
+    "verification": "Use the private zbus peer on bursts 2 and 64, early notification plus stale and closed cases, unchanged verification and no duplicate. Check Writer + other native clients, both desktop adapters, release checks, independent review.",
+    "rollback": "Drop the scoped drain change and block release of the affected native route. Do not mask failures with a longer deadline."
+  },
+  "writer_closed_word_gap": {
+    "reason": "TD-321 control, 294-rotate-gExactH and 294-word-gExactF. After ordinary Space on a typed phrase the last Writer callback is absent at the first key gesture. Delegated replay sometimes leaves a second handoff with only 8 of 9 characters, and the next request can turn the wrong five. The same test has also passed, so it is timing-sensitive.",
+    "decision": "For KDE XRDP Writer only, require prior support and an observed stock callback, complete KnownStart, no selection, no pending inverse or feedback or unaccepted composition, explicit gesture, same token and independently authenticated native paragraph. While the IBus snapshot slot is empty allow the existing native range only when the entire fresh unselected paragraph at its end equals the entire typed tail, including its single separator. Do not invent a callback, length or blank. Borrow the view only inside the original bridge, no relative deletion and no other owner. Keep open words unchanged.",
+    "verification": "ExactH vs same controls after the change. A second word, a different spelling, stale prefix, caret and selection negatives, post-Tab, pair and cross-client controls. No lifting of acquisition, admission, selection or receipt budgets.",
+    "rollback": "Keep only verified fixes, never replace a missing observation with a synthetic one."
+  },
+  "degraded_confirmation": {
+    "reason": "Two review rounds ended on 179i. TD-324 and TD-325 are independent faults in the candidate's manual repeat, not additional user-facing fixes. The existing field receipt is lost on the second gesture when GTK accessibility vanishes or when Writer times out after CommitText.",
+    "decision": "Explicit replan on 179i. First prove each loss. For GNOME GTK require an exact current range for a spelling inverse and retain its typed identity in the existing receipt. Exclude GTK from Firefox refresh and reset. For Writer reject using a later gesture with a shortened echo to settle a prior unconfirmed manual layout dispatch. Keep ordinary full IBus acknowledgement and recorded pair checks. No new transport, retry, fallback, delay or edits to shared execution.",
+    "verification": "KnownStart, matching vs missing and changed entry, unsupported transport and real Gtk gestures on GNOME and Plasma. Delayed Writer read followed by a short echo vs normal full acknowledgement and cold and alternate order gestures in real Writer. Recheck TD-323, review the new refusal boundary and retest final source.",
+    "rollback": "Drop the GTK repeat and Writer changes together if the actual edits or proof boundaries diverge. Do not recover with a relative deletion."
+  }
+}
