@@ -1025,6 +1025,79 @@ fn window_interaction_reset_rereceipt_uses_existing_one_shot_token() {
 }
 
 #[test]
+fn gnome_gtk_visible_word_needs_a_fresh_document_range() {
+    let mut fixture = admitted_engine();
+    let engine = &mut fixture.engine;
+    engine.config.layout_backend = "gnome".into();
+    engine.config.nanda_precognition = true;
+    engine.set_client_capabilities(41);
+    engine.client_context.surrounding_text_callback_observed = true;
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk3-im:example".into());
+    let token = engine.live_context_token().unwrap();
+    let mut engine = engine.begin_context_bridge_output(Some(&token));
+    for (word, visible, hint) in [("пров", "пров", "ерить"), ("сло", "до сло", "во")]
+    {
+        engine.committed_tail.buffer = word.into();
+        let pos = visible.chars().count() as u32;
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(visible.into(), pos, pos));
+        assert!(engine.exact_gtk_manual_receipt());
+        assert!(!engine.gtk_manual_surrounding_current());
+        engine.composition.preedit_visible = true;
+        engine.composition.preedit_suffix = hint.into();
+        engine.composition.preedit_candidates = vec![hint.into()];
+        assert!(
+            engine.gtk_manual_surrounding_current(),
+            "eligible to check the actual GTK range"
+        );
+        assert_eq!(
+            WindowInteraction::admit_manual_toggle(&engine),
+            TextTargetAuthority::DelegateExactImeTail
+        );
+        engine.client_context.gtk_word_range =
+            Some(Box::new(super::NativeFieldIdentity::gtk_test_entry()));
+        assert_eq!(
+            WindowInteraction::admit_manual_toggle(&engine),
+            TextTargetAuthority::LocalNativeRangeCommit
+        );
+        engine.composition.buffer = word.into();
+        assert!(!engine.gtk_word_range_current());
+        engine.composition.buffer.clear();
+        engine.composition.preedit_visible = false;
+        engine.composition.preedit_suffix.clear();
+        engine.composition.preedit_candidates.clear();
+        assert!(engine.gtk_word_range_current());
+        engine.client_context.gtk_word_range = None;
+        assert!(!engine.gtk_manual_surrounding_current());
+        assert_eq!(
+            WindowInteraction::admit_manual_toggle(&engine),
+            TextTargetAuthority::DelegateExactImeTail
+        );
+        engine.composition.preedit_visible = true;
+        engine.composition.preedit_suffix = hint.into();
+        engine.composition.preedit_candidates = vec![hint.into()];
+        for excluded in ["firefox", "firefox-bin", "soffice"] {
+            engine.client_context.focus_receipt = Some(format!("/a\u{1f}gtk3-im:{excluded}"));
+            assert!(!engine.gtk_manual_surrounding_current(), "{excluded}");
+        }
+        engine.client_context.focus_receipt = Some("/a\u{1f}gtk3-im:example".into());
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(visible.into(), pos, pos - 1));
+        assert!(!engine.gtk_manual_surrounding_current());
+        engine.client_context.surrounding_text_snapshot = Some(SurroundingTextSnapshot::new(
+            format!("{visible}{hint}"),
+            pos,
+            pos,
+        ));
+        assert!(!engine.gtk_manual_surrounding_current());
+        engine.composition.preedit_visible = false;
+        engine.composition.preedit_suffix.clear();
+        engine.composition.preedit_candidates.clear();
+    }
+    engine.complete();
+}
+
+#[test]
 fn xrdp_gtk_manual_receipt_requires_a_complete_owned_range_and_bridge() {
     let mut fixture = admitted_engine();
     let engine = &mut fixture.engine;

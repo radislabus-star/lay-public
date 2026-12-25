@@ -748,12 +748,14 @@ impl LayIbusEngine {
     }
 
     pub(crate) fn gtk_manual_surrounding_current(&self) -> bool {
-        if !self.stock_gtk3_input_method() {
+        let Some(program) = self.gtk3_program_label() else {
             return false;
-        }
+        };
         let eligible = match self.config.active_layout_backend() {
             LayoutBackend::Kde => self.kde_gtk_manual_client(),
-            LayoutBackend::Gnome => self.gnome_gtk_completed_word(),
+            LayoutBackend::Gnome => {
+                self.gnome_gtk_completed_word() || self.gnome_gtk_prediction_word(program)
+            }
             _ => false,
         };
         eligible && self.exact_gtk_manual_receipt()

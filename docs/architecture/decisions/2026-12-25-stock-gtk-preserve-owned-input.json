@@ -61,7 +61,8 @@
     "scripts/test-lanes/known_failures.json",
     "src/bin/lay_ibus_engine/window_interaction/execution.rs",
     "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
-    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs"
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs"
   ],
   "reason": "TD-309 and TD-310 on stock GTK3 at 1.0.178. GNOME IBus clears the combined hint with the prefix. On KDE GTK has committed the typed-only preedit in A, then its first surrounding callback triggers a late second CommitText which reaches B. Consequences include loss and cross-field disclosure.",
   "decision": "Select existing literal letter delivery at the word start for the stock GTK input method with observed focus and advertised surrounding/preedit capabilities when predicting. Keep desktop-specific display policy, admission and exact mutation verifier. No completion or synthetic keystroke at focus loss. Never infer edit authority from a protocol name.",
@@ -157,5 +158,27 @@
     ],
     "verification": "First verify red on the previous tree in the same lane. Reproduce in real GNOME Firefox with actual probe, check ordinary GTK focus, terminal and Chrome controls, held Shift, layout, preedit and final text. Recheck all normal/private/fullscreen release actors, preserved source, full build and review.",
     "rollback": "Remove the GNOME prefix narrowing in this group and keep TD-331 open. Never relax the post-reset authority denial."
+  },
+  "gnome_gtk_manual_merged_erasures": {
+    "reason": "TD-332. GNOME GTK3 native active word, release 6c23b691 and the appearance worktree. The first Double Shift delivered the exact target. The next one got context_authority despite a live bridge, actual field ghjd with caret at 4. In both traces only the failing sequence coalesced deletions with the next native projection. Never infer a new operation from pending hint or keyboard history alone.",
+    "decision": "First reproduce the actual callback order in the existing private adapter. Identify first lost confirmed transition via text-free diagnostics in an isolated build if necessary. Only accept the existing paired native projection after the actual surface, prefix, caret, owner, lease, epoch and no-selection witnesses agree. Any correction isolated to an authenticated GNOME GTK3 case under the existing checks. No change to word selection, delivery, KDE, Firefox rules, input decoder or lifetime/read budgets.",
+    "files": [
+      "context_admission/adapter/tests/terminal_delivery.rs",
+      "window_interaction/observation.rs",
+      "gnome/correction_return.rs"
+    ],
+    "verification": "RED simulated interleaved writes and late Reset, normal replay, missing evidence, selected range, another word, a focus transfer. Reproduce in a real GNOME private GTK3 field with consecutive gestures; check all release-sensitive paths again on the final bytes.",
+    "rollback": "Leave the refusal intact if no exact proof. A successful retry is not acceptance of the failed sequence."
+  },
+  "gnome_gtk_manual_active_document": {
+    "reason": "TD-332. In the GNOME GTK3 field a short native projection was delivered exactly but a later Reset arrived between two generated keys. The observer had already seen the next Reset when the actual deletion was reported. A second gesture had no admitted active source. Coalescing two callbacks by itself did not reproduce that state in the synchronous harness (P/red332E, P/red332F, P/red332G). Confirmed independent diagnostic P/diag-sequence332/witness.json row 3. Do not repair a disputed replay by inventing any missing receipts.",
+    "decision": "For the stock GNOME GTK3 current document word with a visible prediction only, test eligibility for the existing verified GTK range operation already used on this exact desktop after completion. The typed portion must already be in the actual field, with an empty owned buffer, live bridge and exact current suffix proof. A hint never grants an operation. Retain all independent AT-SPI checks for PID, toolkit, field, full actual text and caret, then exact revalidation of the selected range. Without the range keep the previous disposition. Do not edit the existing shared execution, request, layout, IBus reset or key observer paths. The ordinary no-hint open-word route remains unchanged.",
+    "files": [
+      "gnome/correction_return.rs",
+      "managed.rs",
+      "window_interaction/tests.rs"
+    ],
+    "verification": "RED admission with explicit same-field proof, no authority on IBus alone, missing focus, another field, held composition, Firefox, unrelated backend or terminal. Compare identical real GTK3 gesture series, real-layout probe, focus and prefix after Tab. Recheck all affected GNOME and KDE clients against the final binaries.",
+    "rollback": "Leave the earlier rejection instead of broadening the grant. Reject the candidate if a typed word can be lost, composition accepted, authority widened, or the renderer is treated as text."
   }
 }

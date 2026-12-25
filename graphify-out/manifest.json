@@ -900,8 +900,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/managed.rs": {
-    "mtime": 1798236202.5672307,
-    "ast_hash": "f02f8d05daa6d8fd91f240c8767c3a0d",
+    "mtime": 1798240428.872968,
+    "ast_hash": "18eb36d4f0029ae60aa65e04fb9fc26b",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/preedit.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798233785.503755,
-    "ast_hash": "5f105fdf4c8dbfcf3e9500558fb44fcc",
+    "mtime": 1798236468.62123,
+    "ast_hash": "6697cf2372520a27c3211caa698e56e5",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798236357.2525423,
-    "ast_hash": "5ac229985b66a16a5ce8ae2cdafcc995",
+    "mtime": 1798241080.349443,
+    "ast_hash": "b0245549304d396200dc61db482e656f",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1798236322.6449432,
-    "ast_hash": "34669758e0d05c751f9ff50370c438e6",
+    "mtime": 1798240913.0477178,
+    "ast_hash": "aa88222465368fe3fbcbf2d1b6eb6381",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1798236322.644603,
-    "ast_hash": "b7f93b0773f28424e572583a7d81cbdc",
+    "mtime": 1798240913.0472298,
+    "ast_hash": "0eb9de033b49ab6cc69be364e9aed9c3",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5690,7 +5690,7 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs": {
-    "mtime": 1798221113.8003137,
+    "mtime": 1798240364.7686477,
     "ast_hash": "8a80b74cf404dd82c09f06fe41bff215",
     "semantic_hash": ""
   },
@@ -5740,13 +5740,13 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/observation.rs": {
-    "mtime": 1798228885.4713564,
+    "mtime": 1798239586.160191,
     "ast_hash": "db984f8f4c274dfae99305fa2ccdbea1",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/tests.rs": {
-    "mtime": 1798228520.7985213,
-    "ast_hash": "26399efa81e36a539e0883349a70c54c",
+    "mtime": 1798241000.7274747,
+    "ast_hash": "0b51c27957977ff8787eb8a7fa561329",
     "semantic_hash": ""
   },
   "tech_debt/126-common-window-interaction-module.md": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1798236357.2525423,
-    "ast_hash": "fbc9c4e568b2913a6e59903efaec96bf",
+    "mtime": 1798241080.356443,
+    "ast_hash": "f6a1a9fd0ac1c1056386b4660e3efae9",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798236357.250768,
-    "ast_hash": "5f22aa56667f5663258640ef8588ce94",
+    "mtime": 1798241080.3626325,
+    "ast_hash": "08068aecaefab97c28699beb8252f9a1",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1798230192.2415128,
-    "ast_hash": "4c037033c0775271badc2300b219445a",
+    "mtime": 1798240364.7746706,
+    "ast_hash": "02dc92ff6b2b1915717ddda3739b6a00",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11565,8 +11565,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/gnome/correction_return.rs": {
-    "mtime": 1798236202.430787,
-    "ast_hash": "620e65047a4186b1ec74160b82bb87ee",
+    "mtime": 1798240428.8599677,
+    "ast_hash": "37e2fc41be622d2e8fa5f7d6d15e103b",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs": {
@@ -11955,8 +11955,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json": {
-    "mtime": 1798236135.6455925,
-    "ast_hash": "b8adb9a00d12bee3ffddcafc6e753f15",
+    "mtime": 1798240364.774568,
+    "ast_hash": "cdf77800a5526b153a08ff9417049920",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/gtk.rs": {
@@ -11965,8 +11965,8 @@
     "semantic_hash": ""
   },
   "docs/development/ime-display-plan-179-183.md": {
-    "mtime": 1798236432.9455464,
-    "ast_hash": "d1d1678ff164802638f5f8c96f00c299",
+    "mtime": 1798241080.350669,
+    "ast_hash": "01923e4e4bd8edcf6c280444b2eef7f6",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs": {

@@ -36,7 +36,7 @@ pub(crate) struct GnomeSpelling {
 
 // Called by the shared undo validator with SharedState already locked.
 // Check the shared replay scope separately before probing the browser.
-fn document(engine: &LayIbusEngine) -> bool {
+fn document_client(engine: &LayIbusEngine) -> bool {
     let c = &engine.client_context;
     engine.config.active_layout_backend() == LayoutBackend::Gnome
         && engine.config.trigger == "double-lshift"
@@ -49,8 +49,11 @@ fn document(engine: &LayIbusEngine) -> bool {
         && !engine.uses_native_terminal_input()
         && !engine.atomic.active
         && !engine.atomic.speculation
-        && !engine.has_live_composition_state()
         && !engine.exact_replay_tail_change_quarantined
+}
+
+fn document(engine: &LayIbusEngine) -> bool {
+    document_client(engine) && !engine.has_live_composition_state()
 }
 
 fn eligible(engine: &LayIbusEngine, record: &PendingImeAutoUndo) -> bool {
@@ -135,9 +138,25 @@ impl LayIbusEngine {
     }
 
     // Native GTK can confirm a completed word including the separator.
-    // The original open-word gesture keeps its normal desktop transport.
     pub(crate) fn gnome_gtk_completed_word(&self) -> bool {
         document(self) && self.committed_tail.buffer.ends_with(' ')
+    }
+
+    // A visible continuation can accompany a word already in the document.
+    // Ask for the same independent GTK range as after Tab. An IBus echo
+    // remains insufficient. The one-gesture pin survives clearing the hint.
+    pub(crate) fn gnome_gtk_prediction_word(&self, program: &str) -> bool {
+        document_client(self)
+            && self.config.nanda_precognition
+            && Self::gnome_gtk_document_prefix(program)
+            && !self.is_writer_gtk_client()
+            && !self.fragment_manual_return_has_mode_origin()
+            && !self.composition.legacy_word_preedit_active
+            && self.composition.buffer.is_empty()
+            && !self.committed_tail.buffer.ends_with(char::is_whitespace)
+            && (self.client_context.gtk_word_range.is_some()
+                || (self.composition.preedit_visible
+                    && !self.composition.preedit_suffix.is_empty()))
     }
 
     pub(crate) fn gnome_gtk_fragment_return(&self) -> bool {

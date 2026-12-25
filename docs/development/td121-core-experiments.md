@@ -9837,3 +9837,7 @@ been replaced. This scope is limited to the recorded client cases.
 ### 2026-12-26 · TD-331 · GNOME GTK prefix policy
 
 Candidate a86d21af and v1.0.178 differ before the manual gesture. Committing the probe in Firefox causes a new Reset. Denial of expired authority was correct. No change to ownership, recovery, delivery or execution. The existing preedit contract now applies to GNOME Firefox as it did in v1.0.178. See the [paired trials and native observations](ime-display-plan-179-183.md#td331) for the frozen case, negatives, source, limitations and full candidate recheck.
+
+### 2026-12-26 · TD-332 · GNOME GTK current predicted prefix
+
+A repeated manual gesture failed after the exact target in 6c23b691. Coalescing the deletion notifications alone was insufficient to reproduce it. No relaxation of Reset or replay checks. The already committed prefix beside a visible prediction can request the same verified GTK document range as a completed word. Only a current pin survives dismissal of the hint. The IME, verifier and executor retain their existing roles. See [the complete experiment](ime-display-plan-179-183.md#td-332--слово-с-видимой-подсказкой-в-gtk3-под-gnome-wayland-26-декабря), including the separate deadline failure TD-342.
