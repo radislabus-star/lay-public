@@ -146,5 +146,16 @@
     "decision": "Explicit replan on 179i. First prove each loss. For GNOME GTK require an exact current range for a spelling inverse and retain its typed identity in the existing receipt. Exclude GTK from Firefox refresh and reset. For Writer reject using a later gesture with a shortened echo to settle a prior unconfirmed manual layout dispatch. Keep ordinary full IBus acknowledgement and recorded pair checks. No new transport, retry, fallback, delay or edits to shared execution.",
     "verification": "KnownStart, matching vs missing and changed entry, unsupported transport and real Gtk gestures on GNOME and Plasma. Delayed Writer read followed by a short echo vs normal full acknowledgement and cold and alternate order gestures in real Writer. Recheck TD-323, review the new refusal boundary and retest final source.",
     "rollback": "Drop the GTK repeat and Writer changes together if the actual edits or proof boundaries diverge. Do not recover with a relative deletion."
+  },
+  "gnome_stock_gtk_firefox_boundary": {
+    "reason": "TD-331. In the .179 release candidate an IM module name was taken as evidence for stock GtkEntry even in Firefox. On actual GNOME Wayland, confirmed gtk3-im:firefox caps 41, Entering ManagedCommit wrongly settles a decoder probe, loses the previous handoff after BackSpace and denies the reverse gesture. Exact 1.0.178 on identical inputs succeeds. Full 10/10 roundtrip failures after Space, 0/30 on adjacent cases.",
+    "decision": "Narrow only the new TD-309 default prefix policy. For GNOME, retain the established preedit contract on the existing Firefox family as identified by its GTK program label. A label can only exclude the new presentation policy. It is not authenticated, so it cannot prove browser identity or authorize any edit. Keep the existing backend dispatch, shared parser, no extra observer or I/O, no change to physical owner, replay, postconditions, KDE or lifecycle.",
+    "files": [
+      "managed.rs",
+      "gnome/correction_return.rs",
+      "td125_legacy_preedit_tests.rs"
+    ],
+    "verification": "First verify red on the previous tree in the same lane. Reproduce in real GNOME Firefox with actual probe, check ordinary GTK focus, terminal and Chrome controls, held Shift, layout, preedit and final text. Recheck all normal/private/fullscreen release actors, preserved source, full build and review.",
+    "rollback": "Remove the GNOME prefix narrowing in this group and keep TD-331 open. Never relax the post-reset authority denial."
   }
 }

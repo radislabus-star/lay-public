@@ -9833,3 +9833,7 @@ been replaced. This scope is limited to the recorded client cases.
 отдельные журналы приведены в [разборе](ime-display-plan-179-183.md#повтор-после-потери-подтверждения-поля).
 Права ввода не расширены. Проверка на физической клавиатуре и
 публикация в этот эксперимент не входили.
+
+### 2026-12-26 · TD-331 · GNOME GTK prefix policy
+
+Candidate a86d21af and v1.0.178 differ before the manual gesture. Committing the probe in Firefox causes a new Reset. Denial of expired authority was correct. No change to ownership, recovery, delivery or execution. The existing preedit contract now applies to GNOME Firefox as it did in v1.0.178. See the [paired trials and native observations](ime-display-plan-179-183.md#td331) for the frozen case, negatives, source, limitations and full candidate recheck.

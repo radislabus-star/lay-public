@@ -788,12 +788,16 @@ impl LayIbusEngine {
                 .is_some_and(|admission| admission.revalidate_bridge(token))
     }
 
-    pub(crate) fn stock_gtk3_input_method(&self) -> bool {
+    fn gtk3_program_label(&self) -> Option<&str> {
         self.client_context
             .focus_receipt
             .as_deref()
             .and_then(|receipt| receipt.split_once('\u{1f}'))
-            .is_some_and(|(_, client)| client.starts_with("gtk3-im:"))
+            .and_then(|(_, client)| client.strip_prefix("gtk3-im:"))
+    }
+
+    pub(crate) fn stock_gtk3_input_method(&self) -> bool {
+        self.gtk3_program_label().is_some()
     }
 
     fn should_start_legacy_word_preedit(
@@ -814,8 +818,13 @@ impl LayIbusEngine {
         if stock_prediction_enabled
             && self.client_context.preedit_text_supported
             && self.client_context.surrounding_text_supported
-            && matches!(backend, Some(LayoutBackend::Gnome | LayoutBackend::Kde))
-            && self.stock_gtk3_input_method()
+            && match backend {
+                Some(LayoutBackend::Gnome) => self
+                    .gtk3_program_label()
+                    .is_some_and(Self::gnome_gtk_document_prefix),
+                Some(LayoutBackend::Kde) => self.stock_gtk3_input_method(),
+                _ => false,
+            }
         {
             return false;
         }

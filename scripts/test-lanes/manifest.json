@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3757,
+    "correctness": 3759,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3328
+    "target": 3330
   },
   "package_fixtures": [
     {
@@ -20893,6 +20893,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "td125_legacy_preedit_tests::td310_stock_gtk3_preserves_native_terminal_keys",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td331_gnome_firefox_keeps_decoder_probe_out_of_document",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td125_legacy_preedit_tests::td331_gtk3_form_control_is_not_a_browser_for_a_substring",
       "target": "bin:lay-ibus-engine"
     },
     {

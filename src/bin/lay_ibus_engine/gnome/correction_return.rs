@@ -127,6 +127,13 @@ async fn foreground(deadline: Instant) -> Option<FocusedWindow> {
 }
 
 impl LayIbusEngine {
+    // Gecko uses GTK's input module for its own editor. A program label
+    // can only exclude the new GtkEntry presentation. It cannot grant an
+    // edit or establish the identity of an application or a document.
+    pub(crate) fn gnome_gtk_document_prefix(program: &str) -> bool {
+        program.contains('/') || !is_firefox_process(std::path::Path::new(program))
+    }
+
     // Native GTK can confirm a completed word including the separator.
     // The original open-word gesture keeps its normal desktop transport.
     pub(crate) fn gnome_gtk_completed_word(&self) -> bool {

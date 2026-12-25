@@ -900,8 +900,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/managed.rs": {
-    "mtime": 1798227407.1136494,
-    "ast_hash": "6affe4b1bc00121dcc4fe717f5ef24eb",
+    "mtime": 1798236202.5672307,
+    "ast_hash": "f02f8d05daa6d8fd91f240c8767c3a0d",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/preedit.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798232404.0625794,
-    "ast_hash": "4504742758377208203ec7d7c6069a2d",
+    "mtime": 1798233785.503755,
+    "ast_hash": "5f105fdf4c8dbfcf3e9500558fb44fcc",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798233749.1934943,
-    "ast_hash": "2ec5d9fe3480cb9aa784134d333244fc",
+    "mtime": 1798236357.2525423,
+    "ast_hash": "5ac229985b66a16a5ce8ae2cdafcc995",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1798230274.8570833,
-    "ast_hash": "7d454211eb3fa7ff284f4308cd0e4c34",
+    "mtime": 1798236322.6449432,
+    "ast_hash": "34669758e0d05c751f9ff50370c438e6",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1798230274.856821,
-    "ast_hash": "29c4de57b586791540478abf134d036f",
+    "mtime": 1798236322.644603,
+    "ast_hash": "b7f93b0773f28424e572583a7d81cbdc",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5805,8 +5805,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs": {
-    "mtime": 1798226168.8990781,
-    "ast_hash": "e912318412fdc5746bd8c8e35734a2a6",
+    "mtime": 1798236171.8639357,
+    "ast_hash": "e9ce3b0eb49313b0081f986c43d12ac4",
     "semantic_hash": ""
   },
   "tech_debt/evidence/browser-delayed-snapshot-composition-successor.json": {
@@ -7035,8 +7035,8 @@
     "semantic_hash": ""
   },
   "docs/development/td121-core-experiments.md": {
-    "mtime": 1798230489.5172408,
-    "ast_hash": "61827c607eb5a9f3f340a30050be6351",
+    "mtime": 1798236357.2525423,
+    "ast_hash": "fbc9c4e568b2913a6e59903efaec96bf",
     "semantic_hash": ""
   },
   "docs/development/wj-native-apps-2026-10-14.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798233749.1908658,
-    "ast_hash": "7a5d111fb916c03a971e5fae1eeff638",
+    "mtime": 1798236357.250768,
+    "ast_hash": "5f22aa56667f5663258640ef8588ce94",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -11565,8 +11565,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/gnome/correction_return.rs": {
-    "mtime": 1798230285.6722634,
-    "ast_hash": "6624cff1e796fe3caee85349db4f5c6b",
+    "mtime": 1798236202.430787,
+    "ast_hash": "620e65047a4186b1ec74160b82bb87ee",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/gnome/correction_return/tests.rs": {
@@ -11955,8 +11955,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json": {
-    "mtime": 1798230192.2413957,
-    "ast_hash": "828a40235b554858c89e3809952cb06b",
+    "mtime": 1798236135.6455925,
+    "ast_hash": "b8adb9a00d12bee3ffddcafc6e753f15",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/gtk.rs": {
@@ -11965,8 +11965,8 @@
     "semantic_hash": ""
   },
   "docs/development/ime-display-plan-179-183.md": {
-    "mtime": 1798230489.5147777,
-    "ast_hash": "788086327661d8b6ce73f287eb63d34f",
+    "mtime": 1798236432.9455464,
+    "ast_hash": "d1d1678ff164802638f5f8c96f00c299",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs": {

@@ -342,6 +342,59 @@ fn td309_stock_gtk3_gnome_commits_each_literal_letter() {
 }
 
 #[test]
+fn td331_gnome_firefox_keeps_decoder_probe_out_of_document() {
+    for client in ["gtk3-im:firefox", "gtk3-im:firefox-bin"] {
+        let mut engine = legacy_engine("/td331/post_space", STOCK_GTK_CAPABILITIES);
+        engine.config.layout_backend = "gnome".into();
+        engine.config.nanda_precognition = true;
+        assert!(engine.bind_focus_receipt("/context/browser".into(), client.into()));
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        engine.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            "ghbdtn ".into(),
+            7,
+            7,
+        )));
+        assert!(press(&mut engine, &mut output, 'z' as u32));
+        assert_eq!(engine.composition.buffer, "z", "{client}");
+        assert!(engine.composition.legacy_word_preedit_active);
+        assert!(press(&mut engine, &mut output, KEY_BACKSPACE));
+        assert!(engine.composition.buffer.is_empty());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert!(!output.effects.contains(&"forward-key"));
+    }
+}
+
+#[test]
+fn td331_gtk3_form_control_is_not_a_browser_for_a_substring() {
+    for (backend, client) in [
+        ("gnome", "gtk3-im:firefox-helper"),
+        ("kde", "gtk3-im:firefox"),
+    ] {
+        let mut engine = legacy_engine("/td331/control", STOCK_GTK_CAPABILITIES);
+        engine.config.layout_backend = backend.into();
+        engine.config.nanda_precognition = true;
+        assert!(engine.bind_focus_receipt("/context/control".into(), client.into()));
+        engine.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            String::new(),
+            0,
+            0,
+        )));
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, 'z' as u32));
+        assert!(engine.composition.buffer.is_empty());
+        assert_eq!(output.committed_texts, ["z"]);
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
 fn td310_stock_gtk3_kde_commits_each_literal_letter() {
     for word in ["при", "пров"] {
         let mut engine = legacy_engine("/td310/gtk3_kde", STOCK_GTK_CAPABILITIES);
