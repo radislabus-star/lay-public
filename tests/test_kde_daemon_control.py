@@ -201,18 +201,26 @@ class KdeDaemonMenuTests(unittest.TestCase):
 
         def exercise():
             try:
-                menu = next(widget for widget in app.topLevelWidgets()
-                            if isinstance(widget, QtWidgets.QMenu)
-                            and widget.title() == "Демон Lay")
-                start, stop, restart = menu.actions()
-                master = next(action for widget in app.topLevelWidgets() if isinstance(widget, QtWidgets.QMenu)
-                              for action in widget.actions() if action.text() == "Lay включён")
-                self.assertEqual([action.text() for action in menu.actions()],
+                (system_tray,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+                context_menu = system_tray.contextMenu()
+                self.assertIsInstance(context_menu, QtWidgets.QMenu)
+
+                def menu_action(menu, label):
+                    matches = [item for item in menu.actions() if item.text() == label]
+                    self.assertEqual(len(matches), 1,
+                                     f"Expected one {label!r} action in {menu.title() or 'tray context menu'}")
+                    return matches[0]
+
+                daemon_menu = menu_action(context_menu, "Демон Lay").menu()
+                self.assertIsInstance(daemon_menu, QtWidgets.QMenu)
+                start, stop, restart = daemon_menu.actions()
+                master = menu_action(context_menu, "Lay включён")
+                self.assertEqual([item.text() for item in daemon_menu.actions()],
                                  ["Запустить демон", "Остановить демон", "Перезапустить демон"])
-                self.assertEqual([action.isEnabled() for action in menu.actions()], [True, False, False])
+                self.assertEqual([item.isEnabled() for item in daemon_menu.actions()], [True, False, False])
                 self.assertFalse(master.isChecked())
                 start.trigger()
-                self.assertEqual([action.isEnabled() for action in menu.actions()], [False, True, True])
+                self.assertEqual([item.isEnabled() for item in daemon_menu.actions()], [False, True, True])
                 self.assertTrue(master.isChecked())
                 restart.trigger()
                 with patch.object(tray, "runtime_control", return_value=False):
@@ -230,7 +238,7 @@ class KdeDaemonMenuTests(unittest.TestCase):
                 self.assertTrue(master.isChecked())
                 self.assertTrue(stop.isEnabled())
                 stop.trigger()
-                self.assertEqual([action.isEnabled() for action in menu.actions()], [True, False, False])
+                self.assertEqual([item.isEnabled() for item in daemon_menu.actions()], [True, False, False])
                 self.assertFalse(master.isChecked())
                 self.assertEqual(calls, ["daemon-start", "daemon-restart", "daemon-stop"])
                 active[0] = True
@@ -243,14 +251,26 @@ class KdeDaemonMenuTests(unittest.TestCase):
                 self.assertTrue(start.isEnabled())
                 master.trigger()
                 self.assertTrue(active[0])
-                # The full-runtime toggle rebuilds its menu; use the new QAction.
-                master = next(action for widget in app.topLevelWidgets() if isinstance(widget, QtWidgets.QMenu)
-                              for action in widget.actions() if action.text() == "Lay включён")
-                master.trigger()
+                # Opening the tray menu rebuilds its actions from controller state.
+                activation = getattr(QtWidgets.QSystemTrayIcon, "ActivationReason", QtWidgets.QSystemTrayIcon)
+                system_tray.activated.emit(activation.Context)
+                context_menu = system_tray.contextMenu()
+                self.assertIsInstance(context_menu, QtWidgets.QMenu)
+                context_menu.hide()
+                rebuilt_master = menu_action(context_menu, "Lay включён")
+                self.assertIsNot(rebuilt_master, master)
+                self.assertTrue(rebuilt_master.isChecked())
+                daemon_menu = menu_action(context_menu, "Демон Lay").menu()
+                self.assertIsInstance(daemon_menu, QtWidgets.QMenu)
+                self.assertEqual([item.isEnabled() for item in daemon_menu.actions()], [False, True, True])
+                rebuilt_master.trigger()
                 self.assertFalse(active[0])
+                self.assertFalse(rebuilt_master.isChecked())
+                self.assertEqual([item.isEnabled() for item in daemon_menu.actions()], [True, False, False])
                 self.assertEqual(calls[-2:], ["start", "stop"])
-                setup = next(action for widget in app.topLevelWidgets() if isinstance(widget, QtWidgets.QMenu)
-                             for action in widget.actions() if action.text() == "Настроить подсказки…")
+                diagnostics_menu = menu_action(context_menu, "Диагностика").menu()
+                self.assertIsInstance(diagnostics_menu, QtWidgets.QMenu, "Диагностика must have a submenu")
+                setup = menu_action(diagnostics_menu, "Настроить подсказки…")
                 with patch.object(tray.subprocess, "Popen") as launch:
                     with patch.dict(os.environ, XDG_SESSION_TYPE="x11", DISPLAY=":10.0",
                                     WAYLAND_DISPLAY="", GDK_BACKEND="wayland,x11"):
@@ -264,7 +284,7 @@ class KdeDaemonMenuTests(unittest.TestCase):
                 self.assertEqual(len(warnings), 4)
                 self.assertIn("настройку подсказок", warnings[-1])
             except Exception as error:
-                failures.append(str(error))
+                failures.append(error)
             finally:
                 app.quit()
 
@@ -281,7 +301,8 @@ class KdeDaemonMenuTests(unittest.TestCase):
                 patch.object(sys, "argv", ["lay-kde-tray"]):
             timer_type.singleShot(0, exercise)
             self.assertEqual(tray.main(), 0)
-        self.assertEqual(failures, [])
+        if failures:
+            raise failures[0]
 
 
 if __name__ == "__main__":

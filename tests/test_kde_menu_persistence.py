@@ -89,18 +89,11 @@ class KdeCheckboxMenuTests(unittest.TestCase):
 
         def exercise():
             try:
-                menu = next(widget for widget in app.topLevelWidgets()
-                            if isinstance(widget, QtWidgets.QMenu)
-                            and any(action.text() == "Помощь при наборе" for action in widget.actions()))
-                icons = app.findChildren(QtWidgets.QSystemTrayIcon)
-                self.assertEqual(len(icons), 1)
-                self.assertIs(icons[0].contextMenu(), menu)
+                (system_tray,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+                menu = system_tray.contextMenu()
+                self.assertIsInstance(menu, QtWidgets.QMenu)
                 self.assertEqual(os.environ.get("KSNI_NO_DBUSMENU"), "1")
                 activation = getattr(QtWidgets.QSystemTrayIcon, "ActivationReason", QtWidgets.QSystemTrayIcon)
-                icons[0].activated.emit(activation.Trigger)
-                app.processEvents()
-                self.assertTrue(menu.isVisible())
-                QtTest.QTest.keyClick(menu, key.Key_Escape)
 
                 def action(label):
                     return next(item for item in menu.actions() if item.text() == label)
@@ -110,11 +103,17 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                                            pos=menu.actionGeometry(action(label)).center())
                     app.processEvents()
 
-                def popup():
-                    icons[0].activated.emit(activation.Context)
+                def popup(reason=activation.Context):
+                    nonlocal menu
+                    system_tray.activated.emit(reason)
                     app.processEvents()
+                    menu = system_tray.contextMenu()
+                    self.assertIsInstance(menu, QtWidgets.QMenu)
                     self.assertTrue(menu.isVisible())
 
+                self.assertTrue(action("Помощь при наборе").isCheckable())
+                popup(activation.Trigger)
+                QtTest.QTest.keyClick(menu, key.Key_Escape)
                 popup()
                 batch_start = len(commands)
                 for label, config_key in (("Помощь при наборе", "typing_assist"),

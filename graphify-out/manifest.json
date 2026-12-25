@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798229581.434587,
-    "ast_hash": "c424d2734d0370511965d8cacd968ed2",
+    "mtime": 1798230525.710877,
+    "ast_hash": "0f1201919ee9fb5241cd15f72eefe0f6",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -7670,8 +7670,8 @@
     "semantic_hash": ""
   },
   "tests/test_kde_daemon_control.py": {
-    "mtime": 1798222383.5116768,
-    "ast_hash": "829b4df771b3277545e28b4ec2a16b8f",
+    "mtime": 1798232355.9137654,
+    "ast_hash": "8a64e7c12f4ff37f78a134e7369f0157",
     "semantic_hash": ""
   },
   "docs/development/kde-install-control-2026-10-20.md": {
@@ -9810,8 +9810,8 @@
     "semantic_hash": ""
   },
   "tests/test_kde_menu_persistence.py": {
-    "mtime": 1798223752.6172743,
-    "ast_hash": "b3fd6089b62f182dd10fe45b2ae01ab1",
+    "mtime": 1798232355.914025,
+    "ast_hash": "4387681fa396ce7abeb4700005d90721",
     "semantic_hash": ""
   },
   "docs/development/release-1.0.119-kde-checkbox-menu.md": {
