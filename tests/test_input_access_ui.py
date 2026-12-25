@@ -201,20 +201,22 @@ class KdeInputAccessUiTests(unittest.TestCase):
             children.append(child)
             return child
 
-        def find_action(menu):
-            for action in menu.actions():
-                if "Доступ к клавиатуре" in action.text():
-                    return action
-                if action.menu():
-                    found = find_action(action.menu())
-                    if found is not None:
-                        return found
+        def menu_action(menu, label):
+            matches = [action for action in menu.actions() if action.text() == label]
+            self.assertEqual(len(matches), 1,
+                             f"Expected one {label!r} action in {menu.title() or 'tray context menu'}")
+            return matches[0]
 
         def tick():
             try:
-                actions = [find_action(menu) for menu in app.topLevelWidgets() if isinstance(menu, QtWidgets.QMenu)]
-                action = next((action for action in actions if action is not None), None)
-                if not observed and action is not None:
+                (system_tray,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+                context_menu = system_tray.contextMenu()
+                self.assertIsInstance(context_menu, QtWidgets.QMenu)
+                # Keep the submenu wrapper alive while triggering its action.
+                diagnostics_menu = menu_action(context_menu, "Диагностика").menu()
+                self.assertIsInstance(diagnostics_menu, QtWidgets.QMenu)
+                action = menu_action(diagnostics_menu, "Доступ к клавиатуре…")
+                if not observed:
                     action.trigger()
                     action.trigger()
                     self.assertEqual(len(children), 1)

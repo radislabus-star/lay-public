@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798230525.710877,
-    "ast_hash": "0f1201919ee9fb5241cd15f72eefe0f6",
+    "mtime": 1798232404.0625794,
+    "ast_hash": "4504742758377208203ec7d7c6069a2d",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798230489.5145097,
-    "ast_hash": "fff58be225a2c15e2ad8df1f82f92f55",
+    "mtime": 1798233749.1934943,
+    "ast_hash": "2ec5d9fe3480cb9aa784134d333244fc",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -7650,8 +7650,8 @@
     "semantic_hash": ""
   },
   "tests/test_input_access_ui.py": {
-    "mtime": 1798221113.8673143,
-    "ast_hash": "b7fe5061479d5e951baa5586db7aa4f8",
+    "mtime": 1798233654.6096268,
+    "ast_hash": "14cf690224c7c112be6183e682a5bc61",
     "semantic_hash": ""
   },
   "docs/development/input-access-recovery-2026-10-20.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798230489.5192406,
-    "ast_hash": "8b963c99b3b07506cf786d889e84b36b",
+    "mtime": 1798233749.1908658,
+    "ast_hash": "7a5d111fb916c03a971e5fae1eeff638",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
