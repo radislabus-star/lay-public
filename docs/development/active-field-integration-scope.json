@@ -1,34 +1,22 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "1a4231bf015a85953c9234658bcc93cc39b39939",
+  "base": "32b3325fb1874ee28e3d553f8ec05953ef55d072",
   "components": [
-    "tooling",
     "gnome",
-    "kde-common"
+    "tooling"
   ],
   "shared_paths": [
-    "extension/lay@radislabus-star.github.io/settings_view.js",
-    "extension/lay@radislabus-star.github.io/tray_support.js",
-    "tests/test_settings_ui.py",
-    "docs/architecture/decisions/2026-12-26-hint-style-restore-and-refresh.json",
-    "docs/development/active-field-integration-scope.json",
-    "docs/development/hint-style-restore-and-refresh.md",
-    "tech_debt/README.md",
-    "docs/development/native-field-recipes.md",
-    "docs/development/lay2-handoff.md",
-    "tests/tray_ui_contract.rs",
-    "src/bin/lay_ibus_engine/bridge.rs",
-    "src/bin/lay_ibus_engine/display.rs",
-    "src/bin/lay_ibus_engine/display/refresh.rs",
-    "src/bin/lay_ibus_engine/display/tests.rs",
-    "src/bin/lay_ibus_engine/hint_view.rs",
-    "src/bin/lay_ibus_engine/preedit.rs",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
-    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/output.rs",
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
     "scripts/test-lanes/manifest.json",
     "scripts/test-lanes/known_failures.json",
-    "src/private_file.rs"
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-27-gnome-fragment-mode-registration.json",
+    "docs/development/remote-input-183.md",
+    "docs/development/native-field-recipes.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md"
   ],
-  "decision": "docs/architecture/decisions/2026-12-26-hint-style-restore-and-refresh.json"
+  "decision": "docs/architecture/decisions/2026-12-27-gnome-fragment-mode-registration.json"
 }

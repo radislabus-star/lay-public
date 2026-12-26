@@ -177,6 +177,133 @@ fn td121_acknowledged_owned_space_preserves_receipt_across_one_reset() {
 }
 
 #[test]
+fn td379_committed_fragment_publishes_the_current_mode_for_a_late_gnome_listener() {
+    for (backend, enabled, length) in [
+        ("kde", true, 4),
+        ("gnome", false, 4),
+        ("gnome", true, 4),
+        ("gnome", true, 6),
+    ] {
+        zbus::block_on(bounded(async {
+            let mut harness = cycle09_harness().await;
+            let mut engine = new_engine(&harness);
+            engine.config.layout_backend = backend.into();
+            engine.config.nanda_precognition = false;
+            engine.config.typing_assist = false;
+            engine.config.auto_replace = false;
+            engine.config.auto_switch_layout = true;
+            engine.config.fragment_layout_autoflip = false;
+            start_source_free_unknown(&mut harness, &mut engine).await;
+            engine.set_client_capabilities(41);
+            engine.set_content_type_state(0, 0);
+            engine.try_install_pending_context_activation();
+            let emitter =
+                zbus::object_server::SignalEmitter::new(&harness.connection, TARGET_PATH).unwrap();
+            engine
+                .publish_pending_input_mode_property(&mut EngineOutput::legacy(&emitter))
+                .await;
+            let activation = super::terminal_delivery::legacy_effects(&mut harness).await;
+            assert_eq!(activation.len(), 2);
+            assert_input_mode_update(&activation[0], &engine, false);
+            assert_eq!(
+                activation[1].header().member().unwrap().as_str(),
+                "RequireSurroundingText"
+            );
+            let keys = [
+                ('g', 34),
+                ('h', 35),
+                ('b', 48),
+                ('d', 32),
+                ('t', 20),
+                ('n', 49),
+            ];
+            let mut typed = String::new();
+            for (i, &(letter, code)) in keys[..length].iter().enumerate() {
+                let serial = 95_000 + i as u32 * 2;
+                let last = i + 1 == length;
+                // The four-letter case matches GTK3. The second schedule
+                // admits the proposal only at the last letter of the word.
+                engine.config.fragment_layout_autoflip = enabled && (length == 4 || last);
+                assert!(
+                    legacy_key(&mut harness, &mut engine, serial, letter as u32, code, 0).await
+                );
+                firefox_empty_reset_expect_commit(
+                    &mut harness,
+                    &engine,
+                    false,
+                    &letter.to_string(),
+                )
+                .await;
+                typed.push(letter);
+                exact_surrounding_receipt(&mut harness, &mut engine, &typed).await;
+                let current = engine.live_context_token().unwrap();
+                crate::layout_sync::LAYOUT_STACK_PROBE.with(|slot| {
+                    *slot.borrow_mut() = Some(crate::layout_sync::LayoutStackProbe {
+                        active_engine: Some("lay-ime-us".into()),
+                        ..Default::default()
+                    });
+                });
+                let handled = td121_release_with_order(
+                    &mut harness,
+                    &mut engine,
+                    serial + 1,
+                    letter as u32,
+                    code,
+                    true,
+                )
+                .await;
+                let layout = crate::layout_sync::LAYOUT_STACK_PROBE
+                    .with(|slot| slot.borrow_mut().take().unwrap());
+                assert!(handled);
+                assert!(layout.ibus_switches.is_empty() && layout.activations.is_empty());
+                let effects = super::terminal_delivery::legacy_effects(&mut harness).await;
+                let mut modes = effects.iter().filter(|e| {
+                    matches!(
+                        e.header().member().unwrap().as_str(),
+                        "RegisterProperties" | "UpdateProperty"
+                    )
+                });
+                if !last || !enabled {
+                    assert!(modes.next().is_none());
+                    assert_eq!(engine.committed_tail.buffer, typed);
+                    assert!(!engine.layout_gesture.layout_is_ru);
+                    continue;
+                }
+                assert_eq!(engine.live_context_token().as_ref(), Some(&current));
+                assert_eq!(
+                    engine.committed_tail.buffer,
+                    if length == 4 {
+                        "прив"
+                    } else {
+                        "привет"
+                    }
+                );
+                assert!(engine.layout_gesture.layout_is_ru);
+                assert_input_mode_update(modes.next().expect("native update"), &engine, true);
+                if backend == "gnome" {
+                    // A listener that missed FocusIn and Enable has no list to update.
+                    let list = modes
+                        .next()
+                        .expect("late GNOME listener needs the current property list");
+                    assert_eq!(list.header().path().unwrap().as_str(), engine.path);
+                    assert_eq!(
+                        list.header().member().unwrap().as_str(),
+                        "RegisterProperties"
+                    );
+                    let body = list.body();
+                    let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
+                    assert_eq!(value, crate::text::make_ibus_input_mode_properties(true));
+                    assert!(layout.kde_activations.is_empty());
+                } else {
+                    assert_eq!(layout.kde_activations, [true]);
+                }
+                assert!(modes.next().is_none());
+            }
+        }));
+    }
+}
+
+#[test]
 fn td121_fragment_after_managed_reset_publishes_only_the_current_epoch() {
     // Firefox re-confirms the just-typed letter before the release can
     // request a fragment. The output must settle without another key.

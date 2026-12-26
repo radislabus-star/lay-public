@@ -430,6 +430,18 @@ impl<'a, 'e> EngineOutput<'a, 'e> {
         }
     }
 
+    // A GNOME listener may attach after FocusIn and Enable. Re-offer the
+    // installed mode as a complete list without replaying the mode change.
+    pub(super) async fn register_fragment_properties(&mut self, is_ru: bool) {
+        if let Self::Legacy(emitter) = self {
+            let _ = LayIbusEngine::register_properties(
+                emitter,
+                super::text::make_ibus_input_mode_properties(is_ru),
+            )
+            .await;
+        }
+    }
+
     pub(crate) async fn register_input_mode(&mut self, is_ru: bool) -> fdo::Result<()> {
         match self {
             // FocusIn/Enable register the initial property list. GNOME accepts

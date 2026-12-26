@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "32b3325fb1874ee28e3d553f8ec05953ef55d072",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/output.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-27-gnome-fragment-mode-registration.json",
+    "docs/development/remote-input-183.md",
+    "docs/development/native-field-recipes.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md"
+  ],
+  "reason": "TD-379 reproduced on 32b3325f. On the first GNOME source activation, Panel received the initial InputMode list. The Shell manager delivered the subsequent RU property update without ever registering a list for that source. The correct decoder and text then coexisted with a US fallback.",
+  "decision": "Offer the complete property list through the same IBus output after an automatic committed fragment has successfully set the mode on its live GNOME owner. Keep UpdateProperty first. Use the installed decoder for the list. An already registered source keeps its normal update. The list neither repeats a text operation nor changes the selected engine.",
+  "alternatives": "Replaying EN before RU could expose an obsolete mode. Publishing RU before the checked update could advertise a mode the decoder did not install. Repeating every registration at FocusIn, on each key or on a manual gesture would affect unrelated routes. A separate Shell mode cache would add an authority.",
+  "verification": "Run the isolated active-word component, legacy peer RED and GREEN with GNOME, KDE and disabled controls, check the exact test inventory and the affected paths. In an isolated GNOME session observe Engine, Panel, Shell registration and source properties before Space in FRAG01 and FRAG02, including the late-list path. Check subsequent letters, manual reversals and held Shift.",
+  "not_tested": "No authorization to install, publish or restart a working client. Isolated checks do not certify every field. See the owning development record for exact results and limits.",
+  "evidence": {
+    "directory": "docs/development/remote-input-183.md",
+    "section": "td379",
+    "baseline": "style-after183/parallel-183/frag379-frag379a/report.json"
+  }
+}
