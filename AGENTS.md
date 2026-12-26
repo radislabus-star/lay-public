@@ -295,12 +295,13 @@ Rules:
 
 ## Accepted-version publication
 
-- Group **6 to 10 independently verified fixes** into each public
-  release. Count distinct broken behaviours resolved since the previous
-  stable tag. One root cause counts once, including all its clients, tests,
-  follow-ups and commits. Exclude documentation, version changes, unverified
-  work and refactors without a demonstrated fix. Keep smaller batches untagged.
-  Queue overflow for the next release. See DEVELOPMENT.md for the checklist.
+- Each public release requires **at least 6 independently verified fixes**.
+  Aim for 10 when planning. Larger batches are welcome. Count distinct broken
+  behaviours resolved since the previous stable tag. One root cause counts
+  once, including all its clients, tests, follow-ups and commits. Exclude
+  documentation, version changes, unverified work and refactors without a
+  demonstrated fix. Keep smaller batches untagged. See DEVELOPMENT.md for
+  the checklist.
 - Check KDE on the affected desktop before publishing changes to its input
   routes, shared input paths, session startup or client integration. A batch
   with no such impact can omit the KDE run with a recorded scope rationale.

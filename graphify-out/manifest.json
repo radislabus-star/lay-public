@@ -1220,8 +1220,8 @@
     "semantic_hash": "e6fdbc6001da80e49fd905fe306afbac"
   },
   "src/ime_correction.rs": {
-    "mtime": 1798314007.5241523,
-    "ast_hash": "4260be208565c67e24080b5ca203e919",
+    "mtime": 1798316700.2762868,
+    "ast_hash": "b2323c76bfaba790e51ce323cd4e74db",
     "semantic_hash": ""
   },
   "src/input_gate.rs": {
@@ -2470,8 +2470,8 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1798291138.5042655,
-    "ast_hash": "109866393f8034502bbc886e254f5a16",
+    "mtime": 1798316700.2667258,
+    "ast_hash": "17397ae7742272f3b02311e3a2fbb787",
     "semantic_hash": ""
   },
   "HOW_IT_WORKS.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798307390.9766629,
-    "ast_hash": "65a6045694c451a26714cde13b714c33",
+    "mtime": 1798314543.5640395,
+    "ast_hash": "a91a4c965da2aee1bba2ec8d4740c22a",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798314506.4858382,
-    "ast_hash": "8ffec5a30bc234614c584d4dab48691b",
+    "mtime": 1798316700.2760186,
+    "ast_hash": "8d9fc776395b169e1b22b553403f27c7",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1798314053.6383982,
-    "ast_hash": "71a8e7866fc4d26c6124e9dbb15e35b1",
+    "mtime": 1798317625.6727655,
+    "ast_hash": "ae979b3b17cbbedddb337beba7846e06",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1798314053.6382658,
-    "ast_hash": "818bc13628fcf71c1c4cd9127877a6b7",
+    "mtime": 1798317625.6719422,
+    "ast_hash": "fc66ff313ffbe84b42ac9e35091d8a56",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -5515,8 +5515,8 @@
     "semantic_hash": ""
   },
   "DEVELOPMENT.md": {
-    "mtime": 1798286545.8524284,
-    "ast_hash": "b53731e2f324c2b34e2d9598e82b1181",
+    "mtime": 1798316700.2669764,
+    "ast_hash": "5f0831e80a1daf98f854efbe1821b0f1",
     "semantic_hash": ""
   },
   "scripts/proof/ime-client/README.md": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798314007.5217113,
-    "ast_hash": "964def8772beadd3135cf393fca582ce",
+    "mtime": 1798316700.2710185,
+    "ast_hash": "f9fa898a2e2525d12643f4d13f2a4787",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -12085,13 +12085,18 @@
     "semantic_hash": ""
   },
   "docs/development/remote-input-183.md": {
-    "mtime": 1798314007.523566,
-    "ast_hash": "131ec342db620cd92da1923042debaca",
+    "mtime": 1798316700.267437,
+    "ast_hash": "3e088191b3bbce808d9ccd63a1e9435e",
     "semantic_hash": ""
   },
   "docs/development/chrome-search-late-snapshot.md": {
     "mtime": 1798314506.484838,
     "ast_hash": "b230e025b275ab527d8742beafd9ff1d",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-26-correction-385-batch-size.json": {
+    "mtime": 1798316700.2660184,
+    "ast_hash": "b6394f61dac803d1e248f984c03eda71",
     "semantic_hash": ""
   }
 }

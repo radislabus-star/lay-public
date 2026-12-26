@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3883,
+    "correctness": 3884,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 534,
-    "target": 3442
+    "target": 3443
   },
   "package_fixtures": [
     {
@@ -8307,6 +8307,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "ime_correction::tests::td113_live_nanda_config_retains_deterministic_typo_correction",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "ime_correction::tests::td385_compare_complete_layout_symbols_at_space",
       "target": "lib:lay"
     },
     {

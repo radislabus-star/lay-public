@@ -682,8 +682,8 @@ the original release reference if the defect recurs.
    independent defect, its user-visible effect and the evidence of the fix.
    Count the underlying defect once across clients and follow-up commits.
    Exclude tests, docs, metadata and unverified changes from the count.
-2. Publish **6 to 10 independent verified fixes** per release. Keep smaller
-   batches untagged. Queue additional changes for the next stable tag.
+2. Require **at least 6 independent verified fixes** per release. Aim for
+   10 when planning. Larger batches are allowed. Keep smaller batches untagged.
    Never split one fix across several entries to meet the minimum.
 3. Check the entire diff for changes affecting KDE input, shared routes,
    session startup, client connections and desktop controls. Test affected
