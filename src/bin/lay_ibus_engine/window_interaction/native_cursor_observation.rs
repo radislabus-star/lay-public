@@ -173,6 +173,7 @@ impl LayIbusEngine {
             confirmed: false,
             awaiting_owned_append_receipt: false,
             strict_prefix_echo_revision: None,
+            closing_space_code: None,
             published_preedit: None,
             owned_append_actual_before: None,
             owned_preedit_return_echo: None,
@@ -317,6 +318,7 @@ impl LayIbusEngine {
             confirmed: false,
             awaiting_owned_append_receipt: false,
             strict_prefix_echo_revision: None,
+            closing_space_code: None,
             published_preedit: None,
             owned_append_actual_before: None,
             native_mutation_reset_evidence: Some(NativeMutationResetEvidence::CursorEditing(

@@ -921,6 +921,26 @@ impl LayImeBridge {
                 return Ok(ImeManualToggleOutcome::NotHandled);
             }
         }
+        // Stock GTK4 can still be waiting on the last Shift release here.
+        // Let it finish before answering AT-SPI. Drop no mutation guard and
+        // discard even an equal reply from a different owner or revision.
+        let mut gtk4_read = None;
+        if accept_editable_selection && self.bridge_token_is_live(&engine, token.as_ref()) {
+            if let Some(view) = engine.prepare_gtk4_word_read(token.as_ref()) {
+                drop(engine);
+                let Ok(field) = Box::pin(view.read()).await else {
+                    return Ok(ImeManualToggleOutcome::NotHandled);
+                };
+                engine = iface_ref.get_mut().await;
+                if self.active_path().as_deref() != Some(path.as_str())
+                    || !self.bridge_token_is_live(&engine, token.as_ref())
+                    || !view.is_current(&engine, token.as_ref())
+                {
+                    return Ok(ImeManualToggleOutcome::NotHandled);
+                }
+                gtk4_read = Some((view, field));
+            }
+        }
         // A layout handoff can deliver cursor geometry before admission Ready.
         // Qualify the current field before testing UnknownStart eligibility;
         // otherwise an active terminal word is rejected before its probe runs.
@@ -1029,6 +1049,13 @@ impl LayImeBridge {
             engine.complete();
             return Ok(ImeManualToggleOutcome::AwaitingExactSnapshot);
         }
+        if let Some((view, _)) = &gtk4_read {
+            if !view.acquisition_matches(acquire_fresh_manual_source)
+                || !view.is_current(&engine, token.as_ref())
+            {
+                return Ok(ImeManualToggleOutcome::NotHandled);
+            }
+        }
         if acquire_fresh_manual_source && !engine.acquire_fresh_exact_manual_source() {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
@@ -1041,10 +1068,16 @@ impl LayImeBridge {
         if accept_editable_selection && !engine.observe_kde_manual_line(xim_spelling).await {
             return Ok(ImeManualToggleOutcome::NotHandled);
         }
-        if accept_editable_selection
+        if let Some((view, field)) = gtk4_read {
+            if !view.can_pin(&engine) {
+                return Ok(ImeManualToggleOutcome::NotHandled);
+            }
+            engine.client_context.gtk_word_range = Some(field);
+        } else if accept_editable_selection
             && engine.manual_toggle_authority() == ManualToggleAuthority::ImeCommittedTail
+            && Box::pin(engine.pin_gtk_word_range()).await.is_err()
         {
-            Box::pin(engine.pin_gtk_word_range()).await;
+            return Ok(ImeManualToggleOutcome::NotHandled);
         }
         let target_authority = WindowInteraction::admit_manual_toggle(&engine);
         if matches!(

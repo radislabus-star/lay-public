@@ -71,3 +71,22 @@ fn exact_replay_layout_handoff_is_one_shot_and_has_no_generic_wait_path() {
     assert!(!exact_route.contains("reconcile"));
     assert!(!exact_route.contains("thread::sleep"));
 }
+
+#[test]
+fn gnome_alt_shift_issues_only_the_verified_single_activation() {
+    // A caller-level count alone misses the retry in call_activate_layout.
+    // Keep the command boundary tied to the same one-shot primitive as replay.
+    let handler = include_str!("../daemon_runtime.rs")
+        .split("fn handle_alt_shift_layout_switch(")
+        .nth(1)
+        .unwrap()
+        .split("fn apply_alt_shift(")
+        .next()
+        .unwrap();
+    let (gnome, other) = handler.split_once("} else {").unwrap();
+    assert_eq!(gnome.matches("activate_gnome_layout_once(").count(), 1);
+    for generic in ["apply_alt_shift", "switch_to_target_layout", "reconcile"] {
+        assert!(!gnome.contains(generic));
+    }
+    assert!(other.contains("apply_alt_shift(alt_shift_target_layout(before, current))"));
+}

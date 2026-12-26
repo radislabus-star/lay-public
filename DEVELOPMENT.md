@@ -24,6 +24,13 @@ python3 -B scripts/lay-work.py review HEAD
 python3 -B scripts/lay-work.py review c97d3665 bc9233e9 --patch
 ```
 
+For field issues start with a symptom and a control from the
+[field recipes](docs/development/native-field-recipes.md). For example,
+`rg -in 'GTK4.*Backspace' docs/development/native-field-recipes.md` finds
+the launch-mode control. Include the matched row or the missing observation in
+the task's existing next step. Recheck the relevant build, recipient and launch
+mode before applying the technique.
+
 For subsequent handoffs on the same TD, send a compact reading list instead
 of repeating the transcript, full logs or generated diff. Save the first
 packet outside the checkout. Compare to that complete packet on the next pass.
@@ -669,7 +676,9 @@ deferred items forward with their next action. After publication record
 the tag and updater check in each verified row before closing it. Keep
 the original release reference if the defect recurs.
 
-1. Compare the candidate with the latest published stable tag. List each
+1. Compare the candidate with the latest published stable tag. Check the
+   version in VERSIONING.md, Cargo files, GNOME metadata and tray along
+   with the release date and corresponding history entry. List each
    independent defect, its user-visible effect and the evidence of the fix.
    Count the underlying defect once across clients and follow-up commits.
    Exclude tests, docs, metadata and unverified changes from the count.

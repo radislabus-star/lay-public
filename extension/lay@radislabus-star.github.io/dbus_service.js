@@ -179,6 +179,13 @@ const DBUS_XML = `
     </method>
     <method name="CurrentLayout"><arg name="id" direction="out" type="s"/></method>
     <method name="CurrentInputMode"><arg name="mode" direction="out" type="s"/></method>
+    <method name="AltShiftContext">
+      <arg name="altRight" direction="in" type="b"/>
+      <arg name="shiftRight" direction="in" type="b"/>
+      <arg name="shiftSecond" direction="in" type="b"/>
+      <arg name="mode" direction="out" type="s"/>
+      <arg name="systemShortcut" direction="out" type="b"/>
+    </method>
     <method name="NextLayout"><arg name="success" direction="out" type="b"/></method>
     <method name="ListLayouts"><arg name="layouts" direction="out" type="s"/></method>
     <method name="FocusedWindowInfo"><arg name="json" direction="out" type="s"/></method>
@@ -201,6 +208,7 @@ export class LayDaemonService {
     disable() {
         this._dbus?.unexport();
         this._dbus = null;
+        this._inputSources = null;
         this._vdev = null;
     }
 
@@ -267,6 +275,53 @@ export class LayDaemonService {
 
     CurrentInputMode() {
         return currentInputModeKind();
+    }
+
+    // Called only on completion of a plain chord. A group action is on
+    // the second key, which can be on the other side of the keyboard.
+    AltShiftContext(altRight, shiftRight, shiftSecond) {
+        this._inputSources ??= new Gio.Settings({schema_id: 'org.gnome.desktop.input-sources'});
+        const options = this._inputSources.get_strv('xkb-options');
+        const right = shiftSecond ? shiftRight : altRight;
+        // A temporary group switch or level-three selector remaps Alt in either key order.
+        const altRemapped = options.includes(altRight ? 'grp:switch' : 'grp:lswitch') ||
+            options.includes(altRight ? 'lv3:ralt_switch' : 'lv3:lalt_switch') ||
+            options.includes('lv3:alt_switch');
+        // Mutter 50.1 takes its held-modifier mask from the first group option.
+        // XKB can supply ISO_Next_Group on the second key through another option.
+        const firstGroup = options.find(option => option.startsWith('grp:'));
+        const groupsForHeldModifier = shiftSecond
+            ? ['grp:ctrl_alt_toggle', 'grp:alt_caps_toggle', 'grp:alt_space_toggle']
+            : ['grp:ctrl_shift_toggle', 'grp:lctrl_lshift_toggle', 'grp:rctrl_rshift_toggle',
+                'grp:shifts_toggle', 'grp:shift_caps_toggle'];
+        const matchesMask = firstGroup === 'grp:alt_shift_toggle' ||
+            firstGroup === 'grp:lalt_lshift_toggle' || groupsForHeldModifier.includes(firstGroup);
+
+        function nextGroupOnSecondKey() {
+            const hasGroup = option => options.includes(`grp:${option}`);
+            // Check the later evdev symbol rules first. The per-layout
+            // rctrl_rshift_toggle comes before the global Alt+Shift rules.
+            if (right) {
+                if (!shiftSecond && hasGroup('rctrl_ralt_toggle'))
+                    return false;
+                if (hasGroup('ralt_rshift_toggle'))
+                    return true;
+            } else {
+                if (hasGroup(shiftSecond ? 'lctrl_lshift_toggle' : 'lctrl_lalt_toggle'))
+                    return false;
+                if (hasGroup('lalt_lshift_toggle'))
+                    return true;
+            }
+
+            const controlToggle = shiftSecond ? 'ctrl_shift_toggle' : 'ctrl_alt_toggle';
+            if (hasGroup(controlToggle) || hasGroup(`${controlToggle}_bidir`))
+                return false;
+            if (hasGroup('alt_shift_toggle_bidir'))
+                return right;
+            return hasGroup('alt_shift_toggle');
+        }
+
+        return [currentInputModeKind(), !altRemapped && matchesMask && nextGroupOnSecondKey()];
     }
 
     NextLayout() {

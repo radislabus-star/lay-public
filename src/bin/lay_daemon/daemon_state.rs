@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use super::pending_typing_assist::PendingTypingAssist;
 use super::typing_assist_worker::TypingAssistWorker;
 use super::{
-    read_current_layout_is_ru, DShiftState, DaemonTextContext, ForceLayoutHotkeys, MultiTapPending,
-    ShiftState, FOCUS_IGNORE_POLL_INTERVAL_MS,
+    read_current_layout_is_ru, AltShiftChord, DShiftState, DaemonTextContext, ForceLayoutHotkeys,
+    MultiTapPending, ShiftState, FOCUS_IGNORE_POLL_INTERVAL_MS,
 };
 
 pub(super) struct DaemonLoopState {
@@ -20,6 +20,8 @@ pub(super) struct DaemonLoopState {
     pub(super) buffer: WordBuffer,
     pub(super) shift_state: ShiftState,
     pub(super) alt_shift_layout_before: Option<bool>,
+    // While armed, None means more than two physical presses overlapped.
+    pub(super) alt_shift_chord: Option<AltShiftChord>,
     pub(super) dshift_state: DShiftState,
     pub(super) executing: bool,
     pub(super) shift_tap_max: Duration,
@@ -86,6 +88,7 @@ impl DaemonLoopState {
             buffer: WordBuffer::new(),
             shift_state: ShiftState::default(),
             alt_shift_layout_before: None,
+            alt_shift_chord: None,
             dshift_state: DShiftState::Idle,
             executing: false,
             shift_tap_max: Duration::from_millis(cfg.tap_max_ms),

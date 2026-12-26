@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3815,
+    "correctness": 3837,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 527,
-    "target": 3381
+    "process": 534,
+    "target": 3396
   },
   "package_fixtures": [
     {
@@ -1789,6 +1789,13 @@
       "isolation": "process",
       "kind": "test",
       "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::inflight_replay_progress::firefox_active_replay_erased_separator_waits_for_exact_final",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::inflight_replay_progress::inflight_native_replay_contradictory_progress_cannot_revive_from_final_surface",
       "target": "bin:lay-ibus-engine"
     },
@@ -2049,6 +2056,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::no_surrounding_owned_preedit_publishes_each_of_eight_modes_without_committing",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::observed_restoration::td191_exact_client_deletion_can_restore_a_word_on_each_boundary",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::observed_restoration::td191_reset_cannot_carry_learning_across_an_unverified_change",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::observed_restoration::td191_stock_field_reset_retains_only_the_observed_manual_edit",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -3252,6 +3280,20 @@
       "isolation": "process",
       "kind": "test",
       "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td341_observed_space_release_between_two_native_prefixes_keeps_only_progress",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td341_observed_space_release_never_repairs_a_broken_prefix",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::td359_empty_terminal_blur_keeps_later_native_focus_but_never_its_old_word",
       "target": "bin:lay-ibus-engine"
     },
@@ -3309,6 +3351,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::unhandled_command_selection_deletion_starts_a_fresh_observed_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::xrdp_entry_gtk4_fresh_source_does_not_wait_with_the_engine_locked",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -6353,6 +6402,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_owner_follows_second_modifier_even_across_sides",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "daemon_runtime::route_contract::alt_shift_rejects_an_extra_key_before_or_between_modifiers",
       "target": "bin:lay-daemon"
     },
@@ -6361,6 +6417,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "daemon_runtime::route_contract::busy_key_queue_polls_completed_boundary_decisions_between_events",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::gnome_alt_shift_release_uses_one_owner_and_drops_stale_input",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::gnome_alt_shift_respects_current_source_and_system_action",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::td369_gnome_alt_shift_discards_overlap_before_arming_and_recovers",
       "target": "bin:lay-daemon"
     },
     {
@@ -8341,6 +8418,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "kde::gtk::xrdp_entry_module_is_a_single_label_not_a_substring",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "kde_focus::tests::actual_ipc_does_not_run_the_legacy_path_after_a_script_failure",
       "target": "bin:lay-daemon"
     },
@@ -9385,6 +9469,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "layout_controller::tests::exact_replay_layout_readback_accepts_only_the_frozen_layout_and_ime_aliases",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "layout_controller::tests::gnome_alt_shift_issues_only_the_verified_single_activation",
       "target": "bin:lay-daemon"
     },
     {
@@ -25610,6 +25701,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::manual_selection_queries_only_required_application_properties",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::manual_selection_requires_properties_from_the_bound_application",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::native_document_bus_cancel_failure_and_old_disconnect_cannot_poison_new_transport",
       "target": "bin:lay-ibus-engine"
     },
@@ -25695,6 +25800,34 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::writer_separator_requires_a_focused_document_paragraph_across_the_read",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::xrdp_entry_last_observation_follows_selection_registration",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::xrdp_entry_module_requires_matching_peer_and_toolkit_major",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::xrdp_entry_preflight_never_selects_and_revoked_source_cannot_issue",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::xrdp_entry_rechecks_complete_field_state_before_text",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25807,6 +25940,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::gnome_correction_return::tests::gnome_spelling_round_trip_requires_observed_text_for_each_turn",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::gtk_manual::xrdp_entry_negative_receipt_cannot_become_ordinary_tail_replay",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -26864,6 +27004,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::tests::window_interaction_terminal_execution_stays_client_unverified",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::xrdp_entry_gtk4_read_rejects_replaced_sources_before_pinning",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::tests::xrdp_entry_gtk4_selection_reset_accepts_only_the_new_unknown_scope",
       "target": "bin:lay-ibus-engine"
     },
     {

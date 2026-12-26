@@ -1,0 +1,215 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "9987827628f3f51c8a81bb6e827f76245e10d416",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-26-field-identity-and-observation-at-gesture.json",
+    "docs/development/active-field-integration-scope.json",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/kde/gtk.rs",
+    "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "docs/development/desktop-gestures-182.md",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_daemon/daemon_runtime.rs",
+    "src/bin/lay_daemon/daemon_state.rs",
+    "src/bin/lay_daemon/layout_controller.rs",
+    "src/bin/lay_daemon/layout_controller/gnome_dbus.rs",
+    "extension/lay@radislabus-star.github.io/dbus_service.js",
+    "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/engine.rs",
+    "scripts/tests/test_gnome_backend.mjs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs",
+    "src/bin/lay_ibus_engine/engine/types.rs",
+    "src/bin/lay_ibus_engine/kde/mod.rs",
+    "src/bin/lay_ibus_engine/kde/observed_restoration.rs",
+    "src/bin/lay_ibus_engine/ibus_interface.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals/observed_restoration.rs",
+    "src/bin/lay_daemon/trigger_fsm.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_daemon/layout_controller/tests.rs",
+    "src/bin/lay_ibus_engine/kde/firefox/preedit_echo.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/inflight_replay_progress.rs",
+    "AGENTS.md",
+    "DEVELOPMENT.md",
+    "docs/development/native-diagnostics-workflow.md",
+    "docs/development/native-field-recipes.md"
+  ],
+  "reason": "At 9987827628f3f51c8a81bb6e827f76245e10d416, TD-365 reads an entire property dictionary after selecting a candidate range but before identifying the application toolkit. TD-182 on Plasma XRDP misses the GTK4 input module and upper case GTK. TD-341 on Chrome GNOME had intermediate receipts with the final release outstanding. Reproduce each separately.",
+  "decision": "Use the existing bounded observation. In the manual selection reader request only toolkit and, after GTK, version. Keep owner and path. In the desktop range reader require an independent match to the qualified input module and on-screen document. Do not assign GTK4 to GTK3 globally. In the replay investigation, track the first divergent event without changing any authority test. Any promotion needs exact observations and a separate recorded decision. Keep C07, C08, C09, C10 ownership and both field executors. No desktop reconfiguration, no daemon allowlist expansion or synthetic retry. No global session or service change.",
+  "alternatives": [
+    "Reading all properties before determining a recipient can call unsupported methods. Do not use any broad property cache or per-key application query.",
+    "Trusting a process name or a toolkit tag alone does not establish a matching recipient.",
+    "Retrying a key can erase a different word. Do not infer completion from an observed partial prefix."
+  ],
+  "test_isolation": "Private sessions with synthetic content only. No observation or interruption of personal clients. Keep unknown, protected, stale, ambiguous, terminal, browser and GTK3 controls.",
+  "verification": "active-word, targeted actual Rust tests with red probes, native focus and field steps, full scoped release gates. Verify transitions after Tab, Space and active composition on affected clients. No claimed physical result from synthetic input.",
+  "not_tested": "A source decision does not establish a working field. See dated raw evidence in the owning handoff before accepting any release. No working installation change.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/route179-183-20261225"
+  },
+  "gnome_completed_chord": {
+    "task": "TD-364",
+    "before": "In private GNOME Shell with native IBus, old externally set language remains on Alt+Shift in 4 of 4 cases both with and without the matching XKB action. gext364a, gext364b. The stale cached source and current value alone cannot identify the active command owner.",
+    "decision": "On release of a plain chord only, GNOME may report its actual mode and ownership of the second physical modifier. A matching configured system chord must remain with the compositor. Otherwise, use the existing layout command with a target derived from the observed mode. No per-keystroke IPC. No configuration edits, new writer, source manager or extra activation. Old extension, unknown mode and non-GNOME compatibility are checked separately.",
+    "checks": [
+      "existing trigger tests including focus changes",
+      "private GNOME Wayland external switches and XKB controls",
+      "unmodified KDE controls, existing budgets"
+    ]
+  },
+  "gnome_chord_review": {
+    "task": "TD-364",
+    "evidence": "Separate review of 364-first.patch found overlapping modifiers and a stale retained word on a failed GNOME command. Review of 364-overlap.patch confirmed both addressed, subject to client verification.",
+    "decision": "Only a second physical edge identifies a plain GNOME chord. A third press removes that single-action interpretation. Key repeat alone preserves it. Keep the prior calculation for other desktops. Rejected GNOME switches and ambiguous chords clear the old word and pending correction so the next word reads the desktop again. UnknownMethod retains the old extension contract, without claiming improved handling on old extensions.",
+    "checks": [
+      "three presses including mixed side, both orders",
+      "one repeated edge",
+      "failed change clears the buffer",
+      "system and daemon ownership"
+    ]
+  },
+  "completed_release_progress": {
+    "task": "TD-341",
+    "evidence": "probe182/old.log, old-test-only.patch, active-old.log. With both Space edges observed first, first client prefix, ordered release, second prefix lost the pending receipt at index 1. Existing completed schedule and contradictory controls passed. profile341 showed that sequence with the full Chrome editing pipeline.",
+    "decision": "Only in window_interaction/observation.rs. After a successful, ordered, inert Space release with unchanged text, allow the existing unconfirmed observation to consume one pending strict end prefix of a now completely settled, still paired replay. Test the exact external context and replacement. No new tokens, no new receipt from the release, no change to admission, no change to the command path or verifier. A separate exact client receipt must authorize any later operation.",
+    "checks": [
+      "release before, between and after observations",
+      "empty and Unicode external text",
+      "wrong prefix, selection, caret, broken replay pair, extra input, modifiers",
+      "no prefinal write or ACK, exact final receipt",
+      "retained original TD121 and reversal checks in both desktops"
+    ]
+  },
+  "closing_press_lineage": {
+    "task": "TD-341",
+    "evidence": "probe182/inflight-b.log. The first candidate recovers the normal intermediate snapshot, but a second Space-up after a rejected modified release also advances the unconfirmed revision. Separate static review found potential prefix regression and a shared AtomicV1 callback path.",
+    "decision": "Carry just the matching physical code of the unhandled closing Space within the existing pending receipt. Consume it once at the next legacy edge, cancel it on atomic input and on backwards or mismatched observations. Check current quiescent paired proof before counting an earlier prefix. No acquisition, request, lookup, extra key processing or late grant. Existing release and bridge rules intact."
+  },
+  "entry_focus_by_capability": {
+    "task": "TD-180 / TD-182 / TD-184",
+    "evidence": "ids182/base182.json: isolated GetInterfaces lacks Collection on both GTK 4.22.4 and Qt 6.10.2. The former returned UnknownMethod to the standalone test, the latter UnknownObject. Gedit 3.24.52 advertises Collection and reports one focused text node. The same setup passes the KWrite control. Exact IBus labels from ids182/meta182a.json.",
+    "decision": "Use the existing bounded unique focus resolver chosen by advertised capability for matching gtk4-im and QIBusInputContext in Plasma X11 XRDP only. Require toolkit, version, role, owner, focus and whole-field equality. Use the same query before and after the existing verified selection. Retain the former GNOME, GTK3, Firefox and Writer paths. No fallback from a negative answer or failed write. No new writer, event source, budget, or role exemption.",
+    "checks": [
+      "real GTK4 and GNOME Text Editor",
+      "Qt 6 line, plain, rich and controls including KWrite and gedit",
+      "active word, Tab, Space and intervening focus, selection or cursor change",
+      "no activation from an unknown label or inconsistent toolkit"
+    ]
+  },
+  "td341_absent_cursor_code": {
+    "decision": "The two constructors of existing native cursor receipts initialize the closing Space provenance to None. Cursor edits never furnish a closing edge. No control flow, authorization, delivery or state transition change for these receipts.",
+    "evidence": "reg182C.log E0063 at native_cursor_observation.rs:160 and :307"
+  },
+  "td191_diagnose": {
+    "first_failure": "base191 Plasma XRDP. No positive learning record after three manually restored words in Firefox. Chrome abstention before visible third change.",
+    "decision": "Diagnose on a disposable worker only. Identify which step loses the feedback trajectory without logging content. Revert all probes before delivery. No new mutation rights, personalization authority or changes to the accepted Space, focus or layout route.",
+    "controls": "Use exact episode identity, real text, password/selection/focus denial, no history cross-over. Investigate independently from the new observation over GTK4/Qt6."
+  },
+  "td364_gnome_option_control": {
+    "reason": "The XRDP-independent GNOME control shows settings for which Mutter itself performs no group change. Test the live extension method in the existing Shell test module against observed key combinations.",
+    "decision": "Only additional controls. Exercise cached Settings object with fresh options, current InputMode and size-limited test pairs for both second keys. No change to production behavior."
+  },
+  "gtk4_single_selected_reset": {
+    "first_failure": "ids182/whyEditD.json. Plasma GTK 4 after Tab. Same entry and text, exact selected range. A synchronous Reset during AddSelection invalidates the old token; same_or_reset=true. Qt needs no change.",
+    "scope": "Only Plasma XRDP GTK4 typed field. Reuse existing selection_result_context after a dispatched selection, independently prove exact range, full document, role and focus under current token. Never extend the old word grant, no callback suppression. Pair return, ordinary GTK3, GNOME, Qt, Writer, verifier, deadline, count and order of writes stay unchanged.",
+    "negative": [
+      "toggle, stale field, other owner, reset before select, second reset, mutation all refuse",
+      "After commit only reconcile unknown epoch. No new mutation rights."
+    ],
+    "tests": "Original failed entry plus active word, matched reset, negative tests, ordinary Tab, KWrite and gedit controls."
+  },
+  "desktop_dispatch_E": {
+    "gtk4": "td182-slowergg-editD. The real GNOME text editor in Plasma XRDP misses the 80 ms observation budget. Caret unchanged. Test a bounded pipeline of independent sibling metadata reads inside the opted-in visible-editor lookup. Keep all field validation, replies, 16/256 node counts, ambiguity, app limits, traversal and original deadlines. No cached text or new write.",
+    "gnome": "td364-gmultis-d364. Ctrl+Shift first in xkb-options, Alt+Shift second. GNOME owns Shift then Alt but not Alt then Shift. Report the second key as side and modifier; determine the matching XKB mask in the new unpublished AltShiftContext method only. Keep the existing layout dispatcher."
+  },
+  "td191_edit": {
+    "first_failure": "Firefox 181 on isolated Plasma XRDP. teach191c trace #214 confirmed correction, #228 Backspace, #236 observation.rs removes an edit still in progress at matched Reset, #240 exact client snapshot arrives too late. In the next episode the pre-reset KnownStart was already retired when the verified effect arrived. No episode counted in the private event store.",
+    "choice": "Attach only a bounded, single-use witness to existing PendingAutocorrectionRestoration for KDE managed, non-sensitive, non-terminal stock fields. Start only at an already verified system correction with an observed complete field equal to the existing mirror. Each Backspace/typed letter must be plain, have a single exact local effect and a strictly newer full unselected same-owner client observation. A matched soft Reset may retire the token but cannot confer KnownStart, permission to edit, or acceptance. Continue the existing suppression and manual feedback only on exact restoration. Expire at existing lifetime, lease/focus/layout changes, contradiction, overlapping input, repeat Reset, selection or foreign action. No text logging, new message, snapshot read, model, trigger or delivery mechanism.",
+    "alternatives": "Ignoring Reset would silently transfer intent. Reconstructing KnownStart for arbitrary replacement would add authority. A second learning store or counting a final string would lose the causal connection and manufacture votes. Retain the native and atomic rules unchanged.",
+    "impact": "No change to the L1.1 Winner/Tied/ABSTAIN lattice, L2, L3, L4, DecisionCore, verifier, ranking or package reloads. Receipt after verified output only. No timing window extension, I/O, background queue, RPC, shared cache or daemon work. At most one bounded tail and numeric stamps for an eligible observed edit. Existing exact negative feedback and episode deduplication. Recheck admission after awaited Reset, no speculative effect. Remove the witness as a unit if the client preserves ordinary edit lineage. Roll back only this addition on ambiguity or regression.",
+    "proof": "Red old Firefox 0/3 confirmations. Run real callback and negative owner, caret, field, layout, timing and privacy tests, then private Firefox including repeated episode identities and unrelated typo, and adjacent Chrome. Count Chrome separately. No live learning."
+  },
+  "td369_overlap": {
+    "failure": "Independent review of F found chord with two Alt keys before Shift or two Shift before Alt tagged as unambiguous. Reproduce in the existing daemon call tree, both orders.",
+    "choice": "Use the existing ShiftState bits for an overlap predicate while storing the second key. Preserve existing pending invalidation, other switch adapters and all command modifiers. Do not mask group shortcuts or infer how many times the OS acted. Detecting only subsequent edges misses the order above. Broadening plain_alt_shift changes KDE, which has a different owner. New latches add lifetime and cancellation costs.",
+    "effect": "No new authority, state, allocation, I/O, waiting, store, model, learning, token, IME delivery or decoder change. Discard ambiguous completion by the existing GNOME None route, clear stale word, then accept the next independent chord. Revert this local predicate if it drops a normal chord. Group this in TD-364 for release counts."
+  },
+  "td370held": {
+    "first_failure": "td370-left-f369 / td370-right-f369 GNOME Kitty on both press orders. libxkbcommon reports Multi_key on Alt second and Shift_L or Shift_R when the held modifier is remapped by grp:lswitch or grp:switch.",
+    "decision": "Preserve both modifier sides in the same pending chord, one existing GNOME query on an exact pair. When the held or second Alt has this temporary group assignment, do not claim a Shell ISO_Next_Group. No interception of a sole key and no changes to any mode other than the two combined options.",
+    "controls": "Two orders and crossed sides, both unaffected Alt keys, overlap, ordinary Shift and the other 20 profiles."
+  },
+  "td191deletion": {
+    "failure": "Review of G suspects the fast token stays empty after removing a separator and letter without an intervening Reset. Prior direct test never used the finalizer. Reproduce in active callback first.",
+    "decision": "Only in preserve_manual_autocorrection_restoration after exact confirmed observed KDE receipt, if the fast token is absent measure the same word on the verified tail. Reuse the current suppression, scope, revision and learning gates. No mutation to preedit or delivery. Test-only witness observes the one original and proposal at the feedback edge.",
+    "controls": "Two distinct captures with/without Reset, unverified edits, selection, stale lease, interrupted sequence, Enter, KP_ENTER and Space, three distinct real ids for permanent protection. Reject changes if the class does not fail."
+  },
+  "td182callback": {
+    "first_failure": "td182-profilegg-time182g, private XRDP :98. V3 heard the second press. Release serial 60 arrived while V3 was holding get_mut. Toolkit GetAttributes took 72.795 ms and answered only after V3 released the lock on the 80 ms deadline. With asynchronous GTK this stage completes.",
+    "decision": "For an exact eligible XRDP stock GTK4 committed word only, reuse the existing native observation before issuance, releasing the engine borrow during the single read as for ManualSelectionObservation. Pin the path, token, focus, lease, document revision and text, tail epoch and layout generation and refuse changes on return. No preselection, added call, wait, retry, authority promotion, input switch, GNOME/KDE setting, timeout or delivery change. Keep state-bound selection checks immediately before and after the operation.",
+    "control": "Test changed ownership, active field and same-string revision, no carried pin. Live GTK4 both after Tab and Space, KWrite and Qt6, GNOME as unchanged binding. If a stale token cannot be detected before issuance block the change."
+  },
+  "td182stages": {
+    "first_failure": "H, GTK4 Text Editor on KDE Plasma XRDP. The original observation now completes. In repeatH after AddSelection, the separate later check ended at 40011 or 40030 us before reaching CommitText. The source confirmation and bus subscription consumed half or more of that selection interval. A single timeDiagH run passed. Cold and repeated cases required.",
+    "decision": "Only for eligible ToolkitEntry, finish event subscription, RegisterEvent and the last exact preselection read under the existing 80 ms identity and observation deadline. Consume the same prepared request once, with its original connection, range, owner, text and live callback, in the existing 40 ms selection and acknowledgement interval. Preserve signal draining and revalidation immediately before AddSelection. No additional timeout, retry, fallback, authority or mutation. Other clients retain their original bounds and order. The shared helper must be checked on the existing clients.",
+    "controls": "Denial on stale lease between preparation and issue, explicit registration changes and event burst, cancellation before mutation. Keep the 80/40 ms constants and total cap. Recheck first and second word, 1/2/5 repeated gestures, selection and layout in GTK4/Qt6 and both desktops."
+  },
+  "post_review_i_373_374_375": {
+    "task": "TD-373 TD-374 variants of TD-364. TD-375 applies to new GTK4+Qt6 exact field integrations.",
+    "before": "TD-373 fault in private GNOME after target activation triggers two ActivateLayout calls, 8.567 ms apart. TD-374 32/48 fail with Alt mapped to ISO_Level3_Shift. TD-375 unmatched actual field can fall through to ordinary IBus rollback.",
+    "decision": "Use the existing GNOME activate_gnome_layout_once only at completion of plain Alt+Shift when delegated to Lay, verify once without retries or delayed write. Keep GNOME mapped Alt handling scoped to the physical key and XKB action. Existing verification is mandatory on the new GTK4/Qt6 manual word read, including the branch that releases the guard. Reject an unconfirmed range before undo or replay. No GTK3, browser, layout policy, text writer, setting or desktop activation changes outside the specified transitions.",
+    "checks": [
+      "capture calls after a lost reply as well as controlled normal switches",
+      "private GNOME live mapped sides and modifier controls",
+      "negatives before undo or delegation on mismatch, edits and focus change, existing editor controls"
+    ]
+  },
+  "td376_active_firefox_progress": {
+    "task": "TD-376",
+    "first_failure": "td179-editbf-seqI row 6 iframe-rich DS16. After 4 observed deletes and g, Firefox reports 7/7 instead of 8/8, current owner, revision +1, no selection. Current matcher at kde/firefox/preedit_echo.rs requires a completed replay for the prior separator unless the replaced word is closed. Later SSI 11/11 after Reset cannot recover. Verify that the 7/7 report has the same narrow boundary shape as TD219.",
+    "decision": "Only if demonstrated, extend the existing recognition of inert erased-separator progress on the existing proven Firefox client when both words consist of letters, a preceding observed partial deletion matches and the transferred source, target, replayed keys and deadline still match. No authority for progress itself. Only a fresh complete field observation after a new Reset can supply the ordinary one-shot manual route. Never loosen the generic comparator or other clients.",
+    "controls": [
+      "foreign field, selection, prior target, incomplete or expired source",
+      "actual first and second Double Shift, rich and iframe, untouched Chrome, Tab and Space"
+    ],
+    "result": {
+      "tested": "Reproduced TD-376 on seqI case 6. Forced late reset on older code fails in wire376.log. k2_376.log 17/17 with exact replay, foreign results and incomplete states. Bounded the future size of the setup helper for deterministic test stack use.",
+      "native": "ids182/stage376.json. J and K each 8/8 in controlled editors including first and second gesture. Each wire capture has four partial erase to NBSP transitions. Field success alone cannot tell which insert was already observed. No failure rate estimate.",
+      "not_tested": "Personal sessions or real WhatsApp Web. No extension of write authority."
+    }
+  },
+  "td372_repeat_diagnosis": {
+    "reason": "A second field failure with similar symptoms prompted repeated exploration of the same GTK and KDE owners. Preserve the observed first failing step and a counterexample for each client family.",
+    "decision": "Start field investigations from a matching symptom row and its evidence. Check desktop, actual owner and launch conditions before reusing a test. Keep C01–C10 and release requirements. Existing results never certify another client or different binaries.",
+    "evidence": "gesture182/372-check. 18 rows, 44 links, 16 section links, 7 lookup checks and 5 entrypoints. Used for the second-gesture case in TD-376. No estimate of savings."
+  }
+}

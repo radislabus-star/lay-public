@@ -37,6 +37,8 @@ Primary references: [Perfetto external formats](https://perfetto.dev/docs/gettin
    browser launcher, desktop, field, action and expected visible result.
    Resolve uncertain paths with `rg --files` first. `rg` exit 1 means no match;
    exit 2 is a command/path problem and does not establish a product failure.
+   Search the [symptom index](native-field-recipes.md) for a proven technique.
+   Reuse the first distinguishing check only when its prerequisites still hold.
 2. Analyze the saved receipt before rerunning input. Keep FAIL, BLOCKED and
    NOT_TESTED, and distinguish controller/setup errors from product failures.
 3. Select one shared failure mechanism. Record the last established transition,

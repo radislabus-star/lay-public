@@ -3,6 +3,7 @@ use super::{
     checked_snapshot, FocusedWindow, NativeFieldIdentity, NativeResult, NativeSnapshot,
     SurroundingTextSnapshot, MAX_APPLICATIONS, MAX_DOCUMENT_CHARS,
 };
+use crate::managed::ManualEntry;
 use std::sync::{Mutex, OnceLock};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, Message};
@@ -173,7 +174,9 @@ async fn state_for(
     .await;
     let bits = match query {
         FieldQuery::Document => bits?.body().deserialize().map_err(|_| "native_states")?,
-        FieldQuery::EmptyLayout | FieldQuery::EmptyWriter => empty_layout::state_bits(&bits?)?,
+        FieldQuery::EmptyLayout | FieldQuery::EmptyWriter | FieldQuery::ToolkitEntry => {
+            empty_layout::state_bits(&bits?)?
+        }
     };
     let has = |n: usize| bits.get(n / 32).is_some_and(|v| v & (1 << (n % 32)) != 0);
     // AT-SPI EDITABLE=7, FOCUSED=12, DEFUNCT=6, STALE=27, READ_ONLY=43.
@@ -191,20 +194,24 @@ async fn read_text(
     connection: &Connection,
     identity: &NativeFieldIdentity,
 ) -> NativeResult<(String, i32, i32)> {
-    read_text_for(connection, identity, None).await
+    read_text_for(connection, identity, DocumentRead::Text).await
 }
 
 async fn read_text_for(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-    executor_selection: Option<ExecutorSelection<'_>>,
+    read: DocumentRead<'_>,
 ) -> NativeResult<(String, i32, i32)> {
+    let executor_selection = match read {
+        DocumentRead::PairResult { selection, .. } => Some(selection),
+        _ => None,
+    };
     let owner = &identity.owner;
     let path = identity.field.as_str();
     // Both are metadata; privacy must pass before either text read. This also
     // applies when revalidating after a held character-geometry response.
     let (state, count) = futures_lite::future::zip(
-        state(connection, owner, path),
+        read.recheck_state(connection, owner, path),
         property(connection, owner, path, "CharacterCount"),
     )
     .await;
@@ -250,11 +257,7 @@ async fn text_snapshot(
     identity: &NativeFieldIdentity,
     read: DocumentRead<'_>,
 ) -> NativeResult<SurroundingTextSnapshot> {
-    let executor_selection = match read {
-        DocumentRead::PairResult { selection, .. } => Some(selection),
-        _ => None,
-    };
-    let (text, count, caret) = read_text_for(connection, identity, executor_selection).await?;
+    let (text, count, caret) = read_text_for(connection, identity, read).await?;
     if matches!(read, DocumentRead::ChromeClosedWord)
         && count > 0
         && count < caret
@@ -267,7 +270,8 @@ async fn text_snapshot(
         .await;
     }
     let cached = checked_snapshot(text, count, caret, 0)?;
-    if super::client_observation::possible_search_echo(&cached)
+    if !matches!(read, DocumentRead::ToolkitEntry)
+        && super::client_observation::possible_search_echo(&cached)
         && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
         && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
     {
@@ -337,6 +341,9 @@ async fn search_snapshot(
 #[derive(Clone, Copy)]
 pub(super) enum DocumentRead<'a> {
     Text,
+    // Qualified GTK4/Qt6 manual ranges in Plasma XRDP. Verify focus by
+    // advertised capability before AND after each actual field read.
+    ToolkitEntry,
     Hint,
     // Do not rediscover a different field during a layout handoff.
     InheritedLine,
@@ -374,8 +381,39 @@ impl DocumentRead<'_> {
                 selection,
                 with_hint_geometry: false,
             },
+            Self::ToolkitEntry => Self::ToolkitEntry,
             _ => Self::Text,
         }
+    }
+
+    async fn recheck_state(
+        self,
+        connection: &Connection,
+        owner: &str,
+        path: &str,
+    ) -> NativeResult<()> {
+        if matches!(self, Self::ToolkitEntry) {
+            return verify_entry_state(connection, owner, path, FieldQuery::ToolkitEntry).await;
+        }
+        state(connection, owner, path).await
+    }
+
+    async fn recheck_focus(
+        self,
+        connection: &Connection,
+        identity: &NativeFieldIdentity,
+    ) -> NativeResult<OwnedObjectPath> {
+        if matches!(self, Self::ToolkitEntry) {
+            return Box::pin(empty_layout::focused_for(
+                connection,
+                &identity.owner,
+                &identity.application,
+                empty_layout::visible_editor(identity.desktop.pid),
+                FieldQuery::ToolkitEntry,
+            ))
+            .await;
+        }
+        focused_field(connection, &identity.owner, &identity.application).await
     }
 }
 
@@ -431,8 +469,8 @@ async fn snapshot_for(
     // Both a complete document and an executor selection echo must finish
     // the field and privacy checks. KWin cannot see a same-window field move.
     let (field, state) = futures_lite::future::zip(
-        focused_field(connection, owner, &identity.application),
-        state(connection, owner, path),
+        read.recheck_focus(connection, identity),
+        read.recheck_state(connection, owner, path),
     )
     .await;
     if field? != identity.field {
@@ -515,41 +553,92 @@ async fn application_for_pid(connection: &Connection, pid: u32) -> NativeResult<
     matched.ok_or("native_application_missing")
 }
 
-// A GTK IM module is also used by applications with their own editing
-// contract. Verify the actual toolkit and editable text role before any read.
-pub(super) async fn read_gtk_entry(
-    desktop: FocusedWindow,
-) -> NativeResult<(NativeFieldIdentity, SurroundingTextSnapshot)> {
-    let (connection, field) = read_focused_identity(desktop, FieldQuery::Document).await?;
-    let toolkit: OwnedValue = call(
-        &connection,
-        &field.owner,
-        field.application.as_str(),
-        "org.freedesktop.DBus.Properties",
-        "Get",
-        &("org.a11y.atspi.Application", "ToolkitName"),
-    )
-    .await?
-    .body()
-    .deserialize()
-    .map_err(|_| "gtk_toolkit")?;
-    if String::try_from(toolkit).as_deref() != Ok("gtk") {
-        return Err("gtk_not_entry");
+// The IBus module can be embedded in a client with a different editing
+// contract. Verify the toolkit of the same peer before reading any text.
+fn entry_major(kind: ManualEntry, toolkit: &str) -> NativeResult<Option<&'static str>> {
+    match kind {
+        ManualEntry::Gtk3 if toolkit == "gtk" => Ok(None),
+        ManualEntry::Gtk4 if toolkit.eq_ignore_ascii_case("gtk") => Ok(Some("4")),
+        ManualEntry::Qt6 if toolkit == "Qt" => Ok(Some("6")),
+        _ => Err("gtk_not_entry"),
     }
-    let role = state_for(
-        &connection,
-        &field.owner,
-        field.field.as_str(),
-        FieldQuery::Document,
-    )
-    .await?;
+}
+
+async fn verify_entry_toolkit(
+    connection: &Connection,
+    field: &NativeFieldIdentity,
+    kind: ManualEntry,
+) -> NativeResult<()> {
+    let toolkit = manual_application_property(connection, field, "ToolkitName").await?;
+    if let Some(major) = entry_major(kind, &toolkit)? {
+        let version = manual_application_property(connection, field, "Version").await?;
+        if !version.split_once('.').is_some_and(|(first, rest)| {
+            first == major
+                && rest
+                    .split('.')
+                    .all(|piece| !piece.is_empty() && piece.bytes().all(|c| c.is_ascii_digit()))
+        }) {
+            return Err("gtk_entry_version");
+        }
+    }
+    Ok(())
+}
+
+async fn verify_entry_state(
+    connection: &Connection,
+    owner: &str,
+    path: &str,
+    query: FieldQuery,
+) -> NativeResult<()> {
+    let role = state_for(connection, owner, path, query).await?;
     // ATSPI_ROLE_TEXT and ATSPI_ROLE_ENTRY. Passwords and terminals are
     // independently rejected by state_for and the content-purpose guard.
     if !matches!(role, 61 | empty_layout::ENTRY) {
         return Err("gtk_entry_role");
     }
-    let actual = snapshot_for(&connection, &field, DocumentRead::Text).await?;
+    Ok(())
+}
+
+async fn entry_identity(
+    desktop: FocusedWindow,
+    kind: ManualEntry,
+) -> NativeResult<(Connection, NativeFieldIdentity)> {
+    let query = match kind {
+        ManualEntry::Gtk3 => FieldQuery::Document,
+        ManualEntry::Gtk4 | ManualEntry::Qt6 => FieldQuery::ToolkitEntry,
+    };
+    let (connection, field) = read_focused_identity(desktop, query).await?;
+    verify_entry_toolkit(&connection, &field, kind).await?;
+    verify_entry_state(&connection, &field.owner, field.field.as_str(), query).await?;
+    Ok((connection, field))
+}
+
+pub(super) async fn read_gtk_entry(
+    desktop: FocusedWindow,
+    kind: ManualEntry,
+) -> NativeResult<(NativeFieldIdentity, SurroundingTextSnapshot)> {
+    let (connection, field) = entry_identity(desktop, kind).await?;
+    let read = match kind {
+        ManualEntry::Gtk3 => DocumentRead::Text,
+        ManualEntry::Gtk4 | ManualEntry::Qt6 => DocumentRead::ToolkitEntry,
+    };
+    let actual = snapshot_for(&connection, &field, read).await?;
     Ok((field, actual.snapshot))
+}
+
+pub(super) async fn same_entry_connection(
+    desktop: FocusedWindow,
+    expected: &NativeFieldIdentity,
+    kind: ManualEntry,
+) -> NativeResult<(Connection, NativeFieldIdentity)> {
+    if kind == ManualEntry::Gtk3 {
+        return same_document_connection(desktop, expected).await;
+    }
+    let (connection, identity) = entry_identity(desktop, kind).await?;
+    if !identity.continues_from(expected) {
+        return Err("native_field_changed");
+    }
+    Ok((connection, identity))
 }
 
 /// Capture the focused editable object without reading its contents.
@@ -728,9 +817,11 @@ pub(super) async fn read_focused_for(
     Ok((connection, identity, actual))
 }
 
+#[derive(Clone, Copy)]
 enum FieldQuery {
     Document,
     EmptyLayout,
+    ToolkitEntry,
     EmptyWriter,
 }
 
@@ -799,12 +890,13 @@ async fn read_focused_identity(
             writer_document = Some(document);
             field
         }
-        FieldQuery::EmptyLayout => {
-            empty_layout::focused(
+        FieldQuery::EmptyLayout | FieldQuery::ToolkitEntry => {
+            empty_layout::focused_for(
                 &connection,
                 &owner,
                 &application,
                 empty_layout::visible_editor(desktop.pid),
+                query,
             )
             .await?
         }
@@ -898,41 +990,56 @@ async fn check_blank_control(
     Ok(())
 }
 
+async fn manual_application_property(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    name: &str,
+) -> NativeResult<String> {
+    let value: OwnedValue = call(
+        connection,
+        &identity.owner,
+        identity.application.as_str(),
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        &("org.a11y.atspi.Application", name),
+    )
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "native_manual_toolkit")?;
+    String::try_from(value).map_err(|_| "native_manual_toolkit")
+}
+
 /// Verify the application's current range without creating or moving it.
 pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,
     expected: &SurroundingTextSnapshot,
 ) -> NativeResult<Option<(u32, u32)>> {
     let (connection, identity) = read_focused_identity(desktop, FieldQuery::Document).await?;
+    verify_manual_selection_for(&connection, &identity, expected).await
+}
+
+async fn verify_manual_selection_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    expected: &SurroundingTextSnapshot,
+) -> NativeResult<Option<(u32, u32)>> {
     let owner = &identity.owner;
     let field = identity.field.as_str();
-    let Some((start, end)) = selected_range(&connection, &identity).await? else {
+    let Some((start, end)) = selected_range(connection, identity).await? else {
         return Ok(None);
     };
-    let properties: std::collections::HashMap<String, OwnedValue> = call(
-        &connection,
-        owner,
-        identity.application.as_str(),
-        "org.freedesktop.DBus.Properties",
-        "GetAll",
-        &("org.a11y.atspi.Application",),
-    )
-    .await?
-    .body()
-    .deserialize()
-    .map_err(|_| "native_manual_toolkit")?;
-    let application_property = |name: &str| {
-        properties
-            .get(name)
-            .and_then(|value| <&str>::try_from(value).ok())
-    };
-    if !application_property("ToolkitName").is_some_and(|name| name.eq_ignore_ascii_case("gtk"))
-        || !application_property("Version").is_some_and(|version| version.starts_with("3."))
+    if !manual_application_property(connection, identity, "ToolkitName")
+        .await?
+        .eq_ignore_ascii_case("gtk")
+        || !manual_application_property(connection, identity, "Version")
+            .await?
+            .starts_with("3.")
     {
         return Err("native_manual_toolkit");
     }
-    state(&connection, owner, field).await?;
-    let count = property(&connection, owner, field, "CharacterCount").await?;
+    state(connection, owner, field).await?;
+    let count = property(connection, owner, field, "CharacterCount").await?;
     if !(0 <= start && start < end && end <= count && count <= MAX_DOCUMENT_CHARS)
         || count as usize != expected.text.chars().count()
         || (expected.has_selection()
@@ -946,16 +1053,16 @@ pub(super) async fn verify_manual_selection(
         return Err("native_manual_range");
     }
     let (text, caret) = futures_lite::future::zip(
-        call(&connection, owner, field, TEXT, "GetText", &(0i32, count)),
-        property(&connection, owner, field, "CaretOffset"),
+        call(connection, owner, field, TEXT, "GetText", &(0i32, count)),
+        property(connection, owner, field, "CaretOffset"),
     )
     .await;
     let text: String = text?.body().deserialize().map_err(|_| "native_text")?;
     if text != expected.text || caret? as u32 != expected.cursor_pos {
         return Err("native_manual_snapshot");
     }
-    state(&connection, owner, field).await?;
-    if selected_range(&connection, &identity).await? != Some((start, end)) {
+    state(connection, owner, field).await?;
+    if selected_range(connection, identity).await? != Some((start, end)) {
         return Err("native_manual_range_changed");
     }
     Ok(Some((start as u32, end as u32)))
@@ -1162,6 +1269,23 @@ pub(super) async fn select_exact(
 pub(super) enum SelectionRead<'a> {
     Document,
     RecordedPair(&'a (dyn Fn() -> bool + Sync)),
+    ToolkitEntry(&'a (dyn Fn() -> bool + Sync)),
+}
+
+impl<'a> SelectionRead<'a> {
+    fn live_check(self) -> Option<&'a (dyn Fn() -> bool + Sync)> {
+        match self {
+            Self::Document => None,
+            Self::RecordedPair(check) | Self::ToolkitEntry(check) => Some(check),
+        }
+    }
+
+    fn document(self) -> DocumentRead<'a> {
+        match self {
+            Self::Document | Self::RecordedPair(_) => DocumentRead::Text,
+            Self::ToolkitEntry(_) => DocumentRead::ToolkitEntry,
+        }
+    }
 }
 
 // Signals are only wakeups. A false result still requires a new range read.
@@ -1182,17 +1306,23 @@ async fn first_selection_matches(
         }
         Ok(matches)
     };
-    let notifications = async {
-        loop {
-            crate::context_admission::next_ordered_message(std::pin::Pin::new(&mut events))
-                .await
-                .ok_or("native_selection_stream_closed")?
-                .map_err(|_| "native_selection_stream_error")?;
+    futures_lite::future::or(check, drain_selection(&mut events, Some(&changed))).await
+}
+
+async fn drain_selection<T>(
+    events: &mut zbus::MessageStream,
+    wake: Option<&event_listener::Event>,
+) -> NativeResult<T> {
+    loop {
+        crate::context_admission::next_ordered_message(std::pin::Pin::new(&mut *events))
+            .await
+            .ok_or("native_selection_stream_closed")?
+            .map_err(|_| "native_selection_stream_error")?;
+        if let Some(changed) = wake {
             changed.notify(1);
-            futures_lite::future::yield_now().await;
         }
-    };
-    futures_lite::future::or(check, notifications).await
+        futures_lite::future::yield_now().await;
+    }
 }
 
 pub(super) async fn select_exact_for(
@@ -1202,8 +1332,43 @@ pub(super) async fn select_exact_for(
     range: (i32, i32),
     read: SelectionRead<'_>,
 ) -> NativeResult<()> {
-    if &snapshot(connection, identity, false).await?.snapshot != expected {
-        return Err("native_source_changed");
+    prepare_exact_range(connection, identity, expected, range, read)
+        .await?
+        .select()
+        .await
+}
+
+// Only the current request may consume this subscription. This read-only
+// preflight owns no edit. Keep the final live check next to AddSelection.
+pub(super) struct PreparedRange<'a> {
+    events: zbus::MessageStream,
+    connection: &'a Connection,
+    identity: &'a NativeFieldIdentity,
+    expected: &'a SurroundingTextSnapshot,
+    range: (i32, i32),
+    read: SelectionRead<'a>,
+}
+
+pub(super) async fn prepare_exact_range<'a>(
+    connection: &'a Connection,
+    identity: &'a NativeFieldIdentity,
+    expected: &'a SurroundingTextSnapshot,
+    range: (i32, i32),
+    read: SelectionRead<'a>,
+) -> NativeResult<PreparedRange<'a>> {
+    let verify_source = async || {
+        if &snapshot_for(connection, identity, read.document())
+            .await?
+            .snapshot
+            != expected
+        {
+            return Err("native_source_changed");
+        }
+        Ok(())
+    };
+    let after_registration = matches!(read, SelectionRead::ToolkitEntry(_));
+    if !after_registration {
+        verify_source().await?;
     }
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -1216,10 +1381,10 @@ pub(super) async fn select_exact_for(
         .member("TextSelectionChanged")
         .map_err(|_| "native_signal_member")?
         .build();
-    let events = zbus::MessageStream::for_match_rule(rule, connection, Some(1))
+    let mut events = zbus::MessageStream::for_match_rule(rule, connection, Some(1))
         .await
         .map_err(|_| "native_signal_subscribe")?;
-    let matched = first_selection_matches(events, async {
+    let register = async {
         // This connection registers its own event interest; an external test
         // listener must never be a production precondition. Disconnect removes it.
         let _ = call(
@@ -1231,33 +1396,65 @@ pub(super) async fn select_exact_for(
             &text_event_registration("object:text-selection-changed"),
         )
         .await?;
-        if let SelectionRead::RecordedPair(original_is_live) = read {
-            if !original_is_live() {
-                return Err("firefox_pair_source_changed");
-            }
+        // A ToolkitEntry can lose focus or change roles during registration
+        // without an IBus notification. Keep its one native read next to
+        // AddSelection, before the final synchronous lease check.
+        if after_registration {
+            verify_source().await?;
         }
-        let accepted: bool = call(
-            connection,
-            &identity.owner,
-            identity.field.as_str(),
-            TEXT,
-            "AddSelection",
-            &range,
-        )
-        .await?
-        .body()
-        .deserialize()
-        .map_err(|_| "native_selection_reply")?;
-        if !accepted {
-            return Err("native_selection_rejected");
-        }
-        Ok(selected_range(connection, identity).await? == Some(range))
+        Ok(())
+    };
+    // A notification before issuance can never acknowledge this selection.
+    futures_lite::future::or(register, drain_selection(&mut events, None)).await?;
+    Ok(PreparedRange {
+        events,
+        connection,
+        identity,
+        expected,
+        range,
+        read,
     })
-    .await?;
-    if !matched && selected_range(connection, identity).await? != Some(range) {
-        return Err("native_selection_mismatch");
+}
+
+impl PreparedRange<'_> {
+    pub(super) async fn select(self) -> NativeResult<()> {
+        let Self {
+            events,
+            connection,
+            identity,
+            expected,
+            range,
+            read,
+        } = self;
+        let matched = first_selection_matches(events, async {
+            if let Some(original_is_live) = read.live_check() {
+                if !original_is_live() {
+                    return Err("firefox_pair_source_changed");
+                }
+            }
+            let accepted: bool = call(
+                connection,
+                &identity.owner,
+                identity.field.as_str(),
+                TEXT,
+                "AddSelection",
+                &range,
+            )
+            .await?
+            .body()
+            .deserialize()
+            .map_err(|_| "native_selection_reply")?;
+            if !accepted {
+                return Err("native_selection_rejected");
+            }
+            Ok(selected_range(connection, identity).await? == Some(range))
+        })
+        .await?;
+        if !matched && selected_range(connection, identity).await? != Some(range) {
+            return Err("native_selection_mismatch");
+        }
+        verify_selected_range(connection, identity, expected, range, read).await
     }
-    verify_selected_range(connection, identity, expected, range, read).await
 }
 
 pub(super) async fn verify_selected_range(
@@ -1267,12 +1464,16 @@ pub(super) async fn verify_selected_range(
     range: (i32, i32),
     read: SelectionRead<'_>,
 ) -> NativeResult<()> {
-    state(connection, &identity.owner, identity.field.as_str()).await?;
+    read.document()
+        .recheck_state(connection, &identity.owner, identity.field.as_str())
+        .await?;
     // Gecko returns an empty string if the requested end is past the
     // field. Read its exact length, and reject a newly appended suffix.
     let end = match read {
         SelectionRead::Document => MAX_DOCUMENT_CHARS,
-        SelectionRead::RecordedPair(_) => expected.text.chars().count() as i32,
+        SelectionRead::RecordedPair(_) | SelectionRead::ToolkitEntry(_) => {
+            expected.text.chars().count() as i32
+        }
     };
     let actual: String = call(
         connection,
@@ -1287,7 +1488,7 @@ pub(super) async fn verify_selected_range(
     .deserialize()
     .map_err(|_| "native_selected_text")?;
     if actual != expected.text
-        || matches!(read, SelectionRead::RecordedPair(_))
+        || read.live_check().is_some()
             && (property(
                 connection,
                 &identity.owner,
@@ -1300,11 +1501,12 @@ pub(super) async fn verify_selected_range(
     {
         return Err("native_selected_source_changed");
     }
-    if matches!(read, SelectionRead::RecordedPair(_)) {
+    if read.live_check().is_some() {
         let owner = &identity.owner;
         let (field, state) = futures_lite::future::zip(
-            focused_field(connection, owner, &identity.application),
-            state(connection, owner, identity.field.as_str()),
+            read.document().recheck_focus(connection, identity),
+            read.document()
+                .recheck_state(connection, owner, identity.field.as_str()),
         )
         .await;
         if field? != identity.field {

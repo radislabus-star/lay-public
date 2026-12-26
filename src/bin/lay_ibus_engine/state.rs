@@ -947,7 +947,9 @@ impl LayIbusEngine {
                     .await
                     .map(|current| selected_context = Some(current))
             } else if let Some(gtk) = self.client_context.gtk_word_range.as_deref() {
-                Box::pin(self.select_gtk_word_range(gtk, expected, physical_backspaces)).await
+                Box::pin(self.select_gtk_word_range(gtk, expected, physical_backspaces))
+                    .await
+                    .map(|reset| selected_context = reset)
             } else {
                 self.select_native_document_range(expected, physical_backspaces)
                     .await
@@ -1007,8 +1009,12 @@ impl LayIbusEngine {
         if logical_text.chars().last().is_some_and(char::is_whitespace) {
             self.composition.word_input_mode = None;
         }
-        if let (Some(pin), Some(current)) = (pair_range, selected_context) {
-            self.settle_pair_range_dispatch(pin, current);
+        if let Some(current) = selected_context {
+            if let Some(pin) = pair_range {
+                self.settle_pair_range_dispatch(pin, current);
+            } else {
+                self.settle_gtk4_selection_reset(current);
+            }
         }
         self.publish_tail_handoff();
         self.composition.buffer.clear();

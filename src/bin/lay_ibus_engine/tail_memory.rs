@@ -13,6 +13,8 @@ mod held_replay_boundary;
 std::thread_local! {
     static ACCEPTED_COMPLETION_FEEDBACK: std::cell::RefCell<Vec<(String, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    pub(crate) static OBSERVED_RESTORATION_FEEDBACK: std::cell::RefCell<Option<Vec<(String, String)>>> =
+        const { std::cell::RefCell::new(None) };
     static NATIVE_RESTORATION_FEEDBACK: std::cell::RefCell<Vec<(String, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -602,7 +604,7 @@ impl LayIbusEngine {
     }
 
     fn arm_autocorrection_learning(&mut self, original: &str, proposal: &str, native: bool) {
-        if !self.context_word_is_known() || !self.content_allows_personalization() {
+        if !self.content_allows_personalization() {
             return;
         }
         let original = original.trim_end_matches(char::is_whitespace);
@@ -630,6 +632,17 @@ impl LayIbusEngine {
         else {
             return;
         };
+        let observed_edit = if native {
+            None
+        } else {
+            crate::kde::observed_restoration::ObservedRestoration::at_observed_correction(
+                self,
+                prefix.len() + to_start,
+            )
+        };
+        if observed_edit.is_none() && !self.context_word_is_known() {
+            return;
+        }
         let restored_tail = format!("{prefix}{original}");
         let native_edit = native.then(|| super::engine::NativeRestorationKeys {
             expected_tail: self.committed_tail.buffer.clone(),
@@ -651,6 +664,7 @@ impl LayIbusEngine {
                 started_at: Instant::now(),
                 requested: false,
                 native_edit,
+                observed_edit,
             }),
         });
     }
@@ -800,13 +814,13 @@ impl LayIbusEngine {
     /// Observe user intent before Space can select another automatic edit.
     /// The existing suppression owns the ordinary Space delivery unchanged.
     pub(super) fn preserve_manual_autocorrection_restoration(&mut self) -> bool {
-        let restores = self
+        let Some(restoration) = self
             .committed_tail
             .pending_completion_learning
             .as_ref()
             .filter(|pending| pending.editing)
             .and_then(|pending| pending.autocorrection.as_ref())
-            .is_some_and(|pending| {
+            .filter(|pending| {
                 !pending.requested
                     && if pending.native_edit.is_some() {
                         self.native_restoration_intent_matches(pending, &self.committed_tail.buffer)
@@ -816,8 +830,19 @@ impl LayIbusEngine {
                             &self.committed_tail.buffer,
                         )
                     }
-            });
-        if !restores || !self.arm_current_word_autocorrect_suppression() {
+            })
+        else {
+            return false;
+        };
+        // Deleting a final separator and a letter need not cause Reset. In
+        // that case the fast token stays empty. Only an observed restoration
+        // above proves the exact word independently of the preedit cache.
+        let open_chars = if restoration.observed_edit.is_some() {
+            super::preedit::uncapped_open_token_chars(&self.committed_tail.buffer)
+        } else {
+            self.current_open_token_chars()
+        };
+        if !self.arm_current_word_suppression_for(open_chars) {
             return false;
         }
         if let Some(pending) = self
@@ -927,6 +952,17 @@ impl LayIbusEngine {
             .take()
             .and_then(|pending| pending.autocorrection)
             .expect("confirmed restoration");
+        #[cfg(test)]
+        if OBSERVED_RESTORATION_FEEDBACK.with(|sink| {
+            let mut slot = sink.borrow_mut();
+            if let Some(events) = slot.as_mut() {
+                events.push((pending.original.clone(), pending.proposal.clone()));
+                return true;
+            }
+            false
+        }) {
+            return;
+        }
         self.record_observed_manual_restoration(&pending.original, &pending.proposal);
     }
 
@@ -935,8 +971,10 @@ impl LayIbusEngine {
         pending: &super::engine::PendingAutocorrectionRestoration,
         tail: &str,
     ) -> bool {
-        self.context_word_is_known()
-            && self.content_allows_personalization()
+        pending.observed_edit.as_ref().map_or_else(
+            || self.context_word_is_known(),
+            |edit| edit.confirmed(self, pending),
+        ) && self.content_allows_personalization()
             && pending.owner_lease_identity == self.client_context.runtime_owner_lease_identity
             && pending.started_at.elapsed() <= IME_AUTO_UNDO_MAX_AGE
             && tail == pending.restored_tail
@@ -960,6 +998,9 @@ impl LayIbusEngine {
     /// A later word or terminal punctuation confirms that the explicitly
     /// accepted completion remained useful. This does not alter visible text.
     pub(super) fn confirm_pending_ime_completion_at_stable_boundary(&mut self) {
+        if self.observed_letter_awaits_client() {
+            return;
+        }
         if self.has_native_autocorrection_restoration()
             && self.native_restoration_context_is_current()
             && self
@@ -2789,7 +2830,10 @@ impl LayIbusEngine {
     }
 
     pub(super) fn arm_current_word_autocorrect_suppression(&mut self) -> bool {
-        let open_token_chars = self.current_open_token_chars();
+        self.arm_current_word_suppression_for(self.current_open_token_chars())
+    }
+
+    fn arm_current_word_suppression_for(&mut self, open_token_chars: usize) -> bool {
         if open_token_chars == 0 {
             self.retire_current_word_autocorrect_suppression();
             return false;

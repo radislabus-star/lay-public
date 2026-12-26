@@ -519,6 +519,8 @@ pub(crate) struct PendingAutocorrectionRestoration {
     pub(crate) requested: bool,
     /// Native key intent is distinct from an observed client restoration.
     pub(crate) native_edit: Option<NativeRestorationKeys>,
+    /// Independent client evidence, never authority over the word after Reset.
+    pub(crate) observed_edit: Option<Box<crate::kde::observed_restoration::ObservedRestoration>>,
 }
 
 #[derive(Debug, Clone)]

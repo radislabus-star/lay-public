@@ -17,7 +17,11 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.180`
+- `1.0.182`
+
+1.0.182 improves repeated Double Shift in Plasma text editors and Firefox, verifies the active field before undo and handles GNOME keyboard shortcuts following an external layout change.
+
+1.0.181 fixes single-line Kitty title editing, the first layout switch in Ptyxis under Plasma X11 and modifier chords. It isolates late results from previous autocorrection requests.
 
 1.0.180 adds a live preview and three appearance profiles for the suggested ending. It corrects GTK text metrics and X11 positioning at fractional and double scale, keeps typed letters out of the suffix style, and preserves existing bracket preferences.
 

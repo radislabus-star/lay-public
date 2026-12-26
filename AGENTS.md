@@ -166,6 +166,11 @@ No agent quota or cost target can replace a required check.
   Inspect `reuse_reason` before repeating a lane. For private X11 XRDP use
   the [reproducible browser fixture](docs/development/native-diagnostics-workflow.md#private-xrdp-replay).
 
+- At the start of a field TD, look up the symptom in the
+  [field recipes](docs/development/native-field-recipes.md) before launching a
+  fixture. Compare the first failed step with the existing proof and its control.
+  Reuse the matching helper and actor. When a finding transfers to another TD,
+  refine one row with its distinguishing check, limits, source and counterexample.
 - Before another native-input hypothesis or rerun, use the saved-receipt
   workflow in [native diagnostics](docs/development/native-diagnostics-workflow.md):
   `python3 scripts/lay-diagnose.py report <receipt> --output <new-directory>`.

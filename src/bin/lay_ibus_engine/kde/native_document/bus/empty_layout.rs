@@ -1,4 +1,5 @@
-//! Blank-control discovery only. A document read always requires Collection.
+//! Metadata-only discovery. Typed entries and blank controls both require
+//! an unambiguous owner, tree and field before any separate document read.
 use super::{
     call, focused_field, AccessibleRef, Connection, NativeResult, OwnedObjectPath, ACCESSIBLE,
 };
@@ -282,11 +283,81 @@ pub(super) fn visible_editor_executable(exe: &std::path::Path) -> bool {
     )
 }
 
+// Do not serialize hundreds of local RPCs for a single editor gesture.
+// Poll only independent metadata requests, without spawning or retaining
+// background work. Keep their replies ordered and inside the caller's budget.
+const EDITOR_WIDTH: usize = 12;
+
+async fn metadata(
+    connection: &Connection,
+    owner: &str,
+    paths: &[&OwnedObjectPath],
+    method: &str,
+) -> NativeResult<Vec<zbus::Message>> {
+    use std::{
+        future::{poll_fn, Future},
+        task::Poll,
+    };
+    debug_assert!(paths.len() <= EDITOR_WIDTH);
+    if let [path] = paths {
+        return Ok(vec![
+            call(connection, owner, path.as_str(), ACCESSIBLE, method, &()).await?,
+        ]);
+    }
+    let mut pending: Vec<_> = paths
+        .iter()
+        .map(|p| {
+            (
+                Box::pin(call(connection, owner, p.as_str(), ACCESSIBLE, method, &())),
+                None,
+            )
+        })
+        .collect();
+    poll_fn(|cx| {
+        let mut complete = true;
+        for (request, received) in &mut pending {
+            if received.is_none() {
+                match request.as_mut().poll(cx) {
+                    Poll::Ready(reply) => *received = Some(reply?),
+                    Poll::Pending => complete = false,
+                }
+            }
+        }
+        if complete {
+            Poll::Ready(Ok::<_, &'static str>(()))
+        } else {
+            Poll::Pending
+        }
+    })
+    .await?;
+    pending
+        .into_iter()
+        .map(|(_, msg)| msg.ok_or("native_incomplete_metadata"))
+        .collect()
+}
+
 pub(super) async fn focused(
     connection: &Connection,
     owner: &str,
     application: &OwnedObjectPath,
     visible_editor: bool,
+) -> NativeResult<OwnedObjectPath> {
+    focused_for(
+        connection,
+        owner,
+        application,
+        visible_editor,
+        super::FieldQuery::EmptyLayout,
+    )
+    .await
+}
+
+pub(super) async fn focused_for(
+    connection: &Connection,
+    owner: &str,
+    application: &OwnedObjectPath,
+    visible_editor: bool,
+    query: super::FieldQuery,
 ) -> NativeResult<OwnedObjectPath> {
     // Choose once by advertised capabilities. A failed or ambiguous query
     // must not lead to another search on a potentially different field.
@@ -325,65 +396,61 @@ pub(super) async fn focused(
     } else {
         MAX_NODES
     };
+    let width = if visible_editor && matches!(query, super::FieldQuery::ToolkitEntry) {
+        EDITOR_WIDTH
+    } else {
+        1
+    };
     let mut nodes = vec![(application.clone(), true)];
     let mut found = None;
     let mut index = 0;
     while index < nodes.len() {
-        let (parent, descend) = &nodes[index];
-        index += 1;
-        if !descend {
-            continue;
-        }
-        let reply = call(
-            connection,
-            owner,
-            parent.as_str(),
-            ACCESSIBLE,
-            "GetChildren",
-            &(),
-        )
-        .await?;
-        if reply.body().len() > MAX_BODY {
-            return Err("native_tree_limit");
-        }
-        let children: Vec<AccessibleRef> =
-            reply.body().deserialize().map_err(|_| "native_children")?;
-        if children.len() > limit - nodes.len() {
-            return Err("native_tree_limit");
-        }
-        for (peer, path) in children {
-            if peer != owner
-                || path.as_str() == "/org/a11y/atspi/null"
-                || nodes.iter().any(|(seen, _)| seen == &path)
-            {
-                return Err("native_field_peer");
+        let start = nodes.len();
+        let end = (index + width).min(start);
+        let parents = nodes[index..end]
+            .iter()
+            .filter_map(|(path, descend)| descend.then_some(path))
+            .collect::<Vec<_>>();
+        index = end;
+        let replies = metadata(connection, owner, &parents, "GetChildren").await?;
+        for reply in replies {
+            if reply.body().len() > MAX_BODY {
+                return Err("native_tree_limit");
             }
-            let reply = call(
-                connection,
-                owner,
-                path.as_str(),
-                ACCESSIBLE,
-                "GetState",
-                &(),
-            )
-            .await?;
-            let bits = state_bits(&reply)?;
-            // Same EDITABLE and FOCUSED match as Collection. The selected
-            // control still passes the full state/role checks on both sides
-            // of the metadata read.
-            const REQUIRED: u32 = (1 << 7) | (1 << 12);
-            const SHOWING_VISIBLE: u32 = (1 << 25) | (1 << 30);
-            let eligible = !visible_editor || bits[0] & SHOWING_VISIBLE == SHOWING_VISIBLE;
-            if bits[0] & REQUIRED == REQUIRED {
-                if !eligible {
-                    return Err("native_field_state");
-                }
-                if found.is_some() {
-                    return Err("native_ambiguous_field");
-                }
-                found = Some(path.clone());
+            let children: Vec<AccessibleRef> =
+                reply.body().deserialize().map_err(|_| "native_children")?;
+            if children.len() > limit - nodes.len() {
+                return Err("native_tree_limit");
             }
-            nodes.push((path, eligible));
+            for (peer, path) in children {
+                if peer != owner
+                    || path.as_str() == "/org/a11y/atspi/null"
+                    || nodes.iter().any(|(seen, _)| seen == &path)
+                {
+                    return Err("native_field_peer");
+                }
+                nodes.push((path, false));
+            }
+        }
+        for batch in nodes[start..].chunks_mut(width) {
+            let paths = batch.iter().map(|(p, _)| p).collect::<Vec<_>>();
+            let replies = metadata(connection, owner, &paths, "GetState").await?;
+            for ((path, descend), reply) in batch.iter_mut().zip(replies) {
+                let bits = state_bits(&reply)?;
+                // As with Collection, require EDITABLE and FOCUSED.
+                const REQUIRED: u32 = (1 << 7) | (1 << 12);
+                const SHOWING_VISIBLE: u32 = (1 << 25) | (1 << 30);
+                *descend = !visible_editor || bits[0] & SHOWING_VISIBLE == SHOWING_VISIBLE;
+                if bits[0] & REQUIRED == REQUIRED {
+                    if !*descend {
+                        return Err("native_field_state");
+                    }
+                    if found.is_some() {
+                        return Err("native_ambiguous_field");
+                    }
+                    found = Some(path.clone());
+                }
+            }
         }
     }
     found.ok_or("native_ambiguous_field")

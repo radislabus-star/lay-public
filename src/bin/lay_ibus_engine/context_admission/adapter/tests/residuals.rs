@@ -3468,6 +3468,12 @@ fn firefox_readonly_shift_keeps_callback_queue_bound() {
     }));
 }
 
+impl ContextAdmissionAdapter {
+    pub(crate) fn test_inflight_selection_reset(&self) {
+        self.shared.reducer.lock().unwrap().observed_word_reset();
+    }
+}
+
 async fn known_engine(harness: &mut Harness) -> LayIbusEngine {
     let mut engine = new_engine(harness);
     start_source_free_unknown(harness, &mut engine).await;
@@ -10927,6 +10933,36 @@ async fn td159_fresh_focus_source(harness: &mut Harness) -> LayIbusEngine {
 }
 
 #[test]
+fn xrdp_entry_gtk4_fresh_source_does_not_wait_with_the_engine_locked() {
+    if std::env::var_os("LAY_TEST_FRESH_GTK4").is_none() {
+        let own = std::thread::current();
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", own.name().unwrap(), "--nocapture"])
+            .env("LAY_TEST_FRESH_GTK4", "1")
+            .env("XDG_SESSION_TYPE", "x11")
+            .env("XRDP_SESSION", "test")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    zbus::block_on(bounded(async {
+        let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+        let mut engine = td159_fresh_focus_source(&mut harness).await;
+        engine.config.layout_backend = "kde".into();
+        engine.client_context.focus_receipt = Some("/a\u{1f}gtk4-im:editor".into());
+        exact_surrounding_receipt(&mut harness, &mut engine, "one ghbdtn").await;
+        engine.check_gtk4_fresh_word_read();
+        drop(harness);
+    }));
+}
+
+#[test]
 fn td159_fresh_focus_manual_source_requires_only_current_explicit_gesture() {
     for (text, expected_tail) in [
         ("abcdef", "abcdef"),
@@ -14791,30 +14827,195 @@ async fn td121_deliver_inherited_word_replay(
     serial: &mut u32,
     closed: bool,
 ) {
-    let keys = [('ф', 30), ('и', 48), ('с', 46), (' ', 57)];
-    let keys = &keys[..if closed { 4 } else { 3 }];
-    for _ in 0..keys.len() {
+    td121_deliver_replacement_letters(harness, target, serial, closed).await;
+    if closed {
+        for state in [0, RELEASE_MASK] {
+            firefox_completed_replay_space_callback(harness, target, serial, state).await;
+        }
+    }
+}
+
+async fn td121_deliver_replacement_letters(
+    harness: &mut Harness,
+    target: &mut LayIbusEngine,
+    serial: &mut u32,
+    closed: bool,
+) {
+    let keys = [('ф', 30), ('и', 48), ('с', 46)];
+    for _ in 0..keys.len() + usize::from(closed) {
         for state in [0, RELEASE_MASK] {
             assert!(
                 !firefox_replay_callback(harness, target, serial, (KEY_BACKSPACE, 14, state)).await
             );
         }
     }
-    for &(ch, code) in keys {
-        let key = if ch == ' ' {
-            KEY_SPACE
-        } else {
-            0x0100_0000 | ch as u32
-        };
+    for (ch, code) in keys {
+        let key = 0x0100_0000 | ch as u32;
         for state in [0, RELEASE_MASK] {
-            if ch == ' ' {
-                firefox_completed_replay_space_callback(harness, target, serial, state).await;
-            } else {
-                assert!(
-                    !firefox_replay_callback(harness, target, serial, (key, code, state)).await
-                );
-            }
+            assert!(!firefox_replay_callback(harness, target, serial, (key, code, state)).await);
         }
+    }
+}
+
+async fn td341_dispatch_observed_space(
+    harness: &mut Harness,
+    engine: &mut LayIbusEngine,
+    message: &Message,
+    state: u32,
+) {
+    let emitter =
+        zbus::object_server::SignalEmitter::new(&harness.connection, engine.path.clone()).unwrap();
+    let result = engine
+        .process_key_event(message.header(), emitter, KEY_SPACE, 57, state)
+        .await
+        .unwrap();
+    assert!(!result.handled());
+    cycle09_assert_no_local_text_effect(harness).await;
+}
+
+#[test]
+fn td341_observed_space_release_between_two_native_prefixes_keeps_only_progress() {
+    // The observer can see both edges before either callback. Chrome publishes
+    // a prefix after the closing press and the next after its release.
+    for (queue_first, release_first) in [(true, true), (true, false), (false, false)] {
+        for prefix in ["", "文 🌍 "] {
+            zbus::block_on(bounded(async {
+                let mut h = cycle09_harness().await;
+                let (mut t, path, mut sn) =
+                    td121_inherited_first_closed_word(&mut h, prefix, " ", "").await;
+                td121_deliver_replacement_letters(&mut h, &mut t, &mut sn, true).await;
+                let down =
+                    firefox_observed_key_ingress(&mut h, &path, &mut sn, (KEY_SPACE, 57, 0)).await;
+                if !queue_first {
+                    td341_dispatch_observed_space(&mut h, &mut t, &down, 0).await;
+                }
+                let up = firefox_observed_key_ingress(
+                    &mut h,
+                    &path,
+                    &mut sn,
+                    (KEY_SPACE, 57, RELEASE_MASK),
+                )
+                .await;
+                if queue_first {
+                    td341_dispatch_observed_space(&mut h, &mut t, &down, 0).await;
+                }
+                if release_first {
+                    td341_dispatch_observed_space(&mut h, &mut t, &up, RELEASE_MASK).await;
+                }
+                let epoch = t.committed_tail.epoch;
+                for (idx, partial) in ["ф", "фи", "фис", "фис "].into_iter().enumerate() {
+                    let actual = format!("{prefix}{partial}");
+                    let pos = actual.chars().count() as u32;
+                    cycle09_surrounding_receipt(&mut h, &mut t, &actual, pos, pos).await;
+                    cycle09_assert_no_local_text_effect(&mut h).await;
+                    assert_eq!(t.committed_tail.epoch, epoch);
+                    if idx < 3 {
+                        assert!(!t.context_reset_rereceipt_exact_manual_handoff_allowed());
+                        assert!(!t.context_has_native_replay_reset_ack());
+                        assert!(
+                            t.context_reset_rereceipt
+                                .as_ref()
+                                .is_some_and(|p| !p.confirmed),
+                            "observer first={queue_first}, released={release_first}, index={idx}"
+                        );
+                    }
+                    if idx == 0 && !release_first {
+                        assert!(t.completed_exact_replay_boundary_provenance().is_none());
+                        td341_dispatch_observed_space(&mut h, &mut t, &up, RELEASE_MASK).await;
+                    }
+                }
+                assert!(t.context_has_native_replay_reset_ack());
+                assert_eq!(t.committed_tail.buffer, "фис ");
+                assert!(t.completed_exact_replay_boundary_provenance().is_none());
+            }));
+        }
+    }
+}
+
+#[test]
+fn td341_observed_space_release_never_repairs_a_broken_prefix() {
+    for case in [
+        "prefix",
+        "selection",
+        "caret",
+        "pair",
+        "input",
+        "modifier",
+        "repeated",
+        "regression",
+    ] {
+        zbus::block_on(bounded(async {
+            let mut h = cycle09_harness().await;
+            let (mut t, path, mut sn) =
+                td121_inherited_first_closed_word(&mut h, "文 🌍 ", " ", "").await;
+            td121_deliver_replacement_letters(&mut h, &mut t, &mut sn, true).await;
+            if case == "regression" {
+                cycle09_surrounding_receipt(&mut h, &mut t, "文 🌍 фи", 6, 6).await;
+            }
+            let down =
+                firefox_observed_key_ingress(&mut h, &path, &mut sn, (KEY_SPACE, 57, 0)).await;
+            let state = RELEASE_MASK | u32::from(case == "modifier");
+            let up =
+                firefox_observed_key_ingress(&mut h, &path, &mut sn, (KEY_SPACE, 57, state)).await;
+            td341_dispatch_observed_space(&mut h, &mut t, &down, 0).await;
+            let before = t.client_context.surrounding_observation_revision;
+            let (partial, cursor, anchor) = match case {
+                "prefix" => ("文 X ф", 5, 5),
+                "selection" => ("文 🌍 ф", 5, 4),
+                "caret" => ("文 🌍 ф ", 5, 5),
+                _ => ("文 🌍 ф", 5, 5),
+            };
+            cycle09_surrounding_receipt(&mut h, &mut t, partial, cursor, anchor).await;
+            match case {
+                "pair" => t.shared.lock().unwrap().autocorrect_suppression = None,
+                "input" => {
+                    let _pending =
+                        firefox_observed_key_ingress(&mut h, &path, &mut sn, ('a' as u32, 30, 0))
+                            .await;
+                }
+                _ => {}
+            }
+            let queued = if case == "repeated" {
+                Some(
+                    firefox_observed_key_ingress(
+                        &mut h,
+                        &path,
+                        &mut sn,
+                        (KEY_SPACE, 57, RELEASE_MASK),
+                    )
+                    .await,
+                )
+            } else {
+                None
+            };
+            td341_dispatch_observed_space(&mut h, &mut t, &up, state).await;
+            if let Some(repeated) = queued {
+                td341_dispatch_observed_space(&mut h, &mut t, &repeated, RELEASE_MASK).await;
+            }
+            if case == "modifier" {
+                let repeated = firefox_observed_key_ingress(
+                    &mut h,
+                    &path,
+                    &mut sn,
+                    (KEY_SPACE, 57, RELEASE_MASK),
+                )
+                .await;
+                td341_dispatch_observed_space(&mut h, &mut t, &repeated, RELEASE_MASK).await;
+            }
+            assert!(
+                t.context_reset_rereceipt
+                    .as_ref()
+                    .is_none_or(|p| !p.confirmed && p.armed_revision <= before),
+                "{case}"
+            );
+            cycle09_surrounding_receipt(&mut h, &mut t, "文 🌍 фис ", 8, 8).await;
+            assert!(!t.context_has_native_replay_reset_ack(), "{case}");
+            assert!(
+                !t.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                "{case}"
+            );
+            cycle09_assert_no_local_text_effect(&mut h).await;
+        }));
     }
 }
 
@@ -21083,5 +21284,7 @@ fn native_space_without_eligible_predecessor_cannot_create_reset_authority() {
         assert!(!engine.context_reset_rereceipt_exact_manual_handoff_allowed());
     }));
 }
+#[path = "residuals/observed_restoration.rs"]
+mod observed_restoration;
 #[path = "residuals/release97_firefox.rs"]
 mod release97_firefox;

@@ -77,6 +77,9 @@ pub(crate) struct PendingContextResetRereceipt {
     // Successful local cancellation may be followed by one stale Firefox
     // preedit echo. This is inert provenance inside the existing receipt.
     owned_preedit_return_echo: Option<OwnedClosedWordErasureEcho>,
+    // Only the very next legacy edge can settle an unhandled closing
+    // Space. This code is not a release acknowledgement or a word token.
+    closing_space_code: Option<std::num::NonZeroU32>,
     // A one-Reset stock Space requires the whole field through consumption.
     stock_whole_field: bool,
 }
@@ -2923,6 +2926,55 @@ impl LayIbusEngine {
         }
     }
 
+    // The observer can enqueue Space-up before the closing Space-down
+    // callback. A client prefix between those callbacks is then retained
+    // without advancing the revision, because the bridge is not quiescent.
+    // Once that release has actually settled, account for that single
+    // already observed prefix. A later exact field receipt is still required.
+    fn retain_native_prefix_after_space_release(&mut self) {
+        let Some(pending) = self.context_reset_rereceipt.as_ref() else {
+            return;
+        };
+        let observed = self.client_context.surrounding_observation_revision;
+        if pending.armed_revision.checked_add(1) != Some(observed)
+            || pending.awaiting_owned_append_receipt
+            || pending.completed_replay.is_some()
+            || !self.context_reset_rereceipt_boundary_is_current(pending)
+            || !self.context_reset_rereceipt_strict_prefix_is_current(pending)
+        {
+            return;
+        }
+        let (Some(replay), Some(snapshot)) = (
+            self.completed_exact_replay_boundary_provenance(),
+            self.client_context.surrounding_text_snapshot.as_ref(),
+        ) else {
+            return;
+        };
+        let Some(part) = replay
+            .observed_external_prefix
+            .as_deref()
+            .and_then(|external| snapshot.text.strip_prefix(external))
+            .and_then(|rest| rest.strip_prefix(&replay.unchanged_prefix))
+        else {
+            return;
+        };
+        if snapshot.cursor_pos as usize != snapshot.text.chars().count()
+            || part.is_empty()
+            || !replay.replacement.ends_with(' ')
+            || part.len() >= replay.replacement.len()
+            || !replay.replacement.starts_with(part)
+        {
+            return;
+        }
+        if let Some(current) = self.context_reset_rereceipt.as_mut() {
+            current.armed_revision = observed;
+            current.strict_prefix_echo_revision = None;
+        }
+        trace::record(
+            r#"{"kind":"ibus_context_reset_rereceipt","stage":"retained_unconfirmed","reason":"native_prefix_at_space_release"}"#,
+        );
+    }
+
     pub(crate) fn settle_context_callback_without_input(&mut self, callback: Option<&KeyCallback>) {
         let Some(admission) = self.context_admission.clone() else {
             return;
@@ -3203,6 +3255,7 @@ impl LayIbusEngine {
                         published_preedit: None,
                         owned_append_actual_before: None,
                         owned_preedit_return_echo,
+                        closing_space_code: None,
                         stock_whole_field: false,
                     })
                 })();
@@ -3326,6 +3379,7 @@ impl LayIbusEngine {
                     published_preedit: None,
                     owned_append_actual_before: None,
                     owned_preedit_return_echo: None,
+                    closing_space_code: None,
                     stock_whole_field: false,
                 })
             })();
@@ -3421,6 +3475,17 @@ impl LayIbusEngine {
                                     published_preedit: candidate.published_preedit,
                                     owned_append_actual_before: None,
                                     owned_preedit_return_echo: None,
+                                    closing_space_code: if !handled
+                                        && keyval == KEY_SPACE
+                                        && is_key_press(state)
+                                        && !crate::protocol::has_input_modifier(state)
+                                        && self.exact_replay_tail_change_quarantined
+                                        && appended == " "
+                                    {
+                                        std::num::NonZeroU32::new(keycode)
+                                    } else {
+                                        None
+                                    },
                                     stock_whole_field: false,
                                 });
                                 return;
@@ -3538,6 +3603,7 @@ impl LayIbusEngine {
                 })
                 .filter(|_| pending.tail_epoch.checked_add(1) == Some(self.committed_tail.epoch)),
             owned_preedit_return_echo: None,
+            closing_space_code: None,
             stock_whole_field: false,
         });
     }
@@ -4329,6 +4395,7 @@ impl LayIbusEngine {
             },
             owned_append_actual_before: None,
             owned_preedit_return_echo: None,
+            closing_space_code: None,
             stock_whole_field,
         });
         trace::record(format!(
@@ -6346,20 +6413,48 @@ impl LayIbusEngine {
         // never restore it as the current snapshot or an authorized edit range.
         // The paired scope may still be receiving replacement keys; completion
         // is required for the final receipt, not for retaining inert progress.
-        let retained_progress =
-            self.client_context
-                .native_replay_progress
-                .take()
-                .filter(|receipt| {
-                    receipt.observation_revision == previous_revision
-                        && receipt.focus_serial == self.client_context.focus_serial
-                        && receipt.layout_generation == self.layout_gesture.layout_generation
-                        && self
-                            .completed_exact_replay_boundary_provenance()
-                            .or_else(|| self.exact_replay_reset_provenance(false))
+        let prior = self.client_context.native_replay_progress.take();
+        // An unsettled release cannot validate a previous frame. It must
+        // still respect negative evidence from the frame preceding Space.
+        if let Some(pending) = self
+            .context_reset_rereceipt
+            .as_mut()
+            .filter(|pending| pending.closing_space_code.is_some())
+        {
+            let previous = previous_snapshot
+                .as_ref()
+                .or_else(|| prior.as_ref().map(|p| &p.snapshot));
+            if pending.armed_revision != previous_revision
+                || prior.as_ref().is_some_and(|receipt| {
+                    receipt.observation_revision != previous_revision
+                        || receipt.focus_serial != self.client_context.focus_serial
+                        || receipt.layout_generation != self.layout_gesture.layout_generation
+                })
+                || previous.is_some_and(|previous| {
+                    previous.has_selection()
+                        || self
+                            .client_context
+                            .surrounding_text_snapshot
                             .as_ref()
-                            == Some(&receipt.scope)
-                });
+                            .is_none_or(|current| {
+                                current.cursor_pos < previous.cursor_pos
+                                    || !current.text.starts_with(&previous.text)
+                            })
+                })
+            {
+                pending.closing_space_code = None;
+            }
+        }
+        let retained_progress = prior.filter(|receipt| {
+            receipt.observation_revision == previous_revision
+                && receipt.focus_serial == self.client_context.focus_serial
+                && receipt.layout_generation == self.layout_gesture.layout_generation
+                && self
+                    .completed_exact_replay_boundary_provenance()
+                    .or_else(|| self.exact_replay_reset_provenance(false))
+                    .as_ref()
+                    == Some(&receipt.scope)
+        });
         self.bind_exact_replay_external_prefix_from_snapshot();
         self.reconcile_managed_word_start_after_surrounding_observation();
         self.observe_context_reset_rereceipt_surrounding_text(
@@ -6369,6 +6464,7 @@ impl LayIbusEngine {
             erasure_client,
             firefox_erasure_progress,
         );
+        self.observe_restoration_field();
         self.confirm_manual_autocorrection_restoration();
     }
     pub(crate) fn advance_surrounding_observation_revision(&mut self) {
@@ -6618,6 +6714,11 @@ impl WindowInteraction {
         keycode: u32,
         state: u32,
     ) -> fdo::Result<bool> {
+        // Spend on entry, even for an early return or an unrelated key.
+        let closing_space = engine
+            .context_reset_rereceipt
+            .as_mut()
+            .and_then(|pending| pending.closing_space_code.take());
         if !engine.legacy_key_route_allowed() {
             trace::record(r#"{"kind":"ibus_legacy_key_blocked","owner":"atomic"}"#);
             return Ok(false);
@@ -6965,6 +7066,16 @@ impl WindowInteraction {
                     &tail_before,
                     handled,
                 );
+                if closing_space.is_some_and(|code| code.get() == keycode)
+                    && callback.is_some()
+                    && keyval == KEY_SPACE
+                    && !handled
+                    && !is_key_press(state)
+                    && !crate::protocol::has_input_modifier(state)
+                    && engine.committed_tail.buffer == tail_before
+                {
+                    engine.retain_native_prefix_after_space_release();
+                }
             }
             let boundary_candidate = if keyval == KEY_BACKSPACE {
                 boundary_candidate.filter(|_| {
@@ -7062,6 +7173,9 @@ impl WindowInteraction {
         capability: AtomicCapability,
         prior_receipt: AtomicPriorReceipt,
     ) -> fdo::Result<AtomicProposal> {
+        if let Some(pending) = engine.context_reset_rereceipt.as_mut() {
+            pending.closing_space_code = None;
+        }
         let callback_entered = Instant::now();
         let callback = engine
             .begin_context_key_callback(header, callback_entered, true)
@@ -7265,6 +7379,7 @@ impl WindowInteraction {
                         })
                 };
                 let handled_releases = engine.layout_gesture.handled_press_keycodes.clone();
+                let manual_edit = engine.observed_edit_before_reset();
                 let reset_receipt = engine
                     .observe_context_revocation(header, Instant::now())
                     .await;
@@ -7338,6 +7453,9 @@ impl WindowInteraction {
                         .flatten(),
                 );
                 engine.composition.auxiliary_visible = auxiliary_clear_pending;
+                if let Some(pending) = manual_edit.filter(|_| retires_owned_source) {
+                    engine.retain_observed_edit_after_reset(pending);
+                }
                 engine.restore_native_cursor_observation_after_reset();
                 // Consumed releases are routing receipts, not text authority.
                 // They have no observation TTL, and each is still consumed once.
@@ -7909,12 +8027,21 @@ impl LayIbusEngine {
         &mut self,
         feedback: Option<&PendingSystemOutcomeFeedback>,
     ) {
-        if !self.context_word_is_known() || !self.content_allows_personalization() {
-            return;
-        }
-        let Some(feedback) = feedback else {
+        let Some(feedback) = feedback.filter(|_| self.content_allows_personalization()) else {
             return;
         };
+        if !self.context_word_is_known() {
+            // A confirmed effect may arrive after the word was retired. Only
+            // an exact KDE client witness can start a passive restoration here.
+            // Never record a positive outcome or promote the replacement scope.
+            if feedback.kind == SystemOutcomeKind::Correction && self.stock_pair_client() {
+                self.arm_observed_autocorrection_learning(
+                    &feedback.original,
+                    &feedback.replacement,
+                );
+            }
+            return;
+        }
         match feedback.kind {
             SystemOutcomeKind::LayoutProjection => {
                 lay::typing_cpu::TypingCpu::record_observed_system_apply(

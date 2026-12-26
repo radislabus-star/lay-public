@@ -12,6 +12,15 @@ use super::protocol::{
     KEY_HOME, KEY_KP_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
 };
 
+/// Expected native peer for the current manual edit. A client label
+/// only selects the observation. It is never a range or write grant.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ManualEntry {
+    Gtk3,
+    Gtk4,
+    Qt6,
+}
+
 impl SurroundingTextSnapshot {
     pub(crate) fn at_preedit_boundary(&self) -> bool {
         let cursor = self.cursor_pos as usize;
@@ -748,20 +757,43 @@ impl LayIbusEngine {
     }
 
     pub(crate) fn gtk_manual_surrounding_current(&self) -> bool {
-        let Some(program) = self.gtk3_program_label() else {
-            return false;
-        };
-        let eligible = match self.config.active_layout_backend() {
-            LayoutBackend::Kde => self.kde_gtk_manual_client(),
+        self.manual_entry_for_gesture().is_some()
+    }
+
+    pub(crate) fn manual_entry_for_gesture(&self) -> Option<ManualEntry> {
+        let kind = match self.config.active_layout_backend() {
+            LayoutBackend::Kde => self.kde_manual_entry()?,
             LayoutBackend::Gnome => {
-                self.gnome_gtk_completed_word() || self.gnome_gtk_prediction_word(program)
+                let program = self.gtk3_program_label()?;
+                if !self.gnome_gtk_completed_word() && !self.gnome_gtk_prediction_word(program) {
+                    return None;
+                }
+                ManualEntry::Gtk3
             }
-            _ => false,
+            _ => return None,
         };
-        eligible && self.exact_gtk_manual_receipt()
+        self.exact_gtk_manual_receipt().then_some(kind)
     }
 
     pub(crate) fn exact_gtk_manual_receipt(&self) -> bool {
+        self.exact_gtk_manual_receipt_at(self.context_bridge_token.as_ref())
+    }
+
+    pub(crate) fn exact_gtk_manual_receipt_at(
+        &self,
+        token: Option<&crate::context_admission::AdmissionToken>,
+    ) -> bool {
+        self.gtk_manual_read_allowed(token)
+            && self.current_external_snapshot_agrees_with_owned_tail()
+            && (self.context_word_is_known()
+                || self.context_observed_suffix_exact_manual_handoff_allowed()
+                || self.exact_snapshot_manual_source_is_current())
+    }
+
+    pub(crate) fn gtk_manual_read_allowed(
+        &self,
+        token: Option<&crate::context_admission::AdmissionToken>,
+    ) -> bool {
         if (self.is_writer_gtk_client() && self.client_context.gtk_word_range.is_none())
             || !self.client_context.managed_input
             || self.context_handoff_sealed
@@ -773,14 +805,10 @@ impl LayIbusEngine {
             || self.layout_gesture.pending_manual_toggle
             || self.has_proven_terminal_input()
             || self.has_manual_terminal_line()
-            || !self.current_external_snapshot_agrees_with_owned_tail()
-            || !(self.context_word_is_known()
-                || self.context_observed_suffix_exact_manual_handoff_allowed()
-                || self.exact_snapshot_manual_source_is_current())
         {
             return false;
         }
-        let Some(token) = self.context_bridge_token.as_ref() else {
+        let Some(token) = token else {
             return false;
         };
         self.live_context_token().as_ref() == Some(token)

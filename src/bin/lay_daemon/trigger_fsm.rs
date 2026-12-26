@@ -2,6 +2,13 @@ use evdev::KeyCode;
 use lay::keyboard::is_typing_key;
 use std::time::Instant;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct AltShiftChord {
+    pub(super) alt_right: bool,
+    pub(super) shift_right: bool,
+    pub(super) shift_second: bool,
+}
+
 #[derive(Default)]
 pub(super) struct ShiftState {
     left: bool,
@@ -59,6 +66,14 @@ impl ShiftState {
             && !self.ctrl_active()
             && !self.meta_active()
             && self.held_other.iter().next().is_none()
+    }
+
+    pub(super) fn alt_shift_chord(&self, second_key: KeyCode) -> Option<AltShiftChord> {
+        (self.left != self.right && self.left_alt != self.right_alt).then_some(AltShiftChord {
+            alt_right: self.right_alt,
+            shift_right: self.right,
+            shift_second: matches!(second_key, KeyCode::KEY_LEFTSHIFT | KeyCode::KEY_RIGHTSHIFT),
+        })
     }
 
     pub(super) fn clear_shifts(&mut self) {

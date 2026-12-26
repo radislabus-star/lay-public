@@ -104,8 +104,18 @@ impl Text {
         text
     }
 
+    fn add_selection(&self, _start: i32, _end: i32) -> bool {
+        self.0.lock().unwrap().selected += 1;
+        true
+    }
+
     fn get_n_selections(&self) -> i32 {
         self.0.lock().unwrap().selected
+    }
+
+    fn get_selection(&self, index: i32) -> (i32, i32) {
+        assert_eq!(index, 0);
+        (1, self.0.lock().unwrap().caret)
     }
 
     async fn get_character_extents(&self, _offset: i32, _coord: u32) -> (i32, i32, i32, i32) {
@@ -356,6 +366,442 @@ fn peer() -> (
     (server, client, identity, document)
 }
 
+struct ManualApplication {
+    toolkit: &'static str,
+    version: Option<&'static str>,
+}
+
+#[zbus::interface(name = "org.a11y.atspi.Application")]
+impl ManualApplication {
+    #[zbus(property)]
+    fn toolkit_name(&self) -> &str {
+        self.toolkit
+    }
+
+    #[zbus(property)]
+    fn version(&self) -> zbus::fdo::Result<&str> {
+        self.version
+            .ok_or_else(|| zbus::fdo::Error::UnknownProperty("Version".into()))
+    }
+}
+
+struct MalformedManualApplication;
+
+#[zbus::interface(name = "org.a11y.atspi.Application")]
+impl MalformedManualApplication {
+    #[zbus(property)]
+    fn toolkit_name(&self) -> &str {
+        "gtk"
+    }
+
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        3
+    }
+}
+
+async fn verify_fixture_selection(
+    server: &Connection,
+    client: &Connection,
+    identity: &NativeFieldIdentity,
+    expected_properties: &[&str],
+) -> NativeResult<Option<(u32, u32)>> {
+    use futures_lite::{future::poll_once, StreamExt};
+
+    let mut requests = zbus::MessageStream::from(server);
+    let snapshot = SurroundingTextSnapshot::new("пров".into(), 4, 1);
+    let result = super::super::bounded(
+        Instant::now() + Duration::from_secs(2),
+        verify_manual_selection_for(client, identity, &snapshot),
+    )
+    .await;
+    let mut properties = Vec::new();
+    let mut read_range = false;
+    while let Some(Some(message)) = poll_once(requests.next()).await {
+        let message = message.unwrap();
+        let header = message.header();
+        let path = header.path().unwrap().as_str();
+        let method = header.member().unwrap().as_str();
+        if path == identity.field.as_str() {
+            read_range |= method == "GetSelection";
+            continue;
+        }
+        assert!(
+            read_range,
+            "application properties were requested before the range"
+        );
+        assert_eq!(path, identity.application.as_str());
+        assert_eq!(header.destination().unwrap().as_str(), identity.owner);
+        assert_eq!(
+            header.interface().unwrap().as_str(),
+            "org.freedesktop.DBus.Properties"
+        );
+        assert_eq!(
+            method, "Get",
+            "manual selection application property request"
+        );
+        let (interface, property): (String, String) = message.body().deserialize().unwrap();
+        assert_eq!(interface, "org.a11y.atspi.Application");
+        properties.push(property);
+    }
+    assert_eq!(properties, expected_properties);
+    result
+}
+
+struct ChangingRegistry(Arc<Mutex<Document>>, &'static str);
+
+#[zbus::interface(name = "org.a11y.atspi.Registry")]
+impl ChangingRegistry {
+    async fn register_event(
+        &self,
+        event: &str,
+        _properties: Vec<String>,
+        #[zbus(connection)] connection: &Connection,
+    ) {
+        assert_eq!(event, "object:text-selection-changed");
+        if matches!(self.1, "burst" | "burst_unfocus") {
+            // The one-message stream already exists. Queue field signals
+            // ahead of the RegisterEvent reply on this exact connection.
+            for _ in 0..16 {
+                let signal = zbus::Message::signal(
+                    "/field",
+                    "org.a11y.atspi.Event.Object",
+                    "TextSelectionChanged",
+                )
+                .unwrap()
+                .sender(":1.1")
+                .unwrap()
+                .build(&())
+                .unwrap();
+                connection.send(&signal).await.unwrap();
+            }
+        }
+        futures_lite::future::yield_now().await;
+        let mut d = self.0.lock().unwrap();
+        match self.1 {
+            "unfocus" | "burst_unfocus" => d.state_words[0] &= !(1 << 12),
+            "role" => d.writer_parent_role = Some(39),
+            "other" => d.field = "/other".try_into().unwrap(),
+            "rewrite" => d.text = "свой".into(),
+            "stable" | "burst" => (),
+            _ => unreachable!(),
+        }
+        d.point_case = "registered";
+    }
+}
+
+#[test]
+fn xrdp_entry_preflight_never_selects_and_revoked_source_cannot_issue() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for phase in ["cancel", "revoke", "issue"] {
+        let (server, client, identity, document) = peer();
+        let root = LayoutRoot {
+            collection: true,
+            children: Vec::new(),
+        };
+        zbus::block_on(async {
+            let objects = server.object_server();
+            assert!(objects
+                .at(
+                    "/application",
+                    LayoutApplication(Arc::new(Mutex::new(root))),
+                )
+                .await
+                .unwrap());
+            assert!(objects
+                .at(
+                    "/org/a11y/atspi/registry",
+                    ChangingRegistry(document.clone(), "stable"),
+                )
+                .await
+                .unwrap());
+            let snapshot = SurroundingTextSnapshot::new("пров".into(), 4, 4);
+            let live = AtomicBool::new(true);
+            let check = || live.load(Ordering::Acquire);
+            let current = super::super::bounded(
+                Instant::now() + Duration::from_secs(2),
+                prepare_exact_range(
+                    &client,
+                    &identity,
+                    &snapshot,
+                    (1, 4),
+                    SelectionRead::ToolkitEntry(&check),
+                ),
+            )
+            .await
+            .unwrap();
+            assert_eq!(document.lock().unwrap().selected, 0);
+            if phase == "cancel" {
+                drop(current);
+            } else {
+                live.store(phase == "issue", Ordering::Release);
+                let result = super::super::bounded(
+                    Instant::now() + Duration::from_secs(2),
+                    current.select(),
+                )
+                .await;
+                assert_eq!(
+                    result,
+                    if phase == "issue" {
+                        Ok(())
+                    } else {
+                        Err("firefox_pair_source_changed")
+                    }
+                );
+            }
+            assert_eq!(
+                document.lock().unwrap().selected,
+                i32::from(phase == "issue")
+            );
+        });
+    }
+}
+
+#[test]
+fn xrdp_entry_last_observation_follows_selection_registration() {
+    for (event, expected) in [
+        ("unfocus", Err("native_field_state")),
+        ("role", Err("gtk_entry_role")),
+        ("other", Err("native_field_changed")),
+        ("rewrite", Err("native_source_changed")),
+        ("stable", Ok(())),
+        ("burst", Ok(())),
+        ("burst_unfocus", Err("native_field_state")),
+    ] {
+        let (server, client, identity, document) = peer();
+        let root = LayoutRoot {
+            collection: true,
+            children: Vec::new(),
+        };
+        let result = zbus::block_on(async {
+            let objects = server.object_server();
+            assert!(objects
+                .at(
+                    "/application",
+                    LayoutApplication(Arc::new(Mutex::new(root)))
+                )
+                .await
+                .unwrap());
+            assert!(objects
+                .at(
+                    "/org/a11y/atspi/registry",
+                    ChangingRegistry(document.clone(), event)
+                )
+                .await
+                .unwrap());
+            let snapshot = SurroundingTextSnapshot::new("пров".into(), 4, 4);
+            super::super::bounded(
+                Instant::now() + Duration::from_secs(2),
+                select_exact_for(
+                    &client,
+                    &identity,
+                    &snapshot,
+                    (1, 4),
+                    SelectionRead::ToolkitEntry(&|| true),
+                ),
+            )
+            .await
+        });
+        let d = document.lock().unwrap();
+        assert_eq!(d.point_case, "registered", "{event} {result:?}");
+        assert_eq!(
+            d.selected,
+            i32::from(expected.is_ok()),
+            "{event} {result:?}"
+        );
+        assert_eq!(result, expected, "{event}");
+    }
+}
+
+#[test]
+fn xrdp_entry_module_requires_matching_peer_and_toolkit_major() {
+    use futures_lite::{future::poll_once, StreamExt};
+    use ManualEntry::*;
+    for (kind, toolkit, version, expected, reads_version) in [
+        (Gtk4, "GTK", Some("4.22.4"), Ok(()), true),
+        (Qt6, "Qt", Some("6.10.2"), Ok(()), true),
+        (Gtk3, "gtk", None, Ok(()), false),
+        (Gtk4, "Qt", Some("4.2"), Err("gtk_not_entry"), false),
+        (Qt6, "gtk", Some("6.2"), Err("gtk_not_entry"), false),
+        (Gtk4, "gtk", Some("3.24"), Err("gtk_entry_version"), true),
+        (Gtk4, "GTK", Some("4.1."), Err("gtk_entry_version"), true),
+        (Qt6, "Qt", Some("5.15.3"), Err("gtk_entry_version"), true),
+        (Qt6, "Qt", Some("6.7x"), Err("gtk_entry_version"), true),
+        (Qt6, "Qt", Some("6."), Err("gtk_entry_version"), true),
+        (Qt6, "Qt", None, Err("native_rpc"), true),
+    ] {
+        let (server, client, identity, document) = peer();
+        zbus::block_on(async {
+            assert!(server
+                .object_server()
+                .at(
+                    identity.application.as_str(),
+                    ManualApplication { toolkit, version }
+                )
+                .await
+                .unwrap());
+            let mut messages = zbus::MessageStream::from(&server);
+            let result = super::super::bounded(
+                Instant::now() + Duration::from_secs(2),
+                verify_entry_toolkit(&client, &identity, kind),
+            )
+            .await;
+            assert_eq!(result, expected, "{kind:?} {toolkit} {version:?}");
+            let mut reads = Vec::new();
+            while let Some(Some(message)) = poll_once(messages.next()).await {
+                let message = message.unwrap();
+                let header = message.header();
+                assert_eq!(header.member().unwrap().as_str(), "Get");
+                assert_eq!(
+                    header.path().unwrap().as_str(),
+                    identity.application.as_str()
+                );
+                assert_eq!(header.destination().unwrap().as_str(), identity.owner);
+                let (interface, property): (String, String) = message.body().deserialize().unwrap();
+                assert_eq!(interface, "org.a11y.atspi.Application");
+                reads.push(property);
+            }
+            assert_eq!(
+                reads,
+                if reads_version {
+                    vec!["ToolkitName", "Version"]
+                } else {
+                    vec!["ToolkitName"]
+                }
+            );
+        });
+        assert_eq!(document.lock().unwrap().text_reads, 0);
+    }
+}
+
+#[test]
+fn xrdp_entry_rechecks_complete_field_state_before_text() {
+    let (_server, client, identity, document) = peer();
+    for (bits, private, paragraph, expected) in [
+        (vec![(1 << 7) | (1 << 12)], false, false, "native_states"),
+        (
+            vec![(1 << 7) | (1 << 12), 1 << 11],
+            false,
+            false,
+            "native_field_state",
+        ),
+        (vec![1 << 7, 0], false, false, "native_field_state"),
+        (
+            vec![(1 << 7) | (1 << 12), 0],
+            true,
+            false,
+            "native_private_or_terminal",
+        ),
+        (vec![(1 << 7) | (1 << 12), 0], false, true, "gtk_entry_role"),
+    ] {
+        {
+            let mut d = document.lock().unwrap();
+            d.state_words = bits;
+            d.private = private;
+            d.writer_parent_role = paragraph.then_some(39);
+        }
+        let result = zbus::block_on(super::super::bounded(
+            Instant::now() + Duration::from_secs(2),
+            read_text_for(&client, &identity, DocumentRead::ToolkitEntry),
+        ));
+        assert_eq!(result, Err(expected));
+        assert_eq!(document.lock().unwrap().text_reads, 0);
+    }
+    for html in [false, true] {
+        {
+            let mut d = document.lock().unwrap();
+            d.writer_parent_role = None;
+            d.html_tag = html.then(|| "input".to_owned());
+        }
+        let result = zbus::block_on(super::super::bounded(
+            Instant::now() + Duration::from_secs(2),
+            read_text_for(&client, &identity, DocumentRead::ToolkitEntry),
+        ));
+        assert_eq!(result, Ok(("пров".into(), 4, 4)));
+    }
+}
+
+#[test]
+fn manual_selection_queries_only_required_application_properties() {
+    let gtk_properties = &["ToolkitName", "Version"][..];
+    for (toolkit, version, properties, expected) in [
+        ("gtk", Some("3.2"), gtk_properties, Ok(Some((1, 4)))),
+        ("GtK", Some("3.24.52"), gtk_properties, Ok(Some((1, 4)))),
+        (
+            "Qt",
+            Some("3.2"),
+            &["ToolkitName"][..],
+            Err("native_manual_toolkit"),
+        ),
+        (
+            "gtk",
+            Some("4.0"),
+            gtk_properties,
+            Err("native_manual_toolkit"),
+        ),
+        ("gtk", None, gtk_properties, Err("native_rpc")),
+    ] {
+        let (server, client, identity, document) = peer();
+        document.lock().unwrap().selected = 1;
+        let result = zbus::block_on(async {
+            assert!(server
+                .object_server()
+                .at(
+                    identity.application.as_str(),
+                    ManualApplication { toolkit, version },
+                )
+                .await
+                .unwrap());
+            verify_fixture_selection(&server, &client, &identity, properties).await
+        });
+        assert_eq!(result, expected, "{toolkit} {version:?}");
+        assert_eq!(
+            document.lock().unwrap().text_reads,
+            u32::from(result.is_ok())
+        );
+    }
+}
+
+#[test]
+fn manual_selection_requires_properties_from_the_bound_application() {
+    let (server, client, identity, document) = peer();
+    zbus::block_on(async {
+        assert!(server
+            .object_server()
+            .at(
+                "/other_application",
+                ManualApplication {
+                    toolkit: "gtk",
+                    version: Some("3.2")
+                },
+            )
+            .await
+            .unwrap());
+        assert_eq!(
+            verify_fixture_selection(&server, &client, &identity, &[]).await,
+            Ok(None)
+        );
+
+        document.lock().unwrap().selected = 1;
+        assert_eq!(
+            verify_fixture_selection(&server, &client, &identity, &["ToolkitName"]).await,
+            Err("native_rpc"),
+        );
+
+        assert!(server
+            .object_server()
+            .at(identity.application.as_str(), MalformedManualApplication)
+            .await
+            .unwrap());
+        assert_eq!(
+            verify_fixture_selection(&server, &client, &identity, &["ToolkitName", "Version"])
+                .await,
+            Err("native_manual_toolkit"),
+        );
+    });
+    assert_eq!(document.lock().unwrap().text_reads, 0);
+}
+
 #[test]
 fn layout_metadata_selects_one_owned_field_without_document_reads() {
     let (server, client, identity, document) = peer();
@@ -387,6 +833,15 @@ fn layout_metadata_selects_one_owned_field_without_document_reads() {
         }
         let editor =
             || empty_layout::focused(&client, &identity.owner, &identity.application, zenity);
+        let gesture = || {
+            empty_layout::focused_for(
+                &client,
+                &identity.owner,
+                &identity.application,
+                zenity,
+                FieldQuery::ToolkitEntry,
+            )
+        };
         root.lock().unwrap().children = vec![child.clone()];
         assert_eq!(discover().await.unwrap(), identity.field);
         for children in [
@@ -418,8 +873,10 @@ fn layout_metadata_selects_one_owned_field_without_document_reads() {
         root.lock().unwrap().children = siblings.clone();
         assert_eq!(discover().await, Err("native_tree_limit"));
         assert_eq!(editor().await.unwrap(), identity.field);
+        assert_eq!(gesture().await.unwrap(), identity.field);
         document.lock().unwrap().state_words[0] &= !visible;
         assert_eq!(editor().await, Err("native_field_state"));
+        assert_eq!(gesture().await, Err("native_field_state"));
         document.lock().unwrap().state_words[0] |= visible;
         for (extra, expected) in [
             (siblings[0].clone(), "native_field_peer"),
@@ -433,18 +890,22 @@ fn layout_metadata_selects_one_owned_field_without_document_reads() {
             children.push(extra);
             root.lock().unwrap().children = children;
             assert_eq!(editor().await, Err(expected));
+            assert_eq!(gesture().await, Err(expected));
         }
         root.lock().unwrap().children = vec![child.clone(); 256];
         assert_eq!(editor().await, Err("native_tree_limit"));
+        assert_eq!(gesture().await, Err("native_tree_limit"));
         // A Collection peer returns its own field, even when the hierarchy
         // disagrees. A malformed reply must never trigger a second search.
         root.lock().unwrap().children = vec![child];
         root.lock().unwrap().collection = true;
         assert_eq!(discover().await.unwrap(), other);
         assert_eq!(editor().await.unwrap(), other);
+        assert_eq!(gesture().await.unwrap(), other);
         document.lock().unwrap().field = "/org/a11y/atspi/null".try_into().unwrap();
         assert!(discover().await.is_err());
         assert!(editor().await.is_err());
+        assert!(gesture().await.is_err());
         assert_eq!(
             check_empty_metadata(&client, &identity).await,
             Err("native_field_not_empty")

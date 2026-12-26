@@ -24,8 +24,8 @@ use super::typing_key_runtime::{handle_typing_key_press, TypingKeyContext};
 use super::{
     active_enter_autocorrect_from_env, active_layout_backend, idle_wait_timeout, log,
     should_skip_buffer_input, switch_to_target_layout, wait_for_keyboard_event_or_timeout,
-    DShiftState, DaemonTextContextObserver, DaemonTextObservation, ForceLayoutHotkeyContext,
-    ShiftState, ENTER_AUTOCORRECT_EXPERIMENT_ENV, SHUTDOWN_REQUESTED,
+    AltShiftChord, DShiftState, DaemonTextContextObserver, DaemonTextObservation,
+    ForceLayoutHotkeyContext, ShiftState, ENTER_AUTOCORRECT_EXPERIMENT_ENV, SHUTDOWN_REQUESTED,
 };
 
 #[path = "daemon_runtime/focus.rs"]
@@ -431,6 +431,63 @@ fn poll_deferred_typing_assist(
 }
 
 fn handle_alt_shift_layout_switch(key: KeyCode, value: i32, state: &mut DaemonLoopState) -> bool {
+    alt_shift_edge(key, value, state, |before, chord| {
+        if active_layout_backend() == lay::desktop::LayoutBackend::Gnome {
+            // Even on an ambiguous chord or a failed command the old word
+            // may no longer be valid. The next word polls the actual layout.
+            Ok(finish_gnome_alt_shift(
+                before,
+                chord,
+                super::gnome_alt_shift_context,
+                // A failed reply can follow an actual change in Shell. Do
+                // not issue another activation or a deferred engine write.
+                |target| {
+                    super::activate_gnome_layout_once(target)?;
+                    let (layout_id, _) = super::target_layout(target);
+                    log(&format!("✓ alt-shift layout → {layout_id}"));
+                    Ok(target)
+                },
+            ))
+        } else {
+            let current = super::read_current_layout_is_ru().unwrap_or(before);
+            apply_alt_shift(alt_shift_target_layout(before, current)).map(Some)
+        }
+    })
+}
+
+fn apply_alt_shift(target: bool) -> Result<bool, String> {
+    let layout_id = switch_to_target_layout(target)?;
+    log(&format!("✓ alt-shift layout → {layout_id}"));
+    Ok(target)
+}
+
+fn finish_gnome_alt_shift(
+    before: bool,
+    chord: Option<AltShiftChord>,
+    read: impl FnOnce(AltShiftChord) -> Result<Option<(String, bool)>, String>,
+    switch: impl FnOnce(bool) -> Result<bool, String>,
+) -> Option<bool> {
+    // When both sides overlap, more than one XKB action may have run.
+    // A repeat has no new press edge. Never infer one switch from three.
+    let live = read(chord?)
+        .map_err(|error| {
+            log(&format!("⚠ alt-shift ownership unavailable: {error}"));
+        })
+        .ok()?;
+    match gnome_alt_shift_action(before, live) {
+        AltShiftAction::System(actual) => actual,
+        AltShiftAction::Switch(target) => switch(target)
+            .map_err(|error| log(&format!("⚠ alt-shift layout switch failed: {error}")))
+            .ok(),
+    }
+}
+
+fn alt_shift_edge(
+    key: KeyCode,
+    value: i32,
+    state: &mut DaemonLoopState,
+    finish: impl FnOnce(bool, Option<AltShiftChord>) -> Result<Option<bool>, String>,
+) -> bool {
     if !matches!(
         key,
         KeyCode::KEY_LEFTSHIFT
@@ -452,9 +509,12 @@ fn handle_alt_shift_layout_switch(key: KeyCode, value: i32, state: &mut DaemonLo
         state.single_pressed_at = None;
         if !state.shift_state.plain_alt_shift() {
             state.alt_shift_layout_before = None;
-        } else if value == 1 && state.alt_shift_layout_before.is_none() {
+        } else if value == 1 && state.alt_shift_layout_before.is_some() {
+            state.alt_shift_chord = None;
+        } else if value == 1 {
             let before = state.current_layout_is_ru;
             state.alt_shift_layout_before = Some(before);
+            state.alt_shift_chord = state.shift_state.alt_shift_chord(key);
             log(&format!(
                 "· alt-shift layout switch pending from {}",
                 if before { "ru" } else { "us" }
@@ -467,23 +527,46 @@ fn handle_alt_shift_layout_switch(key: KeyCode, value: i32, state: &mut DaemonLo
         let Some(before) = state.alt_shift_layout_before.take() else {
             return false;
         };
-        let current = super::read_current_layout_is_ru().unwrap_or(before);
-        let target = alt_shift_target_layout(before, current);
-        match switch_to_target_layout(target) {
-            Ok(layout_id) => {
-                state.current_layout_is_ru = target;
-                state.last_layout_poll = std::time::Instant::now();
-                state.buffer.reset_all();
-                state.pending_typing_assist_after_space.take();
-                state.clear_on_next_typing = true;
-                log(&format!("✓ alt-shift layout → {layout_id}"));
+        let applied = match finish(before, state.alt_shift_chord.take()) {
+            Ok(actual) => actual,
+            Err(error) => {
+                log(&format!("⚠ alt-shift layout switch failed: {error}"));
+                return true;
             }
-            Err(error) => log(&format!("⚠ alt-shift layout switch failed: {error}")),
+        };
+        if let Some(actual) = applied {
+            state.current_layout_is_ru = actual;
+            state.last_layout_poll = std::time::Instant::now();
         }
+        state.buffer.reset_all();
+        state.pending_typing_assist_after_space.take();
+        state.clear_on_next_typing = true;
         return true;
     }
 
     false
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AltShiftAction {
+    Switch(bool),
+    System(Option<bool>),
+}
+
+fn gnome_alt_shift_action(before: bool, live: Option<(String, bool)>) -> AltShiftAction {
+    let Some((observed, desktop_owns)) = live else {
+        // Old Shell extensions expose only the original command contract.
+        return AltShiftAction::Switch(!before);
+    };
+    let current = match observed.as_str() {
+        "ru" => Some(true),
+        "us" => Some(false),
+        _ => None,
+    };
+    match (desktop_owns, current) {
+        (false, Some(ru)) => AltShiftAction::Switch(!ru),
+        _ => AltShiftAction::System(current),
+    }
 }
 
 fn alt_shift_target_layout(before: bool, current: bool) -> bool {
@@ -616,6 +699,247 @@ mod route_contract {
             for before in [true, false] {
                 assert_eq!(alt_shift_target_layout(before, before), !before);
                 assert_eq!(alt_shift_target_layout(before, !before), !before);
+            }
+        }
+    }
+
+    #[test]
+    fn gnome_alt_shift_respects_current_source_and_system_action() {
+        for cached in [false, true] {
+            for (mode, actual) in [("us", false), ("ru", true)] {
+                assert_eq!(
+                    gnome_alt_shift_action(cached, Some((mode.into(), false))),
+                    AltShiftAction::Switch(!actual),
+                );
+                assert_eq!(
+                    gnome_alt_shift_action(cached, Some((mode.into(), true))),
+                    AltShiftAction::System(Some(actual)),
+                );
+            }
+            assert_eq!(
+                gnome_alt_shift_action(cached, None),
+                AltShiftAction::Switch(!cached)
+            );
+            for owns in [false, true] {
+                assert_eq!(
+                    gnome_alt_shift_action(cached, Some(("fr".into(), owns))),
+                    AltShiftAction::System(None),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn alt_shift_owner_follows_second_modifier_even_across_sides() {
+        use evdev::KeyCode as K;
+        for (first, second, alt_right, shift_second) in [
+            (K::KEY_LEFTALT, K::KEY_RIGHTSHIFT, false, true),
+            (K::KEY_LEFTSHIFT, K::KEY_RIGHTALT, true, false),
+            (K::KEY_RIGHTSHIFT, K::KEY_LEFTALT, false, false),
+            (K::KEY_RIGHTALT, K::KEY_LEFTSHIFT, true, true),
+        ] {
+            let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+            let chord = AltShiftChord {
+                alt_right,
+                shift_right: !alt_right,
+                shift_second,
+            };
+            assert!(!edge(&mut state, first, 1));
+            assert!(edge(&mut state, second, 1));
+            assert_eq!(state.alt_shift_chord, Some(chord));
+            edge(&mut state, first, 2);
+            assert_eq!(state.alt_shift_chord, Some(chord));
+            edge(&mut state, K::KEY_T, 1);
+            assert!(state.alt_shift_layout_before.is_none());
+        }
+    }
+
+    #[test]
+    fn gnome_alt_shift_release_uses_one_owner_and_drops_stale_input() {
+        use evdev::KeyCode as K;
+        for (first, second, extra, expected_chord) in [
+            (
+                K::KEY_LEFTALT,
+                K::KEY_LEFTSHIFT,
+                K::KEY_RIGHTSHIFT,
+                (false, false, true),
+            ),
+            (
+                K::KEY_LEFTALT,
+                K::KEY_RIGHTSHIFT,
+                K::KEY_LEFTSHIFT,
+                (false, true, true),
+            ),
+            (
+                K::KEY_RIGHTALT,
+                K::KEY_LEFTSHIFT,
+                K::KEY_RIGHTSHIFT,
+                (true, false, true),
+            ),
+            (
+                K::KEY_RIGHTALT,
+                K::KEY_RIGHTSHIFT,
+                K::KEY_LEFTSHIFT,
+                (true, true, true),
+            ),
+            (
+                K::KEY_LEFTSHIFT,
+                K::KEY_LEFTALT,
+                K::KEY_RIGHTALT,
+                (false, false, false),
+            ),
+            (
+                K::KEY_LEFTSHIFT,
+                K::KEY_RIGHTALT,
+                K::KEY_LEFTALT,
+                (true, false, false),
+            ),
+            (
+                K::KEY_RIGHTSHIFT,
+                K::KEY_LEFTALT,
+                K::KEY_RIGHTALT,
+                (false, true, false),
+            ),
+            (
+                K::KEY_RIGHTSHIFT,
+                K::KEY_RIGHTALT,
+                K::KEY_LEFTALT,
+                (true, true, false),
+            ),
+        ] {
+            for (overlap, system, denied) in [
+                (true, false, false),
+                (false, true, false),
+                (false, false, false),
+                (false, false, true),
+            ] {
+                let mut state = DaemonLoopState::new(&LayConfig::default(), true, false);
+                state.current_layout_is_ru = true;
+                state.buffer.push(lay::keyboard::KeyEvent {
+                    keycode: 30,
+                    shift: false,
+                    layout_is_ru: true,
+                });
+                assert!(!state.buffer.current_is_empty());
+                let (mut reads, mut writes) = (0, 0);
+                let mut events = vec![(first, 1), (second, 1), (second, 2)];
+                if overlap {
+                    events.extend([(extra, 1), (second, 0)]);
+                }
+                events.extend([(first, 0), (if overlap { extra } else { second }, 0)]);
+                for (key, value) in events {
+                    state.shift_state.update(key, value);
+                    alt_shift_edge(key, value, &mut state, |before, chord| {
+                        assert!(before);
+                        assert_eq!((key, value), (first, 0));
+                        Ok(finish_gnome_alt_shift(
+                            before,
+                            chord,
+                            |chord| {
+                                reads += 1;
+                                assert_eq!(
+                                    (chord.alt_right, chord.shift_right, chord.shift_second),
+                                    expected_chord,
+                                );
+                                Ok(Some(("us".into(), system)))
+                            },
+                            |target| {
+                                writes += 1;
+                                assert!(target);
+                                if denied {
+                                    Err("refused".into())
+                                } else {
+                                    Ok(target)
+                                }
+                            },
+                        ))
+                    });
+                }
+                assert_eq!(reads, i32::from(!overlap));
+                assert_eq!(writes, i32::from(!overlap && !system));
+                assert!(state.buffer.current_is_empty());
+                assert!(state.clear_on_next_typing);
+                assert!(state.alt_shift_layout_before.is_none());
+                if !overlap && !denied {
+                    assert_eq!(state.current_layout_is_ru, !system);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn td369_gnome_alt_shift_discards_overlap_before_arming_and_recovers() {
+        use evdev::KeyCode as K;
+        for (first, extra, second, shift_second) in [
+            (K::KEY_LEFTALT, K::KEY_RIGHTALT, K::KEY_LEFTSHIFT, true),
+            (K::KEY_LEFTSHIFT, K::KEY_RIGHTSHIFT, K::KEY_LEFTALT, false),
+        ] {
+            let expected_chord = AltShiftChord {
+                alt_right: false,
+                shift_right: false,
+                shift_second,
+            };
+            let mut state = DaemonLoopState::new(&LayConfig::default(), true, false);
+            state.current_layout_is_ru = true;
+            state.buffer.push(lay::keyboard::KeyEvent {
+                keycode: 30,
+                shift: false,
+                layout_is_ru: true,
+            });
+            let mut reads = Vec::new();
+            let mut switches = Vec::new();
+            for overlap in [true, false] {
+                let mut events = vec![(first, 1)];
+                if overlap {
+                    events.push((extra, 1));
+                }
+                events.extend([(second, 1), (second, 0)]);
+                if overlap {
+                    events.push((extra, 0));
+                }
+                events.push((first, 0));
+
+                for (key, value) in events {
+                    state.shift_state.update(key, value);
+                    alt_shift_edge(key, value, &mut state, |before, chord| {
+                        assert!(before);
+                        assert_eq!((key, value), (second, 0));
+                        Ok(finish_gnome_alt_shift(
+                            before,
+                            chord,
+                            |chord| {
+                                reads.push(chord);
+                                Ok(Some(("ru".into(), false)))
+                            },
+                            |target| {
+                                switches.push(target);
+                                Ok(target)
+                            },
+                        ))
+                    });
+                    if (key, value) == (second, 1) {
+                        assert_eq!(state.alt_shift_layout_before, Some(true));
+                        assert_eq!(
+                            state.alt_shift_chord,
+                            (!overlap).then_some(expected_chord),
+                            "{first:?}, {extra:?}, {second:?}, overlap={overlap}",
+                        );
+                    }
+                }
+
+                assert!(state.alt_shift_layout_before.is_none());
+                assert!(state.alt_shift_chord.is_none());
+                if overlap {
+                    assert!(reads.is_empty());
+                    assert!(switches.is_empty());
+                    assert!(state.buffer.current_is_empty());
+                    assert!(state.clear_on_next_typing);
+                    assert!(state.current_layout_is_ru);
+                } else {
+                    assert_eq!(reads, [expected_chord]);
+                    assert_eq!(switches, [false]);
+                    assert!(!state.current_layout_is_ru);
+                }
             }
         }
     }

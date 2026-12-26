@@ -1097,6 +1097,169 @@ fn gnome_gtk_visible_word_needs_a_fresh_document_range() {
     engine.complete();
 }
 
+fn run_in_xrdp_entry_child() -> bool {
+    // Desktop environment must not leak into unrelated client tests.
+    if std::env::var_os("LAY_TEST_GTK_SELECTION_RESET").is_none() {
+        let own = std::thread::current();
+        let name = own.name().expect("named test");
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture"])
+            .env("LAY_TEST_GTK_SELECTION_RESET", "1")
+            .env("XDG_SESSION_TYPE", "x11")
+            .env("XRDP_SESSION", "test")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return false;
+    }
+    true
+}
+
+#[test]
+fn xrdp_entry_gtk4_read_rejects_replaced_sources_before_pinning() {
+    if !run_in_xrdp_entry_child() {
+        return;
+    }
+    let mut fixture = admitted_engine();
+    let engine = &mut fixture.engine;
+    engine.config.layout_backend = "kde".into();
+    engine.set_client_capabilities(41);
+    engine.client_context.surrounding_text_callback_observed = true;
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk4-im:editor".into());
+    engine.committed_tail.buffer = "слово".into();
+    engine.client_context.surrounding_text_snapshot =
+        Some(SurroundingTextSnapshot::new("слово".into(), 5, 5));
+    let token = engine.live_context_token().unwrap();
+    assert!(engine.prepare_gtk4_word_read(None).is_none());
+    let read = engine.prepare_gtk4_word_read(Some(&token)).unwrap();
+    assert!(read.is_current(engine, Some(&token)));
+    assert!(!read.is_current(engine, None));
+    macro_rules! rejects_after {
+        ($slot:expr, $value:expr) => {{
+            let old = std::mem::replace(&mut $slot, $value);
+            assert!(!read.is_current(engine, Some(&token)), stringify!($slot));
+            $slot = old;
+        }};
+    }
+    rejects_after!(engine.client_context.focus_serial, 55555);
+    rejects_after!(engine.client_context.runtime_owner_lease_identity, 55555);
+    rejects_after!(
+        engine.client_context.surrounding_observation_revision,
+        55555
+    );
+    rejects_after!(engine.layout_gesture.layout_generation, 55555);
+    rejects_after!(engine.committed_tail.epoch, 55555);
+    rejects_after!(
+        engine.client_context.focus_receipt,
+        Some("/b\u{1f}gtk4-im:editor".into())
+    );
+    rejects_after!(
+        engine.client_context.surrounding_text_snapshot,
+        Some(SurroundingTextSnapshot::new("слово".into(), 5, 1))
+    );
+    rejects_after!(engine.context_handoff_sealed, true);
+    rejects_after!(engine.config.layout_backend, "gnome".into());
+    rejects_after!(engine.composition.buffer, "п".into());
+    for name in ["gtk3-im:editor", "QIBusInputContext"] {
+        engine.client_context.focus_receipt = Some(format!("/a\u{1f}{name}"));
+        assert!(engine.prepare_gtk4_word_read(Some(&token)).is_none());
+    }
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk4-im:editor".into());
+    assert!(read.is_current(engine, Some(&token)));
+    fixture.adapter.test_inflight_selection_reset();
+    assert!(!read.is_current(engine, Some(&token)));
+    assert!(engine.client_context.gtk_word_range.is_none());
+}
+
+impl LayIbusEngine {
+    pub(crate) fn check_gtk4_fresh_word_read(&mut self) {
+        let engine = self;
+        let token = engine.live_context_token().unwrap();
+        assert!(engine.committed_tail.buffer.is_empty());
+        assert!(engine.can_acquire_fresh_exact_manual_source());
+        let read = engine
+            .prepare_gtk4_word_read(Some(&token))
+            .expect("before acquisition");
+        assert!(read.is_current(engine, Some(&token)));
+        assert!(engine.committed_tail.buffer.is_empty());
+        engine.client_context.surrounding_observation_revision += 1;
+        assert!(!read.is_current(engine, Some(&token)));
+        let read = engine.prepare_gtk4_word_read(Some(&token)).unwrap();
+        let mut engine = engine.begin_context_bridge_output(Some(&token));
+        assert!(engine.acquire_fresh_exact_manual_source());
+        assert_eq!(engine.committed_tail.buffer, "ghbdtn");
+        assert!(!read.is_current(&engine, Some(&token)));
+        assert!(engine.exact_gtk_manual_receipt());
+        assert!(read.acquisition_matches(true));
+        assert!(!read.acquisition_matches(false));
+        assert!(read.can_pin(&engine));
+        engine.client_context.surrounding_observation_revision += 1;
+        assert!(!read.can_pin(&engine));
+        engine.complete();
+    }
+}
+
+#[test]
+fn xrdp_entry_gtk4_selection_reset_accepts_only_the_new_unknown_scope() {
+    if !run_in_xrdp_entry_child() {
+        return;
+    }
+    for (client, pinned, twice, desktop, accepted) in [
+        ("gtk4-im:editor", true, false, "kde", true),
+        ("gtk4-im:editor", false, false, "kde", false),
+        ("gtk4-im:editor", true, true, "kde", false),
+        ("gtk4-im:editor", true, false, "gnome", false),
+        ("gtk3-im:editor", true, false, "kde", false),
+        ("QIBusInputContext", true, false, "kde", false),
+    ] {
+        let mut fixture = admitted_engine();
+        let engine = &mut fixture.engine;
+        engine.config.layout_backend = desktop.into();
+        engine.set_client_capabilities(41);
+        engine.client_context.focus_receipt = Some(format!("/a\u{1f}{client}"));
+        engine.client_context.gtk_word_range =
+            pinned.then(|| Box::new(super::NativeFieldIdentity::gtk_test_entry()));
+        let before = engine.live_context_token().unwrap();
+        let mut engine = engine.begin_context_bridge_output(Some(&before));
+        fixture.adapter.test_inflight_selection_reset();
+        let current = fixture.adapter.selection_result_context(&before).unwrap();
+        assert_ne!(before, current);
+        if twice {
+            fixture.adapter.test_inflight_selection_reset();
+        }
+        engine.settle_gtk4_selection_reset(current.clone());
+        assert_eq!(
+            engine.context_token.as_ref() == Some(&current),
+            accepted,
+            "{client} pinned {pinned} twice {twice} desktop {desktop}"
+        );
+        assert_eq!(
+            engine.context_bridge_token.as_ref() == Some(&current),
+            accepted
+        );
+        assert!(!fixture.adapter.revalidate_bridge(&before));
+        assert!(!engine.context_word_is_known());
+        if accepted {
+            assert_eq!(
+                engine
+                    .context_word_scope
+                    .as_ref()
+                    .unwrap()
+                    .lineage()
+                    .completeness,
+                WordCompleteness::UnknownStart
+            );
+            assert!(fixture.adapter.revalidate_bridge(&current));
+        }
+        engine.complete();
+    }
+}
+
 #[test]
 fn xrdp_gtk_manual_receipt_requires_a_complete_owned_range_and_bridge() {
     let mut fixture = admitted_engine();
@@ -1148,6 +1311,13 @@ fn xrdp_gtk_manual_receipt_requires_a_complete_owned_range_and_bridge() {
         TextTargetAuthority::DelegateExactImeTail
     );
     assert!(!engine.kde_gtk_manual_client());
+    for label in ["gtk4-im:gnome-text-editor", "QIBusInputContext"] {
+        engine.client_context.focus_receipt = Some(format!("/a\u{1f}{label}"));
+        assert!(engine.exact_gtk_manual_receipt());
+        assert_eq!(engine.manual_entry_for_gesture(), None, "{label}");
+        assert!(!engine.gtk_word_range_current());
+    }
+    engine.client_context.focus_receipt = Some("/a\u{1f}gtk3-im:example".into());
     engine.config.auto_switch_layout = true;
     engine.set_layout_is_ru(true);
     engine.layout_gesture.fragment_word_mode_generation =

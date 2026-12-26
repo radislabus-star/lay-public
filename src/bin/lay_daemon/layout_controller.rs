@@ -120,6 +120,8 @@ pub(super) fn read_current_layout_is_ru() -> Result<bool, String> {
     }
 }
 
+pub(super) use gnome_dbus::call_alt_shift_context as gnome_alt_shift_context;
+
 fn read_current_layout_gnome_is_ru() -> Result<bool, String> {
     gnome_dbus::call_current_input_mode()
         .map(|id| is_ru_layout_id(&id))
@@ -168,7 +170,7 @@ pub(super) fn activate_target_layout_once_for_exact_replay(
     })
 }
 
-fn activate_gnome_layout_once(target_layout_is_ru: bool) -> Result<(), String> {
+pub(super) fn activate_gnome_layout_once(target_layout_is_ru: bool) -> Result<(), String> {
     let (layout_id, ibus_engine) = target_layout(target_layout_is_ru);
     match gnome_dbus::call_activate_layout_once(layout_id) {
         Ok(true) => {}

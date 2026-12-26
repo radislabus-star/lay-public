@@ -2,7 +2,7 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use super::super::log;
+use super::super::{log, AltShiftChord};
 
 const DBUS_PATH: &str = "/io/github/radislabus_star/LayDaemon";
 const DBUS_INTERFACE: &str = "io.github.radislabus_star.LayDaemon";
@@ -122,6 +122,33 @@ pub(super) fn call_current_layout() -> Result<String, String> {
             }
         }
     })
+}
+
+// An extension from an older release has no such method. Keep that
+// compatibility case distinct from a timeout on an owned shortcut.
+pub(crate) fn call_alt_shift_context(
+    chord: AltShiftChord,
+) -> Result<Option<(String, bool)>, String> {
+    let reply = dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "AltShiftContext",
+        &(chord.alt_right, chord.shift_right, chord.shift_second),
+    );
+    match reply {
+        Ok(reply) => reply
+            .body()
+            .deserialize()
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        Err(zbus::Error::MethodError(name, _, _))
+            if name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod" =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 pub(super) fn call_current_input_mode() -> Result<String, String> {
