@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock, TryLockError};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use lay::config::LayConfig;
@@ -129,7 +130,45 @@ impl WorkerState {
     }
 }
 
+// One queued notification is enough. The mutex-protected slot, never
+// the notification, identifies the current job. Closing the last sender
+// also wakes a producer entering recv after its lane has gone away.
+enum Producer {
+    Background(SyncSender<()>),
+    #[cfg(test)]
+    DrivenByTest,
+}
+
+impl Producer {
+    fn signal(&self) -> bool {
+        match self {
+            Self::Background(tx) => matches!(tx.try_send(()), Ok(()) | Err(TrySendError::Full(()))),
+            #[cfg(test)]
+            Self::DrivenByTest => true,
+        }
+    }
+}
+
+// Set while holding the slot mutex, before leaving it to calculate or
+// deliver a completion. Cancellation and early returns also clear the flag.
+struct ActiveTask<'a>(&'a AtomicBool);
+
+impl<'a> ActiveTask<'a> {
+    fn enter(active: &'a AtomicBool) -> Self {
+        active.store(true, Ordering::Release);
+        Self(active)
+    }
+}
+
+impl Drop for ActiveTask<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 struct Worker {
+    producer: Producer,
+    active: Arc<AtomicBool>,
     state: Arc<(Mutex<WorkerState>, Condvar)>,
     latest_request_generation: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
@@ -156,6 +195,7 @@ struct WorkerPool {
 }
 
 static WORKERS: OnceLock<Mutex<WorkerPool>> = OnceLock::new();
+const STOPPED_GENERATION: u64 = u64::MAX;
 
 impl Worker {
     fn start() -> Self {
@@ -165,15 +205,50 @@ impl Worker {
         let worker_latest_request_generation = Arc::clone(&latest_request_generation);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
+        let active = Arc::new(AtomicBool::new(false));
+        let worker_active = Arc::clone(&active);
+        let (tx, rx) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("lay-space-prefetch".to_string())
-            .spawn(move || run_worker(worker_state, worker_latest_request_generation, worker_stop))
+            .spawn(move || {
+                run_worker(
+                    worker_state,
+                    worker_latest_request_generation,
+                    worker_stop,
+                    rx,
+                    worker_active,
+                )
+            })
             .expect("failed to start Space autocorrect prefetch worker");
         Self {
+            producer: Producer::Background(tx),
+            active,
             state,
             latest_request_generation,
             stop,
         }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.latest_request_generation.load(Ordering::Acquire) == STOPPED_GENERATION
+    }
+
+    fn request_is_current(&self, generation: u64) -> bool {
+        generation != 0
+            && generation != STOPPED_GENERATION
+            && self.latest_request_generation.load(Ordering::Acquire) == generation
+    }
+
+    fn mark_stopped(&self) {
+        mark_worker_stopped(&self.latest_request_generation, &self.stop, &self.state.1);
+    }
+
+    fn signal_producer(&self) -> bool {
+        if self.producer.signal() {
+            return true;
+        }
+        self.mark_stopped();
+        false
     }
 
     fn schedule(&self, work: SpaceAutocorrectWork) {
@@ -232,11 +307,12 @@ impl Worker {
         let Ok(state) = self.state.0.try_lock() else {
             return false;
         };
-        !state.contains_request(
-            identity,
-            self.latest_request_generation.load(Ordering::Acquire),
-            lay::nanda_wave::candidate_material_generation(),
-        )
+        !self.is_stopped()
+            && !state.contains_request(
+                identity,
+                self.latest_request_generation.load(Ordering::Acquire),
+                lay::nanda_wave::candidate_material_generation(),
+            )
     }
 
     fn begin_schedule_request(&self, identity: &InputFrameIdentity) -> ScheduleRegistration {
@@ -250,6 +326,9 @@ impl Worker {
         identity: &InputFrameIdentity,
         mut current_material_generation: impl FnMut() -> u64,
     ) -> ScheduleRegistration {
+        if self.is_stopped() {
+            return ScheduleRegistration::Unavailable;
+        }
         let (lock, wake) = &*self.state;
         let mut state = match lock.try_lock() {
             Ok(state) => state,
@@ -264,10 +343,18 @@ impl Worker {
         let latest = self.latest_request_generation.load(Ordering::Acquire);
         let equal_current_slot = state.contains_request(identity, latest, material_generation);
         let confirmed_material_generation = current_material_generation();
-        if equal_current_slot && confirmed_material_generation == material_generation {
+        if equal_current_slot
+            && confirmed_material_generation == material_generation
+            && self.request_is_current(latest)
+        {
             return ScheduleRegistration::Reused;
         }
-        let worker_generation = reserve_generation(&self.latest_request_generation);
+        let Some(worker_generation) = reserve_generation(&self.latest_request_generation) else {
+            return ScheduleRegistration::Unavailable;
+        };
+        if !self.request_is_current(worker_generation) {
+            return ScheduleRegistration::Unavailable;
+        }
         state.generation = worker_generation;
         state.slot = Some(PreparedDecisionSlot {
             identity: identity.clone(),
@@ -278,6 +365,15 @@ impl Worker {
             boundary_completion: None,
         });
         state.desired = None;
+        if !self.request_is_current(worker_generation) {
+            retire_slot(
+                &mut state,
+                &self.latest_request_generation,
+                worker_generation,
+            );
+            wake.notify_all();
+            return ScheduleRegistration::Unavailable;
+        }
         wake.notify_all();
         ScheduleRegistration::Registered {
             worker_generation,
@@ -291,10 +387,13 @@ impl Worker {
         identity: &InputFrameIdentity,
         material_generation: u64,
     ) -> Option<u64> {
-        let worker_generation = reserve_generation(&self.latest_request_generation);
+        if self.is_stopped() {
+            return None;
+        }
+        let worker_generation = reserve_generation(&self.latest_request_generation)?;
         let (lock, wake) = &*self.state;
         let mut state = lock.try_lock().ok()?;
-        if self.latest_request_generation.load(Ordering::Acquire) != worker_generation {
+        if !self.request_is_current(worker_generation) {
             return None;
         }
         state.generation = worker_generation;
@@ -307,6 +406,15 @@ impl Worker {
             boundary_completion: None,
         });
         state.desired = None;
+        if !self.request_is_current(worker_generation) {
+            retire_slot(
+                &mut state,
+                &self.latest_request_generation,
+                worker_generation,
+            );
+            wake.notify_all();
+            return None;
+        }
         wake.notify_all();
         Some(worker_generation)
     }
@@ -320,17 +428,24 @@ impl Worker {
         exact_certificate: Option<lay::exact_layout_authority::ExactLayoutContourCertificate>,
         exact_us: u128,
     ) -> bool {
-        // Trace configuration may refresh from disk; keep it outside worker state.
-        let record_timing = trace::enabled();
-        if self.latest_request_generation.load(Ordering::Acquire) != worker_generation {
+        if !self.request_is_current(worker_generation) {
             return false;
         }
+        // Trace configuration may refresh from disk; keep it outside worker state.
+        let record_timing = trace::enabled();
         let (lock, wake) = &*self.state;
         let mut state = match lock.try_lock() {
             Ok(state) => state,
-            Err(TryLockError::WouldBlock) | Err(TryLockError::Poisoned(_)) => return false,
+            Err(TryLockError::WouldBlock) => {
+                // Retire this reservation so an equal request can retry.
+                if try_retire_generation(&self.latest_request_generation, worker_generation) {
+                    wake.notify_all();
+                }
+                return false;
+            }
+            Err(TryLockError::Poisoned(_)) => return false,
         };
-        if self.latest_request_generation.load(Ordering::Acquire) != worker_generation
+        if !self.request_is_current(worker_generation)
             || state.generation != worker_generation
             || !state.slot.as_ref().is_some_and(|slot| {
                 slot.identity == work.identity
@@ -364,7 +479,18 @@ impl Worker {
             exact_certificate,
             enqueued_at: record_timing.then(Instant::now),
         });
-        wake.notify_one();
+        if !self.request_is_current(worker_generation)
+            || !self.signal_producer()
+            || !self.request_is_current(worker_generation)
+        {
+            retire_slot(
+                &mut state,
+                &self.latest_request_generation,
+                worker_generation,
+            );
+            wake.notify_all();
+            return false;
+        }
         true
     }
 
@@ -387,15 +513,61 @@ impl Worker {
         wait_budget: Duration,
         retain_pending: bool,
     ) -> SpaceAutocorrectLookupReceipt {
+        self.take_with_wait(
+            identity,
+            wait_budget,
+            retain_pending,
+            lay::nanda_wave::candidate_material_generation,
+            |state, remaining| {
+                self.state
+                    .1
+                    .wait_timeout(state, remaining)
+                    .ok()
+                    .map(|(next, timeout)| (next, timeout.timed_out()))
+            },
+        )
+    }
+
+    fn take_with_wait<'w>(
+        &'w self,
+        identity: &InputFrameIdentity,
+        wait_budget: Duration,
+        retain_pending: bool,
+        mut current_material: impl FnMut() -> u64,
+        mut wait: impl FnMut(
+            MutexGuard<'w, WorkerState>,
+            Duration,
+        ) -> Option<(MutexGuard<'w, WorkerState>, bool)>,
+    ) -> SpaceAutocorrectLookupReceipt {
         let started = Instant::now();
+        if self.is_stopped() {
+            return lookup_receipt(SpaceAutocorrectLookup::Stale, started, 0);
+        }
         let (lock, wake) = &*self.state;
         let Ok(mut state) = lock.lock() else {
             return lookup_receipt(SpaceAutocorrectLookup::NotReady, started, 0);
         };
+        let mut waited_generation = None;
+        let mut timed_out = false;
         loop {
+            if self.is_stopped() {
+                return lookup_receipt(
+                    SpaceAutocorrectLookup::Stale,
+                    started,
+                    waited_generation.unwrap_or(state.generation),
+                );
+            }
             let Some(slot) = state.slot.as_ref() else {
+                if let Some(generation) = waited_generation {
+                    return lookup_receipt(SpaceAutocorrectLookup::Stale, started, generation);
+                }
                 return lookup_receipt(SpaceAutocorrectLookup::NotReady, started, state.generation);
             };
+            if let Some(generation) =
+                waited_generation.filter(|&generation| generation != slot.request_generation)
+            {
+                return lookup_receipt(SpaceAutocorrectLookup::Stale, started, generation);
+            }
             if slot.identity != *identity {
                 return lookup_receipt(
                     SpaceAutocorrectLookup::Stale,
@@ -404,8 +576,8 @@ impl Worker {
                 );
             }
             if slot.request_generation != state.generation
-                || slot.request_generation != self.latest_request_generation.load(Ordering::Acquire)
-                || slot.material_generation != lay::nanda_wave::candidate_material_generation()
+                || !self.request_is_current(slot.request_generation)
+                || slot.material_generation != current_material()
             {
                 let generation = slot.request_generation;
                 retire_slot(&mut state, &self.latest_request_generation, generation);
@@ -413,65 +585,65 @@ impl Worker {
                 return lookup_receipt(SpaceAutocorrectLookup::Stale, started, generation);
             }
 
-            if matches!(slot.full, FullSlotState::Terminal(_)) {
+            let pending_after_timeout = timed_out && matches!(slot.full, FullSlotState::Pending);
+            if !pending_after_timeout
+                && (matches!(slot.full, FullSlotState::Terminal(_))
+                    || matches!(slot.exact, ExactSlotState::Prepared(_)))
+            {
                 let generation = state.generation;
-                let slot = state.slot.take().expect("terminal slot checked above");
-                retire_generation(&mut state, &self.latest_request_generation, generation);
+                let slot = state.slot.take().expect("ready slot checked above");
+                let retired =
+                    retire_generation(&mut state, &self.latest_request_generation, generation);
                 wake.notify_all();
-                let FullSlotState::Terminal(outcome) = slot.full else {
-                    unreachable!("terminal slot checked above")
-                };
-                return match outcome {
-                    PreparedFullOutcome::Apply(lease) => {
+                if !retired {
+                    return lookup_receipt(SpaceAutocorrectLookup::Stale, started, generation);
+                }
+                return match (slot.full, slot.exact) {
+                    (FullSlotState::Terminal(PreparedFullOutcome::Apply(lease)), _)
+                    | (FullSlotState::Pending, ExactSlotState::Prepared(lease)) => {
                         lookup_receipt(SpaceAutocorrectLookup::Ready(lease), started, generation)
                     }
-                    PreparedFullOutcome::NoApply { stage, decision_us } => {
+                    (
+                        FullSlotState::Terminal(PreparedFullOutcome::NoApply {
+                            stage,
+                            decision_us,
+                        }),
+                        _,
+                    ) => {
                         trace::record(format!(
                             r#"{{"kind":"ibus_space_full_terminal","status":"no_apply","stage":"{}","decision_us":{decision_us}}}"#,
                             no_apply_stage_name(stage),
                         ));
                         lookup_receipt(SpaceAutocorrectLookup::NoApply(stage), started, generation)
                     }
+                    _ => unreachable!("ready slot checked above"),
                 };
-            }
-
-            if matches!(slot.exact, ExactSlotState::Prepared(_)) {
-                let generation = state.generation;
-                let slot = state.slot.take().expect("exact slot checked above");
-                retire_generation(&mut state, &self.latest_request_generation, generation);
-                wake.notify_all();
-                let ExactSlotState::Prepared(lease) = slot.exact else {
-                    unreachable!("exact slot checked above")
-                };
-                return lookup_receipt(SpaceAutocorrectLookup::Ready(lease), started, generation);
             }
 
             let remaining = wait_budget.saturating_sub(started.elapsed());
-            if remaining.is_zero() {
+            if pending_after_timeout || remaining.is_zero() {
                 let generation = state.generation;
-                if !retain_pending {
-                    retire_slot(&mut state, &self.latest_request_generation, generation);
+                let current = if retain_pending {
+                    self.request_is_current(generation)
+                } else {
+                    let retired =
+                        retire_slot(&mut state, &self.latest_request_generation, generation);
                     wake.notify_all();
-                }
-                return lookup_receipt(SpaceAutocorrectLookup::NotReady, started, generation);
+                    retired
+                };
+                let lookup = if current {
+                    SpaceAutocorrectLookup::NotReady
+                } else {
+                    SpaceAutocorrectLookup::Stale
+                };
+                return lookup_receipt(lookup, started, generation);
             }
-            let Ok((next, timeout)) = wake.wait_timeout(state, remaining) else {
+            waited_generation = Some(state.generation);
+            let Some((next, timeout)) = wait(state, remaining) else {
                 return lookup_receipt(SpaceAutocorrectLookup::NotReady, started, 0);
             };
             state = next;
-            if timeout.timed_out()
-                && state
-                    .slot
-                    .as_ref()
-                    .is_some_and(|slot| matches!(slot.full, FullSlotState::Pending))
-            {
-                let generation = state.generation;
-                if !retain_pending {
-                    retire_slot(&mut state, &self.latest_request_generation, generation);
-                    wake.notify_all();
-                }
-                return lookup_receipt(SpaceAutocorrectLookup::NotReady, started, generation);
-            }
+            timed_out = timeout;
         }
     }
 
@@ -481,6 +653,9 @@ impl Worker {
         generation: u64,
         connection: zbus::Connection,
     ) -> bool {
+        if !self.request_is_current(generation) {
+            return false;
+        }
         let (lock, wake) = &*self.state;
         let Ok(mut state) = lock.lock() else {
             return false;
@@ -489,9 +664,8 @@ impl Worker {
         let Some(slot) = state.slot.as_mut() else {
             return false;
         };
-        if generation == 0
-            || generation != current
-            || generation != self.latest_request_generation.load(Ordering::Acquire)
+        if generation != current
+            || !self.request_is_current(generation)
             || slot.request_generation != generation
             || slot.identity != *identity
             || slot.material_generation != lay::nanda_wave::candidate_material_generation()
@@ -500,11 +674,22 @@ impl Worker {
             return false;
         }
         slot.boundary_completion = Some(connection);
-        wake.notify_one();
+        // Pending work already has a signal, or is computing. Publication
+        // checks the request under this same lock before deciding to sleep.
+        if (matches!(slot.full, FullSlotState::Terminal(_)) && !self.signal_producer())
+            || !self.request_is_current(generation)
+        {
+            retire_slot(&mut state, &self.latest_request_generation, generation);
+            wake.notify_all();
+            return false;
+        }
         true
     }
 
     fn invalidate(&self, identity: &InputFrameIdentity) {
+        if self.is_stopped() {
+            return;
+        }
         let (lock, wake) = &*self.state;
         let Ok(mut state) = lock.lock() else {
             return;
@@ -517,24 +702,36 @@ impl Worker {
         wake.notify_all();
     }
 
-    fn invalidate_path(&self, path: &str) {
-        let (lock, wake) = &*self.state;
-        let Ok(mut state) = lock.lock() else {
-            return;
-        };
-        if !state
-            .slot
-            .as_ref()
-            .is_some_and(|slot| slot.identity.path == path)
-        {
-            return;
+    fn clear_path(&self, path: &str) -> bool {
+        if self.is_stopped() {
+            return false;
         }
-        let generation = state.generation;
-        retire_slot(&mut state, &self.latest_request_generation, generation);
-        wake.notify_all();
+        let (lock, wake) = &*self.state;
+        let Ok(mut state) = lock.try_lock() else {
+            // The pool will revoke the lane before detaching it.
+            return false;
+        };
+        let idle = state.desired.is_none()
+            && !self.active.load(Ordering::Acquire)
+            && state.slot.as_ref().is_none_or(|slot| {
+                matches!(slot.full, FullSlotState::Terminal(_))
+                    && slot.boundary_completion.is_none()
+            });
+        if let Some(slot) = &state.slot {
+            if slot.identity.path != path {
+                return false;
+            }
+            let generation = state.generation;
+            retire_slot(&mut state, &self.latest_request_generation, generation);
+            wake.notify_all();
+        }
+        idle
     }
 
     fn retain_current_or_invalidate(&self, identity: &InputFrameIdentity) {
+        if self.is_stopped() {
+            return;
+        }
         let (lock, wake) = &*self.state;
         let Ok(mut state) = lock.lock() else {
             return;
@@ -557,8 +754,7 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        self.state.1.notify_all();
+        self.mark_stopped();
     }
 }
 
@@ -566,17 +762,26 @@ impl WorkerPool {
     fn lane(&mut self, path: &str) -> Arc<Worker> {
         self.clock = next_generation(self.clock);
         if let Some(lane) = self.lanes.get_mut(path) {
-            lane.last_used = self.clock;
-            return Arc::clone(&lane.worker);
+            if !lane.worker.is_stopped() {
+                lane.last_used = self.clock;
+                return Arc::clone(&lane.worker);
+            }
+            self.remove_lane(path);
         }
         if self.lanes.len() >= MAX_PREFETCH_PATH_LANES {
             if let Some(evicted) = self
                 .lanes
                 .iter()
-                .min_by_key(|(_, lane)| lane.last_used)
+                .min_by_key(|(_, lane)| {
+                    if lane.worker.is_stopped() {
+                        0
+                    } else {
+                        lane.last_used
+                    }
+                })
                 .map(|(path, _)| path.clone())
             {
-                self.lanes.remove(&evicted);
+                self.remove_lane(&evicted);
             }
         }
         let worker = Arc::new(Worker::start());
@@ -593,12 +798,34 @@ impl WorkerPool {
     fn existing_lane(&mut self, path: &str) -> Option<Arc<Worker>> {
         self.clock = next_generation(self.clock);
         let lane = self.lanes.get_mut(path)?;
+        // A retired lane can only be used by a new schedule request.
+        if lane.last_used == 0 || lane.worker.is_stopped() {
+            return None;
+        }
         lane.last_used = self.clock;
         Some(Arc::clone(&lane.worker))
     }
 
-    fn remove_lane(&mut self, path: &str) -> Option<Arc<Worker>> {
-        self.lanes.remove(path).map(|lane| lane.worker)
+    fn invalidate_path(&mut self, path: &str) {
+        let Some(lane) = self.lanes.get_mut(path) else {
+            return;
+        };
+        if lane.worker.clear_path(path) && Arc::strong_count(&lane.worker) == 1 {
+            // Reserve zero for an empty, immediately evictable worker.
+            // Never queue a new word behind an old task or another caller.
+            lane.last_used = 0;
+        } else {
+            self.remove_lane(path);
+        }
+    }
+
+    fn remove_lane(&mut self, path: &str) {
+        if let Some(lane) = self.lanes.get(path) {
+            lane.worker.mark_stopped();
+            // A detached caller may still hold the sender alive.
+            let _ = lane.worker.producer.signal();
+            self.lanes.remove(path);
+        }
     }
 }
 
@@ -650,25 +877,27 @@ fn run_worker(
     shared: Arc<(Mutex<WorkerState>, Condvar)>,
     latest_request_generation: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
+    ready: Receiver<()>,
+    active: Arc<AtomicBool>,
 ) {
+    let _mark_stopped_on_exit = MarkWorkerStoppedOnExit {
+        latest: &latest_request_generation,
+        stop: &stop,
+        wake: &shared.1,
+    };
+    // Do not race a fresh reservation on startup. Only publication and
+    // late completion requests signal this worker. The Condvar is for Space.
+    let mut completion_pending = false;
     loop {
+        if !completion_pending && ready.recv().is_err() {
+            return;
+        }
+        completion_pending = false;
+        let _task;
         let desired = {
-            let (lock, wake) = &*shared;
-            let Ok(mut state) = lock.lock() else {
+            let Ok(mut state) = shared.0.lock() else {
                 return;
             };
-            while state.desired.is_none()
-                && !state.slot.as_ref().is_some_and(|slot| {
-                    slot.boundary_completion.is_some()
-                        && matches!(slot.full, FullSlotState::Terminal(_))
-                })
-                && !stop.load(Ordering::Acquire)
-            {
-                let Ok(next) = wake.wait(state) else {
-                    return;
-                };
-                state = next;
-            }
             if stop.load(Ordering::Acquire) {
                 return;
             }
@@ -677,15 +906,25 @@ fn run_worker(
                     if let Some(connection) = slot.boundary_completion.take() {
                         let identity = slot.identity.clone();
                         let generation = slot.request_generation;
+                        _task = ActiveTask::enter(&active);
                         drop(state);
                         zbus::block_on(notify_boundary_completion(
-                            connection, identity, generation,
+                            connection,
+                            identity,
+                            generation,
+                            &shared,
+                            &latest_request_generation,
                         ));
                         continue;
                     }
                 }
             }
-            state.desired.take().expect("desired work checked above")
+            let Some(desired) = state.desired.take() else {
+                // Invalidation can win before this notification is received.
+                continue;
+            };
+            _task = ActiveTask::enter(&active);
+            desired
         };
 
         let started = Instant::now();
@@ -718,6 +957,7 @@ fn run_worker(
         if published {
             if let Some(slot) = state.slot.as_mut() {
                 slot.full = FullSlotState::Terminal(outcome);
+                completion_pending = slot.boundary_completion.is_some();
             }
             wake.notify_all();
         }
@@ -746,17 +986,42 @@ fn run_worker(
     }
 }
 
+struct MarkWorkerStoppedOnExit<'a> {
+    latest: &'a AtomicU64,
+    stop: &'a AtomicBool,
+    wake: &'a Condvar,
+}
+
+impl Drop for MarkWorkerStoppedOnExit<'_> {
+    fn drop(&mut self) {
+        mark_worker_stopped(self.latest, self.stop, self.wake);
+    }
+}
+
+fn mark_worker_stopped(latest: &AtomicU64, stop: &AtomicBool, wake: &Condvar) {
+    // The generation CAS and lane withdrawal share this atomic.
+    latest.store(STOPPED_GENERATION, Ordering::Release);
+    stop.store(true, Ordering::Release);
+    wake.notify_all();
+}
+
 async fn notify_boundary_completion(
     connection: zbus::Connection,
     identity: InputFrameIdentity,
     generation: u64,
+    origin: &Arc<(Mutex<WorkerState>, Condvar)>,
+    latest: &AtomicU64,
 ) {
+    if latest.load(Ordering::Acquire) != generation {
+        retire_boundary_result(origin, latest, &identity, generation);
+        return;
+    }
     let Ok(interface) = connection
         .object_server()
         .interface::<_, super::engine::LayIbusEngine>(identity.path.as_str())
         .await
     else {
-        invalidate(&identity);
+        retire_boundary_result(origin, latest, &identity, generation);
         return;
     };
     let emitter = interface.signal_emitter();
@@ -775,13 +1040,41 @@ async fn notify_boundary_completion(
             } if expected.as_ref() == &identity && *worker_generation == generation
             )
         });
-    if matches {
+    let current = matches
+        && worker_pool().lock().ok().is_some_and(|pool| {
+            pool.lanes.get(&identity.path).is_some_and(|lane| {
+                lane.last_used != 0
+                    && Arc::ptr_eq(&lane.worker.state, origin)
+                    && lane.worker.request_is_current(generation)
+            })
+        });
+    if current {
         let mut output = super::output::EngineOutput::legacy(emitter);
         let _ = engine
             .apply_space_boundary_after_client_commit(&mut output)
             .await;
     } else {
-        invalidate(&identity);
+        retire_boundary_result(origin, latest, &identity, generation);
+    }
+}
+
+fn retire_boundary_result(
+    origin: &(Mutex<WorkerState>, Condvar),
+    latest: &AtomicU64,
+    identity: &InputFrameIdentity,
+    generation: u64,
+) {
+    let Ok(mut state) = origin.0.lock() else {
+        return;
+    };
+    if state.generation == generation
+        && state
+            .slot
+            .as_ref()
+            .is_some_and(|slot| slot.identity == *identity && slot.request_generation == generation)
+    {
+        retire_slot(&mut state, latest, generation);
+        origin.1.notify_all();
     }
 }
 
@@ -873,34 +1166,36 @@ fn full_outcome_may_publish(
 }
 
 fn next_generation(generation: u64) -> u64 {
-    generation.wrapping_add(1).max(1)
+    match generation.wrapping_add(1) {
+        0 | STOPPED_GENERATION => 1,
+        next => next,
+    }
 }
 
-fn reserve_generation(latest_request_generation: &AtomicU64) -> u64 {
-    let previous = latest_request_generation
+fn reserve_generation(latest_request_generation: &AtomicU64) -> Option<u64> {
+    latest_request_generation
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
-            Some(next_generation(generation))
+            (generation != STOPPED_GENERATION).then(|| next_generation(generation))
         })
-        .expect("generation update cannot fail");
-    next_generation(previous)
+        .ok()
+        .map(next_generation)
 }
 
-fn retire_slot(state: &mut WorkerState, latest_request_generation: &AtomicU64, generation: u64) {
+fn retire_slot(
+    state: &mut WorkerState,
+    latest_request_generation: &AtomicU64,
+    generation: u64,
+) -> bool {
     state.slot = None;
-    retire_generation(state, latest_request_generation, generation);
+    retire_generation(state, latest_request_generation, generation)
 }
 
 fn retire_generation(
     state: &mut WorkerState,
     latest_request_generation: &AtomicU64,
     generation: u64,
-) {
-    let _ = latest_request_generation.compare_exchange(
-        generation,
-        next_generation(generation),
-        Ordering::AcqRel,
-        Ordering::Acquire,
-    );
+) -> bool {
+    let retired = try_retire_generation(latest_request_generation, generation);
     if state
         .desired
         .as_ref()
@@ -908,6 +1203,19 @@ fn retire_generation(
     {
         state.desired = None;
     }
+    retired
+}
+
+fn try_retire_generation(latest_request_generation: &AtomicU64, generation: u64) -> bool {
+    generation != STOPPED_GENERATION
+        && latest_request_generation
+            .compare_exchange(
+                generation,
+                next_generation(generation),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
 }
 
 fn no_apply_stage_name(stage: PreparedNoApplyStage) -> &'static str {
@@ -978,9 +1286,7 @@ pub(crate) fn invalidate(identity: &InputFrameIdentity) {
 
 pub(crate) fn invalidate_path(path: &str) {
     if let Ok(mut pool) = worker_pool().lock() {
-        if let Some(worker) = pool.remove_lane(path) {
-            worker.invalidate_path(path);
-        }
+        pool.invalidate_path(path);
     }
 }
 
@@ -1062,6 +1368,8 @@ mod tests {
         Worker {
             state: Arc::new((Mutex::new(state), Condvar::new())),
             latest_request_generation: Arc::new(AtomicU64::new(generation)),
+            producer: Producer::DrivenByTest,
+            active: Arc::new(AtomicBool::new(false)),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }

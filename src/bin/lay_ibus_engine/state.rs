@@ -890,6 +890,14 @@ impl LayIbusEngine {
                 return Ok(false);
             };
             Some(prefix)
+        } else if output_profile.uses_terminal_erase()
+            && emitter.is_legacy()
+            && intent == TextTransitionIntent::ImeManualToggle
+        {
+            let Ok(prefix) = self.terminal_editor_prefix(physical_backspaces).await else {
+                return Ok(false);
+            };
+            prefix
         } else {
             None
         };

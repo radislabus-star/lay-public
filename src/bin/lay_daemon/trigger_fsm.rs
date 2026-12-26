@@ -12,6 +12,10 @@ pub(super) struct ShiftState {
     right_alt: bool,
     left_meta: bool,
     right_meta: bool,
+    // Occupied non-modifier positions only. An earlier command may still
+    // be held at the first modifier. No text or past key order is retained.
+    held_other: evdev::AttributeSet<KeyCode>,
+    alt_shift_interrupted: bool,
 }
 impl ShiftState {
     pub(super) fn update(&mut self, key: KeyCode, value: i32) {
@@ -25,13 +29,44 @@ impl ShiftState {
             KeyCode::KEY_RIGHTALT => self.right_alt = pressed,
             KeyCode::KEY_LEFTMETA => self.left_meta = pressed,
             KeyCode::KEY_RIGHTMETA => self.right_meta = pressed,
-            _ => {}
+            _ => {
+                // Linux input-event-codes.h KEY_MAX. Synthetic input may
+                // also contain unmapped keycodes outside this range.
+                if key.code() <= 0x2ff {
+                    if pressed {
+                        self.held_other.insert(key);
+                    } else {
+                        self.held_other.remove(key);
+                    }
+                }
+            }
         }
+        if !self.any() && !self.alt_active() {
+            self.alt_shift_interrupted = false;
+        } else if !matches!(
+            key,
+            KeyCode::KEY_LEFTALT
+                | KeyCode::KEY_RIGHTALT
+                | KeyCode::KEY_LEFTSHIFT
+                | KeyCode::KEY_RIGHTSHIFT
+        ) {
+            self.alt_shift_interrupted = true;
+        }
+    }
+
+    pub(super) fn plain_alt_shift(&self) -> bool {
+        !self.alt_shift_interrupted
+            && !self.ctrl_active()
+            && !self.meta_active()
+            && self.held_other.iter().next().is_none()
     }
 
     pub(super) fn clear_shifts(&mut self) {
         self.left = false;
         self.right = false;
+        if !self.alt_active() {
+            self.alt_shift_interrupted = false;
+        }
     }
 
     pub(super) fn any(&self) -> bool {

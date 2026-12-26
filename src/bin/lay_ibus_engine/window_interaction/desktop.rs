@@ -2,6 +2,7 @@
 pub(super) mod gnome;
 #[path = "../kde/desktop.rs"]
 pub(super) mod kde;
+pub(super) mod terminal_editor;
 
 /// A fresh observation from the selected desktop adapter. Process identity is
 /// metadata for authenticating a native accessibility peer, not edit authority.
@@ -43,13 +44,14 @@ pub(super) async fn focused_window_is_native_terminal(
 ) -> bool {
     use lay::desktop::LayoutBackend;
 
+    context.terminal_editor_host = None;
     match backend {
         LayoutBackend::Kde => kde::focused_window_is_native_terminal(context),
-        LayoutBackend::Gnome => gnome::focused_window_is_native_terminal().await,
+        LayoutBackend::Gnome => gnome::focused_window_is_native_terminal(context).await,
         // Preserve the existing shell-protocol compatibility for these backends.
         // This is an explicit dispatch, never a retry after a KDE probe fails.
         LayoutBackend::Niri | LayoutBackend::X11 => {
-            gnome::focused_window_is_native_terminal().await
+            gnome::focused_window_is_native_terminal(context).await
         }
     }
 }

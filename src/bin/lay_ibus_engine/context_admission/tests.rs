@@ -2076,6 +2076,7 @@ fn completed_release_cannot_relabel_an_observed_mutation_or_exceed_the_bound() {
                 generation: owner,
             },
             revocation: 1,
+            blur_shortcut_release: None,
         },
     };
     assert!(store.publish(observed.clone()));

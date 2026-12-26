@@ -336,17 +336,28 @@ impl HeaderKey {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlurRelease {
+    Shortcut,
+    Modifier,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum IngressDisposition {
     Passive,
     // A parsed legacy Shift at the exact pending factory target. It carries
     // no key queue entry, word owner or mutation authority.
     PassiveShift,
+    // A held shortcut spanned KDE refocus. Never an admitted word key.
+    RefocusShiftRelease,
     // Immutable native input provenance, without key or edit authority.
     PendingLiteral(PendingLiteralInputReceipt),
     Key {
         owner: EngineOwner,
         revocation: u64,
+        // A legacy shortcut release observed during an unsealed empty blur.
+        // It remains an unsettled key. This bit can only identify stale input.
+        blur_shortcut_release: Option<BlurRelease>,
     },
     Factory {
         ticket: TicketId,
@@ -649,6 +660,12 @@ impl AdmissionToken {
 
     pub(crate) fn owner_path(&self) -> &str {
         self.owner.path.as_str()
+    }
+
+    /// Compare a caller's observed input context. This is not a validity
+    /// check and grants no token, lease or permission to edit.
+    pub(crate) fn matches_input_context_path(&self, path: &str) -> bool {
+        self.activation.context.path.as_str() == path
     }
 
     pub(crate) fn matches_owner(&self, owner: &EngineOwner) -> bool {

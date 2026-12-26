@@ -79,6 +79,20 @@ pub(in crate::window_interaction) fn exact_kde_terminal_window(
     terminal_cursor(observation).is_some()
 }
 
+pub(in crate::window_interaction::desktop) fn editor_window_until(
+    deadline: std::time::Instant,
+) -> Option<(super::super::FocusedWindow, bool)> {
+    let observed = crate::kde_focus::read_with_deadline(deadline, false).ok()?;
+    if terminal_cursor(&observed)? != Cursor::Kitty {
+        return None;
+    }
+    let host = super::super::FocusedWindow::from_info(observed.identity, &observed.info)?;
+    Some((
+        host,
+        super::super::terminal_editor::line_title(&observed.info)?,
+    ))
+}
+
 pub(in crate::window_interaction::desktop) fn focused_window_is_native_terminal(
     context: &mut crate::window_interaction::ClientContextState,
 ) -> bool {
@@ -86,6 +100,15 @@ pub(in crate::window_interaction::desktop) fn focused_window_is_native_terminal(
     match crate::kde_focus::read() {
         Ok(observation) => {
             let cursor = terminal_cursor(&observation);
+            if cursor == Some(Cursor::Kitty) {
+                context.terminal_editor_host =
+                    Some(super::super::terminal_editor::EditorHost::kitty(
+                        super::super::FocusedWindow::from_info(
+                            observation.identity,
+                            &observation.info,
+                        ),
+                    ));
+            }
             context.kde_terminal_display =
                 cursor.map(|cursor| TerminalDisplay::new(context.focus_serial, cursor));
             let matches = context.kde_terminal_display.is_some();

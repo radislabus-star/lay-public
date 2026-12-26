@@ -1,0 +1,160 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "3009bc3f8be3a8467af67cb38ddbe92f02492473",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-26-terminal-input-and-request-lifetime.json",
+    "docs/development/active-field-integration-scope.json",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/space_autocorrect_prefetch.rs",
+    "src/bin/lay_ibus_engine/space_autocorrect_prefetch/proof.rs",
+    "docs/development/terminal-input-181.md",
+    "scripts/test-lanes/known_failures.json",
+    "src/bin/lay_ibus_engine/window_interaction/desktop/terminal_editor.rs",
+    "src/bin/lay_ibus_engine/window_interaction/desktop.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/gnome/desktop.rs",
+    "src/bin/lay_ibus_engine/kde/terminal.rs",
+    "src/bin/lay_ibus_engine/kde/desktop.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/window_interaction/desktop/terminal_editor/linux.rs",
+    "src/bin/lay_ibus_engine/ibus_interface.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "tests/manual/window_checklist.md",
+    "src/bin/lay_daemon/daemon_runtime.rs",
+    "src/bin/lay_ibus_engine/kde/empty_layout.rs",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_daemon/daemon_runtime/focus.rs",
+    "src/bin/lay_ibus_engine/atomic.rs",
+    "src/bin/lay_daemon/trigger_fsm.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission/rendezvous.rs",
+    "src/bin/lay_ibus_engine/context_admission/tests.rs"
+  ],
+  "reason": "A reservation that cannot publish the job can remain Pending with no producer and block preparing that same field. Discovered during TD-293. Whether that race caused the historical failure is unknown.",
+  "decision": "Cancel only the unpublished generation. Preserve the existing request identity and nonblocking transfer. Discarding an unpublished reservation may allow ordinary scheduling of a fresh request, never a second write or a second choice at Space.",
+  "alternatives": [
+    "Increasing Space wait does not supply a missing producer. Blocking an input callback on a mutex can leave the field unavailable.",
+    "Invalidating whatever is latest could discard a successor. Compare the exact generation.",
+    "Use the current pool, same leases, same candidate verifier and one writer. Never expose a failed reservation as a reusable expected answer."
+  ],
+  "test_isolation": "No changes to IBus delivery, observer, desktop selection, gesture recognition, decision, release budget, permissions or installed files.",
+  "verification": "Deterministic contention, matching slot reuse, material and generation changes, current and stale lease checks, real terminal lines, generic clients and route-sensitive checks on both desktops. No physical input claim from a synthetic client.",
+  "not_tested": "A source decision does not establish a working field. See dated raw evidence in the owning handoff before accepting any release. No working installation change.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/route179-183-20261225"
+  },
+  "task": "TD-351",
+  "first_failed_transition": "finish_request -> WouldBlock -> WorkerState.contains_request returns true for a reservation with no producer",
+  "owner": "src/bin/lay_ibus_engine/space_autocorrect_prefetch.rs",
+  "scope": "Registration lifetime. No promotion of a slot or relaxation of its checks. Separate evidence for the original lost Space and the model of failed publication.",
+  "td195": {
+    "observed": "The testrun pre181a in two desktops and an independent private PTY show DEL being inserted literally by the line editor. Kitty incrementally receives native input. CSI-u for Backspace works on the private PTY. The live overlay in the disposable sessions has its own new tty and a direct foreground child kitten ask --type line. Terminal title or an executable name alone cannot identify the editor.",
+    "change": "Carry the existing focused Kitty process/window metadata as an observation scoped to the same terminal activation. On approved manual tail replacement only, check the exact non-password foreground line helper, reobserve the same window and title on its own desktop and revalidate the editor and bridge before using the CSI-u backspace prefix in the same one CommitText. No per-letter process checks. No change to decision, authorization, edit length, focus policy, native tty writer or standard shell encoding.",
+    "controls": "Typing, Bash (also named kitten), both scripts, repeated manual, different windows and lifecycle, sensitive and ambiguous input. Only the approved one-output path; rights are not granted here. No Kitty, shell, terminal environment, installed desktop or daemon changes.",
+    "evidence": "term-crosscheck-181.md, pre181a and line195b/data.json under the receipt root. No live acceptance from a test of a PTY."
+  },
+  "td353_354": {
+    "test": "Reproduce a stop between predicate and Condvar wait in a private instrumentation build only, verify orphan lifetime and post-exit cleanup. Count ready and busy worker allocations on consecutive letters.",
+    "design": "Separate producer work notification and disconnect from the existing Space consumer condition. Keep only quiescent paths after full retirement and hide them until reactivation. No data carryover, no wait increase, no schedule changes in callers. Follow the existing eight-lane bound.",
+    "evidence": "docs/development/terminal-input-181.md and private terminal181 files."
+  },
+  "td355": {
+    "observed": "The old public invalidate_path held the global worker pool lock across a per-worker blocking lock. Force the exact interleaving with independent lanes in an isolated pool.",
+    "scope": "On contention retire the generation atomically without waiting and never reuse that worker. Preserve sibling lanes and all authority checks."
+  },
+  "td356": {
+    "observed": "A detached completion in notify_boundary_completion uses only the identity for invalidate on error. Recreate a lane for the same path and identity even at the same local generation. Prove the old code cancels the new publication first.",
+    "scope": "Retain the source state allocation and request generation of notifications. Never let obsolete notifications consume or clear a newer request. Recheck after await. No other owner, emitter, call path, or client mechanism may change."
+  },
+  "td357": {
+    "observed": "A timed out consumer in take_with_timeout_policy uses the slot seen on wake without checking it is still the reservation for which it waited.",
+    "scope": "Retain the original generation across the condvar wait and always revalidate on wake. Preserve the timeout policy and 3 ms bounded wait. Never clear a newer request."
+  },
+  "td195tabs": {
+    "observed": "EditA q195b. The real KDE shell titled kitten and an inactive title editor in another tab shared GUI and title. The shell received 7u repeats. EditD q195f rejected both clients. In a private two-tab run q195g the active line editor read 10 more bytes on each Shift press while the background editor read none. This is diagnostic evidence, not edit permission.",
+    "scope": "Terminal display encoding inside already verified legacy manual TerminalErase only. Allow ibus_interface.rs for one passive sample on the release of a plain configured Shift in a managed terminal with text. Never claim, handle, dispatch or delay a Shift to await evidence. No observation on letters, modifiers or Space. A bounded metadata query for direct GNOME terminals stays within that adapter. Do not copy field text, read tty payloads, change the owner, or grant edits from counters. Bind to the same activation, tail epoch, GUI and line process. Discard incoherent observations. No changes to authorization, correction, app launch, settings, desktop state or keyboard configuration.",
+    "check": "Compare single and multiple tabs with a hidden title reader and a shell using the same title. Test both desktops, release without press, held modifiers, mismatched activation, expiration, repeated gesture, physical single owner, direct GNOME purpose 10 and ordinary shell."
+  },
+  "td195review": {
+    "observed": "Independent review of EditE. A zero delta cannot tell a late reader from a background terminal. A single additional PTY can be another tab. The direct GNOME route requested window metadata during a plain Shift. Task TD-195 needs positive evidence bound to the exact recipient before using the alternate encoding.",
+    "scope": "Use the existing field activation and terminal focus probes, including a separate bounded direct GNOME observation at cursor initialization that cannot classify the input route. A plain Shift release never makes a D-Bus request. Impose a deadline during the metadata scan. Require evidence for each editor regardless of tab count. Reject incomplete, late or changed samples, changed owner, helper exit and ambiguous title before the first effect. Preserve the existing authorized ordinary shell command. No workspace controls or user configuration.",
+    "proof": "Check unambiguous single and multiple tabs in both desktops. Keep the indistinguishable duplicate-title shell as a separate adversarial test. Demonstrate ordinary shell safety, no escalation for selection or automatic edits, and delayed samples."
+  },
+  "td195repeat": {
+    "observed": "q195n / q195nt. The verified gesture delivered one correct rename. After layout handoff the next two Shift releases had the new live token and nonempty tail but no desktop observation. By manual dispatch KDE had requalified the terminal too late for either sample. GNOME direct purpose 10 can lack its second cursor.",
+    "scope": "Allow one bounded, non-authoritative reader locator in the existing SharedState. It contains only the desktop backend, already observed desktop identity, helper process identity, opaque exact field identity and time. No text, keyboard data, release history or admission authority crosses a gesture. A matched locator can start fresh metadata samples on the next release for the new live token. Never treat it as a receipt. Reconfirm exact active desktop, reader, activation, epoch and current bridge before the approved edit. No new requests on Shift, no mutating desktop/gesture/approval logic. No ordinary application state changes.",
+    "tests": "Verify expired locator and foreign field are inert. Verify rejected manual RPCs never count toward a cycle. Inspect exact character changes after both gestures on both desktops, with one and two tabs. Preserve working ordinary shell and held-modifier behavior."
+  },
+  "td358": {
+    "observed": "q195i contained a false success after two rejected manual RPCs. Independent primary checks must bind each transition to a frame.",
+    "scope": "Extend only the expected observations of the terminal title and adjacent control tabs in the existing manual window checklist. No runtime or new startup requirement."
+  },
+  "td361": {
+    "observed": "Ctrl+Shift+Alt+T opens the terminal title editor. In 27 prior XRDP opens the daemon selected RU from US in that very shortcut. Five showed selected group 1 and US IME, followed by two rejected bridge RPCs in repeated-toggle cases. ctrl_active and meta_active were already tracked. An ordinary key never cleared the earlier pending Alt+Shift.",
+    "scope": "Modify only the existing Alt+Shift recognition and its deterministic tests in lay_daemon/daemon_runtime.rs. No new triggers, input source, generic timeout, app branch, insertion, modifier synthesis or changes in desktop selection. Preserve the existing read of observed layout and single operator following a standalone chord. Keep observations from contributing spurious manual taps. Do not equate solving this gesture with full correction of other keyboard activation losses.",
+    "checks": "Old vs new modifier order and actual mixed-chord control. Check menu, titles, ordinary Shift and four Shift strokes, foreground changes, GNOME and Plasma. Include single-trigger and Space controls and cancelled chords. No bypass of physical-input isolation."
+  },
+  "td360": {
+    "observed": "td185-dmenub-tt360b. The last callback on Plasma search appears at trace event 227, before focus ids 1 and 17. Ptyxis 17 declares TERMINAL and caps=9. No SSI callback from 17. After Enter and two Shift taps, event 362 reports callback=true, snapshot=false, suffix=0. Control via kstart, no prior callback, events 178 and 325 confirm actual blank-terminal layout. A process-lifetime callback flag cannot distinguish these fields.",
+    "scope": "Keep the common positive callback flag and all text decisions intact. Record the path associated with an actual callback only for the KDE adapter. Compare it only to decide whether to request the existing independent VTE layout-only check after a rebind. A different current field, empty tail, no selection, legacy purpose 10, preedit but no SSI capability, known cursor and exact focus binding are mandatory. Never clear a current or unbound callback. Do not change text authority, IME delivery, other desktops or active use of the CLI. Require existing X11, KWin and client PID checks and reject any disagreement.",
+    "proof": "Use deterministic before/after test of the public blank-field probe across a field change and control callbacks, snapshots, exact, prior unknown and same path. Run ordinary user menu compared to kstart with single Enter, DS01, TAB01. Real physical input remains separate."
+  },
+  "td360identity": {
+    "reason": "An input client label may change while the native context path stays the same. AdmissionToken::exact_field_receipt is intentionally opaque. Parsing serialized receipts outside the existing identity owner risks a false change of field.",
+    "scope": "Add a single pure comparison on the current AdmissionToken between the recorded prior native input context and the currently bound path. No new capability, activation, lease, lifetime or edit permission. Generic canonicalization, reducer transitions, event admission and all other callers are unchanged."
+  },
+  "td362": {
+    "observed": "In apply_focus_state the current focus epoch is updated before sync_field_context_epoch, which then observes the same epoch. The immediate branch cancels only double and multi-tap while pending single, forced layout and Alt+Shift survive. Test exact identity change, same identity, ignored target and unavailable watcher.",
+    "scope": "Reuse the existing pending-hotkey cancellation on confirmed window transition or ignored loss, without disturbing retained ordinary modifier state. No change to detection of focus or gesture delivery."
+  },
+  "td360supersession": {
+    "observed": "commit_atomic_speculation already preserves an intervening live surrounding callback, support, snapshot and revision together. Replacing the engine and restoring these fields alone would pair a past context with a newer observation.",
+    "scope": "Keep the optional KDE context together with the existing tuple when the live callback is newer. Do not change any condition, timing, rollback, mutation, ordering, delivery or replay."
+  },
+  "td363": {
+    "reason": "Replan after the second TD-195 review. Static H counterexamples to treating fast provider failure or missing Kitty title as a confirmed shell.",
+    "scope": "Parse positive other, unavailable and present separately in the existing desktop accessors. Abort on unresolved recipient before any approved erase. Keep field authority, one executor, standard Shift/Space/Tab, hook timing, existing overlay sample logic and editor boundary. No new queries, terminal reads or modes.",
+    "proof": "Controlled provider results for missing and corrupt data, confirmed other application and proven editor. Verify single and two tabs in default Kitty, neighboring shells and disjoint clients. Count only TD-195 as a product fix."
+  },
+  "td361mixed": {
+    "observed": "Independent review H. Alt down, T down, Shift down, T up, Shift up, Alt up clears a nonexistent request on T down and re-arms the layout switch on Shift. T can also be held first or released before both modifiers.",
+    "scope": "Retain only held-key occupancy and the contamination of the current pair in existing ShiftState. Do not retain ordered keys, text, timing, focus or persist/log keyboard data. No polling, waits or new gesture owner. Only the Alt+Shift eligibility check reads this constraint, not Double Shift or typing. Verify permutations with command key already held, pressed in between, and released, repeat and fresh clean chord after release."
+  },
+  "td363pid": {
+    "first_failure": "An exact Kitty match for purpose 0 survives a missing process number. GNOME dbus_service.js permits an empty PID. KWin focus_observer/foreground.js permits zero. Both were interpreted as no editor when selecting a manual erase.",
+    "change": "Preserve a distinct unresolved result of the existing Kitty match. Never use that value to select ordinary typing or modify the display. Veto a manual erase only, at the same existing verifier. No added calls, waits, PID recovery, or new field rights.",
+    "proof": "Private KWin observation with PID zero, adapter unit tests for absent, zero and real PIDs, purpose-0 manual call, direct GNOME route, positive ordinary terminal, tabs and shell control."
+  },
+  "td359_empty_blur": {
+    "observation": "TD-359. Private Plasma Kitty two-tab title. FocusOutId 45, FocusInId 46/50, key-up 54 admitted for the old owner before 45 runs. Failed source seal revokes both future receipts. Both Double Shift calls refused despite expected final text.",
+    "scope": "Verify the release shape with an isolated development trace only. Preserve subsequent authenticated lifecycle metadata on a confirmed empty KDE blur without granting any edit or transfer. No change to source sealing, mutation authority, layout, transport, GNOME behaviour, timing or recording in shipped bytes.",
+    "proof": "Ordered pre-fix failure in private dispatcher and client. Negative active word and unrelated stamps. Check each gesture and actual rename, ordinary shell and GUI controls on both desktops."
+  },
+  "td359_ordered_release": {
+    "observed": "Private tra359c6, tra359f and check359pocb.log. Native terminal classification is absent before the first printable. An overdue shortcut key-up revoked the newly granted field even after preserving lifecycle stamps.",
+    "allowed": "Re-use the bounded ingress stamps to distinguish a late legacy release after a native refocus on a pending, unsealed, empty same-path KDE ticket. Refuse all old word authority, preserve the need for the new native marker, and prevent a stale release from revoking its successor again. No waits, new queues, IPC, gesture change, field mutation or GNOME action.",
+    "proof": "Exact prior release ordering, old release delayed until after marker, changed owner, missing focus, non-empty, pressed and modifiers. Keep atomic and existing guard tests."
+  }
+}

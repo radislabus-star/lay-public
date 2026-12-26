@@ -359,6 +359,77 @@ where
         })
     }
 
+    /// Read only the bounded ordered observer history under the reducer lock.
+    /// No inferred focus from a missing stamp or from a D-Bus serial number.
+    pub(super) fn native_refocus_before_shortcut_release(
+        &self,
+        blur: &P,
+        owner: &super::EngineOwner,
+        keys: &VecDeque<super::UnsettledKey>,
+    ) -> bool
+    where
+        P: Ord,
+    {
+        use super::{BlurRelease, IngressDisposition::Key};
+        let Ok(state) = self.state.lock() else {
+            return false;
+        };
+        if state.terminated || keys.is_empty() {
+            return false;
+        }
+        let mut focused = false;
+        let mut pending = keys.iter();
+        let mut expected = BlurRelease::Shortcut;
+        for record in &state.stamps {
+            let CallbackRecord::Observed(stamp) = record else {
+                continue;
+            };
+            if stamp.position <= *blur {
+                continue;
+            }
+            match stamp.header.member.as_str() {
+                "FocusInId" if expected == BlurRelease::Shortcut => {
+                    focused = stamp.header.path == owner.path.as_str()
+                }
+                "FocusIn" | "FocusInId" | "FocusOut" | "FocusOutId" => focused = false,
+                "ProcessKeyEvent" if stamp.header.path == owner.path.as_str() => {
+                    let Some(key) = pending.next() else {
+                        return false;
+                    };
+                    if !focused
+                        || key.owner != *owner
+                        || stamp.header != key.header
+                        || !matches!(&stamp.disposition, Key {owner: observed, blur_shortcut_release:Some(kind),..}
+                        if *kind==expected && observed==owner)
+                    {
+                        return false;
+                    }
+                    expected = BlurRelease::Modifier;
+                }
+                _ => {}
+            }
+        }
+        focused && pending.len() == 0
+    }
+
+    /// A release already received for this same focus can be followed by
+    /// releases of the remaining modifiers before the marker arrives.
+    pub(super) fn shortcut_after_focus(&self, path: &str, position: &P) -> bool
+    where
+        P: Ord,
+    {
+        self.state.lock().is_ok_and(|state| {
+            !state.terminated
+                && state.stamps.iter().any(|record| {
+                    matches!(record, CallbackRecord::Observed(stamp)
+                    if stamp.position > *position && stamp.header.path==path
+                        && matches!(stamp.disposition,super::IngressDisposition::Key {
+                            blur_shortcut_release:Some(super::BlurRelease::Shortcut),..
+                        }))
+                })
+        })
+    }
+
     pub(crate) fn replace_owner(&self, owner: OwnerGeneration) {
         if let Ok(mut state) = self.state.lock() {
             state.owner = owner;

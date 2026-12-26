@@ -84,6 +84,7 @@ fn context_admission_trace_disposition(
     match disposition {
         IngressDisposition::Passive => ("passive", None),
         IngressDisposition::PassiveShift => ("passive_shift", None),
+        IngressDisposition::RefocusShiftRelease => ("refocus_shift_release", None),
         IngressDisposition::PendingLiteral(_) => ("pending_literal", None),
         IngressDisposition::Key { owner, .. } => ("key", Some(owner.generation.0)),
         IngressDisposition::Factory { .. } => ("factory", None),
@@ -517,8 +518,28 @@ pub(crate) struct PendingHintActivation {
     target_path: EnginePath,
 }
 
+// Preserve only the class of this unsealed shortcut's key-up. No key
+// value, new key queue or permission to apply a text operation is retained.
+fn blur_release((keyval, _, state): (u32, u32, u32)) -> Option<BlurRelease> {
+    if crate::protocol::is_key_press(state) || !crate::protocol::has_command_modifier(state) {
+        return None;
+    }
+    if crate::protocol::is_shift_key(keyval)
+        || crate::protocol::is_accept_completion_with_space_key(keyval)
+        || matches!(keyval, 0xffe3 | 0xffe4 | 0xffe7 | 0xffe8 | 0xffeb..=0xffee)
+    // Ctrl, Meta, Super, Hyper
+    {
+        Some(BlurRelease::Modifier)
+    } else if (0x21..=0x7e).contains(&keyval) {
+        Some(BlurRelease::Shortcut)
+    } else {
+        None
+    }
+}
+
 pub(crate) enum KeyCallbackObservation {
     Owned(Box<KeyCallback>),
+    RetiredShortcutRelease,
     PassiveShift,
     PendingLiteral(PendingLiteralInputReceipt),
     // The revoked scope can only identify a completed, denied callback.
@@ -530,9 +551,11 @@ impl KeyCallbackObservation {
     pub(crate) fn into_key(self) -> Option<KeyCallback> {
         match self {
             Self::Owned(callback) => Some(*callback),
-            Self::PassiveShift | Self::PendingLiteral(_) | Self::TimedOut(_) | Self::Refused => {
-                None
-            }
+            Self::RetiredShortcutRelease
+            | Self::PassiveShift
+            | Self::PendingLiteral(_)
+            | Self::TimedOut(_)
+            | Self::Refused => None,
         }
     }
 }
@@ -861,12 +884,32 @@ impl ContextAdmissionAdapter {
         Ok(KeyCallback { observed, owner })
     }
 
+    /// A delayed key-up from the retired generation has no authority over
+    /// the successor, including authority to revoke its first word.
+    pub(crate) fn retired_shortcut_release(
+        &self,
+        current: &EngineOwner,
+        stamp: &ObservedCallback,
+    ) -> bool {
+        matches!(&stamp.disposition, IngressDisposition::Key {
+            owner, blur_shortcut_release: Some(_), ..
+        } if owner != current && owner.path == current.path
+            && stamp.guard.owner == current.generation
+            && stamp.header.connection == self.shared.connection_generation
+            && stamp.header.member == "ProcessKeyEvent")
+    }
+
     pub(crate) fn passive_shift_observation_for(
         &self,
         path: &str,
         observed: &ObservedCallback,
+        is_kde: impl FnOnce() -> bool,
     ) -> bool {
-        matches!(observed.disposition, IngressDisposition::PassiveShift)
+        (matches!(observed.disposition, IngressDisposition::PassiveShift)
+            || (matches!(
+                observed.disposition,
+                IngressDisposition::RefocusShiftRelease
+            ) && is_kde()))
             && observed.header.member == "ProcessKeyEvent"
             && observed.header.path == path
             && observed.header.connection == self.shared.connection_generation
@@ -962,7 +1005,10 @@ impl ContextAdmissionAdapter {
         callback: &KeyCallback,
         source: &AdmissionToken,
     ) -> bool {
-        let IngressDisposition::Key { owner, revocation } = &callback.observed.disposition else {
+        let IngressDisposition::Key {
+            owner, revocation, ..
+        } = &callback.observed.disposition
+        else {
             return false;
         };
         self.shared.reducer.lock().is_ok_and(|reducer| {
@@ -1254,6 +1300,24 @@ impl ContextAdmissionAdapter {
         owner: &EngineOwner,
         stamp: &ObservedCallback,
     ) -> bool {
+        self.retire_blurred_source(owner, stamp, None)
+    }
+
+    pub(crate) fn retire_empty_blur_before_shortcut_release(
+        &self,
+        owner: &EngineOwner,
+        stamp: &ObservedCallback,
+        epoch: u64,
+    ) -> bool {
+        self.retire_blurred_source(owner, stamp, Some(epoch))
+    }
+
+    fn retire_blurred_source(
+        &self,
+        owner: &EngineOwner,
+        stamp: &ObservedCallback,
+        empty_epoch: Option<u64>,
+    ) -> bool {
         let ticket = match &stamp.disposition {
             IngressDisposition::FocusOut {
                 owner: observed_owner,
@@ -1274,6 +1338,18 @@ impl ContextAdmissionAdapter {
             })
         {
             return false;
+        }
+        if let Some(epoch) = empty_epoch {
+            if reducer.latest_tail_epoch != epoch
+                || reducer.lineage.observed_suffix_chars != 0
+                || !self.shared.stamps.native_refocus_before_shortcut_release(
+                    &stamp.position,
+                    owner,
+                    &reducer.unsettled,
+                )
+            {
+                return false;
+            }
         }
         self.finish_owned_blur_retirement(reducer);
         true
@@ -1418,6 +1494,7 @@ impl ContextAdmissionAdapter {
             IngressDisposition::UnchangedContentType { token, .. } => &token.owner != owner,
             IngressDisposition::Passive
             | IngressDisposition::PassiveShift
+            | IngressDisposition::RefocusShiftRelease
             | IngressDisposition::PendingLiteral(_)
             | IngressDisposition::Factory { .. } => false,
         }
@@ -1669,6 +1746,30 @@ impl ContextAdmissionAdapter {
         focus_position: Sequence,
     ) -> Result<(), AdapterError> {
         self.start_native_activation_for_focus(target_path, context, focus_position, false)
+    }
+
+    pub(crate) fn native_refocus_superseded_after_blur(
+        &self,
+        path: &EnginePath,
+        observed: &ObservedCallback,
+    ) -> bool {
+        observed.header.member == "FocusInId"
+            && observed.header.path == path.as_str()
+            && self.shared.reducer.lock().is_ok_and(|reducer| {
+                reducer.ticket.as_ref().is_some_and(|ticket| {
+                    ticket.status == TicketStatus::Revoked
+                        && ticket.kind == TicketKind::Reflexive
+                        && ticket.target_path.as_ref() == Some(path)
+                        && ticket.source_seal.is_none()
+                        && ticket
+                            .focus_out_position
+                            .is_some_and(|pos| pos < observed.position)
+                        && !self
+                            .shared
+                            .stamps
+                            .is_current_focus(path.as_str(), &observed.position)
+                })
+            })
     }
 
     pub(crate) fn start_native_activation_for_focus(
@@ -3841,9 +3942,26 @@ impl ContextAdmissionObserver {
                 }
                 if let Some(owner) = path_owner {
                     if reducer.observe_key_start(&owner, stamp.header.clone(), word_effect) {
+                        let blur_shortcut_release = reducer.ticket.as_ref().and_then(|ticket| {
+                            (ticket.kind == TicketKind::Reflexive
+                                && matches!(
+                                    ticket.status,
+                                    TicketStatus::Pending | TicketStatus::Revoked
+                                )
+                                && ticket.source_owner == owner
+                                && ticket.source_seal.is_none()
+                                && ticket
+                                    .focus_out_position
+                                    .is_some_and(|pos| pos < stamp.position)
+                                && reducer.lineage.observed_suffix_chars == 0)
+                                .then_some(legacy_key)
+                                .flatten()
+                                .and_then(blur_release)
+                        });
                         Ok(IngressDisposition::Key {
                             owner,
                             revocation: reducer.revocation_generation(),
+                            blur_shortcut_release,
                         })
                     } else {
                         Err(AdapterError::Denied)
@@ -3862,6 +3980,24 @@ impl ContextAdmissionObserver {
                     Ok(
                         if pending_target && word_effect == KeyWordEffect::LegacyShiftObservation {
                             IngressDisposition::PassiveShift
+                        } else if word_effect == KeyWordEffect::LegacyShiftObservation
+                            && legacy_key.and_then(blur_release) == Some(BlurRelease::Modifier)
+                            && reducer.source_free.as_ref().is_some_and(|source| {
+                                source.status == TicketStatus::Pending
+                                    && source.target_path == target
+                                    && reducer.request.as_ref().is_some_and(|request| {
+                                        request.origin == ReceiptOrigin::Native
+                                            && matches!(request.target, RequestTarget::SourceFree)
+                                            && request.lifecycle_revision
+                                                == reducer.revocation_generation()
+                                    })
+                                    && self
+                                        .shared
+                                        .stamps
+                                        .shortcut_after_focus(path, &source.focus_position)
+                            })
+                        {
+                            IngressDisposition::RefocusShiftRelease
                         } else {
                             IngressDisposition::Passive
                         },

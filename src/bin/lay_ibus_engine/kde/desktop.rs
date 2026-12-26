@@ -2,9 +2,9 @@
 mod terminal;
 #[cfg(test)]
 pub(in crate::window_interaction) use terminal::exact_kde_terminal_window;
-pub(super) use terminal::focused_window_is_native_terminal;
 pub(super) use terminal::native_terminal_focus_purpose_supported;
 pub(in crate::window_interaction) use terminal::TerminalDisplay;
+pub(super) use terminal::{editor_window_until, focused_window_is_native_terminal};
 
 use crate::trace;
 

@@ -3641,6 +3641,279 @@ fn residual_repeated_focus_out_revokes_locally_and_recovers_fresh_unknown_start(
 }
 
 #[test]
+fn td359_empty_terminal_blur_keeps_later_native_focus_but_never_its_old_word() {
+    for late_release in [false, true] {
+        for before in [1, 4] {
+            td359_replay(before, late_release, false, None);
+        }
+    }
+}
+
+#[test]
+fn td359_superseded_panel_cannot_own_the_native_refocus() {
+    td359_replay(1, true, true, None);
+}
+
+#[test]
+fn td359_modifier_after_blur_before_refocus_preserves_the_next_word() {
+    td359_replay(1, true, false, Some((true, 1)));
+}
+
+#[test]
+fn td359_modifier_during_refocus_preserves_the_next_word() {
+    td359_replay(2, true, false, Some((false, 2)));
+}
+
+async fn td359_receive_key(harness: &mut Harness, serial: u32, key: (u32, u32, u32)) -> Message {
+    let msg = legacy_key_message_at(serial, TARGET_PATH, key.0, key.1, key.2);
+    send_manually_dispatched_callback(&mut harness.peer, &msg, TARGET_PATH, ENGINE_INTERFACE).await;
+    assert!(bounded(harness.observer.process_next()).await.unwrap());
+    msg
+}
+
+fn td359_replay(
+    before: usize,
+    late_release: bool,
+    intermediate: bool,
+    split: Option<(bool, usize)>,
+) {
+    const PANEL_CONTEXT: &str = "/org/freedesktop/IBus/InputContext_2";
+    zbus::block_on(bounded(async {
+        let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+        let mut engine = new_engine(&harness);
+        engine.config.layout_backend = "kde".into();
+        start_source_free_unknown(&mut harness, &mut engine).await;
+        engine.try_install_pending_context_activation();
+        let old = engine.live_context_token().unwrap();
+        // No printable has run, so no terminal probe can be assumed.
+        engine.client_context.preedit_text_supported = true;
+        engine.client_context.cursor_cell_width = 9;
+        assert!(engine.client_context.terminal_focus_receipt.is_none());
+        assert!(engine.committed_tail.buffer.is_empty());
+        let blur = receive(&mut harness, 99_100, "FocusOut").await;
+        let panel = if intermediate {
+            let panel = receive(&mut harness, 99_130, "FocusInId").await;
+            let blur_panel = Message::method_call(TARGET_PATH, "FocusOutId")
+                .unwrap()
+                .interface(ENGINE_INTERFACE)
+                .unwrap()
+                .sender(DISPATCH_SENDER)
+                .unwrap()
+                .serial(NonZeroU32::new(99_131).unwrap())
+                .with_flags(zbus::message::Flags::NoReplyExpected)
+                .unwrap()
+                .build(&PANEL_CONTEXT)
+                .unwrap();
+            send_manually_dispatched_callback(
+                &mut harness.peer,
+                &blur_panel,
+                TARGET_PATH,
+                ENGINE_INTERFACE,
+            )
+            .await;
+            assert!(bounded(harness.observer.process_next()).await.unwrap());
+            Some((panel, blur_panel))
+        } else {
+            None
+        };
+        let focus = receive(&mut harness, 99_101, "FocusInId").await;
+        let command = RELEASE_MASK | crate::protocol::MOD1_MASK | 5;
+        let keys = [
+            ('T' as u32, 20, command),
+            (KEY_LEFT_ALT, 56, command),
+            (KEY_LEFT_SHIFT, 42, RELEASE_MASK | 5),
+            (0xffe3, 29, RELEASE_MASK | 4),
+        ];
+        let mut releases = vec![];
+        for (index, key) in keys.iter().copied().enumerate().take(before) {
+            releases.push((
+                key,
+                td359_receive_key(&mut harness, 99_102 + index as u32, key).await,
+            ));
+        }
+        engine.focus_out(blur.header()).await;
+        assert!(!engine.context_handoff_sealed);
+        assert!(!harness.adapter.revalidate(&old));
+        assert!(!engine.context_word_is_known());
+        if let Some((enter, exit)) = panel {
+            if engine
+                .activate_context_from_header(&enter.header(), Instant::now(), Some(PANEL_CONTEXT))
+                .await
+            {
+                forward_marker_bounded(&mut harness.peer).await;
+                assert!(bounded(harness.observer.process_next()).await.unwrap());
+                engine.try_install_pending_context_activation();
+            }
+            assert!(
+                engine.live_context_token().is_none(),
+                "a superseded panel acquired the field"
+            );
+            assert!(
+                !engine
+                    .observe_context_focus_out(&exit.header(), Instant::now())
+                    .await
+            );
+        }
+        if let Some((true, index)) = split {
+            releases.push((
+                keys[index],
+                td359_receive_key(&mut harness, 99_112, keys[index]).await,
+            ));
+        }
+        assert!(
+            engine
+                .activate_context_from_header(&focus.header(), Instant::now(), Some(CONTEXT_PATH))
+                .await,
+            "later native FocusIn was lost"
+        );
+        assert!(engine.live_context_token().is_none());
+        if let Some((false, index)) = split {
+            releases.push((
+                keys[index],
+                td359_receive_key(&mut harness, 99_113, keys[index]).await,
+            ));
+        }
+        if late_release {
+            forward_marker_bounded(&mut harness.peer).await;
+            assert!(bounded(harness.observer.process_next()).await.unwrap());
+            engine.try_install_pending_context_activation();
+            assert!(engine.live_context_token().is_some());
+            engine.config.auto_replace = false;
+            engine.config.typing_assist = false;
+            engine.config.nanda_precognition = false;
+            assert!(legacy_key(&mut harness, &mut engine, 99_109, 'm' as u32, 50, 0).await);
+            assert_eq!(engine.committed_tail.buffer, "m");
+        }
+        let prior = late_release.then(|| engine.live_context_token().unwrap());
+        for (key, release) in releases {
+            assert!(
+                !run_received_legacy_key(&harness, &mut engine, &release, key.0, key.1, key.2)
+                    .await
+            );
+            if let Some(expected) = prior.as_ref() {
+                assert_eq!(
+                    engine.live_context_token().as_ref(),
+                    Some(expected),
+                    "late release reset the new field"
+                );
+            }
+        }
+        if !late_release {
+            forward_marker_bounded(&mut harness.peer).await;
+            assert!(bounded(harness.observer.process_next()).await.unwrap());
+            engine.try_install_pending_context_activation();
+        }
+        let successor = engine
+            .live_context_token()
+            .expect("new field needs its own activation");
+        assert_ne!(successor.owner, old.owner);
+        assert!(!engine.context_word_is_known());
+        assert_eq!(
+            successor.word_scope().lineage().observed_suffix_chars,
+            u32::from(late_release)
+        );
+        assert_eq!(
+            engine.committed_tail.buffer,
+            if late_release { "m" } else { "" }
+        );
+        assert!(!harness.adapter.revalidate(&old));
+    }));
+}
+
+#[test]
+fn td359_only_a_later_authenticated_shortcut_release_can_retire_empty_plasma_blur() {
+    for case in [
+        "gnome",
+        "nonempty",
+        "press",
+        "plain",
+        "shift",
+        "alt",
+        "second_key",
+        "focus_after",
+        "compatibility",
+        "different_path",
+    ] {
+        zbus::block_on(bounded(async {
+            let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+            let mut engine = if case == "nonempty" {
+                known_engine(&mut harness).await
+            } else {
+                let mut engine = new_engine(&harness);
+                start_source_free_unknown(&mut harness, &mut engine).await;
+                engine.try_install_pending_context_activation();
+                engine
+            };
+            engine.config.layout_backend = if case == "gnome" { "gnome" } else { "kde" }.into();
+            let old = engine.live_context_token().unwrap();
+            let blur = receive(&mut harness, 99_110, "FocusOut").await;
+            if case != "focus_after" {
+                receive(
+                    &mut harness,
+                    99_111,
+                    if case == "compatibility" {
+                        "FocusIn"
+                    } else {
+                        "FocusInId"
+                    },
+                )
+                .await;
+            }
+            if case == "different_path" {
+                let other = method_message(
+                    DISPATCH_SENDER,
+                    99_112,
+                    SOURCE_PATH,
+                    ENGINE_INTERFACE,
+                    "FocusInId",
+                );
+                send_manually_dispatched_callback(
+                    &mut harness.peer,
+                    &other,
+                    SOURCE_PATH,
+                    ENGINE_INTERFACE,
+                )
+                .await;
+                assert!(bounded(harness.observer.process_next()).await.unwrap());
+            }
+            let state = match case {
+                "plain" => RELEASE_MASK,
+                "press" => crate::protocol::MOD1_MASK,
+                _ => RELEASE_MASK | crate::protocol::MOD1_MASK,
+            };
+            let keyval = match case {
+                "shift" => KEY_LEFT_SHIFT,
+                "alt" => KEY_LEFT_ALT,
+                _ => 'U' as u32,
+            };
+            let key = legacy_key_message_at(99_113, TARGET_PATH, keyval, 22, state);
+            send_manually_dispatched_callback(
+                &mut harness.peer,
+                &key,
+                TARGET_PATH,
+                ENGINE_INTERFACE,
+            )
+            .await;
+            assert!(bounded(harness.observer.process_next()).await.unwrap());
+            if case == "second_key" {
+                receive(&mut harness, 99_114, "ProcessKeyEvent").await;
+            }
+            if case == "focus_after" {
+                receive(&mut harness, 99_115, "FocusInId").await;
+            }
+            assert!(
+                !engine
+                    .observe_context_focus_out(&blur.header(), Instant::now())
+                    .await,
+                "{case}"
+            );
+            assert!(!harness.adapter.revalidate(&old), "{case}");
+            assert!(!engine.context_handoff_sealed, "{case}");
+        }));
+    }
+}
+
+#[test]
 fn delayed_focus_out_after_later_word_revocation_preserves_successor_stamps() {
     for later_event in ["Reset", "Set"] {
         zbus::block_on(bounded(async {

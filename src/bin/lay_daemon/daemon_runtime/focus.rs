@@ -93,13 +93,19 @@ pub(super) fn sync_field_context_epoch(
     let epoch = field_context_epoch.load(Ordering::Acquire);
     if state.switch_field_context_epoch(epoch) {
         log("► text context changed: switched field buffer");
-        state.dshift_state = DShiftState::Idle;
-        state.pending_multi_tap = None;
-        state.single_pressed_at = None;
-        state.single_other_key = false;
-        state.alt_shift_layout_before = None;
-        state.force_layout_hotkeys.cancel_pending();
+        cancel_pending_hotkeys(state);
     }
+}
+
+// Discard intentions owned by the previous receiver. Physically held
+// modifiers live in shift_state until their actual release.
+fn cancel_pending_hotkeys(state: &mut DaemonLoopState) {
+    state.dshift_state = DShiftState::Idle;
+    state.pending_multi_tap = None;
+    state.single_pressed_at = None;
+    state.single_other_key = false;
+    state.alt_shift_layout_before = None;
+    state.force_layout_hotkeys.cancel_pending();
 }
 
 fn apply_focus_state(
@@ -116,8 +122,9 @@ fn apply_focus_state(
     let identity_changed = state.switch_window_input_state(focus.identity);
     if identity_changed {
         log("► focused window changed: switched text tail buffer");
-        state.dshift_state = DShiftState::Idle;
-        state.pending_multi_tap = None;
+    }
+    if identity_changed || focus.ignored {
+        cancel_pending_hotkeys(state);
     }
 
     if focus.ignored != state.focus_ignored {
@@ -142,6 +149,54 @@ mod device_recovery_tests {
     use crate::{
         pending_typing_assist::PendingTypingAssist, ForceLayoutHotkeyContext, MultiTapPending,
     };
+
+    #[test]
+    fn pending_layout_command_is_bound_to_the_actual_window_not_just_the_epoch() {
+        let view = |window: &str, ignored| {
+            Some(crate::FocusedWindowState {
+                identity: Some(window.into()),
+                ignored,
+            })
+        };
+        for (next, ignored, keep) in [("A", false, true), ("B", false, false), ("A", true, false)] {
+            let epoch = AtomicU64::new(0);
+            let mut state = DaemonLoopState::new(&lay::config::LayConfig::default(), false, false);
+            apply_focus_state(&mut state, view("A", false), &epoch);
+            state.alt_shift_layout_before = Some(true);
+            state.shift_state.update(KeyCode::KEY_LEFTALT, 1);
+            state.shift_state.update(KeyCode::KEY_LEFTSHIFT, 1);
+            apply_focus_state(&mut state, view(next, ignored), &epoch);
+            sync_field_context_epoch(&epoch, &mut state);
+            assert_eq!(
+                state.alt_shift_layout_before.is_some(),
+                keep,
+                "focus={next} ignored={ignored}"
+            );
+            assert!(state.shift_state.alt_active() && state.shift_state.any());
+        }
+    }
+
+    #[test]
+    fn pending_single_press_is_cancelled_on_window_change_but_survives_unknown_focus() {
+        let mut state = DaemonLoopState::new(&lay::config::LayConfig::default(), false, true);
+        let epoch = AtomicU64::new(0);
+        state.switch_window_input_state(Some("A".into()));
+        state.single_pressed_at = Some(std::time::Instant::now());
+        state.shift_state.update(KeyCode::KEY_LEFTSHIFT, 1);
+        apply_focus_state(&mut state, None, &epoch);
+        assert!(state.single_pressed_at.is_some());
+        apply_focus_state(
+            &mut state,
+            Some(crate::FocusedWindowState {
+                identity: Some("B".into()),
+                ignored: false,
+            }),
+            &epoch,
+        );
+        sync_field_context_epoch(&epoch, &mut state);
+        assert!(state.single_pressed_at.is_none());
+        assert!(state.shift_state.any());
+    }
 
     #[test]
     fn overlapping_kde_poll_keeps_word_gesture_and_shared_epoch_but_service_loss_invalidates() {
@@ -213,44 +268,57 @@ mod device_recovery_tests {
         };
         let output = std::sync::Arc::new(std::sync::Mutex::new(None));
         for key in [KeyCode::KEY_RIGHTCTRL, KeyCode::KEY_RIGHTALT] {
-            let mut state = DaemonLoopState::new(&cfg, false, true);
-            state.shift_tap_max = std::time::Duration::MAX;
-            state.shift_state.update(KeyCode::KEY_LEFTSHIFT, 1);
-            let previous_layout = state.current_layout_is_ru;
-            let epoch = AtomicU64::new(0);
-            for value in [1, 0] {
-                if value == 0 {
-                    epoch.store(1, Ordering::Release);
-                    sync_field_context_epoch(&epoch, &mut state);
+            for next in [None, Some("B")] {
+                let mut state = DaemonLoopState::new(&cfg, false, true);
+                state.shift_tap_max = std::time::Duration::MAX;
+                state.shift_state.update(KeyCode::KEY_LEFTSHIFT, 1);
+                let previous_layout = state.current_layout_is_ru;
+                let epoch = AtomicU64::new(0);
+                for value in [1, 0] {
+                    if value == 0 {
+                        if let Some(window) = next {
+                            apply_focus_state(
+                                &mut state,
+                                Some(crate::FocusedWindowState {
+                                    identity: Some(window.into()),
+                                    ignored: false,
+                                }),
+                                &epoch,
+                            );
+                        } else {
+                            epoch.store(1, Ordering::Release);
+                        }
+                        sync_field_context_epoch(&epoch, &mut state);
+                    }
+                    assert!(state.force_layout_hotkeys.handle_event(
+                        key,
+                        value,
+                        ForceLayoutHotkeyContext {
+                            buffer: &mut state.buffer,
+                            virtual_kbd: &output,
+                            executing: &mut state.executing,
+                            current_layout_is_ru: &mut state.current_layout_is_ru,
+                            last_layout_poll: &mut state.last_layout_poll,
+                            shift_state: &mut state.shift_state,
+                            dshift_state: &mut state.dshift_state,
+                            pending_multi_tap: &mut state.pending_multi_tap,
+                            single_pressed_at: &mut state.single_pressed_at,
+                            last_double_at: &mut state.last_double_at,
+                            clear_on_next_typing: &mut state.clear_on_next_typing,
+                            shift_tap_max: state.shift_tap_max,
+                            debounce_window: state.debounce_window,
+                        },
+                    ));
                 }
-                assert!(state.force_layout_hotkeys.handle_event(
-                    key,
-                    value,
-                    ForceLayoutHotkeyContext {
-                        buffer: &mut state.buffer,
-                        virtual_kbd: &output,
-                        executing: &mut state.executing,
-                        current_layout_is_ru: &mut state.current_layout_is_ru,
-                        last_layout_poll: &mut state.last_layout_poll,
-                        shift_state: &mut state.shift_state,
-                        dshift_state: &mut state.dshift_state,
-                        pending_multi_tap: &mut state.pending_multi_tap,
-                        single_pressed_at: &mut state.single_pressed_at,
-                        last_double_at: &mut state.last_double_at,
-                        clear_on_next_typing: &mut state.clear_on_next_typing,
-                        shift_tap_max: state.shift_tap_max,
-                        debounce_window: state.debounce_window,
-                    },
-                ));
+                assert!(
+                    state.last_double_at.is_none(),
+                    "stale force key must not fire"
+                );
+                assert!(!state.clear_on_next_typing);
+                assert!(!state.executing);
+                assert_eq!(state.current_layout_is_ru, previous_layout);
+                assert!(state.shift_state.any(), "physical Shift remains held");
             }
-            assert!(
-                state.last_double_at.is_none(),
-                "stale force key must not fire"
-            );
-            assert!(!state.clear_on_next_typing);
-            assert!(!state.executing);
-            assert_eq!(state.current_layout_is_ru, previous_layout);
-            assert!(state.shift_state.any(), "physical Shift remains held");
         }
     }
 

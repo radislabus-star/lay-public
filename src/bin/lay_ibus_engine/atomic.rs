@@ -402,6 +402,7 @@ impl LayIbusEngine {
                     self.client_context.surrounding_text_snapshot.clone(),
                     self.client_context.surrounding_observation_revision,
                     self.client_context.surrounding_text_callback_observed,
+                    self.client_context.kde_callback_context.clone(),
                 )
             });
         let live_shared = Arc::clone(&self.shared);
@@ -486,11 +487,14 @@ impl LayIbusEngine {
                 }
             }
         }
-        if let Some((supported, snapshot, revision, callback_observed)) = newer_live_surrounding {
+        if let Some((supported, snapshot, revision, callback_observed, callback_context)) =
+            newer_live_surrounding
+        {
             self.client_context.surrounding_text_supported = supported;
             self.client_context.surrounding_text_snapshot = snapshot;
             self.client_context.surrounding_observation_revision = revision;
             self.client_context.surrounding_text_callback_observed = callback_observed;
+            self.client_context.kde_callback_context = callback_context;
             self.exact_manual_target_snapshot = None;
             self.observe_visible_postcondition();
         }

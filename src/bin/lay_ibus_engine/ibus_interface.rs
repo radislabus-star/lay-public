@@ -885,6 +885,13 @@ impl LayIbusEngine {
         // configured text backend changed. Lifecycle/non-Shift input owns
         // composition cleanup; a queued Shift cannot mutate the word.
         if is_shift_key(keyval) && !self.atomic.speculation {
+            if !is_key_press(state)
+                && self.layout_gesture.shift_active
+                && !self.layout_gesture.shift_used_as_modifier
+                && configured_atomic_double_shift_key(&self.config.trigger, keyval)
+            {
+                self.sample_terminal_editor();
+            }
             return Ok(self.observe_daemon_owned_legacy_shift(keyval, keycode, state));
         }
         if !self.live_composition_enabled() {

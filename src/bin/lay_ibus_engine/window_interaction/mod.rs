@@ -14,6 +14,7 @@ pub(crate) use authority::TextTargetEditRoute;
 pub(crate) use authority::{
     TextTargetCapabilityFacts, TextTargetDecision, TextTargetDecisionReason,
 };
+pub(crate) use desktop::terminal_editor::TerminalReader;
 pub(crate) use execution::{ExecutionReceipt, LocalEffectProgress, LocalExecutionFailure};
 pub(crate) use native_document::gnome_correction_return::GnomeSpelling;
 pub(crate) use native_document::{

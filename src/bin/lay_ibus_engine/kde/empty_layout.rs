@@ -3,6 +3,18 @@ use crate::engine::LayIbusEngine;
 use crate::window_interaction::SurroundingTextSnapshot;
 use lay::desktop::LayoutBackend;
 
+fn native_path(receipt: Option<&str>) -> Option<&str> {
+    let (path, _) = receipt?.split_once('\u{1f}')?;
+    path.strip_prefix("/org/freedesktop/IBus/InputContext_")
+        .is_some_and(|suffix| {
+            !suffix.is_empty()
+                && suffix
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+        .then_some(path)
+}
+
 fn empty_receipt(callback: bool, snapshot: Option<&SurroundingTextSnapshot>) -> bool {
     callback
         && snapshot.is_some_and(|s| s.text.is_empty() && s.cursor_pos == 0 && s.anchor_pos == 0)
@@ -21,6 +33,47 @@ pub(crate) struct EmptyFieldObservation {
 }
 
 impl LayIbusEngine {
+    pub(crate) fn kde_note_surrounding_context(&mut self) {
+        let context = &mut self.client_context;
+        let native = native_path(context.focus_receipt.as_deref());
+        if context.kde_callback_context.as_deref() != native
+            && self.config.active_layout_backend() == LayoutBackend::Kde
+        {
+            context.kde_callback_context = native.map(Into::into);
+        }
+    }
+
+    // The global callback flag is deliberately conservative. An earlier
+    // client's callback must not veto an independent VTE layout observation
+    // for a different bound terminal that does not offer surrounding text.
+    fn departed_vte_callback(&self) -> bool {
+        let c = &self.client_context;
+        if !c.surrounding_text_callback_observed
+            || c.content_purpose != crate::engine::IBUS_INPUT_PURPOSE_TERMINAL
+            || c.surrounding_text_supported
+            || c.surrounding_text_snapshot.is_some()
+            || c.exact_surrounding_refresh_available
+            || !c.preedit_text_supported
+            || c.terminal_focus_receipt.is_some()
+            || !(5..=32).contains(&c.cursor_cell_width)
+            || !self.committed_tail.buffer.is_empty()
+            || self.atomic.active
+        {
+            return false;
+        }
+        let (Some(previous), Some(current)) = (
+            c.kde_callback_context.as_deref(),
+            native_path(c.focus_receipt.as_deref()),
+        ) else {
+            return false;
+        };
+        previous != current
+            && self.live_context_token().is_some_and(|t| {
+                t.matches_input_context_path(current)
+                    && t.word_scope().lineage().observed_suffix_chars == 0
+            })
+    }
+
     fn kde_manual_layout_eligible(&self) -> bool {
         self.config.trigger == "double-lshift"
             && self.config.active_layout_backend() == LayoutBackend::Kde
@@ -54,7 +107,8 @@ impl LayIbusEngine {
         }
         // A terminal without a cursor cell cannot acquire the native key
         // route. Only ask for a separate, layout-only X11 observation.
-        let terminal_purpose = (self.kde_no_field_state()
+        let prior_callback = self.departed_vte_callback();
+        let terminal_purpose = ((self.kde_no_field_state() || prior_callback)
             && context.preedit_text_supported
             && !context.exact_surrounding_refresh_available
             && context.terminal_focus_receipt.is_none()
@@ -73,7 +127,11 @@ impl LayIbusEngine {
             return None;
         }
         let fresh = self.fresh_exact_manual_source_read_allowed();
-        let eligible = if callback || snapshot.is_some() {
+        let eligible = if prior_callback {
+            // Only request the existing KWin and XRes confirmation. Do not
+            // relax the desktop, Writer, or ordinary native-terminal guard.
+            terminal_purpose == Some(crate::engine::IBUS_INPUT_PURPOSE_TERMINAL) && !fresh
+        } else if callback || snapshot.is_some() {
             // After a client has cleared the field, its observed empty state
             // can disagree with either the old mirror or its word lineage.
             // Verify that claim independently instead of projecting the word.
@@ -220,6 +278,73 @@ mod tests {
         assert!(engine.install_context_activation(ActivationOutcome::SourceFree(grant)));
         engine.shared.lock().unwrap().active_path = Some(path.into());
         engine
+    }
+
+    const NEW_VTE: &str = "/org/freedesktop/IBus/InputContext_pty_layout";
+    const MENU: &str = "/org/freedesktop/IBus/InputContext_15";
+
+    fn terminal_after_callback(previous: Option<&str>, current: &str) -> LayIbusEngine {
+        let mut engine = idle_engine();
+        engine.client_context.focus_receipt = previous.map(|p| format!("{p}\u{1f}old"));
+        engine.set_client_capabilities(41);
+        engine.observe_external_surrounding_text_for_owned_erasure(
+            Some(SurroundingTextSnapshot::new(String::new(), 0, 0)),
+            false,
+        );
+        // Keep the receiver's current token. FocusInId has replaced only the
+        // earlier callback metadata. The receiver has no document snapshot.
+        engine.client_context.focus_receipt = Some(format!("{current}\u{1f}vte"));
+        engine.client_context.surrounding_text_snapshot = None;
+        engine.set_client_capabilities(9);
+        engine.client_context.content_purpose = crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
+        engine.client_context.cursor_cell_width = 8;
+        assert!(engine.client_context.surrounding_text_callback_observed);
+        engine
+    }
+
+    #[test]
+    fn vte_layout_probe_is_not_vetoed_by_a_departed_menu_callback() {
+        for source in [MENU, "/org/freedesktop/IBus/InputContext_2"] {
+            let engine = terminal_after_callback(Some(source), NEW_VTE);
+            let probe = engine
+                .kde_blank_field_probe()
+                .expect("query current terminal identity");
+            assert_eq!(
+                probe.terminal_purpose,
+                Some(crate::engine::IBUS_INPUT_PURPOSE_TERMINAL)
+            );
+            assert!(!probe.allow_desktop && !probe.writer_only);
+            assert!(!engine.kde_layout_only_requested());
+            assert!(engine.client_context.surrounding_text_callback_observed);
+            assert!(engine.client_context.terminal_focus_receipt.is_none());
+        }
+    }
+
+    #[test]
+    fn vte_layout_probe_preserves_current_unbound_and_unconfirmed_callbacks() {
+        for (previous, current) in [
+            (Some(NEW_VTE), NEW_VTE),
+            (None, NEW_VTE),
+            (Some(MENU), "/org/freedesktop/IBus/InputContext_31"),
+        ] {
+            let e = terminal_after_callback(previous, current);
+            assert!(e.kde_blank_field_probe().is_none());
+            assert!(!e.kde_layout_only_requested());
+        }
+        let mut e = terminal_after_callback(Some(MENU), NEW_VTE);
+        e.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new("x".into(), 0, 1));
+        assert!(e.kde_blank_field_probe().is_none());
+        e.client_context.surrounding_text_snapshot = None;
+        e.committed_tail.buffer = "x".into();
+        assert!(e.kde_blank_field_probe().is_none());
+        e.committed_tail.buffer.clear();
+        e.client_context.content_purpose = 0;
+        assert!(e.kde_blank_field_probe().is_none());
+        e.client_context.content_purpose = crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
+        e.observe_external_surrounding_text_for_owned_erasure(None, false);
+        e.set_client_capabilities(9);
+        assert!(e.kde_blank_field_probe().is_none());
     }
 
     #[test]

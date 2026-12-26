@@ -47,21 +47,95 @@ async fn focused_window_info(deadline: std::time::Instant) -> Option<(String, St
     .await
 }
 
-pub(super) async fn focused_window_is_native_terminal() -> bool {
-    focused_window_info(std::time::Instant::now() + Duration::from_millis(150))
-        .await
-        .is_some_and(|(_, info)| exact_kitty_window(&info))
+pub(super) async fn focused_window_is_native_terminal(
+    context: &mut super::super::ClientContextState,
+) -> bool {
+    let Some((peer, info)) =
+        focused_window_info(std::time::Instant::now() + Duration::from_millis(150)).await
+    else {
+        return false;
+    };
+    if !exact_kitty_window(&info) {
+        return false;
+    }
+    context.terminal_editor_host = Some(super::terminal_editor::EditorHost::kitty(
+        window_identity(&peer, &info),
+    ));
+    true
+}
+
+pub(super) async fn editor_window_until(
+    deadline: std::time::Instant,
+) -> Result<Option<(super::FocusedWindow, bool)>, ()> {
+    editor_observation(focused_window_info(deadline).await)
+}
+
+// Only a complete observation of another window may exclude Kitty.
+// A quick D-Bus error and an empty FocusedWindowInfo reply have no vote.
+fn editor_observation(
+    reply: Option<(String, String)>,
+) -> Result<Option<(super::FocusedWindow, bool)>, ()> {
+    let (peer, info) = reply.ok_or(())?;
+    let host = window_identity(&peer, &info).ok_or(())?;
+    let metadata: serde_json::Value = serde_json::from_str(&info).map_err(|_| ())?;
+    let app = metadata
+        .get("appId")
+        .and_then(|s| s.as_str())
+        .filter(|s| !s.trim().is_empty());
+    let class = metadata
+        .get("wmClass")
+        .and_then(|s| s.as_str())
+        .filter(|s| !s.trim().is_empty());
+    if app != Some("kitty.desktop") {
+        if app.is_none() && class.is_none() || class == Some("kitty") || app == Some("kitty") {
+            return Err(());
+        }
+        return Ok(None);
+    }
+    let named = super::terminal_editor::line_title(&info).ok_or(())?;
+    Ok(Some((host, named)))
 }
 
 pub(super) async fn focused_window_until(
     deadline: std::time::Instant,
 ) -> Option<super::FocusedWindow> {
     let (peer, info) = focused_window_info(deadline).await?;
-    let parsed: serde_json::Value = serde_json::from_str(&info).ok()?;
+    window_identity(&peer, &info)
+}
+
+fn window_identity(peer: &str, info: &str) -> Option<super::FocusedWindow> {
+    let parsed: serde_json::Value = serde_json::from_str(info).ok()?;
     let window = parsed.get("windowId")?.as_str().filter(|v| !v.is_empty())?;
     let sequence = parsed
         .get("stableSequence")?
         .as_str()
         .filter(|v| !v.is_empty())?;
-    super::FocusedWindow::from_info(format!("gnome-window:{peer}:{window}:{sequence}"), &info)
+    super::FocusedWindow::from_info(format!("gnome-window:{peer}:{window}:{sequence}"), info)
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+
+    #[test]
+    fn editor_recipient_rejects_fast_failures_and_incomplete_senders() {
+        let read =
+            |v: &serde_json::Value| editor_observation(Some((":1.75".into(), v.to_string())));
+        assert!(editor_observation(None).is_err());
+        assert!(editor_observation(Some((":1.75".into(), "not-json".into()))).is_err());
+        let hello = serde_json::json!({"pid":"91","windowId":"7","stableSequence":"9","appId":"kitty.desktop","wmClass":"kitty","title":"kitten"});
+        let (host, named) = read(&hello).unwrap().unwrap();
+        assert_eq!(host.pid, 91);
+        assert!(named);
+        for key in ["pid", "windowId", "stableSequence", "appId", "title"] {
+            let mut other = hello.clone();
+            other.as_object_mut().unwrap().remove(key);
+            assert!(read(&other).is_err(), "{key}");
+        }
+        let mut ordinary = hello;
+        ordinary["appId"] = "org.gnome.Terminal.desktop".into();
+        assert!(read(&ordinary).is_err(), "conflicting Kitty class");
+        ordinary["wmClass"] = "gnome-terminal".into();
+        assert!(matches!(read(&ordinary), Ok(None)));
+    }
 }

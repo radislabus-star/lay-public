@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3772,
+    "correctness": 3815,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 522,
-    "target": 3343
+    "process": 527,
+    "target": 3381
   },
   "package_fixtures": [
     {
@@ -3252,6 +3252,41 @@
       "isolation": "process",
       "kind": "test",
       "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td359_empty_terminal_blur_keeps_later_native_focus_but_never_its_old_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td359_modifier_after_blur_before_refocus_preserves_the_next_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td359_modifier_during_refocus_preserves_the_next_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td359_only_a_later_authenticated_shortcut_release_can_retire_empty_plasma_blur",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td359_superseded_panel_cannot_own_the_native_refocus",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::terminal_passthrough_command_preserves_native_mirror_without_owned_preedit_grant",
       "target": "bin:lay-ibus-engine"
     },
@@ -6276,6 +6311,55 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "daemon_runtime::focus::device_recovery_tests::pending_layout_command_is_bound_to_the_actual_window_not_just_the_epoch",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::focus::device_recovery_tests::pending_single_press_is_cancelled_on_window_change_but_survives_unknown_focus",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_alone_keeps_the_original_source_and_target",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_consumed_modifier_cannot_supply_a_manual_tap",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_never_arms_inside_a_control_or_desktop_shortcut",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_other_press_cancels_the_pending_change_before_either_release",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "daemon_runtime::route_contract::alt_shift_rejects_an_extra_key_before_or_between_modifiers",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "daemon_runtime::route_contract::busy_key_queue_polls_completed_boundary_decisions_between_events",
       "target": "bin:lay-daemon"
     },
@@ -8237,6 +8321,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde::empty_layout::tests::terminal_layout_command_requires_live_idle_field_without_text_or_selection",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::empty_layout::tests::vte_layout_probe_is_not_vetoed_by_a_departed_menu_callback",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::empty_layout::tests::vte_layout_probe_preserves_current_unbound_and_unconfirmed_callbacks",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -19471,6 +19569,118 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td351_contended_older_publication_keeps_successor",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td351_contended_publication_allows_retry_for_same_frame",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td351_published_pending_request_reuses_its_work",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td353_dropped_worker_disconnects_before_receive",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td353_held_outcome_signals_early_and_late_arm",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td353_publication_signals_once_and_rejects_a_closed_receiver",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td354_busy_or_shared_lane_is_removed_before_rescheduling",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td354_disconnected_lane_is_replaced_and_can_publish",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td354_idle_worker_is_hidden_until_fresh_schedule",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td354_pool_pressure_evicts_hidden_idle_before_oldest_active_lane",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td354_unexpected_producer_exit_marks_the_lane_stopped",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td355_contended_slot_does_not_hold_the_pool_on_retirement",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td355_registration_cannot_resurrect_a_retired_lane",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td355_revocation_at_consumption_rejects_full_and_exact",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td356_obsolete_boundary_notification_preserves_recreated_request",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_autocorrect_prefetch::proof::td357_lookup_preserves_successor_after_wait",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "space_autocorrect_prefetch::proof::v27_race_fault_and_space_effect_matrix",
       "target": "bin:lay-ibus-engine"
     },
@@ -25176,6 +25386,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::desktop::gnome::editor_tests::editor_recipient_rejects_fast_failures_and_incomplete_senders",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::desktop::kde::terminal::geometry::tests::kitty_terminal_cell_uses_one_current_key_and_never_advances_an_ack",
       "target": "bin:lay-ibus-engine"
     },
@@ -25226,6 +25443,90 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::desktop::kde::window_identity::tests::physical_window_equality_is_symmetric_but_receipt_continuity_is_forward",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::linux::tests::expired_budget_stops_even_before_opening_a_child_or_reading_argv",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::linux::tests::foreground_requires_session_group_terminal_and_direct_parent",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::linux::tests::line_argv_stops_before_prompt_text",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::linux::tests::password_and_other_kitten_commands_are_not_lines",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::linux::tests::running_foreground_reader_cannot_be_ignored_as_absent",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_missing_process_on_a_kitty_match_vetoes_only_manual_erase",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_never_treats_a_late_read_as_a_shell",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_reader_hint_expires_and_is_bound_to_desktop_and_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_rejects_missed_delayed_or_switched_recipient",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_requires_one_modifier_read_from_the_same_line",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_requires_the_window_owner_and_exact_overlay_title",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::desktop::terminal_editor::tests::editor_uses_one_backspace_per_authorized_erase_only",
       "target": "bin:lay-ibus-engine"
     },
     {

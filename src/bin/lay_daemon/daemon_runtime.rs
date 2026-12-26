@@ -164,6 +164,7 @@ pub(super) fn listen_keyboard(
         sync_field_context_epoch(&field_context_epoch, &mut state);
         if state.focus_ignored {
             state.shift_state = ShiftState::default();
+            state.alt_shift_layout_before = None;
             state.dshift_state = DShiftState::Idle;
             state.pending_multi_tap = None;
             state.pending_typing_assist_after_space.take();
@@ -437,11 +438,21 @@ fn handle_alt_shift_layout_switch(key: KeyCode, value: i32, state: &mut DaemonLo
             | KeyCode::KEY_LEFTALT
             | KeyCode::KEY_RIGHTALT
     ) {
+        // A shortcut may start with Alt+Shift. Its actual command key
+        // belongs to the ordinary event pipeline, including on repeat.
+        state.alt_shift_layout_before = None;
         return false;
     }
 
     if state.shift_state.any() && state.shift_state.alt_active() {
-        if state.alt_shift_layout_before.is_none() {
+        // The second modifier is consumed here, before the manual trigger
+        // sees it. The first cannot also count as a tap of that trigger.
+        state.dshift_state.cancel();
+        state.pending_multi_tap = None;
+        state.single_pressed_at = None;
+        if !state.shift_state.plain_alt_shift() {
+            state.alt_shift_layout_before = None;
+        } else if value == 1 && state.alt_shift_layout_before.is_none() {
             let before = state.current_layout_is_ru;
             state.alt_shift_layout_before = Some(before);
             log(&format!(
@@ -485,6 +496,130 @@ fn alt_shift_target_layout(before: bool, current: bool) -> bool {
 
 #[cfg(test)]
 mod route_contract {
+    use super::*;
+    use std::time::Instant;
+
+    fn edge(state: &mut DaemonLoopState, key: KeyCode, value: i32) -> bool {
+        state.shift_state.update(key, value);
+        handle_alt_shift_layout_switch(key, value, state)
+    }
+
+    #[test]
+    fn alt_shift_never_arms_inside_a_control_or_desktop_shortcut() {
+        for extra in [
+            KeyCode::KEY_LEFTCTRL,
+            KeyCode::KEY_RIGHTCTRL,
+            KeyCode::KEY_LEFTMETA,
+            KeyCode::KEY_RIGHTMETA,
+        ] {
+            for (a, b) in [
+                (KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_LEFTALT),
+                (KeyCode::KEY_RIGHTALT, KeyCode::KEY_RIGHTSHIFT),
+            ] {
+                let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+                assert!(!edge(&mut state, extra, 1));
+                edge(&mut state, a, 1);
+                edge(&mut state, b, 1);
+                assert!(state.alt_shift_layout_before.is_none(), "extra={extra:?}");
+                assert!(!edge(&mut state, KeyCode::KEY_T, 1));
+                assert!(!edge(&mut state, extra, 0));
+                assert!(state.alt_shift_layout_before.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn alt_shift_other_press_cancels_the_pending_change_before_either_release() {
+        for key in [
+            KeyCode::KEY_T,
+            KeyCode::KEY_TAB,
+            KeyCode::KEY_LEFTCTRL,
+            KeyCode::KEY_LEFTMETA,
+            KeyCode::KEY_F2,
+        ] {
+            let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+            edge(&mut state, KeyCode::KEY_LEFTALT, 1);
+            assert!(edge(&mut state, KeyCode::KEY_LEFTSHIFT, 1));
+            assert!(state.alt_shift_layout_before.is_some());
+            assert!(!edge(&mut state, key, 1));
+            assert!(state.alt_shift_layout_before.is_none(), "added {key:?}");
+            edge(&mut state, key, 0);
+            edge(&mut state, KeyCode::KEY_LEFTSHIFT, 2);
+            assert!(state.alt_shift_layout_before.is_none(), "repeat rearmed");
+        }
+    }
+
+    #[test]
+    fn alt_shift_rejects_an_extra_key_before_or_between_modifiers() {
+        for (a, b) in [
+            (KeyCode::KEY_LEFTALT, KeyCode::KEY_LEFTSHIFT),
+            (KeyCode::KEY_RIGHTSHIFT, KeyCode::KEY_RIGHTALT),
+        ] {
+            for other in [KeyCode::KEY_T, KeyCode::KEY_F3, KeyCode::KEY_LEFTCTRL] {
+                for events in [
+                    [(a, 1), (other, 1), (b, 1), (other, 0)],
+                    [(other, 1), (a, 1), (b, 1), (other, 0)],
+                    [(a, 1), (other, 1), (other, 0), (b, 1)],
+                    [(a, 1), (other, 1), (b, 1), (other, 2)],
+                ] {
+                    let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+                    for (key, value) in events {
+                        edge(&mut state, key, value);
+                        assert_eq!(
+                            state.alt_shift_layout_before, None,
+                            "{events:?} after {key:?}"
+                        );
+                    }
+                    // Release all keys. No layout call is armed.
+                    edge(&mut state, other, 0);
+                    edge(&mut state, a, 0);
+                    edge(&mut state, b, 0);
+                    assert!(!edge(&mut state, b, 1));
+                    assert!(edge(&mut state, a, 1));
+                    assert!(state.alt_shift_layout_before.is_some());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn alt_shift_consumed_modifier_cannot_supply_a_manual_tap() {
+        let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+        edge(&mut state, KeyCode::KEY_LEFTSHIFT, 1);
+        state.dshift_state = DShiftState::FirstPress;
+        state.single_pressed_at = Some(Instant::now());
+        state.pending_multi_tap = Some(crate::MultiTapPending {
+            tap_count: 2,
+            last_release: Instant::now(),
+        });
+        assert!(edge(&mut state, KeyCode::KEY_LEFTALT, 1));
+        assert!(state.dshift_state.is_idle());
+        assert!(state.single_pressed_at.is_none());
+        assert!(state.pending_multi_tap.is_none());
+    }
+
+    #[test]
+    fn alt_shift_alone_keeps_the_original_source_and_target() {
+        for (a, b) in [
+            (KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_LEFTALT),
+            (KeyCode::KEY_RIGHTALT, KeyCode::KEY_RIGHTSHIFT),
+        ] {
+            let mut state = DaemonLoopState::new(&LayConfig::default(), false, false);
+            state.current_layout_is_ru = false;
+            assert!(!edge(&mut state, a, 1));
+            assert!(edge(&mut state, b, 1));
+            assert_eq!(state.alt_shift_layout_before, Some(false));
+            state.current_layout_is_ru = true;
+            edge(&mut state, b, 2);
+            assert_eq!(state.alt_shift_layout_before, Some(false));
+            // The desktop may already have applied this chord.
+            for before in [true, false] {
+                assert_eq!(alt_shift_target_layout(before, before), !before);
+                assert_eq!(alt_shift_target_layout(before, !before), !before);
+            }
+        }
+    }
+
     #[test]
     fn busy_key_queue_polls_completed_boundary_decisions_between_events() {
         let source = include_str!("daemon_runtime.rs");

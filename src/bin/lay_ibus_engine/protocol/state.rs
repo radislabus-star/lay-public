@@ -106,6 +106,8 @@ pub(crate) struct SharedState {
     pub(crate) exact_manual_toggle_handoff_path: Option<String>,
     pub(crate) pending_auto_undo: Option<PendingImeAutoUndo>,
     pub(crate) pending_auto_undo_retry: Option<PendingImeAutoUndoRetry>,
+    // A previous terminal reader is a sampling hint, never a field receipt.
+    pub(crate) last_terminal_reader: Option<Box<crate::window_interaction::TerminalReader>>,
     pub(crate) shift_gesture_handoff: Option<ShiftGestureHandoff>,
     pub(crate) next_engine_id: u32,
     pub(crate) hint_view: Option<crate::hint_view::HintViewBus>,

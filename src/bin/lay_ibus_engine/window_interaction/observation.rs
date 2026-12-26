@@ -550,6 +550,23 @@ impl LayIbusEngine {
                 self.committed_tail.epoch,
                 owner.generation.0,
             ));
+            // Empty Plasma shortcuts may refocus the same engine before
+            // key-up. Retire the old source, never seal or transfer it.
+            if accepted_focus
+                && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                && self.kde_no_field_state()
+                && !self.has_live_composition_state()
+                && !self.atomic.active
+                && self.client_context.native_document_binding.is_none()
+                && admission.retire_empty_blur_before_shortcut_release(
+                    &owner,
+                    &observed,
+                    self.committed_tail.epoch,
+                )
+            {
+                self.retire_context_word_locally();
+                return true;
+            }
             if admission.focus_out_retired_by_later_ingress(&owner, &observed) {
                 // The observer already received a later word revocation. Drop
                 // only this old local path: revoking the adapter here would
@@ -2105,6 +2122,11 @@ impl LayIbusEngine {
             }
         };
         if native_context.is_some() {
+            if self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                && admission.native_refocus_superseded_after_blur(&target_path, &observed)
+            {
+                return ContextActivationObservation::Ignored;
+            }
             self.try_install_pending_context_activation();
         }
         if let (Some(owner), Some(context_path)) = (self.context_owner.as_ref(), native_context) {
@@ -2770,7 +2792,11 @@ impl LayIbusEngine {
                     }
                 }
                 self.try_install_pending_context_activation();
-                if !atomic && admission.passive_shift_observation_for(&self.path, &observed) {
+                if !atomic
+                    && admission.passive_shift_observation_for(&self.path, &observed, || {
+                        self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                    })
+                {
                     return KeyCallbackObservation::PassiveShift;
                 }
                 if let Some(owner) = self.context_owner.as_ref() {
@@ -2793,8 +2819,18 @@ impl LayIbusEngine {
                         return KeyCallbackObservation::PendingLiteral(receipt);
                     }
                 }
-                if !atomic && admission.passive_shift_observation_for(&self.path, &observed) {
+                if !atomic
+                    && admission.passive_shift_observation_for(&self.path, &observed, || {
+                        self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                    })
+                {
                     return KeyCallbackObservation::PassiveShift;
+                }
+                if !atomic
+                    && admission.retired_shortcut_release(&owner, &observed)
+                    && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Kde
+                {
+                    return KeyCallbackObservation::RetiredShortcutRelease;
                 }
                 admission.key_callback_from_observed(&owner, observed, atomic)
             }
@@ -6180,6 +6216,7 @@ impl LayIbusEngine {
         // The inherited receiver receipt is current until this callback. Save
         // it before publishing the callback fact that retires its inheritance.
         let manual_snapshot = self.current_exact_manual_source_snapshot();
+        self.kde_note_surrounding_context();
         self.client_context.surrounding_text_callback_observed = true;
         self.client_context.surrounding_text_supported = true;
         self.observe_document_snapshot_with_receipt(snapshot, manual_snapshot, erasure_client);
@@ -6422,6 +6459,10 @@ pub(crate) struct ClientContextState {
     // Scoped to the current manual bridge output. Never changes ordinary input mode.
     pub(super) manual_terminal_line: Option<Box<super::native_document::ManualLine>>,
     pub(crate) hint_cursor_geometry: Option<std::sync::Arc<crate::hint_view::HintCursorGeometry>>,
+    // Already observed with the desktop terminal probe. Not edit authority.
+    pub(super) direct_editor_focus: Option<u64>,
+    pub(super) terminal_editor_host: Option<super::desktop::terminal_editor::EditorHost>,
+    pub(super) terminal_editor_sample: Option<Box<super::desktop::terminal_editor::ReadSample>>,
     pub(crate) terminal_focus_probe_serial: Option<u64>,
     pub(crate) terminal_focus_receipt: Option<String>,
     pub(crate) content_purpose: u32,
@@ -6445,6 +6486,8 @@ pub(crate) struct ClientContextState {
     pub(crate) managed_commit_snapshot_floor: Option<ManagedCommitSnapshotFloor>,
     pub(crate) managed_word_start: Option<ManagedWordStartWitness>,
     pub(crate) surrounding_text_callback_observed: bool,
+    /// KDE layout-only VTE observation. Never used as text evidence.
+    pub(crate) kde_callback_context: Option<Box<str>>,
     /// Initial registration can precede installed activation. The next live
     /// legacy callback publishes the installed mode without requiring text.
     pub(crate) input_mode_property_refresh_pending: bool,
@@ -6465,6 +6508,9 @@ impl ClientContextState {
             kde_terminal_display: None,
             manual_terminal_line: None,
             hint_cursor_geometry: None,
+            direct_editor_focus: None,
+            terminal_editor_host: None,
+            terminal_editor_sample: None,
             terminal_focus_probe_serial: None,
             terminal_focus_receipt: None,
             content_purpose: 0,
@@ -6481,6 +6527,7 @@ impl ClientContextState {
             managed_commit_snapshot_floor: None,
             managed_word_start: None,
             surrounding_text_callback_observed: false,
+            kde_callback_context: None,
             input_mode_property_refresh_pending: false,
             factory_engine_profile,
             managed_input,
@@ -6681,6 +6728,7 @@ impl WindowInteraction {
             .await;
         let (callback, passive_shift, pending_literal, timed_out) = match observation {
             KeyCallbackObservation::Owned(callback) => (Some(*callback), false, None, None),
+            KeyCallbackObservation::RetiredShortcutRelease => return Ok(false),
             KeyCallbackObservation::PassiveShift => (None, true, None, None),
             KeyCallbackObservation::PendingLiteral(receipt) => (None, false, Some(receipt), None),
             KeyCallbackObservation::TimedOut(scope) => (None, false, None, Some(scope)),
@@ -7435,6 +7483,7 @@ impl WindowInteraction {
                 engine.client_context.cursor_cell_width = width;
                 trace::record_cursor_location(x, y, width, height);
                 engine.refresh_terminal_focus_if_ready().await;
+                engine.observe_direct_terminal_editor().await;
                 engine.remember_hint_geometry(x, y, width, height);
                 if !engine.atomic.active {
                     let output = output.as_deref_mut().ok_or_else(|| {
@@ -7621,6 +7670,9 @@ impl WindowInteraction {
         engine.discard_atomic_pending();
         engine.atomic.active = false;
         trace::record(r#"{"kind":"ibus_focus","stage":"focus_out"}"#);
+        engine.client_context.direct_editor_focus = None;
+        engine.client_context.terminal_editor_host = None;
+        engine.client_context.terminal_editor_sample = None;
         engine.client_context.terminal_focus_probe_serial = None;
         engine.client_context.kde_terminal_display = None;
         engine.client_context.terminal_focus_receipt = None;
