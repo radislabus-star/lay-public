@@ -824,7 +824,9 @@ impl LayIbusEngine {
                 Some(LayoutBackend::Gnome) => self
                     .gtk3_program_label()
                     .is_some_and(Self::gnome_gtk_document_prefix),
-                Some(LayoutBackend::Kde) => self.stock_gtk3_input_method(),
+                Some(LayoutBackend::Kde) => self
+                    .gtk3_program_label()
+                    .is_some_and(Self::kde_gtk_document_prefix),
                 _ => false,
             }
         {

@@ -180,5 +180,36 @@
     ],
     "verification": "RED admission with explicit same-field proof, no authority on IBus alone, missing focus, another field, held composition, Firefox, unrelated backend or terminal. Compare identical real GTK3 gesture series, real-layout probe, focus and prefix after Tab. Recheck all affected GNOME and KDE clients against the final binaries.",
     "rollback": "Leave the earlier rejection instead of broadening the grant. Reject the candidate if a typed word can be lost, composition accepted, authority widened, or the renderer is treated as text."
+  },
+  "kde_firefox_gtk_probe_isolation": {
+    "reason": "TD-350. In Plasma X11 over XRDP, the first manual undo visits the GtkEntry reader in Firefox and refuses it as gtk_not_entry. On the second gesture Firefox returns native_document_shape. Same fresh search trial failed at the second gesture on all four f0061c98 sessions, compared to four working pairs on 1.0.178. The later repeated typo is a separate precondition.",
+    "decision": "Test a negative client-label filter before the optional GTK probe only for Plasma. Use the existing Firefox executable predicate on bare labels. A client label can withhold the new probe, never authorize reading or writing a document. The original resolver, identity, extent checks, private-field and executor contracts remain mandatory.",
+    "alternatives": [
+      "Do not trust mismatched native data or retry writes.",
+      "Reject unconditional probing of browser documents by an additional GTK reader. No new KWin reads or client RPCs."
+    ],
+    "files": [
+      "managed.rs",
+      "kde/native_document.rs",
+      "window_interaction/tests.rs"
+    ],
+    "verification": "Fail a search-pair receipt under XRDP on f0061c98. Check both Firefox labels, other entry and ambiguous labels, Firefox search pair and decoder, GTK entry, GNOME controls, alternate real clients and final matrix.",
+    "rollback": "Revert the isolated KDE eligibility predicate and test. Stop if the probe does not explain the regression.",
+    "verdict": "Rejected. Despite a passing development trial, all four optimised pilot350a sessions still failed shift2 with native_document_shape after the probe was fully omitted. No mitigation retained. Private delta sha256 8b7e35fe0b31f846da975c39f4908872498eea5d50a416152988554b318594a3, fspell350/pilot350a/facts.json."
+  },
+  "kde_firefox_first_input": {
+    "reason": "TD-350. First different input is the first printable in the fresh Firefox field. On .178 it is printable_legacy_preedit before the first surrounding acknowledgement, on f0061c98 and pilot350a it is printable_managed_commit with successive resets.",
+    "decision": "Exclude the existing bare Firefox program labels from the new stock GTK3 literal-prefix preference on KDE. Leave the established no-acknowledgement preedit and observed-prefix decision intact. Keep the existing committed prefix when the field has already been observed. Never grant a new read, write or ownership from a program label.",
+    "alternatives": [
+      "The extra read did not explain this failure (pilot350a).",
+      "Do not force preedit on known observed text; do not broaden read or infer an AT-SPI document shape."
+    ],
+    "files": [
+      "managed.rs",
+      "kde/native_document.rs",
+      "td125_legacy_preedit_tests.rs"
+    ],
+    "verification": "Fail early Firefox and firefox-bin input without a surrounding acknowledgement, retain the previous observed control, ordinary GTK3, held Shift and GNOME cases. Verify in the same release profile and actual Search, not only in debug.",
+    "rollback": "Revert the narrow first-input exclusion if the paired gesture cannot be confirmed."
   }
 }

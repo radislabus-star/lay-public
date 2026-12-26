@@ -217,6 +217,13 @@ impl LayIbusEngine {
         })
     }
 
+    // Gecko uses GTK's input module for its own editor. A label may
+    // retain normal preedit admission but cannot authenticate a field.
+    pub(crate) fn kde_gtk_document_prefix(program: &str) -> bool {
+        program.contains('/')
+            || !firefox_hint_geometry::is_firefox_process(std::path::Path::new(program))
+    }
+
     fn committed_enter_browser(
         &self,
         token: &AdmissionToken,

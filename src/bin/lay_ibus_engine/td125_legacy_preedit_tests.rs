@@ -369,6 +369,39 @@ fn td331_gnome_firefox_keeps_decoder_probe_out_of_document() {
 }
 
 #[test]
+fn td350_kde_gecko_waits_for_the_first_observed_document_before_committing() {
+    for (client, preedit) in [
+        ("gtk3-im:firefox", true),
+        ("gtk3-im:firefox-bin", true),
+        ("gtk3-im:firefox-helper", false),
+        ("gtk3-im:/opt/firefox", false),
+    ] {
+        let mut engine = legacy_engine("/td350/search", STOCK_GTK_CAPABILITIES);
+        engine.config.layout_backend = "kde".into();
+        engine.config.nanda_precognition = true;
+        assert!(engine.bind_focus_receipt("/context/browser".into(), client.into()));
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(press(&mut engine, &mut output, 'п' as u32));
+        if !preedit {
+            assert!(engine.composition.buffer.is_empty(), "{client}");
+            assert_eq!(output.committed_texts, ["п"], "{client}");
+            assert!(output.surrounding_deletes.is_empty());
+            continue;
+        }
+        assert_eq!(engine.composition.buffer, "п", "{client}");
+        assert!(engine.composition.legacy_word_preedit_active);
+        assert!(press(&mut engine, &mut output, KEY_BACKSPACE));
+        assert!(engine.composition.buffer.is_empty());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert!(!output.effects.contains(&"forward-key"));
+    }
+}
+
+#[test]
 fn td331_gtk3_form_control_is_not_a_browser_for_a_substring() {
     for (backend, client) in [
         ("gnome", "gtk3-im:firefox-helper"),
