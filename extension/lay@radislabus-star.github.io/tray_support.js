@@ -5,13 +5,41 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.179';
-export const APP_RELEASE_DATE = '2026-12-25';
+export const APP_VERSION = '1.0.180';
+export const APP_RELEASE_DATE = '2026-12-26';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
 export const APP_ICON_NAME = 'io.github.radislabus_star.LaySettings';
 export const PANEL_ICON_SIZE = 18;
 export const MENU_WIDTH = 358;
 export const COMPACT_SUBTITLE_STYLE = 'font-weight:normal; font-size:88%; opacity:215;';
+
+export const IME_HINT_BRACKETS = Object.freeze(['[]', '‹›', '()', '{}', '']);
+export const IME_HINT_STYLE_DEFAULTS = Object.freeze({
+    brackets: '‹›', light: '#214fde', dark: '#8bfae1', background: null, underline: false,
+});
+
+function isHintColor(value) {
+    return typeof value === 'string' && value.length === 7 && /^#[\da-f]{6}$/i.test(value);
+}
+
+export function normalizeImeHintStyle(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        !['brackets', 'contrast', 'custom'].includes(value.mode))
+        return null;
+
+    const {mode, brackets, light, dark, background, underline, dark_theme} = {
+        ...IME_HINT_STYLE_DEFAULTS, ...value,
+    };
+    if (!IME_HINT_BRACKETS.includes(brackets) || !isHintColor(light) || !isHintColor(dark) ||
+        (background !== null && !isHintColor(background)) || typeof underline !== 'boolean' ||
+        (dark_theme !== undefined && typeof dark_theme !== 'boolean'))
+        return null;
+
+    const style = {mode, brackets, light, dark, background, underline};
+    if (dark_theme !== undefined)
+        style.dark_theme = dark_theme;
+    return style;
+}
 
 // Shell stages its JS modules in a fresh cache directory on every enable.
 // Preferences are also launched directly from the installed extension.
@@ -138,6 +166,7 @@ function normalizeBoundedInteger(value, fallback, minimum, maximum) {
 export function normalizeConfig(input) {
     const cfg = {...DEFAULTS, ...(input ?? {})};
     cfg.undo_on_backspace = cfg.undo_on_backspace === true;
+    cfg.ime_bracket_candidates = cfg.ime_bracket_candidates === true;
     const legacyTextBackend = cfg.text_backend === 'auto' ? 'ime' : cfg.text_backend;
     cfg.text_backend = normalizeChoice(legacyTextBackend, INPUT_MODE_OPTIONS, DEFAULTS.text_backend);
     cfg.layout_backend = normalizeChoice(cfg.layout_backend, LAYOUT_BACKEND_OPTIONS, DEFAULTS.layout_backend);
@@ -163,7 +192,6 @@ export function normalizeConfig(input) {
         'nanda_trace',
         'nanda_trace_text',
         'nanda_precognition',
-        'ime_bracket_candidates',
     ])
         cfg[key] = !!cfg[key];
     return cfg;
@@ -215,6 +243,14 @@ function writeConfig(merged, etag) {
 export function saveSettingsChanges(patch) {
     const {data, etag} = readConfigSnapshot();
     const merged = {...data, ...patch};
+    if (Object.hasOwn(patch, 'ime_hint_style')) {
+        const style = normalizeImeHintStyle(patch.ime_hint_style);
+        if (!style)
+            throw new Error('Проверьте параметры вида подсказки');
+        merged.ime_hint_style = style;
+        merged.ime_bracket_candidates = style.mode === 'brackets' ||
+            (style.mode === 'custom' && style.brackets === '[]');
+    }
     if (patch.force_layout_hotkeys || patch.force_ru_key || patch.force_en_key) {
         const current = normalizeConfig(data);
         merged.force_ru_key = patch.force_ru_key ?? current.force_ru_key;
@@ -223,6 +259,7 @@ export function saveSettingsChanges(patch) {
             throw new Error('Выберите разные клавиши для русского и английского языков');
     }
     writeConfig(merged, etag);
+    return merged;
 }
 
 export function loadRecentActions(limit = 5) {

@@ -1,4 +1,5 @@
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 import GLib from 'gi://GLib';
@@ -10,6 +11,8 @@ import {
     APP_URL,
     APP_VERSION,
     FORCE_KEY_OPTIONS,
+    IME_HINT_BRACKETS,
+    IME_HINT_STYLE_DEFAULTS,
     INPUT_MODE_OPTIONS,
     LAYOUT_BACKEND_OPTIONS,
     SAFETY_OPTIONS,
@@ -18,6 +21,7 @@ import {
     isPlasmaDesktop,
     layIcon,
     loadConfig,
+    normalizeImeHintStyle,
     openDiagnosticsLog,
     openUri,
     restartDaemon,
@@ -84,7 +88,7 @@ const ROW_ICONS = {
     text_backend: 'input', typing_assist: 'assist', auto_replace: 'replace',
     correction_safety: 'shield', auto_switch_layout: 'follow',
     fragment_layout_autoflip: 'fragments', learning_log: 'learn',
-    ime_bracket_candidates: 'brackets', trigger: 'shortcut', undo_on_backspace: 'history',
+    trigger: 'shortcut', undo_on_backspace: 'history',
     tap_max_ms: 'keyboard', shift_window_ms: 'history', force_ru_key: 'language',
     force_en_key: 'language', force_layout_hotkeys: 'keyboard', layout_backend: 'display', debug_action_log: 'log',
 };
@@ -107,6 +111,18 @@ const REFRESH_MOTION_CSS = `
     }
 `;
 
+const HINT_SAMPLE_FIELDS = [
+    {tone: 'light', title: 'Светлое поле', paper: '#f9fbfe', ink: '#142339'},
+    {tone: 'dark', title: 'Тёмное поле', paper: '#102039', ink: '#f1f6fd'},
+];
+const HINT_SAMPLE_CSS = HINT_SAMPLE_FIELDS.map(({tone, paper, ink}) => `
+    .lay-settings .lay-hint-sample-${tone} { background-color: ${paper}; color: ${ink}; }
+`).join('') + `
+    .lay-settings .lay-hint-sample { border-radius: 10px; padding: 8px 12px; }
+    .lay-settings .lay-hint-caption { font-size: .9em; opacity: .8; }
+    .lay-settings .lay-hint-word { font-size: 1.2em; }
+`;
+
 // Scope every selector to this preferences page, including in the shared
 // GNOME Extensions preferences process. Remove the provider on unmap.
 function stylePage(page) {
@@ -121,7 +137,7 @@ function stylePage(page) {
     };
     const apply = () => {
         if (manager.high_contrast) {
-            setCss(REFRESH_MOTION_CSS);
+            setCss(REFRESH_MOTION_CSS + HINT_SAMPLE_CSS);
             return;
         }
         const [paper, ink, accent, rule, hover, tile] = manager.dark
@@ -144,7 +160,30 @@ function stylePage(page) {
             .lay-settings switch:checked slider { background: ${tile}; }
             .lay-settings .lay-command { background-color: ${hover}; border-radius: 10px; }
             .lay-settings .lay-command:hover { background-color: alpha(${accent}, .22); }
+            .lay-settings .lay-hint-mode radio:not(:checked) {
+                box-shadow: inset 0 0 0 2px alpha(${ink}, .52);
+            }
+            .lay-settings .lay-hint-mode radio:not(:checked):not(:disabled):hover {
+                box-shadow: inset 0 0 0 2px ${accent};
+            }
+            .lay-settings .lay-hint-mode radio:checked,
+            .lay-settings .lay-hint-apply {
+                background-color: ${accent}; color: ${tile};
+            }
+            .lay-settings .lay-hint-mode radio:checked:not(:disabled):hover,
+            .lay-settings .lay-hint-apply:not(:disabled):hover {
+                background-color: mix(${accent}, ${ink}, .14);
+            }
+            .lay-settings .lay-hint-mode:focus-visible,
+            .lay-settings .lay-hint-apply:focus-visible {
+                outline: 2px solid ${accent}; outline-offset: 2px;
+            }
+            .lay-settings .lay-hint-apply:disabled {
+                background-color: ${tile}; color: ${ink};
+                box-shadow: inset 0 0 0 1px ${rule};
+            }
             ${REFRESH_MOTION_CSS}
+            ${HINT_SAMPLE_CSS}
         `);
     };
     let subscriptions = [];
@@ -290,6 +329,92 @@ function addSuffixButton(row, label, iconName, callback) {
     return button;
 }
 
+function colorButton(title, color) {
+    const rgba = new Gdk.RGBA();
+    rgba.parse(color);
+    return new Gtk.ColorButton({title, rgba, use_alpha: false, valign: Gtk.Align.CENTER});
+}
+
+function buttonColor(button) {
+    const {red, green, blue} = button.rgba;
+    return '#' + [red, green, blue]
+        .map(value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
+}
+
+function rgbChannels(color) {
+    return [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16));
+}
+
+function relativeLuminance(color) {
+    const linear = rgbChannels(color).map(channel => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(foreground, background) {
+    const ink = relativeLuminance(foreground);
+    const paper = relativeLuminance(background);
+    return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+}
+
+function previewUsesGnomeDefault(layoutBackend) {
+    if (layoutBackend !== 'auto')
+        return layoutBackend === 'gnome';
+
+    // Match the GNOME branch of resolve_layout_backend for the legacy sample.
+    const desktop = `${GLib.getenv('XDG_CURRENT_DESKTOP') ?? ''}:${GLib.getenv('DESKTOP_SESSION') ?? ''}`;
+    const session = desktop.toLowerCase();
+    if (/kde|plasma/.test(session))
+        return false;
+    return session.includes('gnome') ||
+        (!session.includes('niri') && GLib.getenv('XDG_SESSION_TYPE')?.toLowerCase() !== 'x11');
+}
+
+function hintPreviewStyle(style, tone, layoutBackend) {
+    switch (style.mode) {
+    case 'brackets':
+        return {brackets: '[]'};
+    case 'contrast':
+        return {foreground: '#000000', background: '#ffffff'};
+    case 'custom': {
+        const {brackets, background, underline} = style;
+        if (background) {
+            const [red, green, blue] = rgbChannels(background);
+            tone = 299 * red + 587 * green + 114 * blue < 128000 ? 'dark' : 'light';
+        }
+        return {brackets, foreground: style[tone], background, underline};
+    }
+    default:
+        if (previewUsesGnomeDefault(layoutBackend))
+            return {foreground: '#888888', underline: true};
+        return {foreground: '#000000', background: '#ffffff'};
+    }
+}
+
+function sampleSuffix(brackets) {
+    return brackets ? `${brackets[0]}вет${brackets[1]}` : 'вет';
+}
+
+function hintPreviewMarkup({brackets, foreground, background, underline}) {
+    const text = GLib.markup_escape_text(sampleSuffix(brackets), -1);
+    const attrs = [foreground && `foreground="${foreground}"`,
+        background && `background="${background}"`, underline && 'underline="single"'].filter(Boolean);
+    return attrs.length ? `при<span ${attrs.join(' ')}>${text}</span>` : `при${text}`;
+}
+
+function hintSample({tone, title}) {
+    const panel = new Gtk.Box({
+        orientation: Gtk.Orientation.VERTICAL, spacing: 4,
+        css_classes: ['lay-hint-sample', `lay-hint-sample-${tone}`],
+    });
+    panel.append(new Gtk.Label({label: title, xalign: 0, css_classes: ['lay-hint-caption']}));
+    const word = new Gtk.Label({xalign: 0, css_classes: ['lay-hint-word', `lay-hint-word-${tone}`]});
+    panel.append(word);
+    return {panel, word};
+}
+
 export class LaySettingsView {
     constructor() {
         this.cfg = loadConfig();
@@ -301,8 +426,9 @@ export class LaySettingsView {
         this.page.add(brandHeader());
         this.saved = {...this.cfg};
         this._buildInputGroup();
+        const refreshLegacyHint = this._buildHintStyleGroup();
         this._buildShortcutsGroup();
-        this._buildCompatibilityGroup();
+        this._buildCompatibilityGroup(refreshLegacyHint);
         this._buildDiagnosticsGroup();
         this._buildAboutGroup();
     }
@@ -367,7 +493,7 @@ export class LaySettingsView {
         );
     }
 
-    _comboRow(title, subtitle, key, options, saveOptions = {}) {
+    _comboRow(title, subtitle, key, options, saveOptions = {}, onSaved = null) {
         const model = Gtk.StringList.new(options.map(([, label]) => label));
         const row = new Adw.ComboRow({title, subtitle, model});
         row.add_prefix(glyph(ROW_ICONS[key]));
@@ -389,8 +515,11 @@ export class LaySettingsView {
             this.cfg[key] = id;
             if (key === 'text_backend')
                 this.cfg.nanda_precognition = id === 'ime';
-            if (!this._save(key, {...saveOptions, channel: key === 'text_backend' ? id : null}))
+            if (!this._save(key, {...saveOptions, channel: key === 'text_backend' ? id : null})) {
                 row.selected = options.findIndex(([value]) => value === this.cfg[key]);
+                return;
+            }
+            onSaved?.();
         });
         return row;
     }
@@ -467,13 +596,147 @@ export class LaySettingsView {
             'Использовать принятые и отклонённые варианты для локального обучения',
             'learning_log'
         ));
-        group.add(this._switchRow(
-            'Показывать хвост в скобках',
-            'Например, при[вет]',
-            'ime_bracket_candidates',
-            {restart: true}
-        ));
         this.page.add(group);
+    }
+
+    _buildHintStyleGroup() {
+        const group = new Adw.PreferencesGroup({title: 'Вид подсказки'});
+        const draft = normalizeImeHintStyle(this.cfg.ime_hint_style) ?? {
+            mode: this.cfg.ime_bracket_candidates ? 'brackets' : null, ...IME_HINT_STYLE_DEFAULTS,
+        };
+        let applied = {...draft};
+        const choices = [
+            ['brackets', 'В скобках', 'Обычный текст в квадратных скобках', 'brackets'],
+            ['contrast', 'Выделение', 'Чёрный текст на белом фоне', 'display'],
+            ['custom', 'Свой стиль', 'Свои цвета, скобки и подчёркивание', 'settings'],
+        ];
+        let first = null;
+        const radios = choices.map(([mode, title, subtitle, icon]) => {
+            const row = new Adw.ActionRow({title, subtitle});
+            const radio = new Gtk.CheckButton({valign: Gtk.Align.CENTER, css_classes: ['lay-hint-mode']});
+            if (first)
+                radio.set_group(first);
+            else
+                first = radio;
+            radio.active = draft.mode === mode;
+            row.add_prefix(glyph(icon));
+            row.add_suffix(radio);
+            row.activatable_widget = radio;
+            group.add(row);
+            return radio;
+        });
+
+        const customRows = [];
+        const addCustomRow = (row, icon, widget) => {
+            row.add_prefix(glyph(icon));
+            if (widget) {
+                row.add_suffix(widget);
+                row.activatable_widget = widget;
+            }
+            customRows.push(row);
+            group.add(row);
+        };
+        const brackets = new Adw.ComboRow({
+            title: 'Скобки',
+            model: Gtk.StringList.new(IME_HINT_BRACKETS.map(pair => pair ? sampleSuffix(pair) : 'Без скобок')),
+        });
+        brackets.selected = IME_HINT_BRACKETS.indexOf(draft.brackets);
+        addCustomRow(brackets, 'brackets');
+        const colors = [['light', 'Цвет в светлом поле'], ['dark', 'Цвет в тёмном поле']].map(([tone, title]) => {
+            const button = colorButton(title, draft[tone]);
+            addCustomRow(new Adw.ActionRow({title}), 'hint', button);
+            return {tone, button};
+        });
+        const backgroundRow = new Adw.ActionRow({title: 'Цветной фон'});
+        const backgroundColor = colorButton('Цвет фона подсказки', draft.background ?? '#fff1b3');
+        backgroundRow.add_suffix(backgroundColor);
+        const background = new Gtk.Switch({active: draft.background !== null, valign: Gtk.Align.CENTER});
+        addCustomRow(backgroundRow, 'layers', background);
+        const underline = new Gtk.Switch({active: draft.underline, valign: Gtk.Align.CENTER});
+        addCustomRow(new Adw.ActionRow({title: 'Подчеркнуть окончание'}), 'input', underline);
+
+        const preview = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin_top: 6});
+        const samples = new Gtk.Box({homogeneous: true, spacing: 8});
+        const sampleWords = HINT_SAMPLE_FIELDS.map(field => {
+            const {panel, word} = hintSample(field);
+            samples.append(panel);
+            return {...field, word};
+        });
+        preview.append(samples);
+        const warning = new Gtk.Label({
+            label: 'Низкий контраст окончания. Попробуйте другой цвет текста или фона.',
+            xalign: 0, wrap: true, css_classes: ['warning', 'lay-hint-warning'],
+        });
+        preview.append(warning);
+        const error = new Gtk.Label({xalign: 0, wrap: true, visible: false, css_classes: ['error', 'lay-hint-error']});
+        preview.append(error);
+        const apply = new Gtk.Button({
+            label: 'Применить вид', halign: Gtk.Align.END,
+            css_classes: ['suggested-action', 'lay-hint-apply'],
+        });
+        preview.append(apply);
+        group.add(preview);
+
+        const refresh = () => {
+            const custom = draft.mode === 'custom';
+            customRows.forEach(row => row.visible = custom);
+            backgroundColor.visible = draft.background !== null;
+            group.description = applied.mode === null ? 'Сейчас используется оформление среды без скобок.' : '';
+            let lowContrast = false;
+            for (const {tone, paper, word} of sampleWords) {
+                const style = hintPreviewStyle(draft, tone, this.cfg.layout_backend);
+                word.set_markup(hintPreviewMarkup(style));
+                if (custom && contrastRatio(style.foreground, style.background ?? paper) < 4.5)
+                    lowContrast = true;
+            }
+            warning.visible = lowContrast;
+            apply.sensitive = draft.mode !== null && Object.keys(draft).some(key => draft[key] !== applied[key]);
+        };
+        const stage = (key, value) => {
+            draft[key] = value;
+            error.visible = false;
+            refresh();
+        };
+        radios.forEach((radio, index) => radio.connect('toggled', () => {
+            if (radio.active)
+                stage('mode', choices[index][0]);
+        }));
+        brackets.connect('notify::selected', () => stage('brackets', IME_HINT_BRACKETS[brackets.selected]));
+        colors.forEach(({tone, button}) => button.connect('notify::rgba', () => stage(tone, buttonColor(button))));
+        background.connect('notify::active', () => stage('background', background.active ? buttonColor(backgroundColor) : null));
+        backgroundColor.connect('notify::rgba', () => {
+            if (background.active)
+                stage('background', buttonColor(backgroundColor));
+        });
+        underline.connect('notify::active', () => stage('underline', underline.active));
+        apply.connect('clicked', () => {
+            if (!apply.sensitive)
+                return;
+            const style = {...draft};
+            const darkTheme = Adw.StyleManager.get_default()?.dark;
+            if (typeof darkTheme === 'boolean')
+                style.dark_theme = darkTheme;
+            try {
+                const saved = saveSettingsChanges({ime_hint_style: style});
+                this.cfg.ime_hint_style = saved.ime_hint_style;
+                this.cfg.ime_bracket_candidates = saved.ime_bracket_candidates;
+            } catch (e) {
+                error.label = `Не удалось сохранить вид подсказки. ${e.message}`;
+                error.visible = true;
+                return;
+            }
+            this.saved = {...this.cfg};
+            applied = {...draft};
+            error.visible = false;
+            refresh();
+            restartDaemon();
+        });
+        refresh();
+        this.page.add(group);
+        return () => {
+            if (draft.mode === null)
+                refresh();
+        };
     }
 
     _buildShortcutsGroup() {
@@ -530,7 +793,7 @@ export class LaySettingsView {
         this.page.add(group);
     }
 
-    _buildCompatibilityGroup() {
+    _buildCompatibilityGroup(refreshLegacyHint) {
         const group = new Adw.PreferencesGroup({
             title: 'Совместимость',
             description: 'Обычно эти параметры определяются автоматически.',
@@ -540,7 +803,8 @@ export class LaySettingsView {
             'Оставьте автовыбор, если раскладка меняется',
             'layout_backend',
             LAYOUT_BACKEND_OPTIONS,
-            {restart: true}
+            {restart: true},
+            refreshLegacyHint
         ));
         this.page.add(group);
     }

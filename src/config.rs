@@ -6,6 +6,7 @@
 
 mod active;
 mod defaults;
+mod hint_style;
 mod load;
 mod pipeline;
 mod runtime_flags;
@@ -14,6 +15,7 @@ mod weights;
 
 pub use crate::text_backend::TextBackendPreference;
 pub use defaults::{default_typing_assist_pipeline, default_typing_assist_rules};
+pub use hint_style::{HintPaint, ImeHintStyle};
 pub(crate) use pipeline::sort_typing_assist_pipeline;
 pub use pipeline::{
     normalize_typing_assist_pipeline, typing_assist_pipeline_for_auto_replace,

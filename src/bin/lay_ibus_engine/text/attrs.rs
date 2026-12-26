@@ -4,7 +4,7 @@ use zbus::zvariant::{Structure, Value};
 
 #[derive(Clone, Copy)]
 pub(crate) struct HintStyle {
-    pub(crate) foreground: u32,
+    pub(crate) foreground: Option<u32>,
     pub(crate) background: Option<u32>,
     pub(crate) auxiliary_underline: Option<u32>,
     pub(crate) preedit_underline: u32,
@@ -53,7 +53,9 @@ fn append_hint_attributes(
     end: u32,
     underline: Option<u32>,
 ) {
-    attrs.push(ibus_attribute(2, style.foreground, start, end));
+    if let Some(foreground) = style.foreground {
+        attrs.push(ibus_attribute(2, foreground, start, end));
+    }
     if let Some(background) = style.background {
         attrs.push(ibus_attribute(3, background, start, end));
     }

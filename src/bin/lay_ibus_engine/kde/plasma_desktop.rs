@@ -136,6 +136,49 @@ fn client_pid(conn: &x11rb::rust_connection::RustConnection, window: u32) -> Opt
     (id.spec.mask == ClientIdMask::LOCAL_CLIENT_PID && *pid != 0).then_some(*pid)
 }
 
+pub(super) fn gtk_hint_surface(expected_pid: u32) -> Option<(u32, u32)> {
+    // A paint query cannot take the KWin scripting lock used by input. Bind
+    // both the active top level and GTK's keyboard proxy to the original PID
+    // through XRes, never via a client-supplied _NET_WM_PID.
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let active_atom = conn
+        .intern_atom(true, b"_NET_ACTIVE_WINDOW")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let active = || {
+        let reply = conn
+            .get_property(false, root, active_atom, AtomEnum::WINDOW, 0, 1)
+            .ok()?
+            .reply()
+            .ok()?;
+        if reply.type_ != u32::from(AtomEnum::WINDOW) || reply.bytes_after != 0 {
+            return None;
+        }
+        let window = reply.value32()?.next()?;
+        (window > 1 && window != root).then_some(window)
+    };
+    let focus = || conn.get_input_focus().ok()?.reply().ok().map(|r| r.focus);
+    let top = active()?;
+    let key = focus()?;
+    if key <= 1 || key == root || client_pid(&conn, top)? != expected_pid {
+        return None;
+    }
+    if key != top {
+        let tree = conn.query_tree(key).ok()?.reply().ok()?;
+        let attrs = conn.get_window_attributes(key).ok()?.reply().ok()?;
+        let geo = conn.get_geometry(key).ok()?.reply().ok()?;
+        if !vte_proxy(tree.parent, top, attrs.class, (geo.width, geo.height))
+            || client_pid(&conn, key)? != expected_pid
+        {
+            return None;
+        }
+    }
+    (focus()? == key && active()? == top).then_some((top, key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

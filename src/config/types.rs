@@ -84,6 +84,8 @@ pub struct LayConfig {
     pub nanda_trace_text: bool,
     pub nanda_precognition: bool,
     pub ime_bracket_candidates: bool,
+    #[serde(default, deserialize_with = "super::hint_style::deserialize")]
+    pub ime_hint_style: Option<super::ImeHintStyle>,
     pub llmwave_shadow: bool,
     pub llmwave_apply: bool,
     pub nanda_l2_phase_shadow: bool,

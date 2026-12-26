@@ -1,12 +1,31 @@
-"""KDE Firefox suffix typography. Receives display data; never handles input."""
+"""KDE Firefox suffix typography and glyph masks shared by KDE hints."""
 
 
-def render_suffix(label, style, available: int, height: int) -> None:
+def logical_glyph_mask(raster, size, matte, *, threshold_coverage=False):
+    """Exclude the background and express the X11 shape in widget coordinates."""
     try:
         from PyQt6.QtCore import Qt
-        from PyQt6.QtGui import QColor, QFontMetrics
+        from PyQt6.QtGui import QBitmap
     except ImportError:
         from PyQt5.QtCore import Qt
+        from PyQt5.QtGui import QBitmap
+
+    if raster.size() != size:
+        raster = raster.scaled(size, getattr(Qt, "AspectRatioMode", Qt).IgnoreAspectRatio,
+                               getattr(Qt, "TransformationMode", Qt).SmoothTransformation)
+    raster.setDevicePixelRatio(1.0)
+    if threshold_coverage:
+        # The solid terminal stencil is black on white. Keep only the darker
+        # half of its coverage so faint edges cannot connect neighboring glyphs.
+        flags = getattr(Qt, "ImageConversionFlag", Qt).ThresholdDither
+        return QBitmap.fromImage(raster.toImage(), flags)
+    return raster.createMaskFromColor(matte, getattr(Qt, "MaskMode", Qt).MaskInColor)
+
+
+def render_suffix(label, style, available: int, height: int, *, legacy_colors: bool = True) -> None:
+    try:
+        from PyQt6.QtGui import QColor, QFontMetrics
+    except ImportError:
         from PyQt5.QtGui import QColor, QFontMetrics
 
     font = label.font()
@@ -25,13 +44,13 @@ def render_suffix(label, style, available: int, height: int) -> None:
             high = middle - 1
     font.setPixelSize(low)
     label.setFont(font)
+    label.resize(max(1, min(available, QFontMetrics(font).horizontalAdvance(label.text()))), height)
+    if not legacy_colors:
+        return
     label.setStyleSheet(
         "color: #888888; background: #ffffff; border: none; margin: 0; padding: 0;"
     )
-    label.resize(max(1, min(available, QFontMetrics(font).horizontalAdvance(label.text()))), height)
     # Reuse the previously source-proved XShape path: only suffix glyphs
     # remain visible even when the KDE compositor is disabled. No opacity.
     label.clearMask()
-    label.setMask(label.grab().createMaskFromColor(
-        QColor("#ffffff"), getattr(Qt, "MaskMode", Qt).MaskInColor
-    ))
+    label.setMask(logical_glyph_mask(label.grab(), label.size(), QColor("#ffffff")))

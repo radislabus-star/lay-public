@@ -1,0 +1,147 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "920a25e5182cc381aa8e5cbed66897d9f84befe5",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-25-ime-suffix-display-profiles.json",
+    "docs/development/active-field-integration-scope.json",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/display.rs",
+    "src/bin/lay_ibus_engine/display/tests.rs",
+    "src/bin/lay_ibus_engine/text/attrs.rs",
+    "src/bin/lay_ibus_engine/text.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/gnome/display.rs",
+    "src/bin/lay_ibus_engine/kde/display/common.rs",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "tests/test_settings_ui.py",
+    "tests/tray_ui_contract.rs",
+    "src/config.rs",
+    "src/config/types.rs",
+    "src/config/defaults.rs",
+    "src/config/hint_style.rs",
+    "src/config_tests.rs",
+    "scripts/lay-kde-tray.py",
+    "scripts/lay_kde_firefox_hint.py",
+    "tests/test_kde_ime_startup.py",
+    "extension/lay@radislabus-star.github.io/ime_hint_style.js",
+    "tech_debt/160-universal-ime-prefix-presentation.md",
+    "docs/development/ime-display-plan-179-183.md",
+    "docs/development/ime-hint-style-180.md",
+    "tests/manual/window_checklist.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/tests/test_ime_hint_style.mjs",
+    "src/bin/lay_ibus_engine/kde/display/mod.rs",
+    "src/bin/lay_ibus_engine/kde/chrome/completion_list.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/gtk_hint.rs",
+    "src/bin/lay_ibus_engine/kde/display/gtk.rs",
+    "src/bin/lay_ibus_engine/kde/plasma_desktop.rs"
+  ],
+  "reason": "TD-160. On GTK3 the preedit contains a foreground and underline even when brackets are requested. For the same field on KDE the overlay takes the Qt tray font. In the 21px example the only rectangle from GTK is 47px tall. See reportX in the work directory. Existing sinks impose independent colors on real observations.",
+  "decision": "Use one typed and optional presentation preference. Preserve the existing configured branch on older profiles. Show delimiters only with an offer. Apply the result in existing presentation functions, including desktop-specific consumers. Do not send typed text to a new consumer or use rendered text to grant edits. No new input message or text route. No keyboard layout or owner change. UI changes use existing save and reload controls. Default keyboard and ordinary text behavior are protected.",
+  "alternatives": [
+    "Another global CSS rule cannot describe a GNOME inline preedit and incorrectly colors existing prefixes.",
+    "Inserting the displayed string would change the document and literal brackets.",
+    "Calling accessibility services for each key would stall input and adds unneeded data access."
+  ],
+  "test_isolation": "Private sessions with synthetic text only. Old true, false and absent. Malformed profile. Check case, literal brackets and scalar offsets. Close the offer on blur and reject a late frame. Keep terminal, Firefox and KTextEditor geometry isolated. No install or live settings changes.",
+  "verification": "Active-word control then serialized payloads and private GTK GTK-to-Qt tests. Save, reopen, cancel and validate settings on both desktops. Native visible frames and text for both desktops, Tab, normal Space, focus loss and repeated manual gestures. Verify the release snapshot separately.",
+  "not_tested": "A source decision does not establish a working field. See dated raw evidence in the owning handoff before accepting any release. No working installation change.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/route179-183-20261225"
+  },
+  "presentation_contract": "Persistent config. Nested key ime_hint_style as JSON object. mode is \"brackets\", \"contrast\" or \"custom\". Optional fields with defaults brackets=\"‹›\" (allowed \"[]\", \"‹›\", \"()\", \"{}\", \"\"), light=\"#214fde\", dark=\"#8bfae1\", background=null (an optional full #RRGGBB), underline=false. Preserve personal choices when the mode changes. Validate typed fields on both sides, no free CSS/Pango, no raw markup. A broken or absent profile falls back to the existing boolean. True maps to plain square brackets. False or unset retains the existing no-brackets desktop default until an explicit selection. Show an honest initial label if the legacy default is different. Three user choices, preview exactly the suggested suffix, letters aligned. For bracket and custom modes the delimiters belong to the presentation only. For contrast, #000000 text on #ffffff. For custom, use one of the light/dark ink colors against its supplied background. Keep both samples legible, with a warning for poor contrast. Persist one etag-protected patch with ime_hint_style + old ime_bracket_candidates set true iff square brackets are displayed; no changes to other keys. No restart on open or preview. One restart on a saved, explicitly applied change via existing control. No field or shell probing during typing.",
+  "shell_hint_tests": {
+    "scope": "Add malformed appearance, paint-only update and stale revision controls to the existing shell protocol tests. Derive custom ink from optional stored dark_theme only for IBus clients exposing no palette. Current Qt and Shell prefer their own palette with a supplied background taking priority. All retained frames must match the new revision."
+  },
+  "gtk3_trial": {
+    "reason": "Confirmed TD-328 in a private Plasma X11 GTK3 entry. FIELD-FONT at DS15 and TAB01 returns a 30px character box, Sans 15pt. SetCursorLocation can refer to an entire entry. The tray font alone cannot reconstruct this. The read-only probe never invokes AddSelection. See P/actualNative179.log and td328-style-rel179a.",
+    "boundary": "Trial on the existing KDE offer. Reuse its foreground process observation and postcheck only for GTK3 stock ManagedCommit with a suffix and no literal in composition. A confirmed ordinary GTK input can paint just the suffix via the existing CLEAR presentation, keeping the complete typed prefix in the document. No new input read, owner, text operation, popup check, timer or display channel. Do not select on receipt or overlay coordinates alone. Preserve the existing sink when unavailable, a verified terminal, Firefox, Chrome, Writer, KTextEditor, private/atomic client or different desktop.",
+    "checks": "Old wrong font on 21px then light/dark fields and font sizes. Managed vs owned, valid owner vs foreign and Tab twice, focus, backspace, Escape and repeated gestures. Reject any suffix entry into a field. Other desktop and established overlays remain controls.",
+    "alternative": "Guessing size from the height or the tray palette fails on a padded entry. Polling text accessibility for every key increases latency and privacy cost."
+  },
+  "gtk_metrics": {
+    "reason": "TD-328. The first proposed change to move the GTK suffix into preedit was rejected before compilation. In preedit/tests.rs the KDE contract forbids program text from owning any unaccepted completion. modeA covers all three styles, two GTK sizes and both backgrounds. The visible omission now is field-specific font metrics and palette for the overlay in a padded entry. The private Plasma probe reports valid character extents and styling.",
+    "boundary": "Use existing admission, session frame and KDE focus provider. On KDE X11, limit the optional, asynchronous read to an eligible, non-sensitive stock GTK3 suffix in an editable text control. Obtain attributed glyph geometry, font and colour only, never text or edit permission. Require revalidated owner, caret, range and window. Fail closed to the existing rendering on inconsistent evidence. Use the same single cancellable frame task slot and revision. Within the current visible offer on one activation and row, retain only the observed style and repeat no read for further letters. No extra event loop, queue, timer, route, command, composition or text change. Keep XIM purpose, invalidation and popup checks. No change to native field observation for edits.",
+    "checks": "First a failed real Plasma frame and failing size test at two scales. Check stale results, fallback with no access, sensitive field, ordinary Shift, repeated Double Shift, two Tab completions, focus forward/back, field text and original suffix controls for GNOME, KTextEditor, Firefox, Chromium and terminals. Record font and coordinates from a real GTK run.",
+    "alternative": "A guessed percentage of widget height fails for padded and enlarged entries, especially with custom typefaces. Calling native methods synchronously on every keystroke or putting the hint into the document is excluded."
+  },
+  "terminal_grid": {
+    "task": "TD-334, TD-335",
+    "failure": "The terminal grid accepts ASCII and Russian letters but rejects both approved single-cell angle marks. A device-pixel mask may also crop the end of a suffix in logical coordinates.",
+    "scope": "Only the existing KDE suffix renderer and its tests. Retain the expected field geometry and keep content, state and dispatch unchanged.",
+    "checks": [
+      "1, 1.5, 2 DPR",
+      "Do not admit wide or combining characters",
+      "Retain the holes within glyphs and remove the mask when painting a background",
+      "Use an actual terminal before acceptance"
+    ]
+  },
+  "review_visible_origin": {
+    "reason": "Review of 180grid found that a delayed GTK3 projection may sample another foreground. Bind it to the original desktop observation, never reacquire input locks in a display worker. An attempted row is not a reason to poll. TD338 legacy masks and TD339 preview corrections are presentation-only.",
+    "protected": "Text ownership, active-window provider, launcher, observation during input, Chrome choice, document write, model, menu restart and GNOME paths for KDE stay unchanged.",
+    "proof": "Different windows at identical geometry, failed and cancelled query on same row, provider contention, legacy Firefox masks on scaled screens, preview when switching desktop."
+  },
+  "gtk_foreground_witness": {
+    "reason": "TD-336 and TD-337. Reuse the initial bounded authenticated KWin identity, token and the X server's own PID and input focus, checked before and after the optional GTK sample. No new use of the KWin scripting lock. Existing shell, terminal and manual guards remain unchanged.",
+    "limit": "Only on an eligible KDE GTK3 X11 offer, at most one attempt per activation and visible row, even on failure. Missing evidence keeps the ordinary frame. A paint-only observation cannot grant or revoke a text edit. No application text, new input channel or GNOME probe.",
+    "tests": "Verify identity loss, identical rectangles on distinct windows, held or failed samples on a moving caret, privacy opt-out, provider contention, two real GTK fonts, composition, subsequent Tab and focus change."
+  },
+  "terminal_grid_ink": {
+    "reason": "TD-340. Private Plasma XRDP, light Qt palette over Konsole with dark background. QT edges of square brackets and the custom unfilled suffix expose a white outline at edges and inside loops. Evidence archived in A/compareStylesV.png and P180/gridFieldK.log. The tray does not receive actual terminal background pixels.",
+    "scope": "Only KDE terminal rendering in paint_hint_suffix and the terminal call, one bounded PyQt regression test on contrasting palettes, scale 1, 1.5 and 2. No screen read, new IPC, file access or guess based on program names. Keep grid, color choices, opaque contrast mode, legacy, GTK3, Chrome, Firefox and KTextEditor unchanged.",
+    "verification": "Verify no palette halo on dark and light rows, counters, underline, all three choices, widths across scales and no mask after switching to fill. Compare real rendered images and exact text in the Konsole fixture."
+  },
+  "scale347": {
+    "issue": "TD-347",
+    "cause": "Private Plasma XRDP XCB at QT_SCALE_FACTOR=2, base f0061c98. Firefox [68,266,0,24] has a hint in another row near 136,532. Kate [404,390,2,32] has no visible suffix. Document, TAB01, TAB02 and DS15 all pass independently. Device coordinates are currently used as logical positions before selecting the monitor.",
+    "owner": "KDE tray InlineHintController.receive for KTextEditor and observed Firefox geometry on XCB only. Use existing terminal_coordinates physical point mapping or extract a pure equivalent for both. Do not mask logical pixels twice. No second owner, edits, observers, new proof or IO.",
+    "alternatives": [
+      "Divide after screenAt — points on the right half become invisible before conversion.",
+      "Normalize all input on the producer — changes IBus and clients with other coordinate systems."
+    ],
+    "controls": [
+      "KWin X11, actual Kate, KWrite, Firefox. Logical placement and height at 100%, 150%, 200%. Preserve monitor origin, ceil X, boundaries, hide if no actual location, move and clear.",
+      "No change to plain, terminal, GTK3, Wayland, GNOME, keyboard or thresholds."
+    ],
+    "risks": "Right edge or rounding could crop last glyph. Check non-zero and negative origin, edges, shadows, correct handling of full word and focus. Roll back the isolated script diff if coordinates no longer match. No effect on ranking, models, learning, client reads, ownership or text dispatch."
+  },
+  "scale347plain": {
+    "issue": "TD-347 after patch C. Stable actor template with only QT_SCALE_FACTOR=2, all three texts and gestures pass. No suffix_style field in physical Firefox [68,266,0,24] or Chrome [180,424,0,50]. Firefox still paints near [136,532], Chrome suffix invisible. KTextEditor frames are correct. Evidence scalem347r and scalem347x.",
+    "owner": "scripts/lay-kde-tray.py InlineHintController.receive for a plain X11 caret rectangle without optional face metadata. Projection from IBus, just like observed rectangles, contains no Qt screen scale. Normalize physical location and height before applying the ordinary font. Preserve plain style, Chrome opt-out, legacy masks, GTK and terminal branches and Wayland.",
+    "alternatives": [
+      "Restrict scaling to font metadata. Rejected by the real captured frames.",
+      "Guess the application from the shape of the data. Use the xcb paint protocol and the existing per-screen coordinate conversion instead."
+    ],
+    "controls": [
+      "Use the actual plain frame, above and below logical screen bounds, themed height, center, left/right, DPR=1, 1.5, 2. Adjoin the old unscaled case and retain all terminal, GTK and Wayland controls.",
+      "Read the before and after screenshot as well as payload, visible position, entered text and direction. Track Chrome prefix underline separately as TD-160."
+    ],
+    "protected": [
+      "scripts/lay-kde-tray.py",
+      "tests/test_kde_ime_startup.py"
+    ]
+  }
+}

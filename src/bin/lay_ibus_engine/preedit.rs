@@ -688,10 +688,10 @@ impl LayIbusEngine {
             .hint_view
             .is_some();
         use crate::kde::display::InlineOffer;
-        let (offer, popup) = if inline_view && !hint.is_empty() {
+        let (offer, popup, gtk_window) = if inline_view && !hint.is_empty() {
             Box::pin(self.kde_inline_offer()).await
         } else {
-            (InlineOffer::Ordinary, None)
+            (InlineOffer::Ordinary, None, None)
         };
         if inline_view {
             if offer == InlineOffer::DeferToList {
@@ -703,9 +703,13 @@ impl LayIbusEngine {
             Box::pin(self.prepare_inline_terminal_hint(emitter, &hint)).await?;
         }
         let visible = !hint.is_empty();
-        if let Some(result) =
-            Box::pin(self.publish_inline_hint(hint.clone(), offer == InlineOffer::FixedEditor))
-                .await
+        if let Some(result) = Box::pin(self.publish_inline_frame(
+            hint.clone(),
+            offer == InlineOffer::FixedEditor,
+            None,
+            gtk_window,
+        ))
+        .await
         {
             self.finish_inline_hint_publication(result)?;
             if visible {
@@ -719,8 +723,7 @@ impl LayIbusEngine {
         }
         // Keep the additional D-Bus future out of every enclosing key/lifecycle
         // future. Those paths also run on the ordinary bounded Rust test stack.
-        let hint_payload =
-            crate::display::make_hint_ibus_text(self.config.active_layout_backend(), hint);
+        let hint_payload = crate::display::make_hint_ibus_text(&self.config, hint);
         if let Err(error) = Box::pin(emitter.update_auxiliary_text(hint_payload, visible)).await {
             // The last successful display may still be on screen. Keep its
             // visibility for a later clear, but never accept an unseen result.
@@ -770,11 +773,8 @@ impl LayIbusEngine {
         // UpdatePreeditText owns the visible frame. Install the new payload
         // before ShowPreeditText so a client cannot expose an empty or stale
         // frame while a previous completion is being replaced.
-        let payload = crate::display::make_preedit_ibus_text(
-            self.config.active_layout_backend(),
-            text.clone(),
-            suggestion_start,
-        );
+        let payload =
+            crate::display::make_preedit_ibus_text(&self.config, text.clone(), suggestion_start);
         emitter
             .update_preedit_text(payload, cursor_pos, true, preedit_mode)
             .await
@@ -936,10 +936,10 @@ impl LayIbusEngine {
     }
 
     pub(super) fn visible_precognition_suffix(&self, suffix: String) -> String {
-        if suffix.is_empty() || !self.config.ime_bracket_candidates {
-            return suffix;
+        match self.config.hint_appearance() {
+            Some(profile) => profile.render(suffix),
+            None => suffix,
         }
-        format!("[{suffix}]")
     }
 
     /// L2 readout is case-folded; project its suffix back onto the exact

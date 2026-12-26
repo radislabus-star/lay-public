@@ -1,5 +1,6 @@
 //! An open Chrome search list can veto a Lay offer, never authorize an edit.
 use super::{bounded, bus, LayIbusEngine, NativeFieldIdentity};
+use crate::hint_view::GtkHintWindow;
 use crate::kde::display::{stock_fixed_editor, InlineOffer};
 use crate::window_interaction::desktop::kde;
 use std::time::{Duration, Instant};
@@ -35,58 +36,78 @@ pub(super) fn open_list_states(bits: &[u32]) -> bool {
 }
 
 impl LayIbusEngine {
-    pub(crate) async fn kde_inline_offer(&self) -> (InlineOffer, Option<CollapsedList>) {
+    pub(crate) async fn kde_inline_offer(
+        &self,
+    ) -> (InlineOffer, Option<CollapsedList>, Option<GtkHintWindow>) {
         if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Kde
             || self.atomic.active
             || self.content_is_sensitive()
             || self.client_context.content_purpose == crate::engine::IBUS_INPUT_PURPOSE_TERMINAL
             || self.has_proven_terminal_input()
         {
-            return (InlineOffer::Ordinary, None);
+            return (InlineOffer::Ordinary, None, None);
         }
         let Some(token) = self.live_context_token() else {
-            return (InlineOffer::Ordinary, None);
+            return (InlineOffer::Ordinary, None, None);
         };
         let binding = self.client_context.native_document_binding.as_ref();
         if binding.is_some_and(|field| !field.is_current(self)) {
-            return (InlineOffer::Ordinary, None);
+            return (InlineOffer::Ordinary, None, None);
         }
         // Bound the entire read, including the second window check. No
         // polling, remembered popup or retry on a subsequent key.
         let deadline = Instant::now() + Duration::from_millis(32);
-        bounded(deadline, async {
+        let mut offer = bounded(deadline, async {
             let window = kde::observe_focused_window_until(deadline)?;
             let exe = std::fs::read_link(format!("/proc/{}/exe", window.pid))
                 .map_err(|_| "kde_hint_peer")?;
             let offer = if stock_fixed_editor(&exe)
                 && editor_matches_window(binding.map(|b| b.identity()), &window)
             {
-                (InlineOffer::FixedEditor, None)
+                (InlineOffer::FixedEditor, None, None)
             } else if !self.config.kde_allow_competing_hints
                 && crate::kde::chrome::is_chrome_process(&exe)
             {
                 match bus::chrome_search_list(window.clone(), binding.map(|b| b.identity())).await?
                 {
-                    Some((true, _, _)) => (InlineOffer::DeferToList, None),
+                    Some((true, _, _)) => (InlineOffer::DeferToList, None, None),
                     Some((false, connection, field)) => (
                         InlineOffer::Ordinary,
                         Some(CollapsedList::new(self, token.clone(), connection, field)),
+                        None,
                     ),
-                    None => return Ok((InlineOffer::Ordinary, None)),
+                    None => return Ok((InlineOffer::Ordinary, None, None)),
                 }
             } else {
-                return Ok((InlineOffer::Ordinary, None));
+                let origin = (self.stock_gtk3_input_method()
+                    && self.stock_pair_client()
+                    && !self.is_writer_gtk_client()
+                    && !super::firefox_hint_geometry::is_firefox_process(&exe)
+                    && !crate::kde::chrome::is_chrome_process(&exe)
+                    && !stock_fixed_editor(&exe)
+                    && self.live_context_token().as_ref() == Some(&token))
+                .then_some(GtkHintWindow {
+                    identity: window.identity,
+                    pid: window.pid,
+                    activation: token,
+                    surface: None,
+                });
+                return Ok((InlineOffer::Ordinary, None, origin));
             };
             let current = kde::observe_focused_window_until(deadline)?;
             if !kde::native_window_continues(&window, &current)
                 || self.live_context_token() != Some(token)
             {
-                return Ok((InlineOffer::Ordinary, None));
+                return Ok((InlineOffer::Ordinary, None, None));
             }
             Ok(offer)
         })
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+        if let Some(window) = offer.2.as_mut() {
+            self.prepare_gtk_hint_window(window, deadline).await;
+        }
+        offer
     }
 }
 

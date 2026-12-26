@@ -7,6 +7,7 @@ use super::context_admission::{ActivationOutcome, AdmissionToken, PendingHintAct
 use super::engine::LayIbusEngine;
 use super::output::EngineOutput;
 use super::protocol::{BUS_NAME, BUS_PATH};
+use crate::kde::display::GtkHintStyle;
 
 /// Optional rendering data, never a document or input authority.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -18,6 +19,11 @@ pub(crate) struct SuffixTextStyle {
 #[serde(untagged)]
 enum SuffixPresentation {
     Observed(SuffixTextStyle),
+    GtkEntry {
+        gtk: GtkHintStyle,
+        #[serde(skip)]
+        activation: Box<AdmissionToken>,
+    },
     FixedEditor {
         ktexteditor: bool,
         #[serde(skip)]
@@ -45,6 +51,28 @@ pub(crate) struct HintViewFrame {
     outlined: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     suffix_style: Option<SuffixPresentation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    paint: Option<lay::config::HintPaint>,
+}
+
+// Private witness from the original, bounded KWin offer. This never travels
+// over D-Bus or enters the input authority.
+#[derive(Clone, Debug)]
+pub(crate) struct GtkHintWindow {
+    pub(crate) identity: String,
+    pub(crate) pid: u32,
+    pub(crate) activation: AdmissionToken,
+    pub(crate) surface: Option<(u32, u32)>,
+}
+
+impl GtkHintWindow {
+    fn same_source(&self, previous: &Self) -> bool {
+        self.pid == previous.pid
+            && self.identity == previous.identity
+            && self
+                .activation
+                .shares_input_activation(&previous.activation)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -53,10 +81,25 @@ pub(crate) struct HintViewBus {
     frame: HintViewFrame,
     revision: u64,
     publication_failed: bool,
+    // The paint-only reply can race a focus callback that has captured
+    // the previous wire revision. It never replaces the underlying offer.
+    gtk_refinement_of: Option<u64>,
+    gtk_attempt: Option<Box<GtkHintWindow>>,
     // At most one observation. Dropping the current frame cancels its task.
-    xim: Option<std::sync::Arc<zbus::Task<()>>>,
+    observation: Option<PresentationTask>,
     // Keep at most one popup listener, tied to the published suffix.
     popup: Option<PopupObserver>,
+}
+
+#[derive(Debug, Clone)]
+struct PresentationTask {
+    _task: std::sync::Arc<zbus::Task<()>>,
+    xim: bool,
+}
+
+enum DisplaySample {
+    Xim(Option<[i32; 4]>),
+    Gtk(AdmissionToken, GtkHintStyle),
 }
 
 #[derive(Debug, Clone)]
@@ -82,9 +125,51 @@ impl HintViewBus {
             },
             revision: 0,
             publication_failed: false,
-            xim: None,
+            gtk_refinement_of: None,
+            gtk_attempt: None,
+            observation: None,
             popup: None,
         }
+    }
+
+    fn apply_sample(
+        &mut self,
+        active: Option<&str>,
+        expected: u64,
+        sample: DisplaySample,
+    ) -> Option<()> {
+        if self.revision != expected
+            || self.frame.text.is_empty()
+            || (!matches!(sample, DisplaySample::Xim(None)) && active != Some(&self.frame.owner))
+        {
+            return None;
+        }
+        match sample {
+            DisplaySample::Xim(rect) => {
+                self.gtk_refinement_of = None;
+                self.frame.rect = rect;
+                self.frame.monospace = rect.is_some();
+            }
+            DisplaySample::Gtk(activation, gtk) => {
+                if self.frame.monospace
+                    || self.frame.outlined
+                    || self.frame.rect.is_none()
+                    || self.frame.suffix_style.is_some()
+                    || self.popup.is_some()
+                    || activation.owner_path() != self.frame.owner
+                {
+                    return None;
+                }
+                self.gtk_refinement_of = Some(expected);
+                self.frame.suffix_style = Some(SuffixPresentation::GtkEntry {
+                    gtk,
+                    activation: Box::new(activation),
+                });
+            }
+        }
+        self.revision = self.revision.saturating_add(1);
+        self.frame.revision = self.revision.to_string();
+        Some(())
     }
 
     pub(crate) fn snapshot(&self) -> String {
@@ -118,7 +203,23 @@ impl HintViewBus {
         self.popup.take().map(|watcher| watcher.task)
     }
 
+    // A row consumes its one attempt on publication, even on failure or
+    // cancellation. Horizontal caret movement cannot retry an observation.
+    pub(crate) fn gtk_attempt_on_row(
+        &self,
+        rect: [i32; 4],
+        token: &AdmissionToken,
+    ) -> Option<&GtkHintWindow> {
+        let old = self.gtk_attempt.as_deref()?;
+        (self.frame.owner == token.owner_path()
+            && !self.frame.text.is_empty()
+            && self.frame.rect?[1..] == rect[1..]
+            && old.activation.shares_input_activation(token))
+        .then_some(old)
+    }
+
     fn advance_publication(&mut self, geometry_of: Option<u64>) {
+        self.gtk_refinement_of = None;
         let previous = self.revision;
         self.revision = previous.saturating_add(1);
         self.frame.revision = self.revision.to_string();
@@ -136,8 +237,27 @@ impl HintViewFrame {
     fn editor_activation(&self) -> Option<&AdmissionToken> {
         match self.suffix_style.as_ref()? {
             SuffixPresentation::FixedEditor { activation, .. } => Some(activation),
-            SuffixPresentation::Observed(_) => None,
+            SuffixPresentation::Observed(_) | SuffixPresentation::GtkEntry { .. } => None,
         }
+    }
+
+    // Typography belongs only to a still-visible offer on this row. It
+    // conveys no observation of the contents or permission to write.
+    fn gtk_style_on_row(
+        &self,
+        owner: &str,
+        rect: [i32; 4],
+        current: &AdmissionToken,
+    ) -> Option<SuffixPresentation> {
+        let style = self.suffix_style.as_ref()?;
+        let SuffixPresentation::GtkEntry { activation, .. } = style else {
+            return None;
+        };
+        (self.owner == owner
+            && !self.text.is_empty()
+            && self.rect?[1..] == rect[1..]
+            && activation.shares_input_activation(current))
+        .then(|| style.clone())
     }
 
     // A withdrawn XIM spot can have the same empty rect as a pending read.
@@ -164,7 +284,7 @@ impl HintViewFrame {
         monospace: bool,
         outlined: bool,
     ) -> bool {
-        self.replace_with_style(active, owner, text, rect, monospace, outlined, None)
+        self.replace_with_style(active, owner, text, rect, monospace, outlined, None, None)
     }
 
     #[expect(
@@ -180,6 +300,7 @@ impl HintViewFrame {
         monospace: bool,
         outlined: bool,
         suffix_style: Option<SuffixPresentation>,
+        paint: Option<lay::config::HintPaint>,
     ) -> bool {
         // A late old-engine clear cannot remove the new engine's projection.
         if (text.is_empty() && self.owner != owner) || (!text.is_empty() && active != Some(owner)) {
@@ -192,10 +313,12 @@ impl HintViewFrame {
         };
         let rect = if text.is_empty() { None } else { rect };
         let outlined = outlined && rect.is_some();
+        let paint = paint.filter(|_| !text.is_empty());
         // A geometry update may lag the suffix or temporarily lose its
         // rectangle. Never carry the editor style into a different client.
         let suffix_style = suffix_style.filter(|style| match style {
             SuffixPresentation::Observed(_) => rect.is_some(),
+            SuffixPresentation::GtkEntry { .. } => rect.is_some() && !monospace && !outlined,
             SuffixPresentation::FixedEditor { .. } => !text.is_empty() && !monospace && !outlined,
         });
         if self.owner == owner
@@ -204,6 +327,7 @@ impl HintViewFrame {
             && self.monospace == monospace
             && self.outlined == outlined
             && self.suffix_style == suffix_style
+            && self.paint == paint
         {
             return false;
         }
@@ -213,32 +337,24 @@ impl HintViewFrame {
         self.monospace = monospace;
         self.outlined = outlined;
         self.suffix_style = suffix_style;
+        self.paint = paint;
         true
     }
 }
 
 // A delayed read or focus notification may update only its own revision.
 // The existing frame still owns all text, stream and field identity.
-async fn set_xim_rect(
+async fn refine_projection(
     state: &std::sync::Weak<std::sync::Mutex<crate::protocol::SharedState>>,
     expected: u64,
-    rect: Option<[i32; 4]>,
+    sample: DisplaySample,
 ) -> Option<u64> {
     let (connection, payload, revision) = {
         let shared = state.upgrade()?;
         let mut shared = shared.lock().ok()?;
         let active = shared.active_path.clone();
         let view = shared.hint_view.as_mut()?;
-        if view.revision != expected
-            || view.frame.text.is_empty()
-            || (rect.is_some() && active.as_deref() != Some(&view.frame.owner))
-        {
-            return None;
-        }
-        view.frame.rect = rect;
-        view.frame.monospace = rect.is_some();
-        view.revision = view.revision.saturating_add(1);
-        view.frame.revision = view.revision.to_string();
+        view.apply_sample(active.as_deref(), expected, sample)?;
         (view.connection.clone(), view.snapshot(), view.revision)
     };
     let failed = connection
@@ -380,14 +496,16 @@ impl LayIbusEngine {
         text: String,
         fixed_editor: bool,
     ) -> Option<fdo::Result<()>> {
-        self.publish_inline_frame(text, fixed_editor, None).await
+        self.publish_inline_frame(text, fixed_editor, None, None)
+            .await
     }
 
-    async fn publish_inline_frame(
+    pub(crate) async fn publish_inline_frame(
         &self,
         mut text: String,
         fixed_editor: bool,
         geometry_of: Option<u64>,
+        gtk_window: Option<GtkHintWindow>,
     ) -> Option<fdo::Result<()>> {
         // Test/isolated transports have no session renderer and must not
         // perform any native display read.
@@ -433,18 +551,56 @@ impl LayIbusEngine {
         } else {
             None
         };
-        let (connection, payload, revision) = {
+        let gtk = rect
+            .filter(|_| !text.is_empty() && !monospace && !fixed_editor && suffix_style.is_none())
+            .and_then(|rect| self.kde_gtk_hint_origin(rect).map(|origin| (rect, origin)));
+        let (connection, payload, revision, request) = {
             let mut state = self.shared.lock().expect("lay ime state poisoned");
             let active = state.active_path.clone();
             let view = state.hint_view.as_mut()?;
-            if geometry_of
-                .is_some_and(|expected| view.revision != expected || view.frame.owner != self.path)
-            {
+            if geometry_of.is_some_and(|expected| {
+                view.frame.owner != self.path
+                    || (view.revision != expected && view.gtk_refinement_of != Some(expected))
+            }) {
                 return Some(Ok(()));
             }
             let same_offer = geometry_of.filter(|_| {
                 !text.is_empty() && view.frame.text == text && !view.publication_failed
             });
+            let previous = gtk
+                .as_ref()
+                .and_then(|(rect, token)| view.gtk_attempt_on_row(*rect, token));
+            // A geometry callback can retain an existing paint result but
+            // cannot start an observation or introduce another GTK window.
+            let origin = gtk_window.filter(|window| {
+                gtk.as_ref()
+                    .is_some_and(|(_, token)| token == &window.activation)
+            });
+            let continues = previous.is_some_and(|old| {
+                same_offer.is_some()
+                    || origin
+                        .as_ref()
+                        .is_some_and(|window| window.same_source(old))
+            });
+            let suffix_style = suffix_style.or_else(|| {
+                let (rect, token) = gtk.as_ref()?;
+                if !continues {
+                    return None;
+                }
+                view.frame.gtk_style_on_row(&self.path, *rect, token)
+            });
+            let was_attempted = previous.is_some();
+            let request = if was_attempted {
+                None
+            } else {
+                origin.zip(rect)
+            };
+            // Same text and rectangle do not prove the same active client.
+            // Retire a delayed task even when the new payload looks identical.
+            let new_gtk_owner = active.as_deref() == Some(&self.path)
+                && !text.is_empty()
+                && (request.is_some()
+                    || (!continues && view.gtk_attempt.is_some() && view.observation.is_some()));
             let changed = view.frame.replace_with_style(
                 active.as_deref(),
                 &self.path,
@@ -453,19 +609,31 @@ impl LayIbusEngine {
                 monospace,
                 false,
                 suffix_style,
+                self.config.hint_appearance().map(|hint| hint.paint),
             );
             let refresh_point = view.frame.refresh_xim(
                 active.as_deref(),
                 &self.path,
                 projection.is_some(),
-                view.xim.is_some(),
+                view.observation.as_ref().is_some_and(|job| job.xim),
             );
-            if !changed && !view.publication_failed && !refresh_point {
+            if !changed && !view.publication_failed && !refresh_point && !new_gtk_owner {
                 return Some(Ok(()));
             }
-            view.xim = None;
+            view.observation = None;
+            if !was_attempted {
+                view.gtk_attempt = request
+                    .as_ref()
+                    .filter(|_| !view.frame.text.is_empty() && view.frame.owner == self.path)
+                    .map(|(window, _)| Box::new(window.clone()));
+            }
             view.advance_publication(same_offer);
-            (view.connection.clone(), view.snapshot(), view.revision)
+            (
+                view.connection.clone(),
+                view.snapshot(),
+                view.revision,
+                request.filter(|_| view.gtk_attempt.is_some()),
+            )
         };
         let result = connection
             .emit_signal(
@@ -481,6 +649,9 @@ impl LayIbusEngine {
                 Some(reason) => Err(fdo::Error::Failed(reason.into())),
                 None => Ok(()),
             });
+        let gtk = request
+            .filter(|_| result.is_ok())
+            .and_then(|(window, rect)| self.gtk_hint_sample(rect, window));
         if let Some(view) = self
             .shared
             .lock()
@@ -497,17 +668,43 @@ impl LayIbusEngine {
                             let Some(frame) = projection.await else {
                                 return;
                             };
-                            let Some(shown) =
-                                set_xim_rect(&state, revision, Some(frame.rect)).await
+                            let Some(shown) = refine_projection(
+                                &state,
+                                revision,
+                                DisplaySample::Xim(Some(frame.rect)),
+                            )
+                            .await
                             else {
                                 return;
                             };
                             frame.invalidated().await;
-                            set_xim_rect(&state, shown, None).await;
+                            refine_projection(&state, shown, DisplaySample::Xim(None)).await;
                         },
                         "lay-xim-suffix",
                     );
-                    view.xim = Some(std::sync::Arc::new(task));
+                    view.observation = Some(PresentationTask {
+                        _task: std::sync::Arc::new(task),
+                        xim: true,
+                    });
+                } else if let Some(gtk) = gtk {
+                    let state = std::sync::Arc::downgrade(&self.shared);
+                    let task = connection.executor().spawn(
+                        async move {
+                            if let Some((origin, style)) = gtk.await {
+                                refine_projection(
+                                    &state,
+                                    revision,
+                                    DisplaySample::Gtk(origin, style),
+                                )
+                                .await;
+                            }
+                        },
+                        "lay-gtk-suffix",
+                    );
+                    view.observation = Some(PresentationTask {
+                        _task: std::sync::Arc::new(task),
+                        xim: false,
+                    });
                 }
             }
         }
@@ -530,7 +727,8 @@ impl LayIbusEngine {
             // The empty publication cancels the existing popup and XIM
             // observers without reading, committing or restoring any text.
             if let Some(result) =
-                Box::pin(self.publish_inline_frame(String::new(), false, Some(revision))).await
+                Box::pin(self.publish_inline_frame(String::new(), false, Some(revision), None))
+                    .await
             {
                 result?;
             }
@@ -555,7 +753,7 @@ impl LayIbusEngine {
         };
         if let Some((text, fixed_editor, revision)) = current {
             if let Some(result) =
-                Box::pin(self.publish_inline_frame(text, fixed_editor, Some(revision))).await
+                Box::pin(self.publish_inline_frame(text, fixed_editor, Some(revision), None)).await
             {
                 self.finish_inline_hint_publication(result)?;
             }
@@ -621,6 +819,216 @@ mod tests {
     }
 
     #[test]
+    fn gtk_style_reply_during_focus_change_cannot_keep_departed_offer() {
+        use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+        use std::sync::{Arc, Mutex};
+        let path = "/test/gtk_departure";
+        let (adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_gtk_departure",
+            WordCompleteness::KnownStart,
+            11,
+        );
+        let mut engine = LayIbusEngine::new(
+            path.to_owned(),
+            Arc::new(Mutex::new(Default::default())),
+            false,
+            true,
+            lay::config::LayConfig::default(),
+        );
+        assert!(engine.bind_focus_path());
+        assert!(engine.bind_focus_receipt("/a".into(), "gtk3-im:test".into()));
+        let mut view = HintViewBus::new(connection);
+        let rect = [55, 50, 0, 47];
+        assert!(view
+            .frame
+            .replace(Some(path), path, "[вет]".into(), Some(rect), false, false));
+        view.advance_publication(None);
+        engine.shared.lock().unwrap().hint_view = Some(view);
+        let departing = engine.departing_inline_offer().unwrap();
+        let style = GtkHintStyle::for_entry(
+            rect,
+            [55, 59, 0, 30],
+            std::collections::HashMap::from([
+                ("family-name".into(), "Sans".into()),
+                ("size".into(), "15".into()),
+                ("weight".into(), "400".into()),
+            ]),
+        )
+        .unwrap();
+        {
+            let mut state = engine.shared.lock().unwrap();
+            let view = state.hint_view.as_mut().unwrap();
+            view.apply_sample(
+                Some(path),
+                departing,
+                DisplaySample::Gtk(adapter.current_token().unwrap(), style),
+            )
+            .unwrap();
+            assert!(view.revision > departing);
+        }
+        // Exactly the same offer still exists. Only the renderer has changed.
+        zbus::block_on(engine.withdraw_departed_inline_offer(Some(departing))).unwrap();
+        assert_eq!(engine.departing_inline_offer(), None);
+        // Reusing the same spelling at the same path creates a new offer.
+        zbus::block_on(engine.publish_inline_hint("[вет]".to_owned(), false))
+            .unwrap()
+            .unwrap();
+        let fresh = engine.departing_inline_offer().unwrap();
+        zbus::block_on(engine.withdraw_departed_inline_offer(Some(departing))).unwrap();
+        assert_eq!(engine.departing_inline_offer(), Some(fresh));
+    }
+
+    #[test]
+    fn one_gtk_attempt_per_visible_row_even_without_a_reply() {
+        use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+        let path = "/test/gtk_window";
+        let (adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_gtk_window",
+            WordCompleteness::KnownStart,
+            11,
+        );
+        let token = adapter.current_token().unwrap();
+        let other = GtkHintWindow {
+            identity: "second".into(),
+            pid: 24,
+            activation: token.clone(),
+            surface: None,
+        };
+        let mut view = HintViewBus::new(connection.clone());
+        let rect = [55, 50, 0, 47];
+        assert!(view
+            .frame
+            .replace(Some(path), path, "[вет]".into(), Some(rect), false, false));
+        view.advance_publication(None);
+        assert!(view.gtk_attempt_on_row(rect, &token).is_none());
+        let original = GtkHintWindow {
+            identity: "first".into(),
+            pid: 23,
+            ..other.clone()
+        };
+        view.gtk_attempt = Some(Box::new(original.clone()));
+        let mut reused = original.clone();
+        reused.pid = other.pid;
+        assert!(!original.same_source(&reused));
+        reused = original.clone();
+        reused.identity.clone_from(&other.identity);
+        assert!(!original.same_source(&reused));
+        assert!(original.same_source(&original));
+        let snapshot = view.snapshot();
+        assert!(!snapshot.contains("first"));
+        view.observation = Some(PresentationTask {
+            _task: std::sync::Arc::new(
+                connection
+                    .executor()
+                    .spawn(std::future::pending::<()>(), "held-gtk-sample"),
+            ),
+            xim: false,
+        });
+        for (x, text) in [(66, "[ет]"), (79, "[т]")] {
+            let at = [x, 50, 0, 47];
+            assert!(view.gtk_attempt_on_row(at, &token).is_some());
+            assert!(view
+                .frame
+                .replace(Some(path), path, text.into(), Some(at), false, false));
+            view.observation = None;
+            view.advance_publication(None);
+            assert!(view.gtk_attempt_on_row(at, &token).is_some());
+            assert!(view.gtk_attempt_on_row([x, 97, 0, 47], &token).is_none());
+            assert!(view.frame.suffix_style.is_none());
+        }
+        let (next, _next_grant, _connection) = ContextAdmissionAdapter::test_established(
+            "/test/another",
+            "/org/freedesktop/IBus/InputContext_next",
+            WordCompleteness::KnownStart,
+            12,
+        );
+        assert!(view
+            .gtk_attempt_on_row(rect, &next.current_token().unwrap())
+            .is_none());
+        assert!(view
+            .frame
+            .replace(None, path, String::new(), None, false, false));
+        assert!(view.gtk_attempt_on_row(rect, &token).is_none());
+    }
+
+    #[test]
+    fn gtk_metrics_belong_only_to_the_live_offer_and_row() {
+        use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+        let path = "/test/gtk_entry";
+        let (adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_gtk",
+            WordCompleteness::KnownStart,
+            7,
+        );
+        let token = adapter.current_token().unwrap();
+        let other = "/test/another";
+        let rect = [55, 50, 0, 47];
+        let sample = || {
+            let style = GtkHintStyle::for_entry(
+                rect,
+                [54, 59, 0, 30],
+                std::collections::HashMap::from([
+                    ("family-name".into(), "Sans".into()),
+                    ("size".into(), "15".into()),
+                    ("weight".into(), "400".into()),
+                ]),
+            )
+            .unwrap();
+            DisplaySample::Gtk(token.clone(), style)
+        };
+        let mut view = HintViewBus::new(connection);
+        assert!(view
+            .frame
+            .replace(Some(path), path, "[вет]".into(), Some(rect), false, false));
+        view.advance_publication(None);
+        let start = view.revision;
+        let before = view.snapshot();
+        assert_eq!(view.apply_sample(Some(other), start, sample()), None);
+        assert_eq!(view.snapshot(), before);
+        view.apply_sample(Some(path), start, sample()).unwrap();
+        let msg = serde_json::from_str::<serde_json::Value>(&view.snapshot()).unwrap();
+        assert_eq!(msg["rect"], serde_json::json!(rect));
+        assert_eq!(msg["text"], "[вет]");
+        assert_eq!(msg["suffix_style"]["gtk"]["height"], 30);
+        assert!(msg["suffix_style"].get("activation").is_none());
+        assert_eq!(view.apply_sample(Some(path), start, sample()), None);
+        assert!(view
+            .frame
+            .gtk_style_on_row(path, [67, 50, 0, 47], &token)
+            .is_some());
+        assert!(view
+            .frame
+            .gtk_style_on_row(path, [67, 78, 0, 47], &token)
+            .is_none());
+        assert!(view.frame.gtk_style_on_row(other, rect, &token).is_none());
+        let shown = view.revision;
+        assert!(view
+            .frame
+            .replace(None, path, String::new(), None, false, false));
+        view.advance_publication(None);
+        assert_eq!(view.apply_sample(Some(path), shown, sample()), None);
+        assert!(view.frame.text.is_empty() && view.frame.suffix_style.is_none());
+        assert!(view.frame.replace(
+            Some(other),
+            other,
+            "другое".into(),
+            Some(rect),
+            false,
+            false
+        ));
+        view.advance_publication(None);
+        assert_eq!(
+            view.apply_sample(Some(other), view.revision, sample()),
+            None
+        );
+        assert!(view.frame.suffix_style.is_none());
+        assert_eq!(view.frame.text, "другое");
+    }
+
+    #[test]
     fn suffix_style_tracks_current_owner_and_same_text_font_changes() {
         let mut frame = HintViewFrame::default();
         let rect = Some([100, 100, 0, 22]);
@@ -634,7 +1042,8 @@ mod tests {
             rect,
             false,
             false,
-            style.clone()
+            style.clone(),
+            None
         ));
         assert_eq!(
             frame.suffix_style, style,
@@ -652,6 +1061,7 @@ mod tests {
             None,
             false,
             false,
+            None,
             None
         ));
         assert_eq!(frame.suffix_style, style);
@@ -665,7 +1075,8 @@ mod tests {
             rect,
             false,
             false,
-            changed.clone()
+            changed.clone(),
+            None
         ));
         assert_eq!(frame.suffix_style, changed);
         assert!(!frame.replace_with_style(
@@ -675,7 +1086,8 @@ mod tests {
             rect,
             false,
             false,
-            changed
+            changed,
+            None
         ));
         use crate::context_admission::*;
         let epoch = ConnectionGeneration(11);
@@ -705,7 +1117,8 @@ mod tests {
                 geometry,
                 false,
                 false,
-                fixed.clone()
+                fixed.clone(),
+                None
             ));
             assert_eq!(frame.editor_activation(), Some(&activation));
         }
@@ -720,18 +1133,95 @@ mod tests {
             rect,
             true,
             false,
-            fixed.clone()
+            fixed.clone(),
+            None
         ));
         assert!(frame.editor_activation().is_none());
-        assert!(frame.replace_with_style(Some("a"), "a", "вет".into(), rect, false, false, fixed));
-        assert!(frame.replace_with_style(Some("b"), "b", "вет".into(), rect, true, false, None));
+        assert!(frame.replace_with_style(
+            Some("a"),
+            "a",
+            "вет".into(),
+            rect,
+            false,
+            false,
+            fixed,
+            None
+        ));
+        assert!(frame.replace_with_style(
+            Some("b"),
+            "b",
+            "вет".into(),
+            rect,
+            true,
+            false,
+            None,
+            None
+        ));
         assert!(frame.suffix_style.is_none());
         assert!(serde_json::to_value(&frame)
             .unwrap()
             .get("suffix_style")
             .is_none());
-        assert!(frame.replace_with_style(Some("b"), "b", String::new(), None, true, false, style));
+        assert!(frame.replace_with_style(
+            Some("b"),
+            "b",
+            String::new(),
+            None,
+            true,
+            false,
+            style,
+            None
+        ));
         assert!(frame.suffix_style.is_none());
+    }
+
+    #[test]
+    fn presentation_refreshes_the_same_offer_and_clears_with_its_owner() {
+        let mut frame = HintViewFrame::default();
+        let rect = Some([100, 108, 0, 22]);
+        let config:lay::config::LayConfig=serde_json::from_str(r##"{"ime_hint_style":{"mode":"custom","light":"#123456","dark":"#abcDEF","underline":true}}"##).unwrap();
+        let paint = config.hint_appearance().unwrap().paint;
+        assert!(frame.replace(Some("a"), "a", "вет".into(), rect, false, false));
+        assert!(serde_json::to_value(&frame).unwrap().get("paint").is_none());
+        assert!(frame.replace_with_style(
+            Some("a"),
+            "a",
+            "вет".into(),
+            rect,
+            false,
+            false,
+            None,
+            Some(paint)
+        ));
+        assert_eq!(
+            serde_json::to_value(&frame).unwrap()["paint"],
+            serde_json::json!({"light":0x123456,"dark":0xabcdef,"background":null,"underline":true})
+        );
+        assert!(!frame.replace_with_style(
+            Some("a"),
+            "a",
+            "вет".into(),
+            rect,
+            false,
+            false,
+            None,
+            Some(paint)
+        ));
+        assert!(!frame.replace(Some("a"), "b", String::new(), None, false, false));
+        assert_eq!(frame.paint, Some(paint));
+        assert!(frame.replace_with_style(
+            Some("b"),
+            "a",
+            String::new(),
+            None,
+            false,
+            false,
+            None,
+            Some(paint)
+        ));
+        assert!(serde_json::to_value(&frame).unwrap().get("paint").is_none());
+        assert!(frame.replace(Some("b"), "b", "ке".into(), rect, false, false));
+        assert!(frame.paint.is_none());
     }
 
     #[test]

@@ -61,7 +61,8 @@ xdotool search --onlyvisible --all --pid "$child" --name '^Настройки La
                 self.assertEqual(result.returncode, 0, err.read())
                 self.assertRegex(out.read(), r'\A[1-9][0-9]*\n\Z')
 
-    def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False):
+    def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False,
+                     desktop=None, session_type=None):
         with tempfile.TemporaryDirectory(prefix='lay-preferences-') as directory:
             home = Path(directory)
             selected = home / 'profile' / 'config.json'
@@ -109,10 +110,12 @@ echo "$*" >>"$HOME/actions"
             module = (ROOT / 'extension/lay@radislabus-star.github.io/settings_view.js').as_uri()
             script.write_text(r'''
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import {LaySettingsView} from MODULE;
+const traySupportUri = MODULE.replace('settings_view.js', 'tray_support.js');
 Adw.init();
 const view = new LaySettingsView();
 const file = Gio.File.new_for_path(GLib.getenv('LAY_CONFIG_PATH'));
@@ -128,21 +131,40 @@ function probes(name) {
     const log = home.get_child(name + '-probes');
     return log.query_exists(null) ? readText(log).trim().split('\n').filter(Boolean) : [];
 }
-function find(widget, title) {
-    if (widget instanceof Adw.ActionRow && widget.title === title) return widget;
+function find(widget, matches) {
+    if (matches(widget)) return widget;
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
-        const found = find(child, title);
+        const found = find(child, matches);
         if (found) return found;
     }
     return null;
 }
 function row(title, settings = view) {
-    const found = find(settings.page, title);
+    const found = find(settings.page, widget => widget instanceof Adw.ActionRow && widget.title === title);
     if (!found) throw new Error('Missing setting: ' + title);
     return found;
 }
 const learn = row('Запоминать ручные правки').activatable_widget;
 function check(condition, message) { if (!condition) throw new Error(message); }
+function hintWidget(cssClass, settings = view) {
+    const widget = find(settings.page, node => node.has_css_class(cssClass));
+    check(widget, 'Missing hint widget: ' + cssClass);
+    return widget;
+}
+function hintApply(settings = view) {
+    const button = find(settings.page, widget => widget instanceof Gtk.Button && widget.label === 'Применить вид');
+    check(button, 'Missing style Apply button');
+    return button;
+}
+function setColor(button, color) {
+    const rgba = new Gdk.RGBA();
+    check(rgba.parse(color), 'Invalid fixture color: ' + color);
+    button.rgba = rgba;
+}
+function runtimeActions() {
+    const log = home.get_child('actions');
+    return log.query_exists(null) ? readText(log).trim().split('\n').filter(Boolean) : [];
+}
 function showPreferences(settings = view) {
     const window = new Adw.PreferencesWindow({default_width: 640, default_height: 780});
     window.add(settings.page);
@@ -172,6 +194,10 @@ function refreshSpinning(button) {
                        PATH=str(fake) + os.pathsep + os.environ['PATH'])
             if transient:
                 env['XDG_CURRENT_DESKTOP'] = 'KDE'
+            if desktop:
+                env.update(XDG_CURRENT_DESKTOP=desktop, XDG_SESSION_DESKTOP=desktop, DESKTOP_SESSION=desktop)
+            if session_type:
+                env['XDG_SESSION_TYPE'] = session_type
             try:
                 result = subprocess.run(['gjs', '-m', str(script)], env=env, text=True,
                                         capture_output=True, timeout=5)
@@ -210,6 +236,201 @@ check(cfg.revision === 42 && cfg.auto_replace && cfg.learning_log, 'Stale settin
     def test_unrelated_preference_does_not_rewrite_raw_auto_mode(self):
         self.check_widget("learn.active = true; check(read().text_backend === 'auto', 'Lost auto');",
                           before='{"text_backend":"auto"}')
+
+    def test_hint_style_legacy_default_remains_unspecified(self):
+        for desktop, session_type, old_flag, foreground, background in (
+            ('GNOME', 'x11', '{}', '#888888', None),
+            ('KDE', 'wayland', '{"ime_bracket_candidates":false}', '#000000', '#ffffff'),
+            ('niri', 'wayland', '{}', '#000000', '#ffffff'),
+            ('Xfce', 'x11', '{}', '#000000', '#ffffff'),
+            ('Unknown', 'wayland', '{}', '#888888', None),
+        ):
+            with self.subTest(desktop=desktop, session_type=session_type):
+                self.check_widget(r'''
+const modes = ['В скобках', 'Выделение', 'Свой стиль'];
+check(modes.every(title => !row(title).activatable_widget.active), 'Legacy style was mapped to a new choice');
+const group = find(view.page, widget => widget instanceof Adw.PreferencesGroup && widget.title === 'Вид подсказки');
+check(group.description.includes('без скобок'), 'Missing current legacy appearance');
+check(!hintApply().sensitive && !row('Скобки').visible, 'Unchanged legacy profile is editable');
+for (const tone of ['light', 'dark']) {
+    const word = hintWidget('lay-hint-word-' + tone);
+    check(word.get_text() === 'привет' && word.label.includes('foreground="' + FOREGROUND + '"'), 'Wrong legacy sample');
+    check(BACKGROUND ? word.label.includes('background="' + BACKGROUND + '"')
+        : word.label.includes('underline="single"') && !word.label.includes('background='), 'Wrong legacy decoration');
+}
+check(readText(file) === BEFORE, 'Opening styles wrote a profile');
+check(runtimeActions().length === 0, 'Opening styles called the runtime');
+'''.replace('FOREGROUND', json.dumps(foreground)).replace('BACKGROUND', json.dumps(background))
+                   .replace('BEFORE', json.dumps(old_flag)), before=old_flag, desktop=desktop,
+                                  session_type=session_type)
+
+    def test_hint_style_legacy_preview_tracks_saved_backend(self):
+        self.check_widget(r'''
+const backend = row('Среда переключения раскладки');
+const labels = Array.from({length: backend.model.get_n_items()}, (_, i) => backend.model.get_string(i));
+const gnome = 'при<span foreground="#888888" underline="single">вет</span>';
+const kde = 'при<span foreground="#000000" background="#ffffff">вет</span>';
+function checkSamples(expected) {
+    for (const tone of ['light', 'dark'])
+        check(hintWidget('lay-hint-word-' + tone).label === expected, 'Stale legacy sample: ' + tone);
+    check(!hintApply().sensitive, 'Backend change staged a style');
+}
+checkSamples(gnome);
+const calls = [];
+const spawn = Gio.Subprocess.new;
+Gio.Subprocess.new = (argv, flags) => {
+    calls.push(argv.slice(1).join(' '));
+    return spawn(argv, flags);
+};
+try {
+    for (const [label, id, expected] of [['KDE / Plasma', 'kde', kde],
+        ['GNOME', 'gnome', gnome], ['Автоматически', 'auto', gnome]]) {
+        backend.selected = labels.indexOf(label);
+        checkSamples(expected);
+        const config = read();
+        check(config.layout_backend === id && config.keep === 42 &&
+            config.ime_bracket_candidates === false && !Object.hasOwn(config, 'ime_hint_style'),
+            'Backend save modified the hint profile');
+    }
+    file.replace_contents(new TextEncoder().encode('{bad'), null, false, Gio.FileCreateFlags.NONE, null);
+    backend.selected = labels.indexOf('KDE / Plasma');
+    check(backend.selected === labels.indexOf('Автоматически') && readText(file) === '{bad',
+        'Failed backend save did not revert');
+    checkSamples(gnome);
+    check(calls.join(',') === 'restart,restart,restart', 'Backend selection added a runtime command');
+} finally {
+    Gio.Subprocess.new = spawn;
+}
+''', before='{"layout_backend":"gnome","ime_bracket_candidates":false,"keep":42}', desktop='GNOME')
+
+    def test_hint_style_backend_does_not_change_explicit_appearance(self):
+        self.check_widget(r'''
+const backend = row('Среда переключения раскладки');
+const light = hintWidget('lay-hint-word-light');
+const dark = hintWidget('lay-hint-word-dark');
+const style = JSON.stringify(read().ime_hint_style);
+check(light.label === 'при<span foreground="#214fde">‹вет›</span>' &&
+    dark.label === 'при<span foreground="#8bfae1">‹вет›</span>', 'Missing saved custom appearance');
+row('В скобках').activatable_widget.active = true;
+const position = Array.from({length: backend.model.get_n_items()}, (_, i) => backend.model.get_string(i))
+    .indexOf('KDE / Plasma');
+backend.selected = position;
+check(light.label === 'при[вет]' && dark.label === 'при[вет]' && hintApply().sensitive,
+    'Backend change discarded a staged style');
+check(read().layout_backend === 'kde' && JSON.stringify(read().ime_hint_style) === style,
+    'Backend change wrote the staged profile');
+''', before='{"layout_backend":"gnome","ime_hint_style":{"mode":"custom"}}', desktop='GNOME')
+
+    def test_hint_style_invalid_profile_falls_back_to_plain_square_brackets(self):
+        self.check_widget(r'''
+const {normalizeImeHintStyle, saveSettingsChanges} = await import(traySupportUri);
+check(row('В скобках').activatable_widget.active && !hintApply().sensitive, 'Lost old square bracket choice');
+check(hintWidget('lay-hint-word-light').label === 'при[вет]', 'Invalid settings reached Pango');
+const before = readText(file);
+for (const invalid of [
+    {mode: 'missing'}, {mode: 'custom', brackets: '<>'}, {mode: 'custom', dark: '#fff'},
+    {mode: 'custom', light: '#214fde\n'}, {mode: 'custom', background: 'transparent'},
+    {mode: 'custom', underline: 'true'}, {mode: 'custom', dark_theme: null},
+]) {
+    check(normalizeImeHintStyle(invalid) === null, 'Accepted an invalid style field');
+    let failed = false;
+    try { saveSettingsChanges({ime_hint_style: invalid}); } catch (_) { failed = true; }
+    check(failed, 'Invalid style was accepted at write time');
+}
+check(readText(file) === before && runtimeActions().length === 0, 'Validation mutated settings');
+learn.active = true;
+check(read().ime_hint_style.light === '<b>unsafe</b>' && read().ime_bracket_candidates,
+    'An unrelated control rewrote the raw style');
+''', before='{"ime_bracket_candidates":true,"ime_hint_style":{"mode":"custom","light":"<b>unsafe</b>"}}')
+
+    def test_hint_style_previews_then_applies_one_compatible_patch(self):
+        self.check_widget(r'''
+const apply = hintApply();
+const light = hintWidget('lay-hint-word-light');
+const dark = hintWidget('lay-hint-word-dark');
+const warning = hintWidget('lay-hint-warning');
+const square = row('В скобках').activatable_widget;
+const contrast = row('Выделение').activatable_widget;
+const custom = row('Свой стиль').activatable_widget;
+const brackets = row('Скобки');
+const original = readText(file);
+square.active = true;
+check(light.label === 'при[вет]' && dark.label === 'при[вет]', 'Brackets changed the field style');
+contrast.active = true;
+const highContrast = 'при<span foreground="#000000" background="#ffffff">вет</span>';
+check(!square.active && light.label === highContrast && dark.label === highContrast, 'Wrong contrast style');
+custom.active = true;
+check(!contrast.active && brackets.visible && brackets.selected === 1, 'Custom defaults were not shown');
+check(light.label === 'при<span foreground="#214fde">‹вет›</span>' &&
+    dark.label === 'при<span foreground="#8bfae1">‹вет›</span>', 'Custom colors crossed themes');
+brackets.selected = 4;
+check(light.get_text() === 'привет', 'Cannot omit custom brackets');
+brackets.selected = 0;
+setColor(row('Цвет в светлом поле').activatable_widget, '#132f48');
+setColor(row('Цвет в тёмном поле').activatable_widget, '#dce7ff');
+const background = row('Цветной фон');
+const backgroundPicker = find(background, widget => widget instanceof Gtk.ColorButton);
+background.activatable_widget.active = true;
+setColor(backgroundPicker, '#102039');
+check(light.label.includes('foreground="#dce7ff"') && dark.label.includes('foreground="#dce7ff"'),
+    'Dark custom paper must use dark-field ink in both samples');
+setColor(row('Цвет в тёмном поле').activatable_widget, '#102039');
+check(warning.visible, 'Missing low-contrast feedback');
+setColor(row('Цвет в тёмном поле').activatable_widget, '#dce7ff');
+setColor(backgroundPicker, '#fff1b3');
+row('Подчеркнуть окончание').activatable_widget.active = true;
+const own = 'при<span foreground="#132f48" background="#fff1b3" underline="single">[вет]</span>';
+check(!warning.visible && light.label === own && dark.label === own, 'Incorrect styled suffix on light custom paper');
+contrast.active = true;
+custom.active = true;
+check(light.label === own && dark.label === own, 'Mode change discarded custom style');
+check(readText(file) === original && runtimeActions().length === 0, 'Staging modified the runtime or config');
+
+file.replace_contents(new TextEncoder().encode('{"text_backend":"auto","revision":42,"unknown":{"keep":true}}'),
+    null, false, Gio.FileCreateFlags.NONE, null);
+apply.emit('clicked');
+apply.emit('clicked');
+const cfg = read();
+check(cfg.revision === 42 && cfg.unknown.keep && cfg.text_backend === 'auto', 'Lost external settings');
+check(cfg.ime_bracket_candidates === true && !apply.sensitive, 'Square bracket compatibility was not saved');
+const style = cfg.ime_hint_style;
+check(style.mode === 'custom' && style.brackets === '[]' && style.light === '#132f48' &&
+    style.dark === '#dce7ff' && style.background === '#fff1b3' && style.underline === true &&
+    style.dark_theme === Adw.StyleManager.get_default().dark, 'Saved profile differs from the preview');
+await waitFor(() => runtimeActions().length >= 1, 'No runtime restart');
+check(runtimeActions().join(',') === 'restart', 'Unexpected runtime commands');
+
+const reopened = new LaySettingsView();
+check(row('Свой стиль', reopened).activatable_widget.active && !hintApply(reopened).sensitive &&
+    hintWidget('lay-hint-word-light', reopened).label === own, 'Saved style was not restored');
+row('Выделение', reopened).activatable_widget.active = true;
+hintApply(reopened).emit('clicked');
+const saved = read();
+check(saved.ime_hint_style.mode === 'contrast' && saved.ime_bracket_candidates === false &&
+    saved.ime_hint_style.dark === style.dark && saved.ime_hint_style.background === style.background,
+    'Contrast did not clear the legacy switch or retain customization');
+await waitFor(() => runtimeActions().length >= 2, 'No restart after second Apply');
+check(runtimeActions().join(',') === 'restart,restart', 'Expected one restart per saved style');
+''', before='{"text_backend":"auto","revision":1}', desktop='KDE')
+
+    def test_hint_style_can_retry_a_rejected_save(self):
+        self.check_widget(r'''
+const apply = hintApply();
+const error = hintWidget('lay-hint-error');
+const viewWord = hintWidget('lay-hint-word-light');
+row('Выделение').activatable_widget.active = true;
+const staged = viewWord.label;
+file.replace_contents(new TextEncoder().encode('{bad'), null, false, Gio.FileCreateFlags.NONE, null);
+apply.emit('clicked');
+check(error.visible && apply.sensitive && viewWord.label === staged, 'Failure discarded the preview or retry');
+check(readText(file) === '{bad' && runtimeActions().length === 0, 'Rejected Apply wrote settings or restarted');
+file.replace_contents(new TextEncoder().encode('{"keep":true}'), null, false, Gio.FileCreateFlags.NONE, null);
+apply.emit('clicked');
+check(read().keep && read().ime_hint_style.mode === 'contrast' && !error.visible && !apply.sensitive,
+    'Retry did not commit the staged style');
+await waitFor(() => runtimeActions().length >= 1, 'No restart after recovery');
+check(runtimeActions().join(',') === 'restart', 'Rejected Apply reached the runtime');
+''', desktop='GNOME')
 
     def test_bad_profile_is_preserved_and_switch_reverted(self):
         self.check_widget('''

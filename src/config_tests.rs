@@ -230,3 +230,66 @@ fn correction_safety_requirement_matrix_is_explicit() {
     assert!(CorrectionSafety::Experimental
         .allows_typing_rule_requirement(TypingRuleRequiredSafety::Experimental));
 }
+
+#[test]
+fn hint_appearance_invalid_value_preserves_the_input_profile_and_legacy_mode() {
+    use serde_json::json;
+    for invalid in [
+        json!(false),
+        json!(1),
+        json!([]),
+        json!("custom"),
+        json!({"mode":"unknown"}),
+        json!({"mode":"custom","light":"#12345g"}),
+        json!({"mode":"custom","dark":"#000000; color:red"}),
+        json!({"mode":"custom","background":0}),
+        json!({"mode":"custom","brackets":"<>"}),
+        json!({"mode":"brackets","underline":1}),
+        json!({"mode":"custom","underline":1}),
+        json!({"mode":"custom","dark_theme":1}),
+    ] {
+        for bracketed in [true, false] {
+            let config: LayConfig = serde_json::from_value(json!({
+                "trigger":"double-space","typing_assist":true,"ime_bracket_candidates":bracketed,
+                "ime_hint_style":invalid
+            }))
+            .unwrap();
+            assert!(config.ime_hint_style.is_none());
+            assert_eq!(config.hint_appearance().is_some(), bracketed);
+            assert_eq!(config.trigger, "double-space");
+            assert!(config.typing_assist);
+        }
+    }
+}
+
+#[test]
+fn hint_appearance_uses_only_typed_colors_and_the_offer_surface() {
+    use serde_json::json;
+    assert!(LayConfig::default().hint_appearance().is_none());
+    for (brackets, shown) in [
+        ("[]", "[т]"),
+        ("‹›", "‹т›"),
+        ("()", "(т)"),
+        ("{}", "{т}"),
+        ("", "т"),
+    ] {
+        let config: LayConfig =
+            serde_json::from_value(json!({"ime_hint_style":{"mode":"custom","brackets":brackets}}))
+                .unwrap();
+        let style = config.hint_appearance().unwrap();
+        assert_eq!(style.inline_foreground(), Some(0x214fde));
+        assert_eq!(style.render("т".into()), shown);
+        assert!(style.render(String::new()).is_empty());
+    }
+    for (dark, background, fg) in [
+        (true, None, 0xeeff99),
+        (false, None, 0x114488),
+        (true, Some("#ffffff"), 0x114488),
+        (false, Some("#000000"), 0xeeff99),
+    ] {
+        let config:LayConfig=serde_json::from_value(json!({"ime_hint_style":{"mode":"custom","light":"#114488","dark":"#EEff99","dark_theme":dark,"background":background,"underline":true}})).unwrap();
+        let style = config.hint_appearance().unwrap();
+        assert_eq!(style.inline_foreground(), Some(fg));
+        assert!(style.paint.underline);
+    }
+}

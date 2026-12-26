@@ -1319,5 +1319,10 @@
   "1317": ".terminal",
   "1318": "finished_prediction_usage_fixture",
   "1319": "remote_x11_vnc_smoke.py",
+  "1320": "TD-134 — Следующая граница god-components без нового owner",
+  "1321": "TD-151 — preserve the prepared Space frame across a matched Reset",
+  "1322": "TD-120/121: продолжение после допуска пользователя",
+  "1323": "release-1.0.75-firefox-cyclic-2026-09-25.md",
+  "1324": "ExactV13Generation",
   "1747": "compiler_is_deterministic_and_reopens_a_deep_valid_mmap_package"
 }

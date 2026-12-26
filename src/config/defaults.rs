@@ -60,6 +60,7 @@ impl Default for LayConfig {
             nanda_trace_text: false,
             nanda_precognition: false,
             ime_bracket_candidates: false,
+            ime_hint_style: None,
             llmwave_shadow: true,
             llmwave_apply: true,
             nanda_l2_phase_shadow: true,

@@ -2,6 +2,43 @@
 // suggestion actor, like the inline suffix; never color user-entered text.
 const HINT_STYLE = 'color: #000000; background-color: #ffffff;';
 
+// The signal supplies numbers only. Never copy CSS or Pango from a bus peer.
+function validInk(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 0xffffff;
+}
+
+function validPaint(paint) {
+    if (paint === undefined || paint === null)
+        return true;
+    if (typeof paint !== 'object' || Array.isArray(paint) ||
+        typeof paint.underline !== 'boolean')
+        return false;
+    if (paint.light === null || paint.dark === null)
+        return paint.light === null && paint.dark === null && paint.background === null && !paint.underline;
+    return validInk(paint.light) && validInk(paint.dark) &&
+        (paint.background === null || validInk(paint.background));
+}
+
+function inlineColors(label, paint) {
+    if (!paint)
+        return HINT_STYLE;
+    if (paint.light === null)
+        return 'background-color: transparent;';
+    const hex = rgb => '#' + rgb.toString(16).padStart(6, '0');
+    let dark = false;
+    const bg = paint.background;
+    if (bg !== null) {
+        dark = 299 * (bg >> 16) + 587 * ((bg >> 8) & 255) + 114 * (bg & 255) < 128000;
+    } else if (paint.light !== paint.dark) {
+        // Remove the previous inline color before reading the theme.
+        label.style = '';
+        const ink = label.get_theme_node?.().get_foreground_color();
+        dark = Boolean(ink && 299 * ink.red + 587 * ink.green + 114 * ink.blue >= 128000);
+    }
+    const fill = bg === null ? 'transparent' : hex(bg);
+    return 'color: ' + hex(dark ? paint.dark : paint.light) + '; background-color: ' + fill + ';';
+}
+
 // The bus owner's unique name and monotonic revision reject late snapshots
 // and signals after an engine restart. This is presentation, never edit proof.
 export class InlineHintProjection {
@@ -26,7 +63,7 @@ export class InlineHintProjection {
             const revision = BigInt(value.revision);
             if (typeof value.text !== 'string' ||
                 [...value.text].length > 512 || /[\u0000-\u001f\u007f-\u009f]/.test(value.text) ||
-                typeof value.monospace !== 'boolean')
+                typeof value.monospace !== 'boolean' || !validPaint(value.paint))
                 return {accepted: false};
             const r = value.rect;
             if (r !== null && (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isInteger) ||
@@ -83,8 +120,14 @@ export class InlineHintView {
                 this._label.hide();
                 return true;
             }
-            this._label.text = f.text;
-            this._label.style = `${HINT_STYLE} padding: 0; margin: 0; border-width: 0;${f.monospace ? ' font-family: monospace;' : ''}`;
+            if (f.paint?.underline && this._label.clutter_text)
+                this._label.clutter_text.set_markup('<u>' + GLib.markup_escape_text(f.text, -1) + '</u>');
+            else {
+                if (this._label.clutter_text?.use_markup)
+                    this._label.clutter_text.use_markup = false;
+                this._label.text = f.text;
+            }
+            this._label.style = `${inlineColors(this._label, f.paint)} padding: 0; margin: 0; border-width: 0;${f.monospace ? ' font-family: monospace;' : ''}`;
             // Some clients report the whole input's height as the cursor
             // rectangle. Keep the theme font for such an area, not giant text.
             const naturalHeight = this._label.get_preferred_height(-1)[1];

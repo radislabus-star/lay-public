@@ -145,7 +145,7 @@ fn settings_expose_only_user_owned_controls() {
         "Осторожность",
         "Следовать языку исправления",
         "Запоминать ручные правки",
-        "Показывать хвост в скобках",
+        "Вид подсказки",
         "Исправить последнее слово",
         "Отдельные клавиши RU / EN",
         "Среда переключения раскладки",
@@ -159,7 +159,25 @@ fn settings_expose_only_user_owned_controls() {
         );
     }
 
+    let (_, style) = settings.split_once("    _buildHintStyleGroup() {").unwrap();
+    let (style, _) = style.split_once("    _buildShortcutsGroup() {").unwrap();
+    for mode in [
+        "['brackets', 'В скобках'",
+        "['contrast', 'Выделение'",
+        "['custom', 'Свой стиль'",
+    ] {
+        assert!(style.contains(mode), "missing hint style: {mode}");
+    }
+    let (preview, apply) = style.split_once("apply.connect('clicked',").unwrap();
+    assert!(preview.contains("word.set_markup(hintPreviewMarkup(style))"));
+    assert!(!preview.contains("saveSettingsChanges(") && !preview.contains("restartDaemon("));
+    let save = "saveSettingsChanges({ime_hint_style: style})";
+    assert_eq!(apply.matches(save).count(), 1);
+    assert_eq!(apply.matches("restartDaemon();").count(), 1);
+    assert!(apply.find(save).unwrap() < apply.find("restartDaemon();").unwrap());
+
     for stale in [
+        "Показывать хвост в скобках",
         "Вес L2 кандидатов",
         "Вес L3 фразы",
         "NANDA ячейки",

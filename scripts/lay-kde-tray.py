@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -100,6 +101,96 @@ def plasma_notifier_host_ready(bus: Any, message_type: Any, block: Any) -> bool:
     return (value.variant() if hasattr(value, "variant") else value) is True
 
 
+def valid_hint_rgb(value: object) -> bool:
+    return type(value) is int and 0 <= value <= 0xffffff
+
+
+def valid_hint_paint(paint: object) -> bool:
+    """An old engine can omit paint. Never use CSS from the wire."""
+    if paint is None:
+        return True
+    if not isinstance(paint, dict) or type(paint.get("underline")) is not bool:
+        return False
+
+    if not {"light", "dark", "background"} <= paint.keys():
+        return False
+    if paint["light"] is None or paint["dark"] is None:
+        return (paint["light"] is None and paint["dark"] is None
+                and paint["background"] is None and not paint["underline"])
+    return (valid_hint_rgb(paint["light"]) and valid_hint_rgb(paint["dark"])
+            and (paint["background"] is None or valid_hint_rgb(paint["background"])))
+
+
+def valid_gtk_suffix_style(gtk: object, rect: list[int]) -> bool:
+    if not isinstance(gtk, dict) or set(gtk) != {
+        "family", "points", "weight", "top", "height", "foreground", "background"
+    }:
+        return False
+    family = gtk["family"]
+    if (not isinstance(family, str) or not family.strip() or len(family) > 128
+            or any(unicodedata.category(c) in ("Cc", "Cs") for c in family)):
+        return False
+    points, weight, top, height = (gtk[k] for k in ("points", "weight", "top", "height"))
+    if any(type(n) is not int for n in (points, weight, top, height)):
+        return False
+    return (5 <= points <= 196 and 100 <= weight <= 1000 and -100_000 <= top <= 100_000
+            and 6 <= height <= 512 and rect[1] - 2 <= top
+            and top + height <= rect[1] + rect[3] + 2
+            and all(gtk[key] is None or valid_hint_rgb(gtk[key]) for key in ("foreground", "background")))
+
+
+def hint_foreground(paint: dict, base: int, field_text: int) -> int:
+    dark = 299 * (base >> 16) + 587 * ((base >> 8) & 255) + 114 * (base & 255) < 128000
+    foreground = paint["dark" if dark else "light"]
+    return field_text if foreground is None else foreground
+
+
+def paint_hint_suffix(label: Any, paint: dict, bottom: int = 0, *,
+                      terminal: bool = False, xcb: bool = False) -> bool:
+    """Use one palette for the unaccepted suffix, after fitting its font."""
+    try:
+        from PyQt6.QtGui import QColor, QPalette, QRegion
+        from PyQt6.QtWidgets import QApplication
+    except ImportError:
+        from PyQt5.QtGui import QColor, QPalette, QRegion
+        from PyQt5.QtWidgets import QApplication
+
+    palette = QApplication.palette()
+    role = getattr(QPalette, "ColorRole", QPalette)
+    unfilled_terminal = terminal and paint["background"] is None
+    solid_ink = unfilled_terminal and xcb
+    base = paint["background"]
+    if base is None:
+        base = palette.color(role.Base).rgb() & 0xffffff
+    bracket_ink = 0x808080 if unfilled_terminal else palette.color(role.Text).rgb() & 0xffffff
+    foreground = hint_foreground(paint, base, bracket_ink)
+    font = label.font()
+    font.setUnderline(paint["underline"])
+    label.setFont(font)
+    label.setIndent(0)
+    layout = f"border: none; margin: 0; padding: 0 0 {bottom}px 0;"
+    mask_ink, mask_base = (0, 0xffffff) if solid_ink else (foreground, base)
+    label.setStyleSheet(
+        f"color: #{mask_ink:06x}; background: #{mask_base:06x}; {layout}"
+    )
+    label.clearMask()
+    if paint["background"] is None:
+        from lay_kde_firefox_hint import logical_glyph_mask
+
+        # Keep only glyphs on X11 even if the compositor is disabled.
+        mask = logical_glyph_mask(label.grab(), label.size(), QColor.fromRgb(mask_base),
+                                  threshold_coverage=solid_ink)
+        if solid_ink:
+            # The terminal's surface is unknown. Use the raster for shape and
+            # fill it with ink so none of the temporary background can show.
+            mask = QRegion(mask)
+            if mask.isEmpty():
+                return False
+            label.setStyleSheet(f"color: #{foreground:06x}; background: #{foreground:06x}; {layout}")
+        label.setMask(mask)
+    return True
+
+
 class InlineHintProjection:
     """Versioned display material; no keys, document text or acceptance API."""
 
@@ -136,11 +227,15 @@ class InlineHintProjection:
                 return False, None
             if type(value.get("monospace")) is not bool:
                 return False, None
-            if type(value.get("outlined", False)) is not bool:
+            if type(value.get("outlined", False)) is not bool or not valid_hint_paint(value.get("paint")):
                 return False, None
             style = value.get("suffix_style")
             if style is not None:
                 if not isinstance(style, dict):
+                    return False, None
+                if "gtk" in style and (len(style) != 1 or rect is None or rect[2] != 0
+                        or value["monospace"] or value.get("outlined", False)
+                        or not valid_gtk_suffix_style(style["gtk"], rect)):
                     return False, None
                 if "ktexteditor" in style and (len(style) != 1 or style["ktexteditor"] is not True
                         or value["monospace"] or value.get("outlined", False)):
@@ -156,17 +251,28 @@ class InlineHintProjection:
         return True, value if text and rect is not None else None
 
 
-def terminal_coordinates(screens: list[Any], rect: list[int]) -> tuple[Any, int, int, float] | None:
+def terminal_coordinates(screens: list[Any], rect: list[int], *,
+                         require_logical_point: bool = False) -> tuple[Any, int, int, float] | None:
     """IBus supplies physical X11 pixels. Qt keeps each screen's origin."""
     x, y = rect[:2]
+    edge_location = None
     for screen in screens:
         area = screen.geometry()
         dx, dy = x - area.x(), y - area.y()
+        width, height = area.width(), area.height()
         scale = screen.devicePixelRatio()
-        if 0 <= dx < area.width() * scale and 0 <= dy < area.height() * scale:
+        if 0 <= dx < width * scale and 0 <= dy < height * scale:
             # At fractional boundaries the suffix must not cover the last glyph.
-            return screen, area.x() + math.ceil(dx / scale), area.y() + round(dy / scale), scale
-    return None
+            logical_x, logical_y = math.ceil(dx / scale), round(dy / scale)
+            if require_logical_point and (logical_x >= width or logical_y >= height):
+                continue
+            location = screen, area.x() + logical_x, area.y() + logical_y, scale
+            # A rounded logical size can overestimate the physical edge by half a logical pixel.
+            if not require_logical_point or (dx < (width - 0.5) * scale and dy < (height - 0.5) * scale):
+                return location
+            if edge_location is None:
+                edge_location = location
+    return edge_location
 
 
 def field_hint_line(y: int, height: int, theme_height: int) -> tuple[int, int]:
@@ -175,11 +281,121 @@ def field_hint_line(y: int, height: int, theme_height: int) -> tuple[int, int]:
     return y + (height - line) // 2, line
 
 
+def gtk_hint_coordinates(screens: list[Any], x: int, widget_y: int, top: int, height: int
+                         ) -> tuple[Any, int, int, int] | None:
+    """Use the physical IBus caret X and GTK glyph row on the same screen."""
+    for screen in screens:
+        area = screen.geometry()
+        dx, dy = x - area.x(), widget_y - area.y()
+        scale = screen.devicePixelRatio()
+        if 0 <= dx < area.width() * scale and 0 <= dy < area.height() * scale:
+            # Round the row edges separately so their alignment survives fractional DPI.
+            row_top = round((top - area.y()) / scale)
+            row_end = round((top + height - area.y()) / scale)
+            return screen, area.x() + math.ceil(dx / scale), area.y() + row_top, max(1, row_end - row_top)
+    return None
+
+
+def render_gtk_suffix(label: Any, text: str, x: int, y: int, height: int, available: int,
+                      gtk: dict, paint: dict | None) -> None:
+    try:
+        from PyQt6.QtCore import QPoint, QPointF, Qt
+        from PyQt6.QtGui import QBitmap, QColor, QFont, QFontMetricsF, QPainter, QPalette, QPixmap, QRegion
+        from PyQt6.QtWidgets import QApplication, QWidget
+    except ImportError:
+        from PyQt5.QtCore import QPoint, QPointF, Qt
+        from PyQt5.QtGui import QBitmap, QColor, QFont, QFontMetricsF, QPainter, QPalette, QPixmap, QRegion
+        from PyQt5.QtWidgets import QApplication, QWidget
+
+    font = QFont(gtk["family"].strip(), gtk["points"])
+    weights = getattr(QFont, "Weight", QFont)
+    levels = (weights.Thin, weights.ExtraLight, weights.Light, weights.Normal, weights.Medium,
+              weights.DemiBold, weights.Bold, weights.ExtraBold, weights.Black)
+    # Pango uses CSS weights; Qt 5 assigns different numbers to the named levels.
+    font.setWeight(levels[min(len(levels) - 1, (gtk["weight"] - 50) // 100)])
+    font.setUnderline(paint is not None and paint["underline"])
+    field_background = gtk["background"] if paint is not None and paint["background"] is None else None
+    if field_background is not None:
+        font.setStyleStrategy(getattr(QFont, "StyleStrategy", QFont).PreferAntialias)
+    metrics = QFontMetricsF(font)
+    if metrics.height() > height:
+        low, high = 1, height
+        while low < high:
+            middle = (low + high + 1) // 2
+            font.setPixelSize(middle)
+            if QFontMetricsF(font).height() <= height:
+                low = middle
+            else:
+                high = middle - 1
+        font.setPixelSize(low)
+        metrics = QFontMetricsF(font)
+
+    background, foreground = 0xffffff, 0
+    if paint is not None:
+        palette = QApplication.palette()
+        role = getattr(QPalette, "ColorRole", QPalette)
+        background = paint["background"]
+        base = gtk["background"] if background is None else background
+        field_text = gtk["foreground"]
+        if base is None:
+            base = palette.color(role.Base).rgb() & 0xffffff
+        if field_text is None:
+            field_text = palette.color(role.Text).rgb() & 0xffffff
+        foreground = hint_foreground(paint, base, field_text)
+
+    ink = metrics.tightBoundingRect(text)
+    left = max(0, -math.floor(ink.left()))
+    width = math.ceil(max(metrics.horizontalAdvance(text), ink.right())) + left
+    label.setFont(font)
+    label.setIndent(0)
+    label.setText(text)
+    label.resize(max(1, min(available, width)), height)
+    label.move(x, y)
+    surface = background
+    if surface is None:
+        surface = field_background if field_background is not None else foreground
+    label.setStyleSheet(
+        f"color: #{foreground:06x}; background: #{surface:06x}; border: none; "
+        f"margin: 0; padding: 0 0 0 {left}px;"
+    )
+    if background is None:
+        if field_background is not None:
+            from lay_kde_firefox_hint import logical_glyph_mask
+
+            # Use the label's own glyph raster so its antialiased edges and shape agree.
+            # The mask excludes the field color, including each glyph's counters.
+            matte = QColor.fromRgb(field_background)
+            scale = label.devicePixelRatioF()
+            raster = QPixmap(label.size() * scale)
+            raster.setDevicePixelRatio(scale)
+            raster.fill(matte)
+            flags = getattr(QWidget, "RenderFlag", QWidget)
+            label.render(raster, QPoint(), QRegion(), flags.DrawWindowBackground | flags.IgnoreMask)
+            glyphs = logical_glyph_mask(raster, label.size(), matte)
+        else:
+            # Without a known matte, use solid glyphs and preserve the field underneath.
+            glyphs = QBitmap(label.size())
+            glyphs.clear()
+            painter = QPainter(glyphs)
+            painter.setFont(font)
+            painter.setPen(getattr(Qt, "GlobalColor", Qt).color1)
+            painter.drawText(QPointF(left, (height - metrics.height()) / 2 + metrics.ascent()), text)
+            painter.end()
+        mask = QRegion(glyphs)
+        if mask.isEmpty():
+            label.hide()
+            return
+        label.setMask(mask)
+    else:
+        label.clearMask()
+    label.show()
+
+
 def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: int,
                       scale: float = 1.0) -> int | None:
     """Keep the suffix in the measured terminal grid, including its background."""
     if not (5 <= width <= 32 and 8 <= height <= 96 and text
-            and all(c.isascii() or 'А' <= c <= 'я' or c in 'Ёё' for c in text)):
+            and all(' ' <= c <= '~' or 'А' <= c <= 'я' or c in 'Ёё‹›' for c in text)):
         return None
     if scale > 1 and height / scale < 10:
         # At small logical sizes an antialiased stem can be lighter than
@@ -199,7 +415,7 @@ def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: in
 
 
 def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
-                              rect: list[int], available: int) -> None:
+                              rect: list[int], available: int, paint: dict | None = None) -> None:
     x, y, _, height = rect
     metrics = measure(font)
     if metrics.height() < height <= 2 * metrics.height():
@@ -232,6 +448,8 @@ def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
     label.resize(max(1, min(available, metrics.horizontalAdvance(text))), height)
     label.move(x, y)
     label.clearMask()
+    if paint is not None:
+        paint_hint_suffix(label, paint, bottom)
     label.show()
 
 
@@ -1060,10 +1278,27 @@ def main() -> int:
                 return
             x, y, width, height = frame["rect"]
             style = frame.get("suffix_style")
+            paint = frame.get("paint")
+            if style is not None and "gtk" in style:
+                if self.app.platformName() == "xcb":
+                    gtk = style["gtk"]
+                    row = gtk_hint_coordinates(self.app.screens(), x, y, gtk["top"], gtk["height"])
+                    if row is None:
+                        self.label.hide()
+                        return
+                    screen, x, y, height = row
+                    available = screen.geometry().right() - x + 1
+                    render_gtk_suffix(self.label, frame["text"], x, y, height, available, gtk, paint)
+                    return
+                style = None
             terminal = frame["monospace"] and style is None
+            ktexteditor = style is not None and style.get("ktexteditor") is True
+            # The X11 rectangle is physical even when optional styling is absent.
+            xcb = self.app.platformName() == "xcb"
+            terminal_xcb = terminal and xcb
             scale = 1.0
-            if terminal and self.app.platformName() == "xcb":
-                location = terminal_coordinates(self.app.screens(), frame["rect"])
+            if xcb:
+                location = terminal_coordinates(self.app.screens(), frame["rect"], require_logical_point=not terminal)
                 if location is None:
                     self.label.hide()
                     return
@@ -1073,17 +1308,21 @@ def main() -> int:
             if screen is None:
                 self.label.hide()
                 return
-            ktexteditor = style is not None and style.get("ktexteditor") is True
             font = (QFontDatabase.systemFont(getattr(QFontDatabase, "SystemFont", QFontDatabase).FixedFont)
                     if frame["monospace"] or ktexteditor else QFont(self.app.font()))
-            available = screen.geometry().right() - x + 1
+            area = screen.geometry()
+            available = area.right() - x + 1
+            logical_height = max(1, round(height / scale))
+            if xcb and not terminal:
+                logical_height = min(logical_height, area.bottom() - y + 1)
             if ktexteditor:
-                render_ktexteditor_suffix(self.label, font, QFontMetrics, frame["text"], frame["rect"], available)
+                render_ktexteditor_suffix(self.label, font, QFontMetrics, frame["text"],
+                                          [x, y, width, logical_height], available, paint)
                 return
             self.label.setIndent(-1)
             span = (fit_terminal_hint(font, QFontMetricsF, frame["text"], width, height, scale)
                     if terminal else None)
-            height = max(1, round(height / scale))
+            height = logical_height
             ordinary = not terminal and style is None
             theme_height = QFontMetrics(font).height()
             if ordinary:
@@ -1105,9 +1344,12 @@ def main() -> int:
             self.label.clearMask()
             if style is not None:
                 from lay_kde_firefox_hint import render_suffix
-                render_suffix(self.label, style, available, height)
-            # This view owns only the unaccepted suffix. Keep its complete
-            # white rectangle opaque, including on noncomposited desktops.
+                render_suffix(self.label, style, available, height, legacy_colors=paint is None)
+            if paint is not None and not paint_hint_suffix(
+                    self.label, paint, terminal=terminal, xcb=terminal_xcb):
+                self.label.hide()
+                return
+            # The input prefix is never part of this label.
             self.label.show()
 
     class LayoutWatch(QObject):

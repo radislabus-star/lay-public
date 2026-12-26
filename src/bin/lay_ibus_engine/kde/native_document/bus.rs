@@ -13,6 +13,8 @@ mod chrome_search;
 mod empty_layout;
 #[path = "../../gnome/empty_layout/accessibility.rs"]
 pub(super) mod gnome_empty;
+#[path = "bus/gtk_hint.rs"]
+mod gtk_hint;
 
 #[cfg(test)]
 #[path = "bus/tests.rs"]

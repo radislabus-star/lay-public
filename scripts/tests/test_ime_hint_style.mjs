@@ -49,7 +49,7 @@ class Signals {
     }
 }
 
-function inlineViewFixture({height = 24, monospace = true} = {}) {
+function inlineViewFixture({height = 24, monospace = true, paint} = {}) {
     const display = new Signals();
     const overview = Object.assign(new Signals(), {visible: false});
     const sessionMode = Object.assign(new Signals(), {isLocked: false});
@@ -82,17 +82,21 @@ function inlineViewFixture({height = 24, monospace = true} = {}) {
     }};
     const Main = {uiGroup: {add_child() {}}, overview, sessionMode,
         layoutManager: {monitors: [{x: 0, y: 0, width: 1000, height: 1000}]}};
-    const view = new InlineHintView({Gio, GLib: {VariantType: class {}}, St, Main, display});
+    const GLib = {VariantType: class {}, markup_escape_text: (s, length) => {
+        assert.equal(length, -1);
+        return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    }};
+    const view = new InlineHintView({Gio, GLib, St, Main, display});
     appeared(connection, 'service', ':1.8');
     const frame = (revision = '1') => JSON.stringify({version: 1, stream: ':1.8', revision,
-        owner: '/field', text: 'ерка', rect: [10, 20, 0, height], monospace});
+        owner: '/field', text: 'ерка', rect: [10, 20, 0, height], monospace, paint});
     return {view, label, display, overview, sessionMode,
         finish: (revision = '1') => {
             assert.ok(pending.length > 0, 'expected a real pending snapshot call');
             pending.shift()(connection, revision instanceof Error ? revision : frame(revision));
         },
-        signal: (revision = '1') => signal(null, null, null, null, null,
-            {deep_unpack: () => [frame(revision)]}),
+        signal: (revision = '1', changes = {}) => signal(null, null, null, null, null,
+            {deep_unpack: () => [JSON.stringify({...JSON.parse(frame(revision)), ...changes})]}),
         pendingCount: () => pending.length,
         callCount: () => callCount,
         vanished: () => vanished()};
@@ -260,4 +264,45 @@ test('hint colors do not change opacity provided by another owner', () => {
 test('missing Shell display internals leave the extension usable', () => {
     for (const manager of [null, {}, {_candidatePopup: {}}, {_ibus: new Signals()}])
         new ImeHintStyle(manager).destroy();
+});
+
+test('bad paint cannot advance a revision or install a stylesheet', () => {
+    const p = new InlineHintProjection();
+    p.reset(':1.8');
+    const offer = {version: 1, stream: ':1.8', owner: '/field', text: '[вет]', revision: '2',
+        rect: [10, 20, 0, 20], monospace: false};
+    const valid = {light: 0x214fde, dark: 0x8bfae1, background: null, underline: false};
+    for (const change of [{light: -1}, {dark: 1.5}, {background: '#f00'}, {underline: 1},
+        {light: true}, {light: null}, {dark: 0x1000000}, {dark: null, light: null, underline: true}])
+        assert.equal(p.apply(JSON.stringify({...offer, paint: {...valid, ...change}})).accepted, false);
+    assert.equal(p.apply(JSON.stringify({...offer, paint: valid})).accepted, true);
+    assert.equal(p.apply(JSON.stringify(offer)).accepted, false);
+});
+
+test('shell paints only the offered text and restores plain delimiters', () => {
+    const light = 0x214fde;
+    const dark = 0x8bfae1;
+    const f = inlineViewFixture({paint: {light, dark, background: 0x01010a, underline: false}});
+    f.finish();
+    assert.match(f.label.style, /color: #8bfae1; background-color: #01010a;/);
+    assert.equal(f.label.text, 'ерка');
+    f.view.destroy();
+    const plain = inlineViewFixture({paint: {light: null, dark: null, background: null, underline: false}});
+    plain.finish();
+    assert.match(plain.label.style, /background-color: transparent;/);
+    assert.doesNotMatch(plain.label.style, /#[0-9a-f]{6}/);
+    plain.view.destroy();
+});
+
+test('custom underline escapes hint data and is cleared by the next plain offer', () => {
+    const f = inlineViewFixture({paint: {light: 0x112233, dark: 0xcdcdef, background: null, underline: true}});
+    f.label.clutter_text = {set_markup(value) { this.value = value; this.use_markup = true; }};
+    f.finish();
+    assert.equal(f.label.clutter_text.value, '<u>ерка</u>');
+    f.signal('2', {text: '‹<&>›'});
+    assert.equal(f.label.clutter_text.value, '<u>‹&lt;&amp;&gt;›</u>');
+    f.signal('3', {paint: {light: null, dark: null, background: null, underline: false}, text: '[вет]'});
+    assert.equal(f.label.clutter_text.use_markup, false);
+    assert.equal(f.label.text, '[вет]');
+    f.view.destroy();
 });

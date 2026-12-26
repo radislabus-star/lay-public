@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3761,
+    "correctness": 3772,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 522,
-    "target": 3332
+    "target": 3343
   },
   "package_fixtures": [
     {
@@ -4666,6 +4666,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "config::tests::hint_appearance_invalid_value_preserves_the_input_profile_and_legacy_mode",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "config::tests::hint_appearance_uses_only_typed_colors_and_the_offer_surface",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "config::tests::influence_weights_are_clamped_to_safe_range",
       "target": "lib:lay"
     },
@@ -6633,6 +6647,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "display::tests::offer_profile_never_decorates_the_typed_part_or_colors_plain_brackets",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "display::tests::other_backends_keep_pre_refactor_white_suffix_style",
       "target": "bin:lay-ibus-engine"
     },
@@ -7389,6 +7410,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "hint_view::tests::gtk_metrics_belong_only_to_the_live_offer_and_row",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "hint_view::tests::gtk_style_reply_during_focus_change_cannot_keep_departed_offer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "hint_view::tests::late_list_follows_only_geometry_of_the_same_offer",
       "target": "bin:lay-ibus-engine"
     },
@@ -7397,6 +7432,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "hint_view::tests::late_owner_clear_cannot_hide_new_hint",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "hint_view::tests::one_gtk_attempt_per_visible_row_even_without_a_reply",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "hint_view::tests::presentation_refreshes_the_same_offer_and_clears_with_its_owner",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -8160,6 +8209,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "kde::correction_return::tests::terminal_repeat_is_bound_to_the_same_native_erase_field",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde::display::gtk::tests::padded_gtk_entry_has_its_own_line_and_colours",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -18596,6 +18652,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "preedit::tests::presentation_formats_only_a_live_suffix_and_preserves_literal_brackets",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "preedit::tests::punctuation_closes_inactive_completion_for_previous_word",
       "target": "bin:lay-ibus-engine"
     },
@@ -25205,6 +25268,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::bus::empty_layout::writer_blank_recheck_requires_the_same_sole_child_and_peer",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::gtk_hint::tests::gtk_surface_rejects_another_window_or_proxy_before_reading_metrics",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::gtk_hint::tests::gtk_surface_rejects_sibling_before_the_first_x11_sample",
       "target": "bin:lay-ibus-engine"
     },
     {

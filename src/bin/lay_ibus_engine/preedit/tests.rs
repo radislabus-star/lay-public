@@ -3904,3 +3904,36 @@ fn native_space_atomic_no_apply_and_manual_suppression_keep_one_commit() {
         assert_eq!(engine.committed_tail.buffer, "abc ");
     }
 }
+
+#[test]
+fn presentation_formats_only_a_live_suffix_and_preserves_literal_brackets() {
+    for (profile, legacy, expected) in [
+        (r#"{"mode":"custom","brackets":"‹›"}"#, false, "‹вет›"),
+        (r#"{"mode":"custom","brackets":""}"#, true, "вет"),
+        (r#"{"mode":"contrast"}"#, true, "вет"),
+        (r#"{"mode":"brackets"}"#, false, "[вет]"),
+        (r#"{"mode":"custom","brackets":"oops"}"#, true, "[вет]"),
+        ("null", false, "вет"),
+    ] {
+        let config: LayConfig = serde_json::from_str(&format!(
+            r#"{{"text_backend":"ime","ime_bracket_candidates":{legacy},"ime_hint_style":{profile}}}"#
+        )).unwrap();
+        let engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            config,
+        );
+        assert!(engine.visible_precognition_suffix(String::new()).is_empty());
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), expected);
+        let source = "array[i] [1] при";
+        assert_eq!(
+            format!(
+                "{source}{}",
+                engine.visible_precognition_suffix("вет".into())
+            ),
+            format!("array[i] [1] при{expected}")
+        );
+    }
+}

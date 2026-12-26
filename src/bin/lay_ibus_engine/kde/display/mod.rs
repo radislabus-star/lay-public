@@ -1,5 +1,8 @@
 //! Presentation entrypoint used only by the selected KDE backend.
 mod common;
+mod gtk;
+
+pub(crate) use gtk::GtkHintStyle;
 
 pub(crate) use common::{COMPLETION_PRESENTATION, HINT_STYLE};
 
