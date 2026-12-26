@@ -211,5 +211,10 @@
     "reason": "A second field failure with similar symptoms prompted repeated exploration of the same GTK and KDE owners. Preserve the observed first failing step and a counterexample for each client family.",
     "decision": "Start field investigations from a matching symptom row and its evidence. Check desktop, actual owner and launch conditions before reusing a test. Keep C01–C10 and release requirements. Existing results never certify another client or different binaries.",
     "evidence": "gesture182/372-check. 18 rows, 44 links, 16 section links, 7 lookup checks and 5 entrypoints. Used for the second-gesture case in TD-376. No estimate of savings."
+  },
+  "td378_fixture": {
+    "reason": "A passed 3873 selected checks and all 11 performance checks but Clippy rejected two substitutions in one GTK4 source-replacement test.",
+    "decision": "Swap alternate field values in and out of the same fixture. Keep all assertions, existing transport, lint levels and baselines. No production or verifier delta since A.",
+    "verification": "Mini gesture-182/prep-release-A/combined-full.log and gesture-182/check378.log. Independent diff review of all ten calls. Run full checks again on the final tree."
   }
 }

@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "8c9d7d2b2587b50ca534486e0e7609b0c1a6531e7548f4ef2bf8f772811f2239",
-  "manifest_fingerprint": "0fff09ad215adffb62f830171f8ee7bdfe3e54caf1a3c2baa9dfe1b033cee52b",
+  "graph_fingerprint": "af55714be52623a45cddf016f239d66b79f4905127d10c2cf40d0a18e568e654",
+  "manifest_fingerprint": "3a442a2272a52731c9ea6e7ad1f52ff958ba8f60a536601ae2cb6e958a1ac1dd",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -324,7 +324,7 @@
     "src/bin/lay_ibus_engine/window_interaction/native_cursor_edit.rs": "222940139b08928c926f20b3e30f2cbefcc74670529d57cf542a53c7ee3c3ec1",
     "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs": "124071049e6bbd75f7ea36dc70ca103c0979870daadae84329244f4c35fdd889",
     "src/bin/lay_ibus_engine/window_interaction/observation.rs": "a75a826090090791c2b2c42a8e72430b3753b8476807e884a8e4ef2a9c639e5d",
-    "src/bin/lay_ibus_engine/window_interaction/tests.rs": "eff3d73814ce1db402da493bc80065569ff29c3cd12daa36a9916923a178e68b",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs": "678ab14f9240236258dca68d8f7fbd2cb7399f89a96989f5eb589b76744d4cac",
     "src/bin/lay_ibus_engine/xml.rs": "4c1c0446ffa4c2fd3ef2e63ef6c1df2a283d39da46470175cfc50f23b77a23d0",
     "src/bin/lay_l1_1_restore.rs": "72b93286e9a7970dac4c86dae7d8ebcb38d62f446dd83ca046370ce28103fc1b",
     "src/bin/lay_l1_1_serve.rs": "10e4b7dd5e48e318c08f05e631955a29fe16f5bb6540115cf950e7637a367156",

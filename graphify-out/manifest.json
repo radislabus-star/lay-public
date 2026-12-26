@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1798271578.8352847,
-    "ast_hash": "64dbb8d3cf6df81019a30ca4e7329a9f",
+    "mtime": 1798285417.72001,
+    "ast_hash": "e5b2e07507690b73a431c696e1699934",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798271579.5788107,
-    "ast_hash": "75b412e7f0de0d206d3ed86fe7570a4b",
+    "mtime": 1798285222.6991193,
+    "ast_hash": "500017299bafa0099a38189adb194fd6",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798285182.2582383,
-    "ast_hash": "ca79a4faf69034843297ef3c0114c81c",
+    "mtime": 1798286452.8870044,
+    "ast_hash": "94918c312e0bc07bc69645a82f919453",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5515,8 +5515,8 @@
     "semantic_hash": ""
   },
   "DEVELOPMENT.md": {
-    "mtime": 1798283003.140067,
-    "ast_hash": "9c0192a6236c6c23b5d157bb0979a319",
+    "mtime": 1798285417.7182252,
+    "ast_hash": "b53731e2f324c2b34e2d9598e82b1181",
     "semantic_hash": ""
   },
   "scripts/proof/ime-client/README.md": {
@@ -5745,8 +5745,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/tests.rs": {
-    "mtime": 1798281639.1403394,
-    "ast_hash": "794a271a681389e0a301196d42b7d023",
+    "mtime": 1798286304.0431733,
+    "ast_hash": "277b623b1a7bef85321fe13bf8731448",
     "semantic_hash": ""
   },
   "tech_debt/126-common-window-interaction-module.md": {
@@ -12020,8 +12020,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-26-field-identity-and-observation-at-gesture.json": {
-    "mtime": 1798285182.2484918,
-    "ast_hash": "837785846c0385c797db91edde364ae4",
+    "mtime": 1798286452.885596,
+    "ast_hash": "8d06eeedb9d0ac11525f4e916e7ae058",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals/observed_restoration.rs": {
@@ -12035,8 +12035,8 @@
     "semantic_hash": ""
   },
   "docs/development/desktop-gestures-182.md": {
-    "mtime": 1798285182.2487614,
-    "ast_hash": "26147cbe27bba7e5d68403ff6207deae",
+    "mtime": 1798286452.8865921,
+    "ast_hash": "76441fcdb4c44e5f2283b43d10a8ca3e",
     "semantic_hash": ""
   },
   "docs/development/native-field-recipes.md": {

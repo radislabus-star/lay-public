@@ -1141,9 +1141,10 @@ fn xrdp_entry_gtk4_read_rejects_replaced_sources_before_pinning() {
     assert!(!read.is_current(engine, None));
     macro_rules! rejects_after {
         ($slot:expr, $value:expr) => {{
-            let old = std::mem::replace(&mut $slot, $value);
+            let mut other = $value;
+            std::mem::swap(&mut $slot, &mut other);
             assert!(!read.is_current(engine, Some(&token)), stringify!($slot));
-            $slot = old;
+            std::mem::swap(&mut $slot, &mut other);
         }};
     }
     rejects_after!(engine.client_context.focus_serial, 55555);
