@@ -1,0 +1,103 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "1a4231bf015a85953c9234658bcc93cc39b39939",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_settings_ui.py",
+    "docs/architecture/decisions/2026-12-26-hint-style-restore-and-refresh.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/hint-style-restore-and-refresh.md",
+    "tech_debt/README.md",
+    "docs/development/native-field-recipes.md",
+    "docs/development/lay2-handoff.md",
+    "tests/tray_ui_contract.rs",
+    "src/bin/lay_ibus_engine/bridge.rs",
+    "src/bin/lay_ibus_engine/display.rs",
+    "src/bin/lay_ibus_engine/display/refresh.rs",
+    "src/bin/lay_ibus_engine/display/tests.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "src/private_file.rs"
+  ],
+  "reason": "The shared preferences pane has no route from a stored appearance to the original desktop rendering. The first suggestion after Apply can differ from a later one.",
+  "decision": "TD-401 restores just the optional hint profile and the legacy bracket switch via one current, guarded config update. No authority to change input, services or client dispatch. The separate TD-402/407 confirmation boundary is specified in td402Delivery.",
+  "alternatives": "Hardcoding the contrast preset changes desktop defaults. Resetting the full config would lose unrelated preferences.",
+  "verification": "Run Gtk preferences on both desktops, legacy and custom controls, reopen, stale preference state, error and unchanged settings. Prove first and later suffix in actual fields separately.",
+  "not_tested": "The integrated build, real field and release checks are separate. See the latest verdicts in the owning document.",
+  "evidence": {
+    "directory": "docs/development/hint-style-restore-and-refresh.md"
+  },
+  "td403TimingControls": {
+    "authorization": "Explicit user request after the second screenshot on 26 December. Both preferences, click only. No timing changes in input handling.",
+    "failed": "Scroll over a timing control changes its value and triggers a settings write and restart.",
+    "scope": [
+      "extension/lay@radislabus-star.github.io/settings_view.js",
+      "tests/test_settings_ui.py",
+      "tests/tray_ui_contract.rs"
+    ],
+    "controls": "Wheel and smooth scroll must reach the page. ± changes the intended key within its existing range. Preserve independent settings and rejected-save rollback.",
+    "baseline": "First verified on 2a24ca01 plus TD-401. Rebased as one change on the declared base."
+  },
+  "td402Delivery": {
+    "authorization": "User requested correct first-use of appearance after Apply on both desktops. Cross-desktop presentation integration only, isolated from the installed session and release.",
+    "failed": "A successful save disables Apply with no acknowledgement. A failed runtime helper and the XRDP daemon-only action can leave the same focused IBus object drawing the old style. See TD-407, review-before GJS and the TD-402 isolated baseline protocol.",
+    "owner": "The settings view owns a saved profile. The existing session IME renders its suffix. No input, layout or focus authority moves.",
+    "scope": [
+      "src/bin/lay_ibus_engine/bridge.rs",
+      "src/bin/lay_ibus_engine/display.rs",
+      "src/bin/lay_ibus_engine/display/refresh.rs",
+      "src/bin/lay_ibus_engine/display/tests.rs",
+      "src/bin/lay_ibus_engine/hint_view.rs",
+      "src/bin/lay_ibus_engine/preedit.rs",
+      "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+      "extension/lay@radislabus-star.github.io/settings_view.js",
+      "extension/lay@radislabus-star.github.io/tray_support.js",
+      "tests/test_settings_ui.py",
+      "tests/tray_ui_contract.rs",
+      "src/bin/lay_ibus_engine/protocol/state.rs",
+      "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+      "src/private_file.rs"
+    ],
+    "protocol": "UI requests RefreshHintAppearanceV1(s SHA256 of exact saved UTF8 file) on the existing session LayIme service with no activation. Reply s is applied for the next render with an active session, next_focus for a verified profile with no active path, or retry when current identity or profile cannot be verified. No filenames or user text cross the bus.",
+    "reason": "Full LayConfig::load publishes input flags. It is not safe to replace the lexical frame or legacy bracket identity during typing. No key path file reads, polling, restart, new selection or edit authority.",
+    "decision": "The existing SharedState shares one display-only revision of the last verified appearance across engine copies. Refresh authenticates the fixed file revision without resolving any IBus object, exposing any path or changing any input state. Applied means queued for the next proposed suffix, never a retrospective change to an already published offer. A normal FocusIn reload captures the incoming revision before the existing config read. A concurrent change can only be newer. Explicit Retry can safely repeat the same confirmation. The shared input owners, their API and authority remain unchanged.",
+    "controls": "First suffix without a focus round trip, second word, erase, Tab, returning to A, legacy brackets versus restored appearance, rejected stale revision, failed connection and retry, independent controls. Preserve original protected editing owners. Test both desktops in isolation.",
+    "not_tested": "The exact reason for the intermittent report in the user session is not proven. The reproduced error boundary is acknowledgement after persistence.",
+    "review": "A failed independent review before integration. Focus during save and an outstanding speculative commit could defeat an object-specific notification. Recomputing a prior receipt from new brackets could block Tab on a transient Firefox boundary. The style of the published suffix must survive geometry changes as well."
+  },
+  "generated_only": {
+    "files": [
+      "scripts/test-lanes/manifest.json",
+      "scripts/test-lanes/known_failures.json"
+    ],
+    "origin": "Generate on the isolated Mini by scripts/test-lanes.py write-manifest. Preserve all D cases and the empty known-failure array. No manual result or exception."
+  },
+  "file_owner": "Retain the architecture gate and put the read-only, no-follow and non-blocking open in src/private_file.rs. Add an isolated helper alongside the existing lock helper. Do not create or lock a config on read. Existing functions, flags, callers and ownership checks are unchanged.",
+  "integration": {
+    "date": "2026-12-27",
+    "baseline": "1.0.183 D, clean separate worktree. Retain the TD-385 and TD-408 implementations and every existing test.",
+    "source": "2a24ca0124044fd9aebdaba72f99bc04bc0d0b6a",
+    "evidence": "Original style candidate C. 14 implementation and test paths from style-after183/candidate-c.sha256. Do not copy its generated inventory, graph, scope or native verdict onto D.",
+    "authored_guard": "The approved cross-desktop presentation change only. No changes to permissions, input protocol, ownership, manual toggle, ranking, focus, layout, transport, installers or services.",
+    "preflight": "docs/development/hint-style-restore-and-refresh.md#integration-d",
+    "scope": "The remaining sections describe the origin of the delta and the earlier preflight. The present baseline and checks are recorded for the integrated source separately."
+  }
+}

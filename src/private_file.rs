@@ -20,6 +20,24 @@ pub fn create_private_file_new(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
+/// Read an existing regular file without following its final symlink,
+/// creating anything, or waiting for a FIFO writer. The caller chooses
+/// a trusted path and bounds reads from the returned file descriptor.
+#[cfg(unix)]
+pub fn open_regular_file_for_read(path: &Path) -> std::io::Result<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    }
+    Ok(file)
+}
+
 /// Open a reusable private lock inode without blocking on a FIFO or following
 /// a link. The caller validates the runtime directory and owns lock timing.
 #[cfg(unix)]

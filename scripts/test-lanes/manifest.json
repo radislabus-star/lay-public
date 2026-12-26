@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 3884,
+    "correctness": 3887,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 534,
-    "target": 3443
+    "target": 3446
   },
   "package_fixtures": [
     {
@@ -6808,6 +6808,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "display::refresh::tests::td402_overlapping_preference_loads_keep_the_newer_revision",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "display::refresh::tests::td402_profile_is_an_exact_bounded_revision_not_a_path_from_the_caller",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "display::tests::auxiliary_style_is_desktop_specific_and_empty_hints_are_unstyled",
       "target": "bin:lay-ibus-engine"
     },
@@ -6844,6 +6858,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "display::tests::other_backends_keep_pre_refactor_white_suffix_style",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "display::tests::td402_saved_appearance_only_changes_the_next_suffix_not_the_input_frame",
       "target": "bin:lay-ibus-engine"
     },
     {

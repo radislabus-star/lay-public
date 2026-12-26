@@ -1,3 +1,16 @@
+## 1.0.183 D · оформление · TD-401, TD-402, TD-403, TD-407
+
+Branch codex/lay-style-integration-20261227 base 1a4231bf in /home/ubu/projects/lay-style-integration-20261227
+Map @1a4231bf settings_view.js → tray_support.js → RefreshHintAppearanceV1 → display/refresh.rs → preedit.rs.
+[Граница и результаты](hint-style-restore-and-refresh.md#integration-d) · [реестр](../../tech_debt/README.md).
+Перенесены 14 файлов C с 2a24ca01. Ведомость содержит 3977 тестов D и три TD-402.
+Mini на D с оформлением, 14/14 active-word, 12/12 gnome, 31/31 GTK. В полях 40/40 Plasma и 37/37 GNOME.
+На C 76/77. Повтор OPEN01 и OPEN02 на C, D и D с оформлением прошёл, [TD-410](hint-style-restore-and-refresh.md#td-410) открыт.
+Квитанции в ~/.cache/lay/development/route179-183-20261225/style-after183/finish-27/.
+На новом IME в двух полях GTK3 пройдены 26 фаз с первой буквой и сбросом. По 12 прокруток и 4 клика на профиль в Xvfb.
+Отдельно учесть полную регрессию разработки и плавную прокрутку Wayland.
+Ни выпуска, ни установки нет. По GitHub API 27.12 в 01:11 +03 открытых PR нет, последний выпуск 1.0.182.
+
 ## 1.0.183 · локальный кандидат D
 
 Ветка `codex/lay-remote-183-20261226`, родитель 471b28d5, стабильная база 4e2e379c.

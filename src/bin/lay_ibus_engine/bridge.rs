@@ -26,6 +26,13 @@ impl LayImeBridge {
             .unwrap_or_default()
     }
 
+    /// Reload only the saved presentation of a future suffix. The caller
+    /// provides a file revision, never a path, text or a field identity.
+    #[zbus(name = "RefreshHintAppearanceV1")]
+    async fn refresh_hint_appearance_v1(&self, digest: String) -> String {
+        self.refresh_hint_appearance(digest).await.to_owned()
+    }
+
     #[zbus(name = "ObservedIbusEngine")]
     pub(crate) async fn observed_ibus_engine(&self) -> fdo::Result<String> {
         super::observed_ibus_engine::read(&self.ibus_connection).await

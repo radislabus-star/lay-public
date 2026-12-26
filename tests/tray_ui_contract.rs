@@ -168,13 +168,39 @@ fn settings_expose_only_user_owned_controls() {
     ] {
         assert!(style.contains(mode), "missing hint style: {mode}");
     }
-    let (preview, apply) = style.split_once("apply.connect('clicked',").unwrap();
+    let (preview, actions) = style.split_once("    const confirmLoad = async").unwrap();
     assert!(preview.contains("word.set_markup(hintPreviewMarkup(style))"));
-    assert!(!preview.contains("saveSettingsChanges(") && !preview.contains("restartDaemon("));
-    let save = "saveSettingsChanges({ime_hint_style: style})";
-    assert_eq!(apply.matches(save).count(), 1);
-    assert_eq!(apply.matches("restartDaemon();").count(), 1);
-    assert!(apply.find(save).unwrap() < apply.find("restartDaemon();").unwrap());
+    assert!(
+        !preview.contains("saveHintAppearance(") && !preview.contains("refreshHintAppearance(")
+    );
+    assert!(!style.contains("saveSettingsChanges(") && !style.contains("restartDaemon("));
+    let save = "saveHintAppearance(style)";
+    let load_saved = "confirmLoad(saved.digest)";
+    assert_eq!(actions.matches(save).count(), 1);
+    assert_eq!(actions.matches(load_saved).count(), 1);
+    assert_eq!(
+        actions.matches("refreshHintAppearance(requested)").count(),
+        1
+    );
+    assert!(actions.find(save).unwrap() < actions.find(load_saved).unwrap());
+
+    let support = read_extension("tray_support.js");
+    let (_, support) = support
+        .split_once("export function saveHintAppearance(style) {")
+        .unwrap();
+    let (save, support) = support
+        .split_once("export function refreshHintAppearance(digest) {")
+        .unwrap();
+    assert_eq!(save.matches("writeConfig(merged, etag)").count(), 1);
+    let (load, _) = support
+        .split_once("export function loadRecentActions")
+        .unwrap();
+    assert_eq!(load.matches("Gio.DBus.session.call(").count(), 1);
+    assert!(
+        load.contains("RefreshHintAppearanceV1")
+            && load.contains("Gio.DBusCallFlags.NO_AUTO_START")
+    );
+    assert!(load.contains("new GLib.Variant('(s)', [digest])"));
 
     for stale in [
         "Показывать хвост в скобках",

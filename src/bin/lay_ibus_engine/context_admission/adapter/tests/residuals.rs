@@ -7636,6 +7636,14 @@ fn firefox_zero_width_visible_completion_tab_appends_once_with_space() {
         engine.composition.preedit_candidates = vec!["bc".to_string()];
         engine.composition.preedit_suffix = "bc".to_string();
         engine.composition.preedit_visible = true;
+        // The next offer may have brackets, but this visible Firefox
+        // receipt remains the unadorned "bc" across the transient boundary.
+        let style = serde_json::from_str::<lay::config::LayConfig>(
+            r#"{"ime_hint_style":{"mode":"brackets"}}"#,
+        )
+        .unwrap();
+        let session = engine.shared.lock().unwrap().hint_appearance.clone();
+        session.set_for_test(&style);
 
         surrounding_receipt(&mut harness, &mut engine, "a\u{200b}", 1, 1).await;
         assert!(!engine.context_reset_rereceipt_exact_manual_handoff_allowed());

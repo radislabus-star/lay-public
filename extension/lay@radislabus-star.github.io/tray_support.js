@@ -139,10 +139,10 @@ function readConfigSnapshot() {
         const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
         if (!data || typeof data !== 'object' || Array.isArray(data))
             throw new Error('В файле настроек должен быть объект JSON');
-        return {data, etag};
+        return {data, etag, bytes};
     } catch (e) {
         if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
-            return {data: {}, etag: null};
+            return {data: {}, etag: null, bytes: null};
         throw e;
     }
 }
@@ -233,9 +233,19 @@ function writeConfig(merged, etag) {
             first.delete(null);
             throw e;
         }
-        return;
+    } else {
+        file.replace_contents(bytes, etag ?? null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
     }
-    file.replace_contents(bytes, etag ?? null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+    return bytes;
+}
+
+function setImeHintStyle(config, value) {
+    const style = normalizeImeHintStyle(value);
+    if (!style)
+        throw new Error('Проверьте параметры вида подсказки');
+    config.ime_hint_style = style;
+    config.ime_bracket_candidates = style.mode === 'brackets' ||
+        (style.mode === 'custom' && style.brackets === '[]');
 }
 
 // A preferences window can outlive a tray edit. Apply only its changed control
@@ -243,14 +253,8 @@ function writeConfig(merged, etag) {
 export function saveSettingsChanges(patch) {
     const {data, etag} = readConfigSnapshot();
     const merged = {...data, ...patch};
-    if (Object.hasOwn(patch, 'ime_hint_style')) {
-        const style = normalizeImeHintStyle(patch.ime_hint_style);
-        if (!style)
-            throw new Error('Проверьте параметры вида подсказки');
-        merged.ime_hint_style = style;
-        merged.ime_bracket_candidates = style.mode === 'brackets' ||
-            (style.mode === 'custom' && style.brackets === '[]');
-    }
+    if (Object.hasOwn(patch, 'ime_hint_style'))
+        setImeHintStyle(merged, patch.ime_hint_style);
     if (patch.force_layout_hotkeys || patch.force_ru_key || patch.force_en_key) {
         const current = normalizeConfig(data);
         merged.force_ru_key = patch.force_ru_key ?? current.force_ru_key;
@@ -260,6 +264,52 @@ export function saveSettingsChanges(patch) {
     }
     writeConfig(merged, etag);
     return merged;
+}
+
+function hintAppearanceIdentity(data) {
+    return JSON.stringify([normalizeImeHintStyle(data.ime_hint_style), data.ime_bracket_candidates === true]);
+}
+
+function configDigest(bytes) {
+    return GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, new GLib.Bytes(bytes));
+}
+
+export function saveHintAppearance(style) {
+    const {data, etag} = readConfigSnapshot();
+    const merged = {...data};
+    if (style === null) {
+        delete merged.ime_hint_style;
+        if (Object.hasOwn(data, 'ime_bracket_candidates'))
+            merged.ime_bracket_candidates = DEFAULTS.ime_bracket_candidates;
+    } else {
+        setImeHintStyle(merged, style);
+    }
+    const appearance = hintAppearanceIdentity(merged);
+    const changed = (style === null && Object.hasOwn(data, 'ime_hint_style')) ||
+        data.ime_bracket_candidates !== merged.ime_bracket_candidates ||
+        hintAppearanceIdentity(data) !== appearance;
+    const digest = changed ? configDigest(writeConfig(merged, etag)) : null;
+    return {data: merged, appearance, digest};
+}
+
+export function currentHintAppearanceDigest(appearance) {
+    const {data, bytes} = readConfigSnapshot();
+    return bytes && hintAppearanceIdentity(data) === appearance ? configDigest(bytes) : null;
+}
+
+export function refreshHintAppearance(digest) {
+    const service = 'io.github.radislabus_star.LayIme';
+    return new Promise((resolve, reject) => {
+        Gio.DBus.session.call(service, '/io/github/radislabus_star/LayIme', service, 'RefreshHintAppearanceV1',
+            new GLib.Variant('(s)', [digest]), new GLib.VariantType('(s)'), Gio.DBusCallFlags.NO_AUTO_START,
+            1500, null, (connection, result) => {
+                try {
+                    resolve(connection.call_finish(result).deep_unpack()[0]);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+    });
 }
 
 export function loadRecentActions(limit = 5) {

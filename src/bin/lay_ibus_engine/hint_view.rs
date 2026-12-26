@@ -622,6 +622,13 @@ impl LayIbusEngine {
                 && !text.is_empty()
                 && (request.is_some()
                     || (!continues && view.gtk_attempt.is_some() && view.observation.is_some()));
+            // Geometry retries can repaint a failed submission without
+            // reviving its Tab authority or changing its original style.
+            let paint = if geometry_of.is_some() && !text.is_empty() && view.frame.text == text {
+                view.frame.paint
+            } else {
+                self.hint_appearance().map(|hint| hint.paint)
+            };
             let changed = view.frame.replace_with_style(
                 active.as_deref(),
                 &self.path,
@@ -630,7 +637,7 @@ impl LayIbusEngine {
                 monospace,
                 false,
                 suffix_style,
-                self.config.hint_appearance().map(|hint| hint.paint),
+                paint,
             );
             let refresh_point = view.frame.refresh_xim(
                 active.as_deref(),

@@ -737,7 +737,7 @@ impl LayIbusEngine {
         }
         // Keep the additional D-Bus future out of every enclosing key/lifecycle
         // future. Those paths also run on the ordinary bounded Rust test stack.
-        let hint_payload = crate::display::make_hint_ibus_text(&self.config, hint);
+        let hint_payload = crate::display::make_hint_ibus_text(self.current_hint_style(), hint);
         if let Err(error) = Box::pin(emitter.update_auxiliary_text(hint_payload, visible)).await {
             // The last successful display may still be on screen. Keep its
             // visibility for a later clear, but never accept an unseen result.
@@ -787,8 +787,11 @@ impl LayIbusEngine {
         // UpdatePreeditText owns the visible frame. Install the new payload
         // before ShowPreeditText so a client cannot expose an empty or stale
         // frame while a previous completion is being replaced.
-        let payload =
-            crate::display::make_preedit_ibus_text(&self.config, text.clone(), suggestion_start);
+        let payload = crate::display::make_preedit_ibus_text(
+            self.current_hint_style(),
+            text.clone(),
+            suggestion_start,
+        );
         emitter
             .update_preedit_text(payload, cursor_pos, true, preedit_mode)
             .await
@@ -917,7 +920,12 @@ impl LayIbusEngine {
         self.precognition_suffix_candidates().into_iter().next()
     }
 
-    fn inactive_preedit_payload(&self) -> (String, u32) {
+    fn inactive_preedit_payload(&mut self) -> (String, u32) {
+        self.capture_hint_appearance();
+        self.preedit_text_for_client()
+    }
+
+    fn preedit_text_for_client(&self) -> (String, u32) {
         let suffix = if self.composition.preedit_suffix == "*" {
             String::new()
         } else {
@@ -927,6 +935,7 @@ impl LayIbusEngine {
     }
 
     fn composition_preedit_payload(&mut self) -> (String, u32) {
+        self.capture_hint_appearance();
         if let Some(replacement) = self
             .selected_precognition_replacement()
             .map(ToOwned::to_owned)
@@ -950,7 +959,7 @@ impl LayIbusEngine {
     }
 
     pub(super) fn visible_precognition_suffix(&self, suffix: String) -> String {
-        match self.config.hint_appearance() {
+        match self.hint_appearance() {
             Some(profile) => profile.render(suffix),
             None => suffix,
         }
@@ -1946,11 +1955,6 @@ impl LayIbusEngine {
             serde_json::to_string(&predicted_word).unwrap_or_else(|_| "\"\"".to_string()),
             serde_json::to_string(&observed_word).unwrap_or_else(|_| "\"\"".to_string()),
         ));
-    }
-
-    #[cfg(test)]
-    fn preedit_text_for_client(&self) -> (String, u32) {
-        self.inactive_preedit_payload()
     }
 }
 

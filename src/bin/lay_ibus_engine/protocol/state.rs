@@ -112,6 +112,8 @@ pub(crate) struct SharedState {
     pub(crate) shift_gesture_handoff: Option<ShiftGestureHandoff>,
     pub(crate) next_engine_id: u32,
     pub(crate) hint_view: Option<crate::hint_view::HintViewBus>,
+    // A speculative input snapshot must never roll back a settings change.
+    pub(crate) hint_appearance: Arc<crate::display::SessionAppearance>,
 }
 
 pub(crate) type Shared = Arc<Mutex<SharedState>>;

@@ -157,3 +157,71 @@ fn offer_profile_never_decorates_the_typed_part_or_colors_plain_brackets() {
         );
     }
 }
+
+#[test]
+fn td402_saved_appearance_only_changes_the_next_suffix_not_the_input_frame() {
+    use crate::engine::LayIbusEngine;
+    use lay::config::LayConfig;
+    use lay::lexical_authority_frame::LexicalAuthorityConfigIdentityV1;
+    use std::sync::{Arc, Mutex};
+
+    for (name, backend) in [("gnome", LayoutBackend::Gnome), ("kde", LayoutBackend::Kde)] {
+        let config: LayConfig = serde_json::from_value(serde_json::json!({
+            "text_backend":"ime","layout_backend":name,"ime_bracket_candidates":true
+        }))
+        .unwrap();
+        let frame = LexicalAuthorityConfigIdentityV1::from_config(&config);
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            config,
+        );
+        engine.composition.buffer = "при".into();
+        engine.composition.cursor = 3;
+        engine.composition.preedit_suffix = "вет".into();
+        let before = engine.layout_gesture.layout_is_ru;
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), "[вет]");
+        let saved: LayConfig = serde_json::from_str(
+            r##"{"ime_hint_style":{"mode":"custom","light":"#1249f6","brackets":"()","underline":true}}"##,
+        ).unwrap();
+        // The atomic snapshot and a pending activation both predate
+        // the save. They must see it even if installed after the reply.
+        let mut pending = engine.clone();
+        let snapshot = engine.shared.lock().unwrap().clone();
+        pending.shared = Arc::new(Mutex::new(snapshot));
+        pending.begin_appearance_reload();
+        let session = engine.shared.lock().unwrap().hint_appearance.clone();
+        session.set_for_test(&saved);
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), "[вет]");
+        pending.capture_hint_appearance();
+        assert_eq!(pending.visible_precognition_suffix("вет".into()), "(вет)");
+        engine.capture_hint_appearance();
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), "(вет)");
+        let attrs = make_preedit_ibus_text(engine.current_hint_style(), "при(вет)".into(), 3);
+        assert_eq!(
+            preedit_attribute_geometry(&attrs),
+            [(1, 0, 0, 3), (2, 0x1249f6, 3, 8), (1, 1, 3, 8)]
+        );
+        assert!(frame.matches_config(&engine.config));
+        session.set_for_test(&LayConfig::default());
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), "(вет)");
+        engine.capture_hint_appearance();
+        assert_eq!(engine.visible_precognition_suffix("вет".into()), "вет");
+        let attrs = make_preedit_ibus_text(engine.current_hint_style(), "привет".into(), 3);
+        assert_eq!(
+            preedit_attribute_geometry(&attrs),
+            preedit_attribute_geometry(&make_preedit_ibus_text(backend, "привет".into(), 3))
+        );
+        assert!(frame.matches_config(&engine.config));
+        assert_eq!(engine.layout_gesture.layout_is_ru, before);
+        assert_eq!(engine.composition.buffer, "при");
+        assert_eq!(engine.composition.cursor, 3);
+        assert_eq!(engine.composition.preedit_suffix, "вет");
+        // Later normal config reloads must win over an older GUI save.
+        pending.begin_appearance_reload();
+        pending.capture_hint_appearance();
+        assert_eq!(pending.visible_precognition_suffix("вет".into()), "[вет]");
+    }
+}

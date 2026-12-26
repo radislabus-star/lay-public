@@ -6558,6 +6558,9 @@ pub(crate) struct ClientContextState {
     pub(super) kde_terminal_display: Option<super::desktop::kde::TerminalDisplay>,
     // Presentation only. Never used to infer a terminal or grant an edit.
     pub(crate) gnome_wezterm_serial: Option<u64>,
+    // Presentation only, kept separate from the current input configuration.
+    pub(crate) appearance_generation: u64,
+    pub(crate) saved_appearance: Option<Box<crate::display::SavedAppearance>>,
     pub(crate) gnome_pending_cells: Option<crate::gnome::display::PendingCells>,
     // Scoped to the current manual bridge output. Never changes ordinary input mode.
     pub(super) manual_terminal_line: Option<Box<super::native_document::ManualLine>>,
@@ -6612,6 +6615,8 @@ impl ClientContextState {
             terminal_extent_settled: false,
             kde_terminal_display: None,
             gnome_wezterm_serial: None,
+            appearance_generation: 0,
+            saved_appearance: None,
             gnome_pending_cells: None,
             manual_terminal_line: None,
             hint_cursor_geometry: None,
@@ -7795,6 +7800,7 @@ impl WindowInteraction {
         } else {
             r#"{"kind":"ibus_focus","stage":"focus_in","receipt":"same_path"}"#
         });
+        engine.begin_appearance_reload();
         engine.config = lay::config::LayConfig::load();
         engine.context_reset_rereceipt = None;
         engine.client_context.surrounding_text_snapshot = None;
