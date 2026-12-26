@@ -13,11 +13,7 @@ Fix the last word typed in the wrong keyboard layout, then keep writing.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-d97706)](#compatibility)
 [![License: non-commercial](https://img.shields.io/badge/license-non--commercial-64748b)](LICENSE)
 
-<a href="docs/publicity/Lay-Linux.mp4">
-  <img src="docs/publicity/Lay-Cover.png" alt="Lay turns ghbdtn into привет with two Shift taps" width="100%">
-</a>
-
-**[Watch Lay in action · 0:39](docs/publicity/Lay-Linux.mp4)**
+<img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Two Shift taps turn ghbdtn into привет. Lay moves a misplaced letter across a space, undoes a correction and completes a word with Tab.">
 
 <sub>Layout changes, misplaced spaces, undo and inline suggestions · In Russian</sub>
 
