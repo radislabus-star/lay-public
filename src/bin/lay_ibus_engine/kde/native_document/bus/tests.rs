@@ -87,6 +87,31 @@ impl Text {
         if state.point_case == "delayed_moved" && state.point_reads == 1 && state.text_reads == 2 {
             state.field = "/other".try_into().unwrap();
         }
+        // The first post-hit reply is still the exact old prefix. On the
+        // next GetText the provider catches up before the closing count.
+        if state.point_reads == 1 && state.point_case.starts_with("delayed_torn_") {
+            if state.text_reads == 3 {
+                state.text = state.search_line.clone().unwrap();
+                match state.point_case {
+                    "delayed_torn_restore_selection" => state.selected = 1,
+                    "delayed_torn_restore_caret" => state.caret -= 1,
+                    "delayed_torn_restore_length" => state.text.clear(),
+                    "delayed_torn_deadline" => state.hold_text = true,
+                    "delayed_torn_private" => state.private = true,
+                    "delayed_torn_moved" => state.field = "/other".try_into().unwrap(),
+                    "delayed_torn_selection" => state.selected = 1,
+                    "delayed_torn_type" => state.search_line = None,
+                    "delayed_torn_caret" => state.caret -= 1,
+                    "delayed_torn_prefix" => state.text = state.text.replacen('п', "с", 1),
+                    "delayed_torn_size" => {
+                        state.text.pop();
+                    }
+                    _ => {}
+                }
+            } else if state.text_reads == 4 && state.point_case == "delayed_torn_twice" {
+                state.text.push('х');
+            }
+        }
         if state.changes_after_text > 0 {
             state.changes_after_text -= 1;
             state.text.push('а');
@@ -198,13 +223,26 @@ impl Accessible {
     fn get_attributes(&self) -> std::collections::HashMap<String, String> {
         let mut d = self.0.lock().unwrap();
         // Publish after the first post-hit read has returned the short value.
-        if d.point_case.starts_with("delayed_") && d.point_reads == 1 && d.text_reads == 2 {
+        if d.point_case.starts_with("delayed_")
+            && !d.point_case.starts_with("delayed_torn_")
+            && d.point_reads == 1
+            && d.text_reads == 2
+        {
             d.text = d.search_line.clone().unwrap();
             match d.point_case {
                 "delayed_private" => d.private = true,
                 "delayed_selection" => d.selected = 1,
                 _ => {}
             }
+        }
+        // A subsequent read cannot erase an intervening contradiction.
+        if d.point_reads == 1
+            && d.text_reads == 3
+            && d.point_case.starts_with("delayed_torn_restore_")
+        {
+            d.text = d.search_line.clone().unwrap();
+            d.selected = 0;
+            d.caret = d.text.chars().count() as i32;
         }
         if d.cold_attributes != 0 {
             d.cold_attributes -= 1;
@@ -1267,6 +1305,83 @@ fn native_document_search_line_requires_exact_text_and_end_witness() {
             (ch.into(), left, right)
         )
         .is_err());
+    }
+}
+
+#[test]
+fn td408_search_point_rechecks_one_torn_refresh_after_the_exact_old_prefix() {
+    use super::super::bounded;
+    for case in [
+        "delayed_torn_restore_selection",
+        "delayed_torn_restore_caret",
+        "delayed_torn_restore_length",
+        "delayed_torn_tab",
+        "delayed_torn_deadline",
+        "delayed_torn_word",
+        "delayed_torn_private",
+        "delayed_torn_moved",
+        "delayed_torn_selection",
+        "delayed_torn_type",
+        "delayed_torn_caret",
+        "delayed_torn_prefix",
+        "delayed_torn_size",
+        "delayed_torn_twice",
+    ] {
+        let (_server, client, identity, document) = peer();
+        let (before, after) = if case == "delayed_torn_word" {
+            ("новая кни", "новая книга ")
+        } else {
+            ("привет пров", "привет проверка ")
+        };
+        let end = after.chars().count() as u32;
+        {
+            let mut d = document.lock().unwrap();
+            d.text = before.into();
+            d.caret = end as i32;
+            d.html_tag = Some("input".into());
+            d.search_line = Some(after.into());
+            d.point_case = case;
+        }
+        let budget = if case == "delayed_torn_deadline" {
+            super::super::OBSERVATION_BUDGET
+        } else {
+            Duration::from_millis(250)
+        };
+        let result = zbus::block_on(bounded(
+            Instant::now() + budget,
+            snapshot_for(&client, &identity, DocumentRead::ChromeClosedWord),
+        ));
+        let mut d = document.lock().unwrap();
+        d.hold_text = false;
+        assert_eq!(d.private_text_reads, 0, "{case}");
+        assert_eq!(d.geometry_calls, 0, "{case}");
+        assert_eq!(d.point_reads, 1, "{case}");
+        match case {
+            "delayed_torn_tab" | "delayed_torn_word" => {
+                let observed = result.unwrap_or_else(|e| panic!("{case}: {e}"));
+                assert_eq!(
+                    observed.snapshot,
+                    SurroundingTextSnapshot::new(after.into(), end, end),
+                    "{case}"
+                );
+                assert_eq!(observed.hint_rect, None);
+            }
+            "delayed_torn_private" => assert_eq!(result.err(), Some("native_private_or_terminal")),
+            "delayed_torn_moved" | "delayed_torn_type" => {
+                assert_eq!(result.err(), Some("native_field_changed"))
+            }
+            "delayed_torn_deadline" => assert_eq!(result.err(), Some("native_deadline")),
+            _ => assert_eq!(result.err(), Some("native_search_changed"), "{case}"),
+        }
+        let stopped_before_text = !matches!(
+            case,
+            "delayed_torn_tab" | "delayed_torn_word" | "delayed_torn_prefix" | "delayed_torn_twice"
+        );
+        assert_eq!(
+            d.text_reads,
+            if stopped_before_text { 3 } else { 4 },
+            "{case}"
+        );
     }
 }
 

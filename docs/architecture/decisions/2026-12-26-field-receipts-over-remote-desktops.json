@@ -68,7 +68,11 @@
     "src/bin/lay_daemon/typing_assist_runtime/output.rs",
     "src/bin/lay_daemon/niri/grab_focus.rs",
     "src/bin/lay_daemon/daemon_runtime.rs",
-    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs"
+    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "docs/development/chrome-search-late-snapshot.md"
   ],
   "reason": "The follow-up to 4e2e379c addresses wrong-layout letter keys that look like punctuation in native browser input, and field presentation on Plasma Wayland. GNOME Remote Desktop and Plasma Wayland require separate proof of input ownership.",
   "decision": "Use existing verified decisions and one owner. Observe the first missing receipt before edits. In the punctuation study first compare leading and internal physical letter keys with real punctuation, then preserve established word/Space contracts. Match exact KDE hint identity and visible caret evidence before presenting an ending. No change to Shift detection, write authority, service, launch environment, default keyboard policy, or GNOME through a KDE route.",
@@ -301,5 +305,25 @@
     "controls": [
       "Reproduce in the private sandbox, also run the normal development environment. Check all release gates on the new commit."
     ]
+  },
+  "td408KdeSearch": {
+    "reason": "Plasma XRDP Chrome TAB02. A verified hit still returned the previous complete short prefix with a new end position. The second sample was torn as the length caught up to the caret. The gesture was observed but no coherent sample reached the common verifier. Same failure on 4e2e379c. User requests Double Shift after Tab on KDE, all fields, and adjacent defects fixed in their own adapters.",
+    "decision": "Permit exactly one final full snapshot within the original deadline only for the witnessed stale prefix followed by an interrupted read. Recheck the field, role, privacy and selection. Do not retry two inconsistent samples, a moved caret, different content, unsupported identity or an explicit refusal. Keep the existing observation and output authority.",
+    "review_408a": "Rejected before integration. A generic native_document_changed error loses the second result, caret and selection. A transient selection, different text or a nonmatching end must not enable an additional observation.",
+    "observation_boundary": "Include the private read primitive in kde/native_document/bus.rs, used for Chrome and other KDE native fields. Separate the existing untrusted sample from its unchanged checks. The Chrome-only adapter may discard the exact old prefix with an old to new length jump, intact new caret and explicit no-selection. It can only request a fresh read in that case. No sample is itself a witness. All other readers preserve their exact I/O, error order and verification. Check negative and neighbouring readers before and after the extraction.",
+    "verification": "Active-word. Deterministic peer proof before and after, delayed sibling, changed field, moved caret, selection, stale, privacy and repeated change. Real XRDP Chrome TAB02, DS cycle, decoder, neighbouring field and refreshed focus checks.",
+    "paths": [
+      "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+      "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+      "src/bin/lay_ibus_engine/kde/native_document/bus.rs"
+    ],
+    "diagnostic_base": "2a24ca0124044fd9aebdaba72f99bc04bc0d0b6a",
+    "integrated_from": "codex/lay-chrome-search-20261226",
+    "separate_decision": "Short real controls with the same actor passed after a failed original test and a rejected overly broad proposal. The existing display-settings work remains in its own branch."
+  },
+  "batch_183c": {
+    "scope": "Phase C follows a failed TAB02 supplemental gate on 2a24ca01. Only the three reviewed observation and test files, the standalone src/ime_correction.rs release membership, documentation, generated test metadata and generated graph will differ. Preserve release A and B including the failed result. No more runs of the unchanged full matrix. Require the previous full gates and client results on new bytes.",
+    "deferred": "Hold TD-385 in codex/lay-183-before-chrome-search-20261226 including its regression test. The complete file src/ime_correction.rs in this batch stays byte-identical to the stable 4e2e379c. No exception granted in this version. Tests for actual punctuation keys are retained and unsolved words must be reported. TD-408 uses slot ten.",
+    "runtime_authority_changed": false
   }
 }

@@ -197,15 +197,21 @@ async fn read_text(
     read_text_for(connection, identity, DocumentRead::Text).await
 }
 
-async fn read_text_for(
+// A single AT-SPI query sequence, not a document witness. The closing
+// count can change during GetText. Only a checked read can supply text.
+struct TextSample {
+    text: String,
+    count: i32,
+    final_count: i32,
+    caret: NativeResult<i32>,
+    selected: NativeResult<i32>,
+}
+
+async fn sample_text(
     connection: &Connection,
     identity: &NativeFieldIdentity,
     read: DocumentRead<'_>,
-) -> NativeResult<(String, i32, i32)> {
-    let executor_selection = match read {
-        DocumentRead::PairResult { selection, .. } => Some(selection),
-        _ => None,
-    };
+) -> NativeResult<TextSample> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
     // Both are metadata; privacy must pass before either text read. This also
@@ -233,7 +239,42 @@ async fn read_text_for(
         ),
     )
     .await;
-    if final_count? != count {
+    Ok(TextSample {
+        text,
+        count,
+        final_count: final_count?,
+        caret,
+        selected,
+    })
+}
+
+async fn read_text_for(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    read: DocumentRead<'_>,
+) -> NativeResult<(String, i32, i32)> {
+    let sample = sample_text(connection, identity, read).await?;
+    check_sample(connection, identity, read, sample).await
+}
+
+async fn check_sample(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    read: DocumentRead<'_>,
+    sample: TextSample,
+) -> NativeResult<(String, i32, i32)> {
+    let TextSample {
+        text,
+        count,
+        final_count,
+        caret,
+        selected,
+    } = sample;
+    let executor_selection = match read {
+        DocumentRead::PairResult { selection, .. } => Some(selection),
+        _ => None,
+    };
+    if final_count != count {
         return Err("native_document_changed");
     }
     let selected = selected?;

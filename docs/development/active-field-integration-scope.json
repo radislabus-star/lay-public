@@ -3,7 +3,8 @@
   "base": "4e2e379caf6c2075c146ce4a3f087d9999fa2ff5",
   "components": [
     "kde-common",
-    "tooling"
+    "tooling",
+    "kde-chrome"
   ],
   "shared_paths": [
     "Cargo.toml",
@@ -55,7 +56,11 @@
     "src/bin/lay_daemon/typing_assist_runtime/output.rs",
     "src/bin/lay_daemon/niri/grab_focus.rs",
     "src/bin/lay_daemon/daemon_runtime.rs",
-    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs"
+    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "docs/development/chrome-search-late-snapshot.md"
   ],
   "decision": "docs/architecture/decisions/2026-12-26-field-receipts-over-remote-desktops.json"
 }

@@ -1307,6 +1307,8 @@
   "1305": "2026-10-21 21:36 UTC — v36 native replay re-enters owned preedit",
   "1306": "2026-10-22T10:51:05.807040+00:00 — restored source green; actual-word ordering candidate under review",
   "1307": "Proof boundary and promotion",
+  "1308": "Proof boundary and promotion",
+  "1309": "User criterion and verified baseline",
   "1312": "2026-12-20 · kwin-serialized-script-lifetime · preflight f3aae814",
   "1313": "2026-12-20 · kwin-serialized-script-lifetime · preflight f3aae814",
   "1747": "compiler_is_deterministic_and_reopens_a_deep_valid_mmap_package"

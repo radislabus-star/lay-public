@@ -1220,8 +1220,8 @@
     "semantic_hash": "e6fdbc6001da80e49fd905fe306afbac"
   },
   "src/ime_correction.rs": {
-    "mtime": 1798296184.4383516,
-    "ast_hash": "b2323c76bfaba790e51ce323cd4e74db",
+    "mtime": 1798314007.5241523,
+    "ast_hash": "4260be208565c67e24080b5ca203e919",
     "semantic_hash": ""
   },
   "src/input_gate.rs": {
@@ -2485,8 +2485,8 @@
     "semantic_hash": ""
   },
   "VERSIONING.md": {
-    "mtime": 1798304092.6059291,
-    "ast_hash": "0730998aa24104b7a6cab8c04d56cefe",
+    "mtime": 1798314007.4981523,
+    "ast_hash": "2f58773aa92e95dc5fbae7e9fbada33d",
     "semantic_hash": ""
   },
   "corpus/README.md": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798306588.1791658,
-    "ast_hash": "4dad344c11f064fe9ff2f7205550d3b9",
+    "mtime": 1798307390.9766629,
+    "ast_hash": "65a6045694c451a26714cde13b714c33",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798306551.8319633,
-    "ast_hash": "2428f7b4987e469cdc53e0d8e071ab5a",
+    "mtime": 1798314506.4858382,
+    "ast_hash": "8ffec5a30bc234614c584d4dab48691b",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1798306293.411514,
-    "ast_hash": "fdaa5e3ac2a47c73897a94176cfcc292",
+    "mtime": 1798314053.6383982,
+    "ast_hash": "71a8e7866fc4d26c6124e9dbb15e35b1",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1798306293.407714,
-    "ast_hash": "99c4dcf1597ed22436a386eb6acd6de2",
+    "mtime": 1798314053.6382658,
+    "ast_hash": "818bc13628fcf71c1c4cd9127877a6b7",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798306551.7229629,
-    "ast_hash": "25760586e86187d85c9ec8e9957b121e",
+    "mtime": 1798314007.5217113,
+    "ast_hash": "964def8772beadd3135cf393fca582ce",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8200,8 +8200,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
-    "mtime": 1798286546.5951376,
-    "ast_hash": "5f2ad85f76c69a9cfea76557da7dc41e",
+    "mtime": 1798314007.525377,
+    "ast_hash": "a03afd5d05156b52453d4acc6644ecd8",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
@@ -8220,8 +8220,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": {
-    "mtime": 1798286546.5961947,
-    "ast_hash": "58a0f47f737a7ac84f14df56f0478bee",
+    "mtime": 1798314007.5301523,
+    "ast_hash": "98c45f826321af9013acc47243d3bc05",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-observation-budget.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1798305314.5091496,
-    "ast_hash": "add76ba0d3a459d73602cf9b77dcefbc",
+    "mtime": 1798314007.5207226,
+    "ast_hash": "0ebe88526b50ce359cef5be577d54953",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11400,8 +11400,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs": {
-    "mtime": 1798286546.595435,
-    "ast_hash": "0b0d3e2bdf22e97c1ddcbfb071a2bb3b",
+    "mtime": 1798314007.5262961,
+    "ast_hash": "776e6d6de421a8cdb85b7c1c3c406d2a",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-with-source.json": {
@@ -12040,13 +12040,13 @@
     "semantic_hash": ""
   },
   "docs/development/native-field-recipes.md": {
-    "mtime": 1798306551.7259629,
-    "ast_hash": "3e93106f64b124789b3ac73ba5ceee1b",
+    "mtime": 1798314007.5228245,
+    "ast_hash": "e5eb06682bba417661cfd7d7c3ba0c3a",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-26-field-receipts-over-remote-desktops.json": {
-    "mtime": 1798307330.0433347,
-    "ast_hash": "a295991921b8bd6f2751020011357344",
+    "mtime": 1798314007.5191524,
+    "ast_hash": "83d14deb74b99e95f6bba7b02d96b3d4",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/route.py": {
@@ -12085,8 +12085,13 @@
     "semantic_hash": ""
   },
   "docs/development/remote-input-183.md": {
-    "mtime": 1798307355.1854765,
-    "ast_hash": "8464031a246aa02904db64232bf3c827",
+    "mtime": 1798314007.523566,
+    "ast_hash": "131ec342db620cd92da1923042debaca",
+    "semantic_hash": ""
+  },
+  "docs/development/chrome-search-late-snapshot.md": {
+    "mtime": 1798314506.484838,
+    "ast_hash": "b230e025b275ab527d8742beafd9ff1d",
     "semantic_hash": ""
   }
 }

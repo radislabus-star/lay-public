@@ -8313,13 +8313,6 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
-      "name": "ime_correction::tests::td385_compare_complete_layout_symbols_at_space",
-      "target": "lib:lay"
-    },
-    {
-      "isolation": "target",
-      "kind": "test",
-      "lane": "correctness",
       "name": "ime_correction::tests::unverified_inverse_length_candidate_cannot_fall_back_to_a_weak_split",
       "target": "lib:lay"
     },
@@ -26115,6 +26108,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::native_selection_burst_cannot_block_or_substitute_the_first_reply",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::td408_search_point_rechecks_one_torn_refresh_after_the_exact_old_prefix",
       "target": "bin:lay-ibus-engine"
     },
     {

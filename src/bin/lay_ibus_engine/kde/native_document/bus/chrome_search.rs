@@ -93,24 +93,46 @@ pub(super) async fn refresh(
     if hit.0 != *owner || hit.1 != identity.field {
         return Err("native_search_hit");
     }
-    // Never follow the returned object or derive characters from the caret.
-    // A pending commit can change CharacterCount during GetText. Revalidate
-    // the same focused search input before each of at most two text reads.
-    for attempt in 0..2 {
+    // Never follow the hit or infer letters from the caret. After the
+    // exact stale prefix, Chrome can publish its new length *during* the
+    // second GetText. Only this sequence allows a final independent read
+    // within the original observation deadline. Two torn reads still fail.
+    let mut stale_prefix = false;
+    for attempt in 0..3 {
         if focused_field(connection, owner, &identity.application).await? != identity.field
             || !is_search_input(connection, identity).await?
         {
             return Err("native_field_changed");
         }
-        let (text, count, caret) = match read_text(connection, identity).await {
-            Err("native_document_changed") => continue,
-            result => result?,
-        };
-        if count != end || caret != end {
-            // The first read may still report the exact short value from before the hit.
-            if attempt == 0 && count == previous_count && caret == end && text == previous_text {
+        let result = if attempt == 1 && stale_prefix {
+            let read = super::DocumentRead::Text;
+            let sample = super::sample_text(connection, identity, read).await?;
+            // A generic changed-count error can also mask a moved caret,
+            // selection or a deletion. Discard only the witnessed catch-up.
+            if sample.count == previous_count
+                && sample.text == previous_text
+                && sample.final_count == end
+                && sample.caret == Ok(end)
+                && sample.selected == Ok(0)
+            {
                 continue;
             }
+            super::check_sample(connection, identity, read, sample).await
+        } else {
+            read_text(connection, identity).await
+        };
+        let (text, count, caret) = match result {
+            Err("native_document_changed") if attempt == 0 => {
+                continue;
+            }
+            Err("native_document_changed") => break,
+            result => result?,
+        };
+        if attempt == 0 && count == previous_count && caret == end && text == previous_text {
+            stale_prefix = true;
+            continue;
+        }
+        if count != end || caret != end || (attempt == 2 && !text.starts_with(&previous_text)) {
             return Err("native_search_changed");
         }
         return checked_snapshot(text, count, caret, 0);

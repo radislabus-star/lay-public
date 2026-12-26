@@ -19,7 +19,7 @@ Current source version:
 
 - `1.0.183`
 
-1.0.183 separates the typed prefix from the offered suffix in WezTerm on GNOME Wayland, protects terminal text against an overlong erase, avoids accepting unplaced suggestions on KWin, and improves layout handling for punctuation keys and niri.
+1.0.183 separates the typed prefix from the offered suffix in WezTerm on GNOME Wayland, protects terminal text against an overlong erase, avoids accepting unplaced suggestions on KWin, improves layout handling for punctuation keys and niri, and rechecks the same Chrome search box if text catches up with the caret during a post-Tab Double Shift on Plasma.
 
 1.0.182 improves repeated Double Shift in Plasma text editors and Firefox, verifies the active field before undo and handles GNOME keyboard shortcuts following an external layout change.
 
