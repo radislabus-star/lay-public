@@ -1,3 +1,4 @@
+use lay::desktop::niri::{is_english_layout_name, is_russian_layout_name};
 use niri_ipc::{socket::Socket, Action, KeyboardLayouts, LayoutSwitchTarget, Request, Response};
 
 use super::layout_controller::verify_current_layout;
@@ -79,26 +80,6 @@ fn choose_layout_index(names: &[String], target_is_ru: bool) -> Option<usize> {
         .iter()
         .position(|name| is_english_layout_name(name))
         .or_else(|| names.iter().position(|name| !is_russian_layout_name(name)))
-}
-
-fn is_russian_layout_name(name: &str) -> bool {
-    let normalized = normalize_layout_name(name);
-    normalized == "ru"
-        || normalized.contains("russian")
-        || normalized.contains("рус")
-        || normalized.contains("russia")
-}
-
-fn is_english_layout_name(name: &str) -> bool {
-    let normalized = normalize_layout_name(name);
-    normalized == "us"
-        || normalized == "en"
-        || normalized.contains("english")
-        || normalized.contains("англ")
-}
-
-fn normalize_layout_name(name: &str) -> String {
-    name.trim().to_lowercase()
 }
 
 #[cfg(test)]

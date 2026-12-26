@@ -28,18 +28,8 @@ pub(crate) fn apply_minimal_typing_replacement(
         prefer_full_token_plan,
         text_observation,
     } = ctx;
-    let plan = if tail_replace_policy::full_tail_replace_required(original) {
-        Some(lay::text_edit::TextReplacement {
-            move_left: 0,
-            backspaces: original.chars().count() as u32,
-            insert: replacement.to_string(),
-            move_right: 0,
-        })
-    } else if prefer_full_token_plan && matches!(edit.trigger, CorrectionTrigger::AfterSpace) {
-        edit.verified_full_token_plan_for_cursor(cursor_offset)
-    } else {
-        edit.verified_plan_for_cursor(cursor_offset)
-    };
+    let evdev = matches!(kbd, crate::native_input::VirtualDevice::Evdev(_));
+    let plan = plan_for_assisted_tail(edit, cursor_offset, prefer_full_token_plan, evdev);
     let Some(plan) = plan else {
         log("⚠ typing-assist skipped before delete: edit plan invariant failed");
         return TypingAssistOutcome::NoCorrection;
@@ -152,6 +142,31 @@ pub(crate) fn apply_minimal_typing_replacement(
     }
 }
 
+fn plan_for_assisted_tail(
+    edit: &lay::decoder::DecoderEditPlan,
+    cursor_offset: u32,
+    prefer_full_token_plan: bool,
+    evdev: bool,
+) -> Option<lay::text_edit::TextReplacement> {
+    let original = &edit.original;
+    // Full-tail deletion consumes the separator. When another word has
+    // started, keep that separator and the following input outside the
+    // edit with the existing verified cursor-relative plan.
+    // X11 replay retains its existing full-tail plan and dry-run guard.
+    if (!evdev || cursor_offset == 0) && tail_replace_policy::full_tail_replace_required(original) {
+        Some(lay::text_edit::TextReplacement {
+            move_left: 0,
+            backspaces: original.chars().count() as u32,
+            insert: edit.replacement.clone(),
+            move_right: 0,
+        })
+    } else if prefer_full_token_plan && matches!(edit.trigger, CorrectionTrigger::AfterSpace) {
+        edit.verified_full_token_plan_for_cursor(cursor_offset)
+    } else {
+        edit.verified_plan_for_cursor(cursor_offset)
+    }
+}
+
 fn action_text_with_right_context(
     buf: &lay::word_buffer::WordBuffer,
     original: &str,
@@ -170,4 +185,100 @@ fn action_text_with_right_context(
         format!("{original}{following_tail}"),
         format!("{replacement}{following_tail}"),
     ))
+}
+
+#[cfg(test)]
+fn td400_edit_for_word(word: &str) -> lay::decoder::DecoderEditPlan {
+    let mut buffer = lay::word_buffer::WordBuffer::new();
+    for key in lay::keyboard::text_to_key_events(word, false).unwrap() {
+        buffer.push(key);
+    }
+    buffer.handle_space();
+    crate::typing_assist_runtime::find_typing_assist_correction(&buffer, true, 1)
+        .expect("selected fixture edit")
+        .edit
+}
+
+#[cfg(test)]
+#[test]
+fn td400_full_tail_plan_preserves_separate_input_to_the_right() {
+    for (word, corrected) in [(";ty", "жен"), ("'nj", "это")] {
+        let edit = td400_edit_for_word(word);
+        assert!(tail_replace_policy::full_tail_replace_required(
+            &edit.original
+        ));
+        assert_eq!(edit.original, format!("{word} "));
+        assert_eq!(edit.replacement, format!("{corrected} "));
+        for right in ["", "z", "zx", "ы"] {
+            let count = right.chars().count() as u32;
+            let plan = plan_for_assisted_tail(&edit, count, true, true).unwrap();
+            assert!(lay::text_edit::replacement_plan_matches(
+                &format!("{}{right}", edit.original),
+                &format!("{}{right}", edit.replacement),
+                &plan
+            ));
+            // At the caret the punctuation-led replacement keeps its tested
+            // shape. Behind text leave the original separator in the field.
+            let (movement, deleted, inserted) = if count == 0 {
+                (0, edit.original.chars().count(), edit.replacement.as_str())
+            } else {
+                (count + 1, word.chars().count(), corrected)
+            };
+            assert_eq!((plan.move_left, plan.move_right), (movement, movement));
+            assert_eq!(plan.backspaces, deleted as u32);
+            assert_eq!(plan.insert, inserted);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn td400_verified_plan_keeps_receiver_constraints_with_later_input() {
+    for (word, expected) in [
+        ("'nj", true),
+        ("ghjdthrf", true),
+        ("ghbdtn", false),
+        (";ty", false),
+    ] {
+        let edit = td400_edit_for_word(word);
+        let plan = plan_for_assisted_tail(&edit, 1, true, true).unwrap();
+        let action = edit.authorize_verified_replacement(
+            "typing-assist",
+            &format!("{}z", edit.original),
+            &format!("{}z", edit.replacement),
+            plan.clone(),
+        );
+        assert_eq!(
+            action.allow_apply(),
+            expected,
+            "{word}: {}",
+            action.safety_reason()
+        );
+        if !expected {
+            assert_eq!(action.safety_reason(), "low_confidence_wide_edit");
+        }
+        let changed = edit.authorize_verified_replacement(
+            "typing-assist",
+            &format!("{}z", edit.original),
+            &format!("{}x", edit.replacement),
+            plan,
+        );
+        assert!(!changed.allow_apply());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn td400_x11_keeps_its_existing_punctuation_guard() {
+    let edit = td400_edit_for_word("'nj");
+    let plan = plan_for_assisted_tail(&edit, 1, true, false).unwrap();
+    let action =
+        edit.authorize_verified_replacement("typing-assist", "'nj z", "это z", plan.clone());
+    assert!(!action.allow_apply());
+    assert_eq!(action.safety_reason(), "edit_plan_dry_run_mismatch");
+    assert_eq!(
+        (plan.move_left, plan.move_right, plan.backspaces),
+        (0, 0, 4)
+    );
+    assert_eq!(plan.insert, "это ");
 }

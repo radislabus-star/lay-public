@@ -171,6 +171,7 @@ pub(super) fn listen_keyboard(
             continue;
         }
 
+        let poll_from = first_safe_boundary_poll(&events, matches!(&device, Device::Evdev(_)));
         for (event_idx, event) in events.iter().enumerate() {
             device.set_batch_pending(event_idx + 1 < events.len());
             if event.event_type() != EventType::KEY {
@@ -202,15 +203,16 @@ pub(super) fn listen_keyboard(
                 );
             }
 
-            // A busy physical event queue must not starve a completed boundary
-            // decision. Poll before consuming the next visible key so the
-            // verified edit remains attached to the token that created it.
-            poll_deferred_typing_assist(
-                &mut state,
-                &mut device,
-                &virtual_kbd,
-                field_context_epoch.as_ref(),
-            );
+            // On a busy queue the first safe release can apply a ready
+            // decision. The next idle iteration also polls as before.
+            if event_idx >= poll_from {
+                poll_deferred_typing_assist(
+                    &mut state,
+                    &mut device,
+                    &virtual_kbd,
+                    field_context_epoch.as_ref(),
+                );
+            }
 
             // ─── modifier tracking ────────────────────────────
             if handle_alt_shift_layout_switch(key, value, &mut state) {
@@ -404,6 +406,20 @@ pub(super) fn listen_keyboard(
         }
     }
     Ok(())
+}
+
+fn first_safe_boundary_poll(events: &[InputEvent], evdev: bool) -> usize {
+    // evdev may already have delivered this whole batch to the client.
+    // The fd can now be empty while this vector still contains text or
+    // cursor changes. Let the usual consumers advance the pending offset
+    // or cancel the edit before applying it. X11 retains its own isolation.
+    if !evdev {
+        return 0;
+    }
+    events
+        .iter()
+        .rposition(|e| e.event_type() == EventType::KEY && e.value() != 0)
+        .map_or(0, |index| index + 1)
 }
 
 fn poll_deferred_typing_assist(
@@ -941,6 +957,31 @@ mod route_contract {
                     assert!(!state.current_layout_is_ru);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn td400_visible_keyboard_batch_must_reach_the_cursor_before_a_pending_edit() {
+        let key = |k: KeyCode, value| InputEvent::new(EventType::KEY.0, k.code(), value);
+        let release = key(KeyCode::KEY_SPACE, 0);
+        let z = key(KeyCode::KEY_Z, 1);
+        let up = key(KeyCode::KEY_Z, 0);
+        let x = key(KeyCode::KEY_X, 1);
+        let sync = InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0);
+        for (batch, first) in [
+            (vec![release, z, up], 2),
+            (
+                vec![release, sync, z, up, x, sync, key(KeyCode::KEY_X, 0)],
+                5,
+            ),
+            (vec![key(KeyCode::KEY_Z, 2), up], 1),
+            (vec![release, key(KeyCode::KEY_BACKSPACE, 1)], 2),
+            (vec![release, key(KeyCode::KEY_LEFT, 1)], 2),
+            (vec![release], 0),
+            (vec![z], 1),
+        ] {
+            assert_eq!(first_safe_boundary_poll(&batch, true), first);
+            assert_eq!(first_safe_boundary_poll(&batch, false), 0);
         }
     }
 

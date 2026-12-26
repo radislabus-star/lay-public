@@ -98,6 +98,7 @@ pub(crate) struct SharedState {
     pub(crate) context_owner_generation: Option<u64>,
     pub(crate) handoff_tail_buffer: String,
     pub(crate) handoff_tail_epoch: u64,
+    pub(crate) terminal_first_span: Option<crate::window_interaction::FirstSpan>,
     pub(crate) handoff_focus_receipt: Option<String>,
     pub(crate) autocorrect_suppression: Option<AutocorrectSuppression>,
     pub(crate) suppression_revision: u64,

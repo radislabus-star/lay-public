@@ -826,6 +826,20 @@ impl LayIbusEngine {
             );
             return Ok(false);
         }
+        if output_profile.uses_terminal_erase()
+            && emitter.is_legacy()
+            && external_snapshot.is_none()
+            && physical_backspaces == backspaces
+            && self.terminal_span_contradicts_erase(physical_backspaces)
+        {
+            self.trace_committed_tail_replace(
+                source,
+                "terminal_span_mismatch",
+                physical_backspaces,
+                "",
+            );
+            return Ok(false);
+        }
         if (authorized_plan.move_left != 0 || authorized_plan.move_right != 0)
             && output_profile != TextTargetEditRoute::ExactSurroundingText
         {

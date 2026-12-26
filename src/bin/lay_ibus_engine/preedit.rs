@@ -359,7 +359,7 @@ impl LayIbusEngine {
         }
         self.begin_pending_precognition_refresh(emitter, background_supported)
             .await?;
-        if self.preedit_waits_for_cursor_ack() {
+        if self.preedit_waits_for_cursor_ack() || self.gnome_terminal_awaits_cell() {
             self.composition.preedit_display_only_pending = background_supported;
             self.composition.preedit_dirty = true;
             self.composition.pending_display_frame = frame;
@@ -381,6 +381,7 @@ impl LayIbusEngine {
         emitter: &mut EngineOutput<'_, '_>,
     ) -> fdo::Result<()> {
         if !self.composition.preedit_dirty
+            || self.gnome_terminal_awaits_cell()
             || self.inactive_completion_waits_for_handled_release(emitter)
         {
             return Ok(());
@@ -645,10 +646,16 @@ impl LayIbusEngine {
         text: String,
         cursor_pos: u32,
     ) -> fdo::Result<()> {
-        if crate::display::completion_presentation(self.config.active_layout_backend())
-            == crate::display::CompletionPresentation::Inline
-            || !emitter.supports_auxiliary_text()
-        {
+        let inline = crate::display::completion_presentation(self.config.active_layout_backend())
+            == crate::display::CompletionPresentation::Inline;
+        let shell_view = self.gnome_terminal_presentation()
+            && self
+                .shared
+                .lock()
+                .expect("lay ime state poisoned")
+                .hint_view
+                .is_some();
+        if (inline && !shell_view) || !emitter.supports_auxiliary_text() {
             return self
                 .publish_preedit_payload(emitter, text, cursor_pos)
                 .await;
@@ -688,12 +695,19 @@ impl LayIbusEngine {
             .hint_view
             .is_some();
         use crate::kde::display::InlineOffer;
-        let (offer, popup, gtk_window) = if inline_view && !hint.is_empty() {
+        let shell_view = self.gnome_terminal_presentation();
+        let (offer, popup, gtk_window) = if inline_view && !hint.is_empty() && !shell_view {
             Box::pin(self.kde_inline_offer()).await
         } else {
             (InlineOffer::Ordinary, None, None)
         };
-        if inline_view {
+        if inline_view && shell_view && !hint.is_empty() && self.gnome_terminal_awaits_cell() {
+            // A cached result can also arrive outside the ordinary refresh.
+            // Retire it like any other withheld offer, never arm a hidden Tab.
+            self.withdraw_competing_hint();
+            hint.clear();
+        }
+        if inline_view && !shell_view {
             if offer == InlineOffer::DeferToList {
                 // Hiding only the frame would leave an invisible candidate
                 // selectable by Tab. Keep the user's text and caret intact.
@@ -711,7 +725,7 @@ impl LayIbusEngine {
         ))
         .await
         {
-            self.finish_inline_hint_publication(result)?;
+            let visible = self.finish_inline_frame(result)? && visible;
             if visible {
                 self.mark_view_prediction_published();
                 if let Some(popup) = popup {
@@ -1016,6 +1030,19 @@ impl LayIbusEngine {
         self.remember_selected_target(&partial);
     }
 
+    pub(crate) fn finish_inline_frame(
+        &mut self,
+        result: fdo::Result<crate::hint_view::InlinePublication>,
+    ) -> fdo::Result<bool> {
+        if matches!(result, Ok(crate::hint_view::InlinePublication::Withheld)) {
+            self.withdraw_competing_hint();
+            self.composition.auxiliary_visible = false;
+            return Ok(false);
+        }
+        self.finish_inline_hint_publication(result.map(|_| ()))?;
+        Ok(true)
+    }
+
     pub(crate) fn finish_inline_hint_publication(
         &mut self,
         result: fdo::Result<()>,
@@ -1093,10 +1120,18 @@ impl LayIbusEngine {
         if self.defer_inactive_completion_until_release(emitter) {
             return Ok(());
         }
+        if self.gnome_terminal_awaits_cell() {
+            // Keep the old surface stationary and inert until the refreshed
+            // proposals can replace or withdraw it without a per-key blink.
+            self.clear_visible_precognition_candidates();
+            self.composition.preedit_display_only_pending = true;
+            return Ok(());
+        }
         let matching_suffix = background_supported
             .then(|| self.matching_target_suffix())
             .flatten();
         let inert_suffix = (background_supported
+            && !self.gnome_terminal_suffix_view()
             && matching_suffix.is_none()
             && self.composition.preedit_fast.target_surface().is_none()
             && self.composition.suggestion_display_visible())

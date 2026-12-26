@@ -9,6 +9,13 @@ use super::output::EngineOutput;
 use super::protocol::{BUS_NAME, BUS_PATH};
 use crate::kde::display::GtkHintStyle;
 
+/// A successful signal can also withdraw an offer that cannot be placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlinePublication {
+    Submitted,
+    Withheld,
+}
+
 /// Optional rendering data, never a document or input authority.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub(crate) struct SuffixTextStyle {
@@ -498,6 +505,7 @@ impl LayIbusEngine {
     ) -> Option<fdo::Result<()>> {
         self.publish_inline_frame(text, fixed_editor, None, None)
             .await
+            .map(|result| result.map(|_| ()))
     }
 
     pub(crate) async fn publish_inline_frame(
@@ -506,7 +514,7 @@ impl LayIbusEngine {
         fixed_editor: bool,
         geometry_of: Option<u64>,
         gtk_window: Option<GtkHintWindow>,
-    ) -> Option<fdo::Result<()>> {
+    ) -> Option<fdo::Result<InlinePublication>> {
         // Test/isolated transports have no session renderer and must not
         // perform any native display read.
         self.shared
@@ -514,9 +522,12 @@ impl LayIbusEngine {
             .expect("lay ime state poisoned")
             .hint_view
             .as_ref()?;
+        let shell_view = self.gnome_terminal_suffix_view();
         let mut geometry_failure = None;
         let (rect, suffix_style) = if text.is_empty() {
             (None, None)
+        } else if shell_view {
+            (self.current_cursor_rect(), None)
         } else {
             match Box::pin(self.kde_firefox_owned_hint_presentation()).await {
                 None => (
@@ -545,11 +556,21 @@ impl LayIbusEngine {
             }
         };
         let monospace = self.has_proven_terminal_input();
-        let projection = if rect.is_none() && !text.is_empty() {
+        let projection = if !shell_view && rect.is_none() && !text.is_empty() {
             self.kde_xim_hint_point()
                 .and_then(|point| self.kde_wezterm_projection(point, &text))
         } else {
             None
+        };
+        let publication = if !text.is_empty()
+            && rect.is_none()
+            && projection.is_none()
+            && crate::kde::display::requires_direct_placement(self.config.active_layout_backend())
+        {
+            text.clear();
+            InlinePublication::Withheld
+        } else {
+            InlinePublication::Submitted
         };
         let gtk = rect
             .filter(|_| !text.is_empty() && !monospace && !fixed_editor && suffix_style.is_none())
@@ -562,7 +583,7 @@ impl LayIbusEngine {
                 view.frame.owner != self.path
                     || (view.revision != expected && view.gtk_refinement_of != Some(expected))
             }) {
-                return Some(Ok(()));
+                return Some(Ok(InlinePublication::Submitted));
             }
             let same_offer = geometry_of.filter(|_| {
                 !text.is_empty() && view.frame.text == text && !view.publication_failed
@@ -618,7 +639,7 @@ impl LayIbusEngine {
                 view.observation.as_ref().is_some_and(|job| job.xim),
             );
             if !changed && !view.publication_failed && !refresh_point && !new_gtk_owner {
-                return Some(Ok(()));
+                return Some(Ok(publication));
             }
             view.observation = None;
             if !was_attempted {
@@ -708,7 +729,7 @@ impl LayIbusEngine {
                 }
             }
         }
-        Some(result)
+        Some(result.map(|()| publication))
     }
 
     /// A cursor update belongs to the new field. Only withdraw the frame
@@ -751,11 +772,30 @@ impl LayIbusEngine {
                     (view.frame.text.clone(), fixed_editor, view.revision)
                 })
         };
-        if let Some((text, fixed_editor, revision)) = current {
+        if let Some((mut text, fixed_editor, revision)) = current {
+            let terminal = self.gnome_terminal_presentation();
+            if terminal {
+                if !text.is_empty()
+                    && (!self.uses_native_terminal_input()
+                        || self
+                            .current_cursor_rect()
+                            .is_none_or(|r| !(5..=32).contains(&r[2])))
+                {
+                    self.withdraw_competing_hint();
+                    text.clear();
+                } else if self.composition.preedit_display_only_pending {
+                    // A geometry update alone cannot move the old frame.
+                    return Ok(());
+                }
+            }
+            let hidden = text.is_empty();
             if let Some(result) =
                 Box::pin(self.publish_inline_frame(text, fixed_editor, Some(revision), None)).await
             {
-                self.finish_inline_hint_publication(result)?;
+                self.finish_inline_frame(result)?;
+                if hidden && terminal {
+                    self.composition.auxiliary_visible = false;
+                }
             }
         }
         Ok(())

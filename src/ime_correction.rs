@@ -396,6 +396,14 @@ fn decide_active_composition_autocorrect_with_evidence_if_current(
                 record_kde_space_projection_refusal(request.config, "pair_not_exact");
             }
         }
+        let certified = match evidence {
+            ActiveCompositionEvidence::FullField(Some(certificate))
+                if certificate.matches_candidate(&gate_text, replacement) =>
+            {
+                Some(certificate)
+            }
+            _ => None,
+        };
         let replacement = if active_prefix.is_empty() {
             replacement.clone()
         } else {
@@ -436,10 +444,11 @@ fn decide_active_composition_autocorrect_with_evidence_if_current(
             return None;
         }
         if matches!(evidence, ActiveCompositionEvidence::FullField(_))
-            && active_layout_preserves_known_token(
+            && active_layout_preserves_source(
                 action.from_text(),
                 action.transition().proof(),
                 request.active_layout_is_ru,
+                certified.filter(|_| action.allow_apply() && action.transition().is_verified()),
             )
         {
             return None;
@@ -490,6 +499,15 @@ pub fn active_layout_preserves_known_token(
     transition_proof: Option<TransitionProof>,
     active_layout_is_ru: Option<bool>,
 ) -> bool {
+    active_layout_preserves_source(token, transition_proof, active_layout_is_ru, None)
+}
+
+fn active_layout_preserves_source(
+    token: &str,
+    transition_proof: Option<TransitionProof>,
+    active_layout_is_ru: Option<bool>,
+    certified: Option<&crate::exact_layout_authority::ExactLayoutContourCertificate>,
+) -> bool {
     if transition_proof != Some(TransitionProof::Layout) {
         return false;
     }
@@ -517,7 +535,31 @@ pub fn active_layout_preserves_known_token(
         identity.is_known_russian_plain_word()
     } else {
         identity.is_known_ascii_or_protected_token()
+            && !certified_initial_letter(&identity, certified)
     }
+}
+
+// The recognizer strips punctuation first. A capitalized name or
+// abbreviation in the remaining pair does not identify a lower-case source
+// whose leading key is part of the exact, already verified projection.
+fn certified_initial_letter(
+    identity: &crate::word_recognizer::WordIdentity<'_>,
+    certified: Option<&crate::exact_layout_authority::ExactLayoutContourCertificate>,
+) -> bool {
+    use crate::word_recognizer::{exact_pair_spelling_if_warm, PairSpelling};
+    let Some(certificate) = certified else {
+        return false;
+    };
+    let Some(initial) = identity.token.strip_suffix(identity.core) else {
+        return false;
+    };
+    certificate.direction() == crate::exact_layout_authority::ExactLayoutDirection::EnToRu
+        && certificate.original_token() == identity.token
+        && identity.is_unprotected_plain_ascii_word()
+        && initial.len() == 1
+        && initial.starts_with(crate::layout_autoswitch::is_ascii_layout_letter_symbol)
+        && identity.core.bytes().all(|b| b.is_ascii_lowercase())
+        && exact_pair_spelling_if_warm(identity.core) == Some(PairSpelling::CapitalsOnly)
 }
 
 fn physical_committed_tail_projection_plan<'a>(
@@ -2047,6 +2089,72 @@ mod tests {
         }
 
         crate::hot_field::set_process_policy(previous_policy);
+    }
+
+    #[test]
+    fn td385_compare_complete_layout_symbols_at_space() {
+        let previous = crate::hot_field::process_policy();
+        crate::hot_field::set_process_policy(crate::hot_field::HotFieldPolicy::ime());
+        let cfg = LayConfig {
+            auto_replace: true,
+            typing_assist: true,
+            auto_switch_layout: true,
+            text_backend: "ime".into(),
+            ..LayConfig::default()
+        };
+        let mut observed = Vec::new();
+        for (prefix, token, want) in [
+            ("", "'nj", Some("это ")),
+            ("", ";ty", Some("жен ")),
+            ("это ", ";ty", Some("жен ")),
+            ("", "ye;yj", Some("нужно ")),
+            ("", "by", None),
+            ("", "it", None),
+            ("", "he", None),
+            ("", "pdf", None),
+            ("", ";pdf", None),
+            ("", "--en", None),
+            ("", "example.us", None),
+        ] {
+            let committed = format!("{prefix}{token}");
+            let typed = format!("{token} ");
+            let lexical = bound_lexical_frame(&cfg, &committed, prefix, token, false);
+            let request = || ActiveCompositionAutocorrectRequest {
+                text: &typed,
+                committed_tail: &committed,
+                config: &cfg,
+                lexical_authority_frame: Some(&lexical),
+                active_layout_is_ru: Some(false),
+            };
+            let frame = exact_us_frame(token);
+            let exact =
+                prepare_exact_layout_active_composition_autocorrect_observed(request(), &frame);
+            let full = super::decide_space_autocorrect_observed_if_current(
+                request(),
+                exact.prepared.as_ref().map(|p| &p.certificate),
+                None,
+                &|| true,
+            )
+            .unwrap();
+            let actual = full.decision.map(|d| {
+                assert!(d.action.allow_apply() && d.action.transition().is_verified());
+                assert_eq!(
+                    d.action.transition().proof(),
+                    Some(crate::text_edit::TransitionProof::Layout)
+                );
+                assert_eq!(d.action.to_text(), d.replacement);
+                d.replacement
+            });
+            observed.push((committed, actual, want, full.no_apply_stage));
+        }
+        crate::hot_field::set_process_policy(previous);
+        for (source, actual, expected, stage) in observed {
+            assert_eq!(
+                actual.as_deref(),
+                expected,
+                "source={source:?} at {stage:?}"
+            );
+        }
     }
 
     #[test]

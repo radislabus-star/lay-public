@@ -5939,6 +5939,8 @@ impl LayIbusEngine {
         if self.finish_terminal_focus_probe(focus_receipt.as_deref(), is_terminal) {
             let source = if backend == lay::desktop::LayoutBackend::Kde {
                 "canonical_kwin_terminal_window"
+            } else if self.client_context.gnome_wezterm_serial == Some(focus_serial) {
+                "gnome_wayland_wezterm_window"
             } else {
                 "gnome_exact_kitty_window"
             };
@@ -6551,7 +6553,12 @@ pub(crate) struct ClientContextState {
     pub(crate) focus_serial: u64,
     pub(crate) runtime_owner_lease_identity: u64,
     pub(crate) cursor_cell_width: i32,
+    pub(super) terminal_extent_cell: Option<super::terminal_extent::Cell>,
+    pub(super) terminal_extent_settled: bool,
     pub(super) kde_terminal_display: Option<super::desktop::kde::TerminalDisplay>,
+    // Presentation only. Never used to infer a terminal or grant an edit.
+    pub(crate) gnome_wezterm_serial: Option<u64>,
+    pub(crate) gnome_pending_cells: Option<crate::gnome::display::PendingCells>,
     // Scoped to the current manual bridge output. Never changes ordinary input mode.
     pub(super) manual_terminal_line: Option<Box<super::native_document::ManualLine>>,
     pub(crate) hint_cursor_geometry: Option<std::sync::Arc<crate::hint_view::HintCursorGeometry>>,
@@ -6601,7 +6608,11 @@ impl ClientContextState {
             focus_serial: crate::engine::next_input_identity(),
             runtime_owner_lease_identity: crate::engine::next_input_identity(),
             cursor_cell_width: 0,
+            terminal_extent_cell: None,
+            terminal_extent_settled: false,
             kde_terminal_display: None,
+            gnome_wezterm_serial: None,
+            gnome_pending_cells: None,
             manual_terminal_line: None,
             hint_cursor_geometry: None,
             direct_editor_focus: None,
@@ -7256,7 +7267,12 @@ impl WindowInteraction {
                 object_path,
                 client,
             } => {
+                let had_focus = engine.client_context.focus_receipt.is_some();
                 let changed = engine.bind_focus_receipt(object_path, client);
+                if changed && had_focus {
+                    engine.client_context.terminal_extent_cell = None;
+                    engine.client_context.terminal_extent_settled = false;
+                }
                 trace::record(if changed {
                     r#"{"kind":"ibus_focus","stage":"focus_in_id","receipt":"new"}"#
                 } else {
@@ -7601,6 +7617,9 @@ impl WindowInteraction {
                 engine.client_context.cursor_cell_width = width;
                 trace::record_cursor_location(x, y, width, height);
                 engine.refresh_terminal_focus_if_ready().await;
+                engine.observe_terminal_extent(super::terminal_extent::Cell::observed(
+                    x, y, width, height,
+                ));
                 engine.observe_direct_terminal_editor().await;
                 engine.remember_hint_geometry(x, y, width, height);
                 if !engine.atomic.active {
@@ -7793,6 +7812,10 @@ impl WindowInteraction {
         engine.client_context.terminal_editor_sample = None;
         engine.client_context.terminal_focus_probe_serial = None;
         engine.client_context.kde_terminal_display = None;
+        engine.client_context.gnome_wezterm_serial = None;
+        engine.client_context.terminal_extent_cell = None;
+        engine.client_context.terminal_extent_settled = false;
+        engine.client_context.gnome_pending_cells = None;
         engine.client_context.terminal_focus_receipt = None;
         let preserve_active_path = engine.context_handoff_sealed
             || !engine.context_admission_required

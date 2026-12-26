@@ -3248,6 +3248,380 @@ fn pending_refresh_retains_divergent_surface_without_accepting_it() {
     );
 }
 
+// The adapter holds the other end of the private D-Bus connection.
+fn terminal_shell_view_for_suffix(
+    typed: &str,
+) -> (
+    LayIbusEngine,
+    crate::context_admission::ContextAdmissionAdapter,
+) {
+    use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+    let path = "/test/terminal_cell";
+    let (adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+        path,
+        "/org/freedesktop/IBus/InputContext_cell",
+        WordCompleteness::KnownStart,
+        11,
+    );
+    let mut engine = LayIbusEngine::new(
+        path.into(),
+        Default::default(),
+        true,
+        true,
+        LayConfig {
+            layout_backend: "gnome".into(),
+            ..LayConfig::default()
+        },
+    );
+    engine.context_admission_required = false;
+    assert!(engine.bind_focus_path());
+    engine.set_client_capabilities(9);
+    let receipt = "/ctx\u{1f}gnome-shell";
+    engine.client_context.focus_receipt = Some(receipt.into());
+    engine.client_context.cursor_cell_width = 10;
+    assert!(engine.finish_terminal_focus_probe(Some(receipt), true));
+    engine.client_context.gnome_wezterm_serial = Some(engine.client_context.focus_serial);
+    assert!(engine.gnome_terminal_suffix_view());
+    engine.shared.lock().unwrap().hint_view = Some(crate::hint_view::HintViewBus::new(connection));
+    for ch in typed.chars() {
+        engine.push_tail_char(ch);
+    }
+    (engine, adapter)
+}
+
+fn publish_test_hint(
+    engine: &mut LayIbusEngine,
+    output: &mut crate::output::TestEngineOutput,
+    suffix: &str,
+) {
+    let candidate = ImeCandidateProposal::new(
+        suffix,
+        1.0,
+        lay::typing_cpu::ImeCandidateSource::L2Completion,
+    );
+    zbus::block_on(
+        engine.apply_background_precognition(&mut EngineOutput::test(output), vec![candidate]),
+    )
+    .unwrap();
+}
+
+#[test]
+fn td387_unplaced_terminal_hint_is_not_a_tab_offer() {
+    use crate::output::TestEngineOutput;
+    for (typed, suffix) in [("при", "вет"), ("про", "верка")] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix(typed);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        publish_test_hint(&mut engine, &mut output, suffix);
+        let handled =
+            zbus::block_on(engine.accept_completion(&mut EngineOutput::test(&mut output), true))
+                .unwrap();
+        assert!(
+            !handled,
+            "unseen Tab for {typed:?} committed {:?}",
+            output.committed_texts
+        );
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.committed_tail.buffer, typed);
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        zbus::block_on(engine.refresh_inline_hint_geometry()).unwrap();
+        assert!(engine.departing_inline_offer().is_none());
+        assert!(!engine.composition.auxiliary_visible);
+        assert!(engine.selected_precognition_suffix().is_none());
+    }
+}
+
+#[test]
+fn td388_old_suffix_cannot_follow_an_unrelated_terminal_key() {
+    use crate::output::TestEngineOutput;
+    for (typed, first, next) in [("q", "wen", 'h'), ("при", "вет", 'з')] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix(typed);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        publish_test_hint(&mut engine, &mut output, first);
+        let previous = engine.departing_inline_offer().expect("visible offer");
+        assert!(engine.composition.auxiliary_visible);
+        engine.prepare_gnome_terminal_cell(next);
+        engine.push_tail_char(next);
+        engine.composition.preedit_fast.clear_target();
+        zbus::block_on(
+            engine.begin_pending_precognition_refresh(&mut EngineOutput::test(&mut output), true),
+        )
+        .unwrap();
+        engine.remember_hint_geometry(110, 40, 10, 22);
+        zbus::block_on(engine.refresh_inline_hint_geometry()).unwrap();
+        assert_eq!(
+            engine.departing_inline_offer(),
+            Some(previous),
+            "do not reattach the inert view to {typed}{next}, or blink before the result"
+        );
+        assert!(engine.selected_precognition_suffix().is_none());
+        zbus::block_on(
+            engine.apply_background_precognition(&mut EngineOutput::test(&mut output), vec![]),
+        )
+        .unwrap();
+        assert!(engine.departing_inline_offer().is_none(), "{typed}{next}");
+        assert!(!engine.composition.auxiliary_visible);
+        assert!(engine.selected_precognition_suffix().is_none());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+fn hint_cursor_event(
+    engine: &mut LayIbusEngine,
+    output: &mut crate::output::TestEngineOutput,
+    [x, y, width, height]: [i32; 4],
+) {
+    use crate::window_interaction::{WindowFactEvent, WindowInteraction};
+    zbus::block_on(WindowInteraction::observe_facts(
+        engine,
+        WindowFactEvent::CursorGeometry {
+            x,
+            y,
+            width,
+            height,
+        },
+        Some(&mut EngineOutput::test(output)),
+    ))
+    .expect("complete cursor notification");
+}
+
+fn check_plasma_hint_placement(withdraw: bool) {
+    use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+    use crate::output::TestEngineOutput;
+    if std::env::var_os("LAY_TEST_HINT_PLASMA_WAYLAND").is_none() {
+        let own = std::thread::current();
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", own.name().unwrap(), "--nocapture"])
+            .env("LAY_TEST_HINT_PLASMA_WAYLAND", "1")
+            .env("XDG_SESSION_TYPE", "wayland")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    for (typed, suffix) in [("при", "вет"), ("про", "верка")] {
+        let path = "/test/plasma_entry";
+        let (_peer, _grant, connection) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_placement",
+            WordCompleteness::KnownStart,
+            11,
+        );
+        let mut engine = LayIbusEngine::new(
+            path.into(),
+            Default::default(),
+            true,
+            true,
+            LayConfig {
+                layout_backend: "kde".into(),
+                ..LayConfig::default()
+            },
+        );
+        engine.context_admission_required = false;
+        assert!(engine.bind_focus_path());
+        engine.set_client_capabilities(9);
+        engine.shared.lock().unwrap().hint_view =
+            Some(crate::hint_view::HintViewBus::new(connection));
+        engine.committed_tail.buffer = typed.into();
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let rect = [150, 70, 0, 20];
+        if withdraw {
+            hint_cursor_event(&mut engine, &mut output, rect);
+        }
+        publish_test_hint(&mut engine, &mut output, suffix);
+        if withdraw {
+            assert!(
+                engine.departing_inline_offer().is_some(),
+                "placed offer required"
+            );
+            hint_cursor_event(&mut engine, &mut output, [0, 0, 0, 0]);
+        }
+        let handled =
+            zbus::block_on(engine.accept_completion(&mut EngineOutput::test(&mut output), true))
+                .unwrap();
+        assert!(
+            !handled,
+            "unseen {:?} accepted: {:?}",
+            suffix, output.committed_texts
+        );
+        assert!(engine.departing_inline_offer().is_none());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.committed_tail.buffer, typed);
+        hint_cursor_event(&mut engine, &mut output, rect);
+        assert!(
+            engine.departing_inline_offer().is_none(),
+            "geometry did not restore authority"
+        );
+        publish_test_hint(&mut engine, &mut output, suffix);
+        assert!(engine.departing_inline_offer().is_some());
+        assert!(zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+        )
+        .unwrap());
+        assert_eq!(output.committed_texts, [format!("{suffix} ")]);
+    }
+}
+
+#[test]
+fn td390_plasma_wayland_unplaced_hint_is_not_selectable() {
+    check_plasma_hint_placement(false);
+}
+
+#[test]
+fn td390_plasma_wayland_withdrawn_placement_requires_a_fresh_offer() {
+    check_plasma_hint_placement(true);
+}
+
+#[test]
+fn td387_a_withdrawn_terminal_cell_cannot_be_accepted_or_restored() {
+    use crate::output::TestEngineOutput;
+    for lost in [[0, 0, 0, 0], [100, 40, 0, 22], [100, 40, 10, 0]] {
+        for tab_after_recovery in [false, true] {
+            let (mut engine, _adapter) = terminal_shell_view_for_suffix("при");
+            let mut output = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let cell = [100, 40, 10, 22];
+            hint_cursor_event(&mut engine, &mut output, cell);
+            publish_test_hint(&mut engine, &mut output, "вет");
+            assert!(engine.departing_inline_offer().is_some());
+            hint_cursor_event(&mut engine, &mut output, lost);
+            assert_eq!(engine.client_context.cursor_cell_width, lost[2]);
+            if tab_after_recovery {
+                hint_cursor_event(&mut engine, &mut output, cell);
+            }
+            assert!(
+                !zbus::block_on(
+                    engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+                )
+                .unwrap(),
+                "accepted after {lost:?}, recovered={tab_after_recovery}, wrote {:?}",
+                output.committed_texts
+            );
+            assert!(engine.departing_inline_offer().is_none());
+            assert!(!engine.composition.auxiliary_visible);
+            assert!(engine.selected_precognition_suffix().is_none());
+            assert!(output.committed_texts.is_empty());
+            assert!(output.surrounding_deletes.is_empty());
+            assert_eq!(engine.committed_tail.buffer, "при");
+        }
+    }
+}
+
+#[test]
+fn td389_only_a_current_terminal_position_can_release_the_latest_pending_frame() {
+    use crate::output::TestEngineOutput;
+    for partial in [true, false] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix("п");
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        hint_cursor_event(&mut engine, &mut output, [100, 40, 10, 22]);
+        for ch in ['р', 'и'] {
+            engine.prepare_gnome_terminal_cell(ch);
+            engine.push_tail_char(ch);
+            let frame = engine.capture_input_frame_identity().expect("live prefix");
+            zbus::block_on(
+                engine.refresh_precognition_after_visible_input_with_background(
+                    &mut EngineOutput::test(&mut output),
+                    Some(frame.clone()),
+                    true,
+                ),
+            )
+            .unwrap();
+            assert_eq!(engine.composition.pending_display_frame, Some(frame));
+        }
+        let current = engine.capture_input_frame_identity().unwrap();
+        if partial {
+            hint_cursor_event(&mut engine, &mut output, [110, 40, 10, 22]);
+            assert_eq!(
+                engine.composition.pending_display_frame,
+                Some(current),
+                "cursor of пр cannot display the frame for при"
+            );
+            assert!(engine.selected_precognition_suffix().is_none());
+        }
+        hint_cursor_event(&mut engine, &mut output, [120, 40, 10, 22]);
+        assert!(engine.composition.pending_display_frame.is_none());
+        publish_test_hint(&mut engine, &mut output, "вет");
+        assert_eq!(
+            engine.selected_precognition_suffix().as_deref(),
+            Some("вет")
+        );
+        assert!(engine.departing_inline_offer().is_some());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
+fn td387_terminal_display_wait_ends_on_tab_or_current_cursor() {
+    use crate::output::TestEngineOutput;
+    for early_tab in [true, false] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix("при");
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let frame = engine.capture_input_frame_identity().expect("live prefix");
+        zbus::block_on(
+            engine.refresh_precognition_after_visible_input_with_background(
+                &mut EngineOutput::test(&mut output),
+                Some(frame.clone()),
+                true,
+            ),
+        )
+        .unwrap();
+        zbus::block_on(engine.flush_dirty_preedit(&mut EngineOutput::test(&mut output))).unwrap();
+        assert_eq!(engine.composition.pending_display_frame, Some(frame));
+        assert!(engine.composition.preedit_display_only_pending);
+        assert!(engine.departing_inline_offer().is_none());
+        if early_tab {
+            assert!(!zbus::block_on(
+                engine.accept_completion(&mut EngineOutput::test(&mut output), true,)
+            )
+            .unwrap());
+        }
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        zbus::block_on(engine.flush_dirty_preedit(&mut EngineOutput::test(&mut output))).unwrap();
+        assert!(engine.composition.pending_display_frame.is_none());
+        if early_tab {
+            assert!(engine.departing_inline_offer().is_none());
+            assert!(engine.selected_precognition_suffix().is_none());
+        } else {
+            // Isolated output has no worker. Exercise the same current publication
+            // deterministically, independently of the test host's dictionary.
+            publish_test_hint(&mut engine, &mut output, "вет");
+            assert!(engine.departing_inline_offer().is_some());
+            assert_eq!(
+                engine.selected_precognition_suffix().as_deref(),
+                Some("вет")
+            );
+        }
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
 #[test]
 fn terminal_cursor_ack_wait_publishes_the_shortened_surface_first() {
     use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
@@ -3936,4 +4310,191 @@ fn presentation_formats_only_a_live_suffix_and_preserves_literal_brackets() {
             format!("array[i] [1] при{expected}")
         );
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TerminalReplies {
+    Each,
+    Together,
+    LastPending,
+    LateShorter,
+}
+
+fn try_terminal_span(
+    token: &str,
+    replacement: &str,
+    missing_first: bool,
+    replies: TerminalReplies,
+    automatic: bool,
+) {
+    use crate::output::TestEngineOutput;
+    use crate::state::CommittedTailReplaceRequest;
+    let (mut engine, _adapter) = terminal_shell_view_for_suffix("");
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let n = token.chars().count();
+    let cell = |col: i32| [100 + 10 * col, 40, 10, 22];
+    hint_cursor_event(&mut engine, &mut output, cell(0));
+    for (i, ch) in token.chars().enumerate() {
+        zbus::block_on(
+            engine.observe_terminal_passthrough_char(&mut EngineOutput::test(&mut output), ch),
+        )
+        .unwrap();
+        let ready = match replies {
+            TerminalReplies::LastPending => i + 1 < n,
+            TerminalReplies::Together => i + 1 == n,
+            _ => true,
+        };
+        if (i > 0 || !missing_first) && ready {
+            hint_cursor_event(
+                &mut engine,
+                &mut output,
+                cell((i + 1) as i32 - i32::from(missing_first)),
+            );
+        }
+    }
+    if replies == TerminalReplies::LateShorter {
+        hint_cursor_event(&mut engine, &mut output, cell(n as i32 - 1));
+    }
+    assert_eq!(engine.committed_tail.buffer, token);
+    let epoch = engine.committed_tail.epoch;
+    let layout = engine.layout_gesture.layout_is_ru;
+    let request = if automatic {
+        CommittedTailReplaceRequest::ime_autocorrect(n as u32, replacement.into())
+    } else {
+        CommittedTailReplaceRequest::ime_manual_toggle(n as u32, replacement.into(), true)
+    };
+    let result = zbus::block_on(
+        engine.replace_committed_tail(&mut EngineOutput::test(&mut output), request),
+    )
+    .unwrap();
+    assert_eq!(
+        result, !missing_first,
+        "token={token} commits={:?}",
+        output.committed_texts
+    );
+    if missing_first {
+        assert!(output.committed_texts.is_empty());
+        assert_eq!(engine.committed_tail.epoch, epoch);
+        assert_eq!(engine.layout_gesture.layout_is_ru, layout);
+        assert_eq!(engine.committed_tail.buffer, token);
+        assert_eq!(engine.shared.lock().unwrap().handoff_tail_buffer, token);
+    } else {
+        assert_eq!(
+            output.committed_texts,
+            vec!["\u{7f}".repeat(n) + replacement]
+        );
+        assert_eq!(engine.committed_tail.buffer, replacement);
+    }
+}
+
+#[test]
+fn td397_reject_overlong_terminal_auto_frame_without_any_output() {
+    try_terminal_span("iпривет", "шпривет ", true, TerminalReplies::Each, true);
+}
+
+#[test]
+fn td397_reject_overlong_terminal_manual_frame_without_any_output() {
+    try_terminal_span("aghbdtn", "фпривет", true, TerminalReplies::Each, false);
+}
+
+#[test]
+fn td397_terminal_echo_in_single_update_still_allows_existing_authority() {
+    for coalesced in [TerminalReplies::Each, TerminalReplies::Together] {
+        try_terminal_span("ghbdtn", "привет", false, coalesced, false);
+        try_terminal_span("iпривет", "шпривет ", false, coalesced, true);
+    }
+}
+
+#[test]
+fn td397_space_does_not_restore_overlong_erase_after_command() {
+    for replies in [TerminalReplies::Each, TerminalReplies::LastPending] {
+        try_terminal_span("iпривет ", "ighbdtn ", true, replies, false);
+        try_terminal_span("aghbdtn ", "фпривет ", true, replies, false);
+        try_terminal_span("ighbdtn ", "шпривет ", false, replies, false);
+    }
+}
+
+#[test]
+fn td397_preceding_coordinates_do_not_veto_a_real_last_letter() {
+    try_terminal_span(
+        "привет",
+        "ghbdtn",
+        false,
+        TerminalReplies::LastPending,
+        false,
+    );
+}
+
+#[test]
+fn td397_late_shorter_coordinates_do_not_retract_a_completed_prefix() {
+    try_terminal_span(
+        "ghbdtn",
+        "привет ",
+        false,
+        TerminalReplies::LateShorter,
+        true,
+    );
+}
+
+#[test]
+fn td397_repeated_deficit_still_protects_when_last_reply_is_pending() {
+    try_terminal_span(
+        "aпример",
+        "фпример ",
+        true,
+        TerminalReplies::LastPending,
+        true,
+    );
+}
+
+// A full cursor observation on the receiver must end an inherited deficit.
+// Contradictory samples never rebase or authorize a shorter replacement.
+#[test]
+fn td397_handoff_full_response_retires_deficit_only_in_its_exact_field() {
+    use crate::output::TestEngineOutput;
+    let (mut source, _adapter) = terminal_shell_view_for_suffix("");
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let cell = |col: i32| [100 + 10 * col, 40, 10, 22];
+    hint_cursor_event(&mut source, &mut output, cell(0));
+    for (i, ch) in "aпри".chars().enumerate() {
+        zbus::block_on(
+            source.observe_terminal_passthrough_char(&mut EngineOutput::test(&mut output), ch),
+        )
+        .unwrap();
+        if i > 0 {
+            hint_cursor_event(&mut source, &mut output, cell(i as i32));
+        }
+    }
+    assert!(source.terminal_span_contradicts_erase(4));
+    assert!(!source.terminal_span_contradicts_erase(3));
+    source.publish_active_path_preserve_handoff(Instant::now() + std::time::Duration::from_secs(2));
+    let mut receiver = LayIbusEngine::new(
+        "/test/confirm-span".into(),
+        source.shared.clone(),
+        true,
+        true,
+        source.config.clone(),
+    );
+    assert!(receiver.bind_focus_path());
+    assert_eq!(receiver.committed_tail.buffer, "aпри");
+    receiver.set_client_capabilities(9);
+    receiver.client_context.cursor_cell_width = 10;
+    let target = receiver.client_context.focus_receipt.clone();
+    assert_eq!(target, source.client_context.focus_receipt);
+    receiver.client_context.focus_receipt = Some("separate".into());
+    assert!(receiver.finish_terminal_focus_probe(Some("separate"), true));
+    assert!(!receiver.terminal_span_contradicts_erase(4));
+    receiver.client_context.focus_receipt = target.clone();
+    assert!(receiver.finish_terminal_focus_probe(target.as_deref(), true));
+    assert!(receiver.terminal_span_contradicts_erase(4));
+    hint_cursor_event(&mut receiver, &mut output, cell(4));
+    assert!(!receiver.terminal_span_contradicts_erase(4));
+    assert_eq!(receiver.committed_tail.buffer, "aпри");
+    assert!(output.committed_texts.is_empty());
 }

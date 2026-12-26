@@ -12,6 +12,8 @@ use lay::keyboard::preferred_layout_for_text;
 mod gnome;
 #[path = "kde/layout_sync.rs"]
 mod kde;
+#[path = "niri/layout_sync.rs"]
+mod niri;
 
 use gnome::activate_gnome_layout_for_ime;
 
@@ -29,6 +31,7 @@ pub(super) struct LayoutStackProbe {
     pub(super) after_engine_read: Option<Box<dyn FnOnce()>>,
     pub(super) activations: Vec<bool>,
     pub(super) kde_activations: Vec<bool>,
+    pub(super) niri_socket: Option<std::os::unix::net::UnixStream>,
     pub(super) ibus_switches: Vec<String>,
     pub(super) fail_kde_activation: bool,
     pub(super) after_kde_activation: Option<Box<dyn FnOnce()>>,
@@ -742,6 +745,11 @@ fn switch_complete_layout_stack(
     }
     if backend == LayoutBackend::Kde {
         return complete_kde_layout_stack(target_is_ru, engine, is_live);
+    }
+    if backend == LayoutBackend::Niri {
+        return niri::switch(target_is_ru, &is_live, |deadline| {
+            niri::finish_ibus(target_is_ru, engine, &is_live, deadline)
+        });
     }
     activate_gnome_layout_for_ime(target_is_ru)?;
     // GNOME may select the Lay source while IBus still reports its fallback

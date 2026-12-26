@@ -113,7 +113,7 @@ export class InlineHintView {
                 this._label.hide();
                 return true;
             }
-            const [x, y, , height] = f.rect;
+            const [x, y, width, height] = f.rect;
             const monitor = Main.layoutManager.monitors.find(m =>
                 x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
             if (!monitor) {
@@ -132,9 +132,24 @@ export class InlineHintView {
             // rectangle. Keep the theme font for such an area, not giant text.
             const naturalHeight = this._label.get_preferred_height(-1)[1];
             const lineSized = height <= naturalHeight * 2;
-            if (lineSized)
-                this._label.style += ` font-size: ${Math.max(8, Math.floor(height * 0.78))}px;`;
+            // A terminal reports a whole cursor cell. Match the grid bounds
+            // used by fit_terminal_hint and cover its last row as well.
+            const cell = lineSized && f.monospace && width >= 5 && width <= 32 &&
+                height >= 8 && height <= 96 && width < height;
+            if (lineSized) {
+                const px = cell ? Math.round(height * 0.73) : Math.floor(height * 0.78);
+                this._label.style += ` font-size: ${Math.max(8, px)}px;`;
+            }
+            // The first frame can still be unmapped. Measure with this
+            // cell's font as well as on all subsequent mapped frames.
+            if (cell)
+                this._label.ensure_style();
             const labelHeight = this._label.get_preferred_height(-1)[1];
+            if (cell && labelHeight < height) {
+                const gap = height - labelHeight;
+                const top = Math.ceil(gap / 2);
+                this._label.style += ` padding-top: ${top}px; padding-bottom: ${gap - top}px;`;
+            }
             const offsetY = lineSized ? 0 : Math.max(0, Math.floor((height - labelHeight) / 2));
             this._label.set_position(x, y + offsetY);
             this._label.set_clip(0, 0, monitor.x + monitor.width - x, height);

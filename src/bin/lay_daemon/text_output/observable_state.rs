@@ -20,6 +20,7 @@ pub(crate) struct DaemonBufferedSuffix {
 pub(crate) struct DaemonTextContextObserver<'a> {
     field_identity: Option<&'a str>,
     field_epoch: &'a AtomicU64,
+    grab_focus: Option<&'a crate::focus_guard::GrabFocus>,
 }
 
 #[derive(Debug, Clone)]
@@ -83,11 +84,23 @@ impl<'a> DaemonTextContextObserver<'a> {
         Self {
             field_identity,
             field_epoch,
+            grab_focus: None,
         }
     }
 
     fn field_epoch(&self) -> u64 {
         self.field_epoch.load(Ordering::Acquire)
+    }
+
+    // A later poll can already see the original window again. Invalidate
+    // this observation now, but never revoke a newer owner's epoch.
+    fn revoke_if_current(&self, expected: u64) {
+        let _ = self.field_epoch.compare_exchange(
+            expected,
+            expected.wrapping_add(1),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
     }
 }
 
@@ -100,6 +113,40 @@ impl<'a> DaemonTextObservation<'a> {
             expected_context,
             observer,
         }
+    }
+
+    pub(crate) fn before_automatic_grab<'guard>(
+        self,
+        keyboard: Option<std::os::fd::RawFd>,
+        watch: &'guard mut Option<crate::focus_guard::GrabFocus>,
+    ) -> Option<DaemonTextObservation<'guard>>
+    where
+        'a: 'guard,
+    {
+        let expected = self.expected_context.field_epoch;
+        *watch = match crate::focus_guard::GrabFocus::before_grab(
+            self.observer.field_identity,
+            keyboard,
+        ) {
+            Ok(guard) => guard,
+            Err(()) => {
+                self.observer.revoke_if_current(expected);
+                return None;
+            }
+        };
+        if watch.is_some()
+            && (self.observer.field_epoch() != expected
+                || self.expected_context.field_identity.as_deref() != self.observer.field_identity)
+        {
+            return None;
+        }
+        Some(DaemonTextObservation {
+            observer: DaemonTextContextObserver {
+                grab_focus: watch.as_ref(),
+                ..self.observer
+            },
+            expected_context: self.expected_context,
+        })
     }
 
     pub(crate) fn explicit_manual_preflight<'buf>(
@@ -244,6 +291,14 @@ impl DaemonMutationLease {
             ));
         }
 
+        let focused = match observer.grab_focus {
+            Some(watch) => observer.field_identity.is_some_and(|id| watch.current(id)),
+            None => crate::focus_guard::observed_window_still_focused(observer.field_identity),
+        };
+        if !focused {
+            observer.revoke_if_current(self.expected.context.field_epoch);
+            return Err("stale field identity".to_string());
+        }
         // This load is deliberately last: input exclusivity does not prove pointer/focus stability.
         let current_epoch = observer.field_epoch();
         if current_epoch != self.expected.context.field_epoch {
@@ -322,4 +377,67 @@ fn tail_chars(text: &str, char_count: usize) -> String {
     let mut chars = text.chars().rev().take(char_count).collect::<Vec<_>>();
     chars.reverse();
     chars.into_iter().collect()
+}
+
+#[cfg(test)]
+#[test]
+fn cached_niri_identity_is_not_enough_to_consume_an_edit() {
+    // No compositor or application can have this identity. The old snapshot
+    // and epoch still agree, as they do between Space and a delayed result.
+    let id = "niri-window:0:0:0:0";
+    let epoch = AtomicU64::new(4);
+    let observer = DaemonTextContextObserver::new(Some(id), &epoch);
+    let lease = DaemonMutationLease::new(
+        DaemonBufferedSuffix::new(DaemonTextContext::new(Some(id.into()), 4), "abc ".into()),
+        DaemonMutationPolicy::AutomaticDestructive,
+    );
+    let error = lease
+        .validate(
+            observer,
+            "abc ",
+            DaemonInputObservation::ExclusiveInputObserved,
+        )
+        .expect_err("a matching buffer cannot certify the receiving window");
+    assert_eq!(error, "stale field identity");
+}
+
+// The next daemon batch can see A again even when a pending correction
+// already encountered another receiver. It must start with an empty tail.
+#[cfg(test)]
+#[test]
+fn niri_failed_focus_check_revokes_only_the_pending_field_before_return() {
+    use crate::daemon_state::DaemonLoopState;
+    let id = "niri-window:0:0:0:0";
+    let mut state = DaemonLoopState::new(&lay::config::LayConfig::default(), false, false);
+    state.switch_window_input_state(Some(id.into()));
+    state.switch_field_context_epoch(4);
+    state.buffer.push(lay::keyboard::KeyEvent {
+        keycode: evdev::KeyCode::KEY_A.code(),
+        shift: false,
+        layout_is_ru: false,
+    });
+    let epoch = AtomicU64::new(4);
+    let observer = DaemonTextContextObserver::new(Some(id), &epoch);
+    let observed = DaemonTextObservation::new(DaemonTextContext::new(Some(id.into()), 4), observer);
+    {
+        let mut pending = observed.automatic_destructive_preflight(&state.buffer, "a", true);
+        assert!(pending.consume().is_err());
+    }
+    assert_eq!(epoch.load(Ordering::Acquire), 5);
+    assert!(state.switch_field_context_epoch(epoch.load(Ordering::Acquire)));
+    assert!(state.buffer.what_to_replay(1).is_none());
+    // An old callback cannot invalidate a newer receiver.
+    epoch.store(11, Ordering::Release);
+    let lease = DaemonMutationLease::new(
+        DaemonBufferedSuffix::new(observed.expected_context.clone(), "a".into()),
+        DaemonMutationPolicy::AutomaticDestructive,
+    );
+    assert!(lease
+        .validate(
+            observer,
+            "a",
+            DaemonInputObservation::ExclusiveInputObserved
+        )
+        .is_err());
+    assert_eq!(epoch.load(Ordering::Acquire), 11);
 }

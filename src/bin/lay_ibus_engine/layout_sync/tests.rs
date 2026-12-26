@@ -441,3 +441,59 @@ fn td121_in_flight_superseded_completion_revokes_text_authority_without_switchin
     assert_eq!(switches.get(), 1);
     assert!(!admission.revalidate_layout_intent(&layout_token));
 }
+
+#[test]
+fn niri_stack_uses_the_named_group_and_confirms_ibus_without_other_desktops() {
+    use super::{switch_complete_layout_stack, LayoutStackProbe, LAYOUT_STACK_PROBE};
+    use niri_ipc::{KeyboardLayouts, Reply, Response};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+
+    for (target_is_ru, start, target) in [(true, 1, 0), (false, 0, 1), (true, 0, 0)] {
+        let (client, mut server) = UnixStream::pair().unwrap();
+        let reply = |current_idx| {
+            Response::KeyboardLayouts(KeyboardLayouts {
+                names: vec!["Russian".into(), "English (US)".into()],
+                current_idx,
+            })
+        };
+        let mut replies = vec![reply(start), reply(start)];
+        if start != target {
+            replies.push(Response::Handled);
+        }
+        replies.extend([reply(target), reply(target)]);
+        for response in replies {
+            let line = serde_json::to_string(&Reply::Ok(response)).unwrap();
+            writeln!(server, "{line}").unwrap();
+        }
+        let engine = ime_engine_for_layout(target_is_ru);
+        LAYOUT_STACK_PROBE.with(|probe| {
+            *probe.borrow_mut() = Some(LayoutStackProbe {
+                niri_socket: Some(client),
+                active_engine: Some(ime_engine_for_layout(start == 0).into()),
+                ..Default::default()
+            });
+        });
+        let result =
+            switch_complete_layout_stack(LayoutBackend::Niri, target_is_ru, engine, || true);
+        let got = LAYOUT_STACK_PROBE.with(|probe| probe.borrow_mut().take().unwrap());
+        assert!(got.activations.is_empty(), "niri intent reached GNOME");
+        assert!(got.kde_activations.is_empty());
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(got.active_engine.as_deref(), Some(engine));
+        assert_eq!(got.ibus_switches.len(), usize::from(start != target));
+        assert!(got.niri_socket.is_none());
+        let requests = BufReader::new(server)
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(&line.unwrap()).unwrap())
+            .collect::<Vec<_>>();
+        let mut expected = vec![serde_json::json!("KeyboardLayouts"); 4];
+        if start != target {
+            expected.insert(
+                2,
+                serde_json::json!({"Action":{"SwitchLayout":{"layout":{"Index":target}}}}),
+            );
+        }
+        assert_eq!(requests, expected);
+    }
+}

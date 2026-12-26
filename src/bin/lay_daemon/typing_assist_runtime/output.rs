@@ -49,6 +49,16 @@ pub(crate) fn apply_typing_assist_correction(
         correction,
         text_observation,
     } = ctx;
+    let mut focus_watch = None;
+    let Some(text_observation) = text_observation.before_automatic_grab(
+        physical_device
+            .as_deref()
+            .map(std::os::fd::AsRawFd::as_raw_fd),
+        &mut focus_watch,
+    ) else {
+        log("· typing-assist skipped before keyboard grab: receiver or input changed");
+        return TypingAssistOutcome::NoCorrection;
+    };
     let mut physical_grab = PhysicalInputGrab::new(physical_device);
     let events = correction.events;
     let edit = correction.edit;

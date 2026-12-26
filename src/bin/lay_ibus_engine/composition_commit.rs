@@ -279,7 +279,12 @@ impl LayIbusEngine {
         emitter: &mut EngineOutput<'_, '_>,
         ch: char,
     ) -> fdo::Result<()> {
-        self.observe_kde_native_terminal_input_mode(ch);
+        self.begin_terminal_span(ch);
+        if self.gnome_terminal_suffix_view() {
+            self.prepare_gnome_terminal_cell(ch);
+        } else {
+            self.observe_kde_native_terminal_input_mode(ch);
+        }
         self.observe_native_restoration_letter(ch);
         self.push_tail_char(ch);
         let frame = self

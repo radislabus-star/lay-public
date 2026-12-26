@@ -171,6 +171,11 @@ No agent quota or cost target can replace a required check.
   fixture. Compare the first failed step with the existing proof and its control.
   Reuse the matching helper and actor. When a finding transfers to another TD,
   refine one row with its distinguishing check, limits, source and counterexample.
+  Add a searchable row for each new diagnostic distinction. Preserve observed
+  failures, mark hypotheses and keep planned controls separate from results.
+  Whenever a recipe helps, say so in the user's terminal. Name the technique,
+  the field where it applied and the repeated work or mistake it prevented.
+  Report measured savings only when a comparable baseline exists.
 - Before another native-input hypothesis or rerun, use the saved-receipt
   workflow in [native diagnostics](docs/development/native-diagnostics-workflow.md):
   `python3 scripts/lay-diagnose.py report <receipt> --output <new-directory>`.

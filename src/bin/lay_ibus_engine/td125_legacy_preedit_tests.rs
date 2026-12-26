@@ -309,6 +309,104 @@ fn td125_legacy_preedit_word_commits_ready_space_correction_without_delete() {
     assert!(engine.composition.buffer.is_empty());
 }
 
+fn legacy_text_after_space(engine: &mut LayIbusEngine, output: &mut TestEngineOutput) -> String {
+    let handled = press(engine, output, KEY_SPACE);
+    assert!(output.surrounding_deletes.is_empty());
+    let mut text = String::new();
+    let mut commits = output.committed_texts.iter();
+    let mut forwarded = output.forwarded_keys.iter();
+    for effect in &output.effects {
+        match *effect {
+            "commit" => text.push_str(commits.next().expect("recorded commit")),
+            "forward-key" => {
+                let &(keyval, _, state) = forwarded.next().expect("recorded forwarded key");
+                assert_eq!(keyval, KEY_SPACE);
+                if state & crate::protocol::RELEASE_MASK == 0 {
+                    text.push(' ');
+                }
+            }
+            _ => {}
+        }
+    }
+    if !handled {
+        text.push(' ');
+    }
+    text
+}
+
+#[test]
+fn td192_legacy_space_corrects_leading_layout_symbols_without_delete() {
+    lay::exact_layout_authority::warm_up_exact_layout_authority_for_ibus()
+        .expect("warm exact-layout authority");
+    let actual = [("apostrophe", "'nj"), ("semicolon", ";ty")].map(|(case, typed)| {
+        let mut engine = legacy_engine(
+            &format!("/td192/leading/{case}"),
+            IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS,
+        );
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        for ch in typed.chars() {
+            assert!(press(&mut engine, &mut output, ch as u32));
+        }
+        if let Some(identity) = engine
+            .capture_space_autocorrect_frame_identity()
+            .filter(|identity| identity.observed_token == typed)
+        {
+            install_exact_lease(&identity, &engine.config);
+        }
+        legacy_text_after_space(&mut engine, &mut output)
+    });
+    assert_eq!(actual, ["это ", "жен "]);
+}
+
+#[test]
+fn td192_legacy_keeps_internal_layout_symbol_and_english_controls() {
+    for (case, typed) in [("punctuated", "test;"), ("protected", "pdf")] {
+        let mut engine = legacy_engine(
+            &format!("/td192/control/{case}"),
+            IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS,
+        );
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        for ch in typed.chars() {
+            assert!(press(&mut engine, &mut output, ch as u32));
+        }
+        assert_eq!(
+            legacy_text_after_space(&mut engine, &mut output),
+            format!("{typed} ")
+        );
+        assert!(!engine.layout_gesture.layout_is_ru, "{typed}");
+    }
+
+    let typed = "ye;ty";
+    let mut engine = legacy_engine("/td192/internal", IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS);
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    for ch in typed.chars() {
+        assert!(press(&mut engine, &mut output, ch as u32));
+    }
+    let visible_preedit = output
+        .preedit_updates
+        .last()
+        .filter(|update| update.2)
+        .map_or("", |update| update.0.as_str());
+    assert_eq!(output.committed_texts.concat() + visible_preedit, typed);
+    assert_eq!(
+        engine
+            .capture_space_autocorrect_frame_identity()
+            .map(|identity| identity.observed_token)
+            .as_deref(),
+        Some(typed)
+    );
+    assert!(output.surrounding_deletes.is_empty());
+}
+
 #[test]
 fn td309_stock_gtk3_gnome_commits_each_literal_letter() {
     use crate::context_admission::{ActivationOutcome, ContextAdmissionAdapter, WordCompleteness};
