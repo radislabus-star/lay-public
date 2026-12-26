@@ -17,7 +17,10 @@
 
 <a id="demo"></a>
 
-<img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Два нажатия Shift превращают ghbdtn в привет. Lay возвращает букву в нужное слово, отменяет исправление и дополняет текст по Tab.">
+<picture>
+  <source type="image/svg+xml" srcset="docs/publicity/Lay-Demo.svg">
+  <img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Два нажатия Shift превращают ghbdtn в привет. Lay возвращает букву в нужное слово, отменяет исправление и дополняет текст по Tab.">
+</picture>
 
 <sub>Переключение раскладки, перенос буквы через пробел, отмена исправления и подсказки</sub>
 

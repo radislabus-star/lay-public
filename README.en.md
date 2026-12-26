@@ -13,7 +13,10 @@ Fix the last word typed in the wrong keyboard layout, then keep writing.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-d97706)](#compatibility)
 [![License: non-commercial](https://img.shields.io/badge/license-non--commercial-64748b)](LICENSE)
 
-<img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Two Shift taps turn ghbdtn into привет. Lay moves a misplaced letter across a space, undoes a correction and completes a word with Tab.">
+<picture>
+  <source type="image/svg+xml" srcset="docs/publicity/Lay-Demo.svg">
+  <img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Two Shift taps turn ghbdtn into привет. Lay moves a misplaced letter across a space, undoes a correction and completes a word with Tab.">
+</picture>
 
 <sub>Layout changes, misplaced spaces, undo and inline suggestions · In Russian</sub>
 
