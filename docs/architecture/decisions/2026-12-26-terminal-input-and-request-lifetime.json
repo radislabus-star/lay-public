@@ -156,5 +156,10 @@
     "observed": "Private tra359c6, tra359f and check359pocb.log. Native terminal classification is absent before the first printable. An overdue shortcut key-up revoked the newly granted field even after preserving lifecycle stamps.",
     "allowed": "Re-use the bounded ingress stamps to distinguish a late legacy release after a native refocus on a pending, unsealed, empty same-path KDE ticket. Refuse all old word authority, preserve the need for the new native marker, and prevent a stale release from revoking its successor again. No waits, new queues, IPC, gesture change, field mutation or GNOME action.",
     "proof": "Exact prior release ordering, old release delayed until after marker, changed owner, missing focus, non-empty, pressed and modifiers. Keep atomic and existing guard tests."
+  },
+  "pin_terminal_fixture_backend": {
+    "task": "TD-366",
+    "observation": "1.0.181 57990e4d, combined isolated suite. Two manual_toggle_bridge* fixtures first use the explicit KDE layout backend of ime_config(). After factory FocusIn, finish_focus_in re-reads configuration from the isolated profile. On the second gesture, auto resolves to GNOME without a session service. Diagnostic observe.log in red-181-releaseA.",
+    "decision": "Keep the original explicit desktop in the P2P fixture after each FocusIn and assert the profile at every turn. Preserve all positive effects, epochs, negative owner and receiver checks. Test an untrusted Kitty peer separately. No production change or input fallback. Validate GNOME with an actual Shell and Plasma with its own desktop."
   }
 }

@@ -8279,6 +8279,11 @@ async fn manual_toggle_bridge_round_trips(leading_boundary: bool) {
             super::terminal_delivery::no_legacy_text_output(&mut harness).await;
         }
         for turn in 0..12 {
+            assert_eq!(
+                source.config.active_layout_backend(),
+                lay::desktop::LayoutBackend::Kde,
+                "turn {turn} must keep the original P2P desktop"
+            );
             let target_is_ru = turn % 2 == 0;
             let text = if target_is_ru { "ф" } else { "a" };
             let suffix = format!("{text}{}", if boundary { " " } else { "" });
@@ -8391,6 +8396,13 @@ async fn manual_toggle_bridge_round_trips(leading_boundary: bool) {
                 leading_boundary || boundary,
                 "manual projection must not promote unknown word completeness, turn {turn}"
             );
+            // FocusIn reloaded the process profile. This private IBus peer
+            // has no second desktop or GNOME Shell. Keep ime_config()'s
+            // explicit KDE backend across the engine change.
+            target
+                .config
+                .layout_backend
+                .clone_from(&source.config.layout_backend);
             target.config.auto_replace = false;
             target.client_context.cursor_cell_width = 11;
             target.client_context.surrounding_text_supported = false;

@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798254944.8962781,
-    "ast_hash": "1d22b5635a36893be2f8603716bdd05f",
+    "mtime": 1798270303.5282454,
+    "ast_hash": "c426dcc94b56f1b778372845ba0a75eb",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798270266.3289711,
-    "ast_hash": "e7dfcaa5bb414aaec6b2f08119219e03",
+    "mtime": 1798271488.3045933,
+    "ast_hash": "da4bbf3e5434dd9a83892e97eaf4f486",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5410,8 +5410,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs": {
-    "mtime": 1798269755.3566806,
-    "ast_hash": "ea0057de53e6d09b81250ca03ffdf671",
+    "mtime": 1798271396.9240398,
+    "ast_hash": "6e8c009c72030bb8acb4e1f298d8bc05",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/context_admission/adapter/tests/word_scope.rs": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798270266.3265414,
-    "ast_hash": "1e7c3523154ee04319f925650ff253fb",
+    "mtime": 1798271488.2275927,
+    "ast_hash": "eac2fb49580f00b0ed2d38b453a45332",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -12000,8 +12000,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-26-terminal-input-and-request-lifetime.json": {
-    "mtime": 1798269576.4748776,
-    "ast_hash": "b5b87095a69b1512636b251178090650",
+    "mtime": 1798271488.2265928,
+    "ast_hash": "f7e5614fbaf7d04ee33307190d1935ce",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/desktop/terminal_editor.rs": {
@@ -12015,8 +12015,8 @@
     "semantic_hash": ""
   },
   "docs/development/terminal-input-181.md": {
-    "mtime": 1798270266.3273637,
-    "ast_hash": "9c91a0d73aa3bca1aa25731ba46296d1",
+    "mtime": 1798271488.2285929,
+    "ast_hash": "b27577492db8a056834e91279482cb13",
     "semantic_hash": ""
   }
 }
