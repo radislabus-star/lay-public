@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "33c02e97a9a1fa025ae83d36f3b76fe3dae1ffa3d00e24296489f6a9bca697b2",
-  "manifest_fingerprint": "5637f4ab53d785c367c680bc1e91d03995940ada550e3db54456caaecb4c7108",
+  "graph_fingerprint": "cf3d82ebb48ae87a8511fd919651a04fd80d6b95f711dd55730e462b8241af2f",
+  "manifest_fingerprint": "e26fab1ac702f6f95de6062c4fa2a751231a39fcbf74826832d2648c2790f57a",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -167,7 +167,7 @@
     "src/bin/lay_daemon/typing_assist_runtime/output/ime/remember.rs": "8710667ccf98b943d5fde7cf9929f02dd2c2f63eeff6c0fb475de58bcc11ac8b",
     "src/bin/lay_daemon/typing_assist_runtime/output/ime/timing.rs": "b113911c9514fda1596c44ff6d0ecba22005179306c6b0198f5d936b158d34b1",
     "src/bin/lay_daemon/typing_assist_runtime/output/memory.rs": "394159caddc6d6a5e3a6e1ba63d1b1d252d0d5f1fe64e407be9214c7aa990675",
-    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs": "748b7c53965a19be50d83425b4b5869a69afee65dd638b77dbe38f86e417e989",
+    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs": "5bd29887eb7244d0b0d3dede50852a171424ed65d658e7ca893cc62451caa159",
     "src/bin/lay_daemon/typing_assist_runtime/output/minimal/context.rs": "18dfd0d862849df8cbb349d1b0d673c8b18eb1f8baf0a9e098e742fd9bbc1094",
     "src/bin/lay_daemon/typing_assist_runtime/output/nanda_trace.rs": "bd34ddf24cd381a3982149697f5d61271b1b90a8c53bab46a2b21b2e18a73c36",
     "src/bin/lay_daemon/typing_assist_worker.rs": "58ee83cdfb964d8cb02d3a396a5af74d7362508cd5b2f7703eea32bceb66cc5e",

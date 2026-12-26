@@ -293,5 +293,13 @@
       "No following key, busy queue, release only, Backspace, space repeat, manual pairs, X11, GNOME and KDE client controls."
     ],
     "verification_result": "W preserved text. X kept the separator outside the edit but changed the X11 replay plan. Y uses only the existing evdev output variant to select the new relative plan and pins the X11 dry-run refusal. See docs/development/remote-input-183.md#td400 for measured scope and limitations."
+  },
+  "td400ReceiverFixture": {
+    "reason": "In the release sandbox of ab8921d1, the selected 'nj transition has lower confidence than with the developer data. The test assumed that selecting the same layout correction implied a fixed confidence. The receiver properly declined the wide edit in the isolated profile.",
+    "decision": "Test-only replan. Preserve every runtime byte of the Rust sources by confining the change in output/minimal.rs to cfg(test). Exercise the actual selected input gate receipt and verify the evidence-dependent verdict. In separate deterministic checks fix just the score at both measured values and the adjacent 749/750 boundary on the same transition. Exercise exact plan, unchanged right context, denied mutations and the X11 refusal. Never count fixture confidence as measured model quality.",
+    "scope": "Only TD-400 tests in src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs and associated evidence. No change to receiver thresholds, word scoring, ownership, runtime branch or release requirements.",
+    "controls": [
+      "Reproduce in the private sandbox, also run the normal development environment. Check all release gates on the new commit."
+    ]
   }
 }

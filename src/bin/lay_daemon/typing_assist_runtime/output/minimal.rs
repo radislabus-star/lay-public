@@ -234,24 +234,30 @@ fn td400_full_tail_plan_preserves_separate_input_to_the_right() {
 #[cfg(test)]
 #[test]
 fn td400_verified_plan_keeps_receiver_constraints_with_later_input() {
-    for (word, expected) in [
-        ("'nj", true),
-        ("ghjdthrf", true),
-        ("ghbdtn", false),
-        (";ty", false),
-    ] {
-        let edit = td400_edit_for_word(word);
-        let plan = plan_for_assisted_tail(&edit, 1, true, true).unwrap();
+    use lay::correction_core::{CandidateReadoutRoute, CorrectionMode};
+    use lay::input_gate::{decide_input_gate, InputGateAction, InputGateRequest, InputGateTrigger};
+
+    fn check(edit: &lay::decoder::DecoderEditPlan, score: i16, expected: bool) {
+        let plan = plan_for_assisted_tail(edit, 1, true, true).unwrap();
+        let original = format!("{}z", edit.original);
+        let replacement = format!("{}z", edit.replacement);
+        assert!(lay::text_edit::replacement_plan_matches(
+            &original,
+            &replacement,
+            &plan
+        ));
         let action = edit.authorize_verified_replacement(
             "typing-assist",
-            &format!("{}z", edit.original),
-            &format!("{}z", edit.replacement),
+            &original,
+            &replacement,
             plan.clone(),
         );
+        assert_eq!(action.confidence_milli(), score);
         assert_eq!(
             action.allow_apply(),
             expected,
-            "{word}: {}",
+            "{} ({score}): {}",
+            edit.original,
             action.safety_reason()
         );
         if !expected {
@@ -259,11 +265,64 @@ fn td400_verified_plan_keeps_receiver_constraints_with_later_input() {
         }
         let changed = edit.authorize_verified_replacement(
             "typing-assist",
-            &format!("{}z", edit.original),
+            &original,
             &format!("{}x", edit.replacement),
             plan,
         );
         assert!(!changed.allow_apply());
+    }
+
+    for (word, target, recorded, expected) in [
+        ("'nj", "это", 971, true),
+        ("ghjdthrf", "проверка", 1000, true),
+        ("ghbdtn", "привет", 330, false),
+        (";ty", "жен", 528, false),
+    ] {
+        let edit = td400_edit_for_word(word);
+        assert_eq!(edit.original, format!("{word} "));
+        assert_eq!(edit.replacement, format!("{target} "));
+        // Keep the live decision. A clean home and a populated profile
+        // can select the same transition with different confidence.
+        let score = edit
+            .text_edit_input_gate_trace()
+            .and_then(|trace| trace.scoreboard.as_ref())
+            .and_then(|board| board.selected_bayes_posterior_milli)
+            .expect("measured confidence of the selected layout correction");
+        check(&edit, score, score >= 750);
+
+        // Independently exercise both sides of the receiver contract for
+        // every word, regardless of which profile happens to run the test.
+        let mut gate = decide_input_gate(InputGateRequest {
+            trigger: InputGateTrigger::Space,
+            text_tail: &edit.original,
+            lexical_authority_frame: None,
+            auto_replace: true,
+            typing_assist: true,
+            auto_switch_layout: true,
+            correction_safety: lay::config::CorrectionSafety::Normal,
+            typing_assist_pipeline: &lay::config::default_typing_assist_pipeline(),
+            nanda_autocorrect: false,
+            nanda_candidate_route: CandidateReadoutRoute::FullWave,
+            nanda_wave_options: lay::nanda_wave::WaveOptions::default(),
+            correction_mode: CorrectionMode::DeterministicOnly,
+        });
+        assert!(matches!(&gate.action,
+            InputGateAction::ApplyReplacement { replacement, .. } if replacement == &edit.replacement
+        ));
+        for (score, allow) in [
+            (recorded, expected),
+            (608, false),
+            (749, false),
+            (750, true),
+        ] {
+            gate.trace
+                .as_mut()
+                .unwrap()
+                .scoreboard
+                .selected_bayes_posterior_milli = Some(score);
+            let fixture = edit.clone().with_text_edit_input_gate_decision(&gate);
+            check(&fixture, score, allow);
+        }
     }
 }
 

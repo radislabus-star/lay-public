@@ -805,8 +805,8 @@
     "semantic_hash": "dce5c170ed4e901565a36ea42e2d8874"
   },
   "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs": {
-    "mtime": 1798306312.419621,
-    "ast_hash": "193addb31f3622747be1eefb4558e4fe",
+    "mtime": 1798307330.044639,
+    "ast_hash": "874e772322f2ddbcb1daf798eb2c3db0",
     "semantic_hash": ""
   },
   "src/bin/lay_daemon/typing_assist_runtime/output/minimal/context.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798286546.6082656,
-    "ast_hash": "e239bd5255b6e6e95f08b93c4abb0af6",
+    "mtime": 1798306588.1791658,
+    "ast_hash": "4dad344c11f064fe9ff2f7205550d3b9",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -12045,8 +12045,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-26-field-receipts-over-remote-desktops.json": {
-    "mtime": 1798306551.7219627,
-    "ast_hash": "c4fef0fe281cbd5b0e0459d590634039",
+    "mtime": 1798307330.0433347,
+    "ast_hash": "a295991921b8bd6f2751020011357344",
     "semantic_hash": ""
   },
   "scripts/native_diagnostics/route.py": {
@@ -12085,8 +12085,8 @@
     "semantic_hash": ""
   },
   "docs/development/remote-input-183.md": {
-    "mtime": 1798306551.8279634,
-    "ast_hash": "1201ea78fcc513fe950b3c5202ea6e15",
+    "mtime": 1798307355.1854765,
+    "ast_hash": "8464031a246aa02904db64232bf3c827",
     "semantic_hash": ""
   }
 }
