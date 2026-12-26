@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "0034f19e2a1c92b9decf652dccc22e36b4366147b6950adc057f0b2842d76e46",
-  "manifest_fingerprint": "7e11e2edb123163becc5c0c5e4c7aca0809fb60d5f7809db68522fbc9072c5c3",
+  "graph_fingerprint": "25ccce6d28df09f11d333161971111345136e44e8a15eddea90aeef70b133ab3",
+  "manifest_fingerprint": "348e3b4e8f0208a34e122beefb20786c67a6ca8e251c3f932810403e6312d83d",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -257,10 +257,10 @@
     "src/bin/lay_ibus_engine/kde/mod.rs": "97ac75c80e62de0f02e62d602b407acd1353b244e2411c2d9128eafd2d4f32cf",
     "src/bin/lay_ibus_engine/kde/native_activation.rs": "c7d55d562b7c62509dabd21ddd1c44c4e0279e5832e1aa1df6470fb0b6baccf2",
     "src/bin/lay_ibus_engine/kde/native_document.rs": "fe3f287bd71ab8cf121d2b4faeaf06afc563f6073262ef4b11b218a43df52fc6",
-    "src/bin/lay_ibus_engine/kde/native_document/bus.rs": "2980b194a7a10c5a2aaff87edd936320a50ff60228098389ca493380d9ecd80f",
-    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs": "8f9fd679e8e4c86d8e94a31f35b0e49d3922db28c15306099b74bcf04b736a85",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs": "2abceb01e1c1b5d21a5613db197a56165da970f2359c8774ddc493ec7bbb3b54",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs": "ebf310f16756e89e0e19ee727ec1244c12b174231895e2b8aa3554dd54817828",
     "src/bin/lay_ibus_engine/kde/native_document/bus/empty_layout.rs": "9a04bf554d2c5b940c95286236298d052b336f33f6850188c51b1cb79ad72b88",
-    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": "28c0b42cedd56471554ddaab2c45d1355756be2a158f562795aaf11a05f20962",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": "969d98486821d624e5fe8466e132804db94dc4fc6ec0c0359c473f4079991344",
     "src/bin/lay_ibus_engine/kde/native_document/observer.rs": "3009f5f68bd064829176ecb93c6a0ff6bfc8ce87921086c7c909943b2e1988b3",
     "src/bin/lay_ibus_engine/kde/native_document/pair.rs": "99d4eb01d78c7046203532583817eca3c4a7156b4729eb4615ed67e6c07870d4",
     "src/bin/lay_ibus_engine/kde/native_document/preparation.rs": "7374f7e27d7fefb9f838c118f11a8056430ca7cceb02b4e5fb11a5d82cc3b01b",

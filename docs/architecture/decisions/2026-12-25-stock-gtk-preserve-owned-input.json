@@ -62,7 +62,8 @@
     "src/bin/lay_ibus_engine/window_interaction/execution.rs",
     "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
     "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs"
   ],
   "reason": "TD-309 and TD-310 on stock GTK3 at 1.0.178. GNOME IBus clears the combined hint with the prefix. On KDE GTK has committed the typed-only preedit in A, then its first surrounding callback triggers a late second CommitText which reaches B. Consequences include loss and cross-field disclosure.",
   "decision": "Select existing literal letter delivery at the word start for the stock GTK input method with observed focus and advertised surrounding/preedit capabilities when predicting. Keep desktop-specific display policy, admission and exact mutation verifier. No completion or synthetic keystroke at focus loss. Never infer edit authority from a protocol name.",
@@ -211,5 +212,14 @@
     ],
     "verification": "Fail early Firefox and firefox-bin input without a surrounding acknowledgement, retain the previous observed control, ordinary GTK3, held Shift and GNOME cases. Verify in the same release profile and actual Search, not only in debug.",
     "rollback": "Revert the narrow first-input exclusion if the paired gesture cannot be confirmed."
+  },
+  "chrome_search_delayed_publication": {
+    "source": "3ceaa3d4 against v1.0.178. Chrome Search TAB02, after a visible tab confirmation and exact caret 16, accessibility returned 11 characters, caret 16, no selection, length 11 on both sides of the same-node hit. The gesture was rejected before delivery. No claim about its frequency or date of introduction.",
+    "decision": "Only in the existing authenticated ChromeClosedWord search refresh, consume the existing second read if the first complete triple is still the exact pre-hit short value at the same ahead caret. Recheck field identity, metadata, state, selection and complete content. Keep one hit, the existing two-read cap, deadline, exact verification, closed-word authority and writer.",
+    "alternatives": [
+      "Increasing the deadline alone cannot fix a successful stale reply. No sleeps, no new clocks.",
+      "Do not synthesize the tail, use the expected text or infer editability from a cursor. Unrelated or persistent short text remains a refusal."
+    ],
+    "proof": "One deterministic delayed publication, a second phrase, stale/changed body, moved caret, private, selection and moved focus. Paired Chrome Search TAB02 on actual private Plasma XRDP. Same client and browser controls. Original evidence in A/tab352."
   }
 }

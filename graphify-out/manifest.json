@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798241117.896868,
-    "ast_hash": "10e9fa314af616aa72e7caadcf31316b",
+    "mtime": 1798247787.2696607,
+    "ast_hash": "de2d92b00ea52be24ce188cc37890b95",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798247663.487879,
-    "ast_hash": "719125b66fcee2644bddd10523e2468f",
+    "mtime": 1798253433.9957783,
+    "ast_hash": "458d0896579c29b226ecc53f1a41783d",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798247663.4948072,
-    "ast_hash": "4061b6f4790fa9a5088d18c23d35409a",
+    "mtime": 1798253433.9961872,
+    "ast_hash": "359b59f41e65416695327020795547bb",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -8200,8 +8200,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus.rs": {
-    "mtime": 1798229196.8458977,
-    "ast_hash": "378afd6dd43fefa5c429d8d0506158c2",
+    "mtime": 1798253291.436726,
+    "ast_hash": "3f0b108b63fea13d148c5065b10da41c",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/tests.rs": {
@@ -8220,8 +8220,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs": {
-    "mtime": 1798229168.7003627,
-    "ast_hash": "6d902ec00009c05669c9331e861e3916",
+    "mtime": 1798253228.666511,
+    "ast_hash": "c704d937d952b9c4ed81a35f7276d508",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-23-kde-chrome-observation-budget.json": {
@@ -9090,8 +9090,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1798240364.7746706,
-    "ast_hash": "02dc92ff6b2b1915717ddda3739b6a00",
+    "mtime": 1798253045.1912034,
+    "ast_hash": "e975427306ea23ccbf1c7499d5984878",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -11400,8 +11400,8 @@
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs": {
-    "mtime": 1798221113.8044279,
-    "ast_hash": "b727bb4a24af723432fd3c593a2dc377",
+    "mtime": 1798253291.436726,
+    "ast_hash": "0b0d3e2bdf22e97c1ddcbfb071a2bb3b",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-19-firefox-erased-prefix-with-source.json": {
@@ -11955,8 +11955,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json": {
-    "mtime": 1798247222.2781029,
-    "ast_hash": "ce7680ccf4c07ea8bfbffcb092406d62",
+    "mtime": 1798253045.1885648,
+    "ast_hash": "36d62e3e7cee7d902a94ea40517a7c85",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/kde/gtk.rs": {
@@ -11965,8 +11965,8 @@
     "semantic_hash": ""
   },
   "docs/development/ime-display-plan-179-183.md": {
-    "mtime": 1798247663.4868383,
-    "ast_hash": "ebf32e3a8fd285af7cf13f49f16d0c7e",
+    "mtime": 1798253433.9928524,
+    "ast_hash": "d7cbf3a74f312b437fa82f2377582951",
     "semantic_hash": ""
   },
   "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs": {

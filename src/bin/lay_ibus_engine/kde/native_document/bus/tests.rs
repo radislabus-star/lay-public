@@ -84,6 +84,9 @@ impl Text {
             .take((end - start) as usize)
             .collect();
         state.text_reads += 1;
+        if state.point_case == "delayed_moved" && state.point_reads == 1 && state.text_reads == 2 {
+            state.field = "/other".try_into().unwrap();
+        }
         if state.changes_after_text > 0 {
             state.changes_after_text -= 1;
             state.text.push('а');
@@ -133,7 +136,7 @@ impl Component {
         d.point_reads += 1;
         let mut owner = ":1.1";
         let mut field = "/field";
-        if d.point_case != "stale" {
+        if d.point_case != "stale" && !d.point_case.starts_with("delayed_") {
             d.text = d.search_line.clone().unwrap();
         }
         match d.point_case {
@@ -150,7 +153,8 @@ impl Component {
             "moved" => d.field = "/other".try_into().unwrap(),
             "private" => d.private = true,
             "selection" => d.selected = 1,
-            "caret" => d.caret -= 1,
+            "caret" | "delayed_caret" => d.caret -= 1,
+            "delayed_changed" => d.text = "привет проб".into(),
             "changed" => {
                 d.text.push('а');
                 d.caret += 1;
@@ -183,6 +187,15 @@ impl Accessible {
 
     fn get_attributes(&self) -> std::collections::HashMap<String, String> {
         let mut d = self.0.lock().unwrap();
+        // Publish after the first post-hit read has returned the short value.
+        if d.point_case.starts_with("delayed_") && d.point_reads == 1 && d.text_reads == 2 {
+            d.text = d.search_line.clone().unwrap();
+            match d.point_case {
+                "delayed_private" => d.private = true,
+                "delayed_selection" => d.selected = 1,
+                _ => {}
+            }
+        }
         if d.cold_attributes != 0 {
             d.cold_attributes -= 1;
             return Default::default();
@@ -814,6 +827,13 @@ fn native_document_search_point_requires_the_same_live_complete_field() {
         "caret",
         "changed",
         "role",
+        "delayed_tab",
+        "delayed_word",
+        "delayed_changed",
+        "delayed_caret",
+        "delayed_selection",
+        "delayed_private",
+        "delayed_moved",
         "stale",
         "retry",
         "retry_type",
@@ -826,6 +846,7 @@ fn native_document_search_point_requires_the_same_live_complete_field() {
     ] {
         let (_server, client, identity, document) = peer();
         let (before, after) = match case {
+            "delayed_word" => ("тест сло", "тест слово "),
             "space" => ("тест слово", "тест слово "),
             "corrected" => ("дом првиет", "дом привет "),
             c if c.starts_with("retry") => ("привет пров", "привет проверка"),
@@ -855,15 +876,29 @@ fn native_document_search_point_requires_the_same_live_complete_field() {
         let d = document.lock().unwrap();
         assert_eq!(d.private_text_reads, 0, "{case}");
         assert_eq!(d.geometry_calls, 0, "{case}");
-        if matches!(case, "tab" | "space" | "corrected" | "retry") {
-            let observed = result.unwrap_or_else(|e| panic!("{case}: {e}"));
-            assert_eq!(
-                observed.snapshot,
-                SurroundingTextSnapshot::new(after.into(), end as u32, end as u32)
-            );
-            assert_eq!(observed.hint_rect, None);
-        } else {
-            assert!(result.is_err(), "{case}");
+        match case {
+            "tab" | "space" | "corrected" | "retry" | "delayed_tab" | "delayed_word" => {
+                let observed = result.unwrap_or_else(|e| panic!("{case}: {e}"));
+                assert_eq!(
+                    observed.snapshot,
+                    SurroundingTextSnapshot::new(after.into(), end as u32, end as u32),
+                    "{case}"
+                );
+                assert_eq!(observed.hint_rect, None, "{case}");
+            }
+            "delayed_changed" | "delayed_caret" | "stale" => {
+                assert_eq!(result.err(), Some("native_search_changed"), "{case}");
+            }
+            "delayed_selection" => {
+                assert_eq!(result.err(), Some("native_selection_present"), "{case}");
+            }
+            "delayed_private" => {
+                assert_eq!(result.err(), Some("native_private_or_terminal"), "{case}");
+            }
+            "delayed_moved" => {
+                assert_eq!(result.err(), Some("native_field_changed"), "{case}");
+            }
+            _ => assert!(result.is_err(), "{case}"),
         }
         let requested = !matches!(
             case,
@@ -871,8 +906,12 @@ fn native_document_search_point_requires_the_same_live_complete_field() {
         );
         assert_eq!(d.point_reads, usize::from(requested), "{case}");
         match case {
-            "retry" | "retry_twice" => assert_eq!(d.text_reads, 3, "{case}"),
-            "retry_type" | "retry_private" | "retry_moved" => assert_eq!(d.text_reads, 2, "{case}"),
+            "retry" | "retry_twice" | "delayed_tab" | "delayed_word" | "delayed_selection"
+            | "stale" => assert_eq!(d.text_reads, 3, "{case}"),
+            "retry_type" | "retry_private" | "retry_moved" | "delayed_changed"
+            | "delayed_caret" | "delayed_private" | "delayed_moved" => {
+                assert_eq!(d.text_reads, 2, "{case}")
+            }
             _ => {}
         }
         if !requested || matches!(case, "hit" | "peer" | "moved" | "private" | "blur" | "role") {

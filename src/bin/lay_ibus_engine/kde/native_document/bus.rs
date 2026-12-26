@@ -259,7 +259,10 @@ async fn text_snapshot(
         && caret <= MAX_DOCUMENT_CHARS
         && text.chars().count() == count as usize
     {
-        return Box::pin(chrome_search::refresh(connection, identity, caret)).await;
+        return Box::pin(chrome_search::refresh(
+            connection, identity, text, count, caret,
+        ))
+        .await;
     }
     let cached = checked_snapshot(text, count, caret, 0)?;
     if super::client_observation::possible_search_echo(&cached)

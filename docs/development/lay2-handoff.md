@@ -1,8 +1,9 @@
 ## 1.0.179–1.0.183 · ввод и отображение, 25 декабря
 
-Branch codex/lay-checks-178-20261224 base f0061c98 in /home/ubu/projects/lay-checks-178-20261224
-Map @f0061c98 managed.rs → preedit.rs → hint_view.rs ← window_interaction/observation.rs. Double Shift → window_interaction/authority.rs → shift.rs → committed_tail.rs.
+Branch codex/lay-checks-178-20261224 base 3ceaa3d4 in /home/ubu/projects/lay-checks-178-20261224
+Map @3ceaa3d4 managed.rs → preedit.rs → hint_view.rs ← window_interaction/observation.rs. Double Shift → window_interaction/authority.rs → shift.rs → committed_tail.rs.
 Пользователь подтвердил план .179–183. Первый выпуск в работе. Последний опубликованный v1.0.178. TD-300 включить с проверкой .179.
+TD-352. В 3ceaa3d4 основная таблица 480/480. В дополнительной 90/99, включая отказ Chrome Search после Tab на втором слове. TD-352 воспроизведён на частной шине и исправлен. В новой узкой серии Chrome 4/4. Проверить выпуск целиком на Mini. См. [разбор](ime-display-plan-179-183.md#td352).
 TD-350. До подтверждения документа Gecko на KDE сохраняет прежний preedit. Повтор DS04 в Search 0/4 → 4/4. Подробности и границы в ime-display-plan-179-183.md#td350. В ходе выпуска повторно подтвердить B на релизном бинарнике.
 TD-332. Переход на проверенный диапазон GTK при показанном окончании. В GNOME 32 пары Double Shift, 7 проверок жестов и 13 повторных сценариев без потери текста после изменения. Ранее отдельный TD-342 с истечением времени при Tab. Не включать в число исправлений до отдельной проверки. Доказательства в A/gn332 и P/gn332*, подробности в [плане](ime-display-plan-179-183.md).
 TD-331. В a86d21af при очередном развороте слова за пробелом десять отказов GNOME Firefox. В работе были четыре группы по 40 из 480. Остальные остановлены. A/ff331 и P/ffproof-{b,c,gnk}. Сужение TD-309 для GNOME сохраняет выбор исходной композиции Firefox, пробная буква и Backspace не забирают право обратного жеста. На Mini исходная проверка не прошла, затем 10/10 и 6/6 с живым браузером. Этот возврат совместимости не отдельный дефект опубликованного выпуска. Нужна проверка итоговой сборки. Профиль проверенных файлов A/freeze-179k и независимое чтение A/ff331/review.md.

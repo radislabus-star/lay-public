@@ -59,6 +59,8 @@ fn search_list(attrs: &Attributes) -> bool {
 pub(super) async fn refresh(
     connection: &Connection,
     identity: &NativeFieldIdentity,
+    previous_text: String,
+    previous_count: i32,
     end: i32,
 ) -> NativeResult<SurroundingTextSnapshot> {
     let owner = &identity.owner;
@@ -94,7 +96,7 @@ pub(super) async fn refresh(
     // Never follow the returned object or derive characters from the caret.
     // A pending commit can change CharacterCount during GetText. Revalidate
     // the same focused search input before each of at most two text reads.
-    for _ in 0..2 {
+    for attempt in 0..2 {
         if focused_field(connection, owner, &identity.application).await? != identity.field
             || !is_search_input(connection, identity).await?
         {
@@ -105,6 +107,10 @@ pub(super) async fn refresh(
             result => result?,
         };
         if count != end || caret != end {
+            // The first read may still report the exact short value from before the hit.
+            if attempt == 0 && count == previous_count && caret == end && text == previous_text {
+                continue;
+            }
             return Err("native_search_changed");
         }
         return checked_snapshot(text, count, caret, 0);

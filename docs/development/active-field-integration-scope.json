@@ -50,7 +50,8 @@
     "src/bin/lay_ibus_engine/window_interaction/execution.rs",
     "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
     "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs"
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs"
   ],
   "decision": "docs/architecture/decisions/2026-12-25-stock-gtk-preserve-owned-input.json"
 }
