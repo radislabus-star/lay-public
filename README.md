@@ -17,11 +17,10 @@
 
 <a id="demo"></a>
 
-<a href="docs/publicity/Lay-Linux.mp4">
-  <img src="docs/publicity/Lay-Cover.png" alt="Показ работы Lay. Два Shift превращают ghbdtn в привет" width="100%">
-</a>
-
-**[Смотреть ролик о Lay · 0:39](docs/publicity/Lay-Linux.mp4)**
+<picture>
+  <source type="image/svg+xml" srcset="docs/publicity/Lay-Demo.svg">
+  <img src="docs/publicity/Lay-Demo.webp" width="100%" alt="Два нажатия Shift превращают ghbdtn в привет. Lay возвращает букву в нужное слово, отменяет исправление и дополняет текст по Tab.">
+</picture>
 
 <sub>Переключение раскладки, перенос буквы через пробел, отмена исправления и подсказки</sub>
 
