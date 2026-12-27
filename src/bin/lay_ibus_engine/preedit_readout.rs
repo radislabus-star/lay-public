@@ -83,6 +83,7 @@ fn split_last_ascii_layout_token(tail: &str) -> Option<(&str, &str)> {
 
 fn semantic_phrase_readout_applicable(input: &PrecognitionInput) -> bool {
     input.correction_safety == lay::config::CorrectionSafety::Experimental
+        && !LiveCompletionRequest::uses_russian_dictionary(&input.partial)
         && input.tail.trim_end().chars().count() >= 6
         && should_query_llmwave_phrase_suffix(&input.tail)
         && TypingCpu::phrase_memory_is_warm()
@@ -102,11 +103,17 @@ fn word_candidate_proposals_for_input(input: &PrecognitionInput) -> Vec<ImeCandi
     word_candidate_readout_for_input(input).0
 }
 
+impl PrecognitionInput {
+    fn needs_ime_warmup(&self) -> bool {
+        !LiveCompletionRequest::uses_russian_dictionary(&self.partial)
+            && !TypingCpu::ime_candidate_memory_is_warm()
+    }
+}
+
 fn word_candidate_readout_for_input(
     input: &PrecognitionInput,
 ) -> (Vec<ImeCandidateProposal>, LiveCompletionTiming) {
-    if input.correction_safety != lay::config::CorrectionSafety::Strict
-        && !TypingCpu::ime_candidate_memory_is_warm()
+    if input.correction_safety != lay::config::CorrectionSafety::Strict && input.needs_ime_warmup()
     {
         TypingCpu::ensure_ime_warmup_started();
     }
@@ -125,7 +132,7 @@ fn word_completion_request(input: &PrecognitionInput) -> Option<LiveCompletionRe
     if input.correction_safety == lay::config::CorrectionSafety::Strict {
         return None;
     }
-    if !TypingCpu::ime_candidate_memory_is_warm() {
+    if input.needs_ime_warmup() {
         return None;
     }
     let partial_len = input.partial.chars().count();
@@ -260,7 +267,8 @@ fn cached_precognition_candidates(input: &PrecognitionInput) -> Option<Vec<ImeCa
     if semantic_phrase_readout_applicable(input) {
         return None;
     }
-    let candidates = TypingCpu::cached_live_completion_candidates_for_scene(word_completion_request(input)?, input.scene)?;
+    let candidates =
+        TypingCpu::cached_live_readout_for_scene(word_completion_request(input)?, input.scene)?;
     Some(select_precognition_material(
         input,
         project_word_completion_candidates(candidates),
@@ -332,7 +340,6 @@ pub(crate) mod preedit_readout_contract {
         (input, cached)
     }
 
-
     fn completion_input(tail: &str, context_prefix: &str, partial: &str) -> PrecognitionInput {
         PrecognitionInput {
             tail: tail.into(),
@@ -344,6 +351,19 @@ pub(crate) mod preedit_readout_contract {
             correction_safety: lay::config::CorrectionSafety::Normal,
             declined_target_surfaces: Vec::new(),
         }
+    }
+
+    #[test]
+    fn prediction_respects_strict_privacy_and_word_identity() {
+        let input = completion_input("про", "", "про");
+        assert!(!input.needs_ime_warmup());
+        assert!(word_completion_request(&input).is_some());
+        let mut another = input.clone();
+        another.correction_safety = lay::config::CorrectionSafety::Strict;
+        assert_ne!(input, another);
+        assert!(word_completion_request(&another).is_none());
+        assert!(word_candidate_readout_for_input(&another).0.is_empty());
+        assert!(cached_precognition_candidates(&another).is_none());
     }
 
     #[test]
@@ -378,8 +398,16 @@ pub(crate) mod preedit_readout_contract {
         let _ = materialize_precognition_candidates(&input);
         assert!(cached_precognition_candidates(&input).is_some());
         input.correction_safety = lay::config::CorrectionSafety::Experimental;
-        assert!(semantic_phrase_readout_applicable(&input));
-        assert_eq!(cached_precognition_candidates(&input), None);
+        // Experimental phrase generation cannot become a second Russian
+        // word producer. A genuinely separate phrase source still invalidates
+        // the cached projection where it applies.
+        assert!(!semantic_phrase_readout_applicable(&input));
+        assert!(semantic_phrase_candidates_for_input(&input).is_empty());
+        assert!(cached_precognition_candidates(&input).is_some());
+        let mut ascii = completion_input("a fresh t", "a fresh ", "t");
+        ascii.correction_safety = lay::config::CorrectionSafety::Experimental;
+        assert!(semantic_phrase_readout_applicable(&ascii));
+        assert_eq!(cached_precognition_candidates(&ascii), None);
     }
 
     #[test]

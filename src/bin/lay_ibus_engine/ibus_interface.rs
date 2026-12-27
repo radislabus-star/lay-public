@@ -80,7 +80,8 @@ impl LayIbusEngine {
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) {
-        self.focus_in_callback(header).await;
+        let mut output = EngineOutput::legacy(&emitter);
+        self.observe_focus_in(header, Some(&mut output)).await;
         let _ = Self::register_properties(
             &emitter,
             super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
@@ -96,7 +97,9 @@ impl LayIbusEngine {
         object_path: String,
         client: String,
     ) {
-        self.focus_in_id(header, object_path, client).await;
+        let mut output = EngineOutput::legacy(&emitter);
+        self.observe_focus_in_id(header, object_path, client, Some(&mut output))
+            .await;
         let _ = Self::register_properties(
             &emitter,
             super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
@@ -362,20 +365,41 @@ impl LayIbusEngine {
 }
 
 impl LayIbusEngine {
+    #[cfg(test)]
     pub(crate) async fn focus_in_callback(&mut self, header: zbus::message::Header<'_>) {
+        self.observe_focus_in(header, None).await;
+    }
+
+    async fn observe_focus_in(
+        &mut self,
+        header: zbus::message::Header<'_>,
+        output: Option<&mut EngineOutput<'_, '_>>,
+    ) {
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusIn { header: &header },
-            None,
+            output,
         )
         .await;
     }
 
+    #[cfg(test)]
     pub(crate) async fn focus_in_id(
         &mut self,
         header: zbus::message::Header<'_>,
         object_path: String,
         client: String,
+    ) {
+        self.observe_focus_in_id(header, object_path, client, None)
+            .await;
+    }
+
+    async fn observe_focus_in_id(
+        &mut self,
+        header: zbus::message::Header<'_>,
+        object_path: String,
+        client: String,
+        output: Option<&mut EngineOutput<'_, '_>>,
     ) {
         let _ = WindowInteraction::observe_lifecycle(
             self,
@@ -384,7 +408,7 @@ impl LayIbusEngine {
                 object_path,
                 client,
             },
-            None,
+            output,
         )
         .await;
     }

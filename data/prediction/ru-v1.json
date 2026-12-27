@@ -1,0 +1,131 @@
+{
+  "inputs": {
+    "dictionary_hash_list_sha256": "7512d3f8438d01dcd733767e9e90044b6f89e3b0d709255b8f75652aeb9390d9",
+    "opencorpora": "417150",
+    "pymorphy3": "2.0.6",
+    "ud": {
+      "ru_gsd-ud-train.conllu": "0ae33a4bbda12697e2eb0a32af4971bda73af5852c8521744a974a316c02bab5",
+      "ru_taiga-ud-train-a.conllu": "d12f8d99e1370fad142fdbd5aea387715249bc34bf5494c5d6dd63c795dfa85e",
+      "ru_taiga-ud-train-b.conllu": "82c0b23692ff0ebcdb7e53d40d74396b75dc92a076e4c0a014c1f32e10cb14ac",
+      "ru_taiga-ud-train-c.conllu": "9a6301fd797395b2b7c5fbc25880f445248ba04571e4cc691e38a2fd3130e738",
+      "ru_taiga-ud-train-d.conllu": "6bc5c4ce2e7389f6956373c8e565ba63a3501206988dbf6b64dcb1305be79021",
+      "ru_taiga-ud-train-e.conllu": "07bab379f51eafb3aedc46fd77a1a96a01d3d8931186387a373d8a6c2689b02d"
+    }
+  },
+  "inventory_sha256": "c20614489ed4618283721434d98e38270dc3ba0355a94d70036148477da5c816",
+  "language": "ru",
+  "license": "CC-BY-SA-4.0",
+  "model": "L1.1 V10 + L2.2",
+  "payload": {
+    "bytes": 57181870,
+    "sections": {
+      "forms.bin": {
+        "bytes": 14801315,
+        "sha256": "b955b81efda7d504939529e6fc78bd086b5e234fa8a6265d2a955062dbec5345"
+      },
+      "grammar.bin": {
+        "bytes": 10214524,
+        "sha256": "f2a7e3a475e6fcb031ab793a10e3f92d5cc44058c952a59cc65ddf939ea4146e"
+      },
+      "lexical.dawg": {
+        "bytes": 2942852,
+        "sha256": "798da1971d4e42fb73c8c0044df254a62e75602f2a51eb9e7e1a041b002eeef5"
+      },
+      "notice.txt": {
+        "bytes": 1042,
+        "sha256": "b72534c010a29cd8e98dd3a9a93908b1bf1385c820609f4153e5c2fdbbc7a459"
+      },
+      "relations.bin": {
+        "bytes": 7163730,
+        "sha256": "38e20ab858ca159ec884e8d8b95f6c81dc789c1f664c9f20067c33b0aadca616"
+      },
+      "resolver.bin": {
+        "bytes": 10221516,
+        "sha256": "9ac3c9e8d53b860adc2c80fb9cd6020b42aa3ea796af01561fd14c3467047c4c"
+      },
+      "spelling.bin": {
+        "bytes": 5930799,
+        "sha256": "6c38697932403ed30af70cfbdab61396f0d0987749f46a7c6083f4f1fb98a409"
+      },
+      "weights.bin": {
+        "bytes": 5906052,
+        "sha256": "2a38cc2cc01b7251b595ac320d1d15f411f475c6391b6651b766c26f4d7a119c"
+      }
+    },
+    "sha256": "f5c8cbf406e53818ff7ca67c91d7a6c749f4c6acd3181578d25db388ee6eba10"
+  },
+  "purpose": "suffix-only",
+  "schema": "LAYPRD02",
+  "training": {
+    "band_epochs": 16,
+    "band_groups": 45309,
+    "band_seed": 341177,
+    "channels": 16,
+    "competition": {
+      "coefficients": [
+        0.8812364935807673,
+        0.16957389901285175,
+        0.04060136914458972,
+        0.25103496639500494
+      ],
+      "features": [
+        "prior",
+        "spelling",
+        "spelling_difference",
+        "within_lemma"
+      ],
+      "loss": "conditional cross entropy",
+      "representation": "int8 per row, scales and biases f32, spelling projection f32",
+      "selection": "inner train, both prefix tasks",
+      "train_rows": 150424
+    },
+    "context_grammatical": {
+      "embedding": 48,
+      "epochs": 4,
+      "hidden": [
+        320,
+        192
+      ],
+      "left_tokens": 3
+    },
+    "dimensions": 24,
+    "distinct_spellings": 3022106,
+    "fold": "cohort/25",
+    "form_lexemes": 175154,
+    "inner_prefixes": 648021,
+    "inner_split": "by sentence, train only",
+    "lemmas": 53842,
+    "main_epochs": 12,
+    "main_groups": 502972,
+    "main_seed": 340928,
+    "max_prefix_letters": 18,
+    "morphology_source_sha256": "72e3e623792eac551ff3108e0a4ba9aa2251825ec681de7a3435242ae61e597b",
+    "sentences": 122491,
+    "slot_schema": "ru-slot-v1",
+    "slots": 193,
+    "spelling": {
+      "end_of_word": true,
+      "feature_width": 64,
+      "hidden": 96
+    },
+    "supplied_parts": [
+      "ru_gsd-ud-train.conllu",
+      "ru_taiga-ud-train-a.conllu",
+      "ru_taiga-ud-train-b.conllu",
+      "ru_taiga-ud-train-c.conllu",
+      "ru_taiga-ud-train-d.conllu",
+      "ru_taiga-ud-train-e.conllu"
+    ],
+    "surfaces": 149922,
+    "tokens": 1364846,
+    "within_lemma": {
+      "embedding": 48,
+      "epochs": 6,
+      "hidden": [
+        288,
+        144
+      ],
+      "left_tokens": 3
+    }
+  }
+}

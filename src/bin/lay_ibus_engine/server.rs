@@ -119,7 +119,7 @@ where
     })
 }
 
-fn complete_startup_warmup(nanda_autocorrect: bool) -> zbus::Result<()> {
+fn complete_startup_warmup(config: lay::config::LayConfig) -> zbus::Result<()> {
     let started = Instant::now();
     let deadline = started + STARTUP_WARMUP_BUDGET;
     let (sender, receiver) = mpsc::channel();
@@ -150,8 +150,8 @@ fn complete_startup_warmup(nanda_autocorrect: bool) -> zbus::Result<()> {
         .spawn(move || {
             // Keep the lifecycle's synchronous L2 fallback inside this bounded
             // worker rather than blocking the async server executor.
-            lay::typing_cpu::TypingCpu::ensure_ime_runtime_warmup_started(nanda_autocorrect);
-            let available = lay::typing_cpu::TypingCpu::warm_l2_for_ime();
+            lay::typing_cpu::TypingCpu::ensure_ime_runtime_warmup_started(config.nanda_autocorrect);
+            let available = lay::typing_cpu::TypingCpu::warm_ime_for_profile(&config);
             let candidate_ready = lay::typing_cpu::TypingCpu::ime_candidate_memory_is_warm();
             let _ = l2_sender.send(StartupWarmupCompletion::L2 {
                 available,
@@ -232,7 +232,7 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
         }
     };
     super::space_autocorrect_prefetch::initialize();
-    complete_startup_warmup(startup_config.nanda_autocorrect)?;
+    complete_startup_warmup(startup_config)?;
     let bridge = connection::Builder::session()?.serve_at(
         BUS_PATH,
         LayImeBridge {

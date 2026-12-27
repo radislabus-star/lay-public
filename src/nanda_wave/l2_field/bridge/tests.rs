@@ -595,3 +595,28 @@ fn tie_demotes_ambiguous_length_change_but_preserves_other_verified_member() {
     assert_eq!(candidates[2].gate.action, CandidateGateAction::Eligible);
     assert_eq!(candidates[3].gate.action, CandidateGateAction::SuggestOnly);
 }
+
+#[test]
+fn canonical_ime_reserves_slots_for_edits_before_truncation() {
+    let allowed = |prefix: &str, surface: &str| {
+        let russian =
+            crate::nanda_wave::candidate_gate::LiveCompletionRequest::uses_russian_dictionary(
+                prefix,
+            );
+        canonical_ime_surface_allowed(prefix, surface, russian)
+    };
+    for surface in ["Кот", "кот", "котик", "КОТЁНОК"] {
+        assert!(!allowed("кот", surface));
+    }
+    let bounded = ["котик", "котёнок", "кто", "кит", "rjn"]
+        .into_iter()
+        .filter(|word| allowed("кот", word))
+        .take(2)
+        .collect::<Vec<_>>();
+    assert_eq!(bounded, ["кто", "кит"]);
+    assert!(allowed("кот", "rjn"));
+    assert!(allowed("предскз", "предсказание"));
+    assert!(allowed("ex", "exit"));
+    assert!(!allowed("ex", "EX"));
+    assert!(!allowed("ex", "two words"));
+}

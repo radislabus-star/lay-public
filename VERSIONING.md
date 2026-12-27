@@ -21,6 +21,8 @@ Current source version:
 
 1.0.183 separates the typed prefix from the offered suffix in WezTerm on GNOME Wayland, protects terminal text against an overlong erase, avoids accepting unplaced suggestions on KWin, improves layout handling for punctuation keys and niri, and rechecks the same Chrome search box if text catches up with the caret during a post-Tab Double Shift on Plasma.
 
+Russian word completion uses the embedded L1.1 V10 prefix dictionary and L2.2 contextual model. Lay keeps typed letters intact and offers only a suffix. The existing suggestion and safety settings still apply. Disabled and strict profiles skip prediction startup. A missing prediction leaves the input unchanged. The V9 dictionary still serves correction of completed words.
+
 1.0.182 improves repeated Double Shift in Plasma text editors and Firefox, verifies the active field before undo and handles GNOME keyboard shortcuts following an external layout change.
 
 1.0.181 fixes single-line Kitty title editing, the first layout switch in Ptyxis under Plasma X11 and modifier chords. It isolates late results from previous autocorrection requests.

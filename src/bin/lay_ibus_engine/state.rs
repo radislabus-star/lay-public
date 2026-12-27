@@ -1312,6 +1312,7 @@ fn warm_runtime(config: &LayConfig) {
     {
         if config.active_text_backend().should_try_ime() {
             lay::typing_cpu::TypingCpu::ensure_ime_warmup_started();
+            lay::typing_cpu::TypingCpu::warm_word_prediction(config);
         } else {
             lay::lexicon::warm_up();
         }

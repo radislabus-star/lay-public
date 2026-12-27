@@ -1,3 +1,9 @@
+## 2026-12-27 · TD-505–TD-509 · Единый прогноз незаконченного русского слова
+Branch codex/lay-predictive-183-20261227 base b7b59c70
+Map @b7b59c70 src/bin/lay_ibus_engine/preedit_readout.rs → src/typing_cpu/runtime.rs → src/nanda_wave/candidate_gate/prediction.rs → src/nanda_wave/prefix_crystal/runtime.rs → src/typing_transition/live_candidate.rs
+В кандидате 1.0.183 русский суффикс даёт только V10 с L2.2. Решение R713 заменило прежний план переключения долей. Учитываются обычное разрешение помощи и строгий режим. Пустая выдача не передаёт управление старому прогнозу. Законченные слова по-прежнему проверяет коррекция. Настроенные маршруты GNOME и Plasma сохранены.
+Исходная проверка Mini active-word 14/14 в td500/r27/int/active641. Отдельные проверки, сборка и подтверждение в клиенте имеют разные границы. Сверяйте последнюю запись в docs/architecture/predictive-release.md. Данные и сценарий оценки в scripts/research/prediction/README.md. Закрытая выборка R236 остаётся запечатанной.
+
 ## 2026-12-27 · TD-410 · Кандидат 1.0.183 и демонстрация
 Branch codex/lay-183-consolidated-20261227 base f596f7c4
 Map @4c8a8ffc src/bin/lay_ibus_engine/window_interaction/observation.rs → confirm_gnome_gtk3_replay_suffix → src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs

@@ -739,6 +739,43 @@ check(!retry.visible && readText(file) === newer && file.load_contents(null)[2] 
     runtimeActions().length === 0, 'Retry rewrote or restarted the standard appearance');
 ''', desktop='KDE', hint_bus=True)
 
+    def test_retired_prediction_share_has_no_control_or_default(self):
+        for desktop in ('GNOME', 'KDE'):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const {normalizeConfig} = await import(traySupportUri);
+const key = 'ime_l22_share_percent';
+check(!Object.hasOwn(normalizeConfig({}), key), 'Missing share got a default');
+check(!find(view.page, node => node instanceof Adw.ActionRow && node.title === 'Прогноз L2.2'),
+    'Retired prediction row is still visible');
+check(!find(view.page, node => node instanceof Gtk.ToggleButton &&
+    ['0%', '10%', '50%', '100%'].includes(node.label)), 'Retired percentage buttons are still present');
+check(row('Помощь при наборе') && row('Автозамена'), 'Lost unrelated typing controls');
+check(readText(file) === '{"revision":1}', 'Opening a profile rewrote it');
+learn.active = true;
+check(!Object.hasOwn(read(), key) && read().learning_log, 'A normal save introduced a prediction share');
+''', before='{"revision":1}', desktop=desktop)
+
+    def test_settings_open_with_opaque_retired_prediction_share(self):
+        before = json.dumps({'ime_l22_share_percent': 50, 'learning_log': False, 'text_backend': 'auto',
+                             'nanda_l2_weight_percent': 7, 'nanda_l3_weight_percent': 3,
+                             'ime_hint_style': {'mode': 'brackets'}, 'custom': {'preserve': True}})
+        for desktop in ('GNOME', 'KDE'):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const peer = hintPeer();
+const original = BEFORE;
+check(readText(file) === original && row('В скобках').activatable_widget.active,
+    'Opening the old profile lost its style or changed the file');
+check(!find(view.page, node => node instanceof Adw.ActionRow && node.title === 'Прогноз L2.2'),
+    'Old profile restored the prediction selector');
+await delay(100);
+check(!runtimeActions().length && !peer.digests.length, 'Opening settings changed input or style');
+learn.active = true;
+check(JSON.stringify(read()) === JSON.stringify({...JSON.parse(original), learning_log: true}),
+    'An unrelated edit changed the old profile');
+'''.replace('BEFORE', json.dumps(before)), before=before, desktop=desktop, hint_bus=True)
+
     def test_timing_buttons_change_only_the_focused_setting_by_25_ms(self):
         for desktop in ('GNOME', 'KDE'):
             with self.subTest(desktop=desktop):

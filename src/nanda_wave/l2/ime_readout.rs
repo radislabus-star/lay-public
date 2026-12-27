@@ -218,13 +218,15 @@ fn cached_boundary_candidates_with_generation(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LexicalReadoutMode {
-    FullIme,
+    Ascii,
+    // This count affects the search frontier, so it belongs in the cache key.
+    ImeEdits(usize),
     Correction,
 }
 
 impl LexicalReadoutMode {
     const fn includes_completion(self) -> bool {
-        matches!(self, Self::FullIme)
+        matches!(self, Self::Ascii)
     }
 }
 
@@ -233,7 +235,32 @@ pub(super) fn ime_l2_word_candidates_impl(
     token: &str,
     limit: usize,
 ) -> Vec<L2ImeWordCandidate> {
-    l2_word_candidates_impl(context_prefix, token, limit, LexicalReadoutMode::FullIme)
+    if token.is_ascii() {
+        return l2_word_candidates_impl(context_prefix, token, limit, LexicalReadoutMode::Ascii);
+    }
+    if limit == 0
+        || !super::super::candidate_gate::LiveCompletionRequest::uses_russian_dictionary(token)
+    {
+        return Vec::new();
+    }
+    let normalized = token.to_lowercase();
+    let mut candidates =
+        super::super::candidate_gate::russian_ime_material(context_prefix, &normalized, limit);
+    sort_and_truncate_ime_l2_candidates(&normalized, &mut candidates, limit);
+    candidates
+}
+
+/// Read replacement evidence for a Russian prefix. The caller has already
+/// counted the unique literal extensions supplied by the word predictor.
+/// Zero also covers unavailable prediction. It never requests a second list.
+pub(crate) fn ime_l2_edit_candidates(
+    context_prefix: &str,
+    token: &str,
+    limit: usize,
+    exact_prefix_count: usize,
+) -> Vec<L2ImeWordCandidate> {
+    let mode = LexicalReadoutMode::ImeEdits(exact_prefix_count.min(THIN_EXACT_PREFIX_FIELD));
+    l2_word_candidates_impl(context_prefix, token, limit, mode)
 }
 
 pub(super) fn correction_l2_word_candidates_impl(
@@ -483,6 +510,11 @@ fn lexical_candidates_with_cache(
     material_limit: usize,
     mode: LexicalReadoutMode,
 ) -> CachedLexicalCandidates {
+    // Also guard the cache boundary. An accidental non-ASCII request
+    // must not reuse an old result or start a completion walk here.
+    if mode == LexicalReadoutMode::Ascii && !normalized.is_ascii() {
+        return Arc::new(Vec::new());
+    }
     if let Some(candidates) = cache.lock().ok().and_then(|cache| {
         cache
             .iter()
@@ -497,30 +529,42 @@ fn lexical_candidates_with_cache(
     // exact keys; a new prefix needs its own material and phase scores.
 
     let mut candidates = Vec::new();
-    if mode.includes_completion() {
-        let exact_completions = memory.completion_candidates(
-            normalized,
-            material_limit,
-            material_limit.saturating_mul(6),
-        );
-        let exact_prefix_count = exact_completions
-            .iter()
-            .filter(|candidate| candidate.word.starts_with(normalized))
-            .count();
-        candidates.extend(exact_completions);
-        let exact_prefix_field_is_thin =
-            exact_prefix_count < material_limit.min(THIN_EXACT_PREFIX_FIELD);
-        if exact_prefix_field_is_thin {
-            candidates.extend(memory.adjacent_transposition_candidates(normalized));
-            candidates.extend(memory.surface_candidates(normalized, material_limit));
+    let exact_prefix_count = match mode {
+        LexicalReadoutMode::Ascii => {
+            let exact = memory.completion_candidates(
+                normalized,
+                material_limit,
+                material_limit.saturating_mul(6),
+            );
+            let count = exact
+                .iter()
+                .filter(|c| c.word.starts_with(normalized))
+                .count();
+            candidates.extend(exact);
+            count
         }
-        if should_probe_typo_tolerant_prefix(normalized, exact_prefix_count) {
-            let fuzzy = typo_tolerant_completion_candidates(memory, normalized, material_limit);
-            candidates.extend(fuzzy);
-        }
-    } else {
+        LexicalReadoutMode::ImeEdits(count) => count,
+        LexicalReadoutMode::Correction => 0,
+    };
+    if mode == LexicalReadoutMode::Correction
+        || exact_prefix_count < material_limit.min(THIN_EXACT_PREFIX_FIELD)
+    {
         candidates.extend(memory.adjacent_transposition_candidates(normalized));
         candidates.extend(memory.surface_candidates(normalized, material_limit));
+    }
+    if mode != LexicalReadoutMode::Correction
+        && should_probe_typo_tolerant_prefix(normalized, exact_prefix_count)
+    {
+        candidates.extend(typo_tolerant_completion_candidates(
+            memory,
+            normalized,
+            material_limit,
+        ));
+    }
+    if matches!(mode, LexicalReadoutMode::ImeEdits(_)) {
+        // The broad edit search can also reach the observed word or a literal
+        // extension by insertion. Neither is evidence for changing this input.
+        candidates.retain(|c| !c.word.starts_with(normalized));
     }
     candidates.sort_by(|left, right| {
         right
@@ -593,11 +637,11 @@ pub(super) fn warm_up_lexical_readout_cache(prefixes: &[String], material_limit:
         return false;
     };
     for prefix in prefixes {
-        if !is_supported_lexical_surface(prefix) {
+        if !prefix.is_ascii() || !is_supported_lexical_surface(prefix) {
             continue;
         }
         let _ =
-            cached_lexical_candidates(memory, prefix, material_limit, LexicalReadoutMode::FullIme);
+            cached_lexical_candidates(memory, prefix, material_limit, LexicalReadoutMode::Ascii);
     }
     true
 }
@@ -1275,14 +1319,24 @@ mod tests {
         let memory = crate::nanda_wave::lexical_phase::LexicalPhaseMemory::from_bytes(bytes)
             .expect("fixture loads");
         let cache = Mutex::new(VecDeque::new());
-        let first =
-            lexical_candidates_with_cache(&cache, &memory, "оста", 3, LexicalReadoutMode::FullIme);
-        let repeat =
-            lexical_candidates_with_cache(&cache, &memory, "оста", 3, LexicalReadoutMode::FullIme);
+        let first = lexical_candidates_with_cache(
+            &cache,
+            &memory,
+            "оста",
+            3,
+            LexicalReadoutMode::ImeEdits(0),
+        );
+        let repeat = lexical_candidates_with_cache(
+            &cache,
+            &memory,
+            "оста",
+            3,
+            LexicalReadoutMode::ImeEdits(0),
+        );
         assert!(Arc::ptr_eq(&first, &repeat));
         for (prefix, limit, mode) in [
-            ("остан", 3, LexicalReadoutMode::FullIme),
-            ("оста", 2, LexicalReadoutMode::FullIme),
+            ("остан", 3, LexicalReadoutMode::ImeEdits(0)),
+            ("оста", 2, LexicalReadoutMode::ImeEdits(0)),
             ("оста", 3, LexicalReadoutMode::Correction),
         ] {
             let distinct = lexical_candidates_with_cache(&cache, &memory, prefix, limit, mode);
@@ -1292,12 +1346,62 @@ mod tests {
     }
 
     #[test]
-    fn lexical_cache_recomputes_dense_child_prefix() {
+    fn edit_material_excludes_literal_extensions_and_keys_the_frontier() {
         let bytes = crate::nanda_wave::lexical_phase::compile_words([
             "остановка",
             "остановить",
-            "остановлю",
             "останется",
+        ])
+        .expect("fixture compiles");
+        let memory = crate::nanda_wave::lexical_phase::LexicalPhaseMemory::from_bytes(bytes)
+            .expect("fixture loads");
+        let cache = Mutex::new(VecDeque::new());
+        let read = |token, mode| lexical_candidates_with_cache(&cache, &memory, token, 24, mode);
+        let full = read("оста", LexicalReadoutMode::Ascii);
+        assert!(full.is_empty());
+        assert!(cache.lock().unwrap().is_empty());
+        // The negative control has real lexical extensions in its fixture.
+        assert!(memory
+            .completion_candidates("оста", 24, 144)
+            .iter()
+            .any(|c| c.word.starts_with("оста")));
+        store_lexical_candidates(
+            &cache,
+            "оста",
+            24,
+            LexicalReadoutMode::Ascii,
+            Arc::new(vec![candidate("остановка")]),
+        );
+        assert!(read("оста", LexicalReadoutMode::Ascii).is_empty());
+        for n in [0, 1, THIN_EXACT_PREFIX_FIELD] {
+            let edits = read("оста", LexicalReadoutMode::ImeEdits(n));
+            assert!(!Arc::ptr_eq(&full, &edits));
+            assert!(edits.iter().all(|c| !c.word.starts_with("оста")));
+        }
+        let dense = read(
+            "остн",
+            LexicalReadoutMode::ImeEdits(THIN_EXACT_PREFIX_FIELD),
+        );
+        let damaged = read("остн", LexicalReadoutMode::ImeEdits(0));
+        assert!(dense.is_empty());
+        assert!(damaged
+            .iter()
+            .any(|c| c.reconstructed && c.word.starts_with("остан")));
+        let sparse = read("остн", LexicalReadoutMode::ImeEdits(1));
+        assert!(!Arc::ptr_eq(&sparse, &damaged));
+        assert!(!Arc::ptr_eq(&sparse, &dense));
+        let correction = read("остн", LexicalReadoutMode::Correction);
+        assert!(!Arc::ptr_eq(&correction, &sparse));
+        assert!(Arc::ptr_eq(
+            &damaged,
+            &read("остн", LexicalReadoutMode::ImeEdits(0))
+        ));
+    }
+
+    #[test]
+    fn lexical_cache_recomputes_dense_child_prefix() {
+        let bytes = crate::nanda_wave::lexical_phase::compile_words([
+            "training", "trainer", "trained", "trains",
         ])
         .expect("fixture compiles");
         let memory = crate::nanda_wave::lexical_phase::LexicalPhaseMemory::from_bytes(bytes)
@@ -1305,24 +1409,24 @@ mod tests {
         let inherited = Mutex::new(VecDeque::new());
         store_lexical_candidates(
             &inherited,
-            "оста",
+            "trai",
             3,
-            LexicalReadoutMode::FullIme,
+            LexicalReadoutMode::Ascii,
             Arc::new(vec![
-                candidate("остановка"),
-                candidate("остановить"),
-                candidate("остановлю"),
+                candidate("training"),
+                candidate("trainer"),
+                candidate("trained"),
             ]),
         );
         let fresh = Mutex::new(VecDeque::new());
         let expected =
-            lexical_candidates_with_cache(&fresh, &memory, "остан", 3, LexicalReadoutMode::FullIme);
+            lexical_candidates_with_cache(&fresh, &memory, "train", 3, LexicalReadoutMode::Ascii);
         let actual = lexical_candidates_with_cache(
             &inherited,
             &memory,
-            "остан",
+            "train",
             3,
-            LexicalReadoutMode::FullIme,
+            LexicalReadoutMode::Ascii,
         );
         let project = |rows: &CachedLexicalCandidates| {
             rows.iter()
@@ -1344,9 +1448,9 @@ mod tests {
         let repeated = lexical_candidates_with_cache(
             &inherited,
             &memory,
-            "остан",
+            "train",
             3,
-            LexicalReadoutMode::FullIme,
+            LexicalReadoutMode::Ascii,
         );
         assert!(
             Arc::ptr_eq(&actual, &repeated),
@@ -1370,18 +1474,23 @@ mod tests {
             &inherited,
             "ост",
             3,
-            LexicalReadoutMode::FullIme,
+            LexicalReadoutMode::ImeEdits(0),
             Arc::new(vec![candidate("остановка")]),
         );
         let fresh = Mutex::new(VecDeque::new());
-        let expected =
-            lexical_candidates_with_cache(&fresh, &memory, "остн", 3, LexicalReadoutMode::FullIme);
+        let expected = lexical_candidates_with_cache(
+            &fresh,
+            &memory,
+            "остн",
+            3,
+            LexicalReadoutMode::ImeEdits(0),
+        );
         let actual = lexical_candidates_with_cache(
             &inherited,
             &memory,
             "остн",
             3,
-            LexicalReadoutMode::FullIme,
+            LexicalReadoutMode::ImeEdits(0),
         );
         let project = |rows: &CachedLexicalCandidates| {
             rows.iter()

@@ -36,8 +36,8 @@ pub use hot_memory::{
 };
 pub(crate) use hot_memory::{warm_up_ime_word_candidate_memory, warm_up_surface_motif_memory};
 pub(crate) use ime_readout::{
-    l2_center_contains_surface, l2_center_near_surfaces, l2_decoder_contains_surface,
-    l2_surface_phase_readout,
+    ime_l2_edit_candidates, l2_center_contains_surface, l2_center_near_surfaces,
+    l2_decoder_contains_surface, l2_surface_phase_readout,
 };
 use layout_adapter::{
     layout_candidate, layout_scan_candidates, layout_sequence_candidate, short_token_candidates,
@@ -419,8 +419,7 @@ pub fn run_l2_refined_with_feedback(
     mark_timing!("lexical-attractor");
     mark_timing!("phrase");
     if options.is_enabled(PHRASE_FORECAST_CELL) && options.llmwave_shadow() {
-        let memory = phrase_forecast_memory();
-        for candidate in super::llmwave::phrase_forecast_candidates(tail, &memory) {
+        for candidate in super::llmwave::assistant_phrase_forecast_candidates(tail) {
             push_unique_candidate(&mut candidates, candidate);
         }
     }
@@ -470,16 +469,6 @@ fn apply_l2_weight(candidates: &mut [WordCandidate], options: &WaveOptions) {
             .support
             .push(format!("l2-weight:{:.2}", options.l2_weight()));
     }
-}
-
-#[cfg(not(test))]
-fn phrase_forecast_memory() -> super::llmwave::LlmWaveMemory {
-    super::llmwave::load_default_memory()
-}
-
-#[cfg(test)]
-fn phrase_forecast_memory() -> super::llmwave::LlmWaveMemory {
-    super::llmwave::load_default_memory_uncached()
 }
 
 fn push_unique_candidate(candidates: &mut Vec<WordCandidate>, candidate: WordCandidate) {

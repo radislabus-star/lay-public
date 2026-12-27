@@ -805,7 +805,46 @@ fn l2_form_attractor_prefers_clean_corpus_center() {
 }
 
 #[test]
+fn raw_russian_ime_extensions_come_from_prediction_and_preserve_edit_witnesses() {
+    let model = crate::nanda_wave::prefix_crystal::test_model();
+    let mut completions = 0;
+    let mut edits = 0;
+    for (context, input) in [("я хочу ", "Пров"), ("", "поянл"), ("код ", "рабоает")]
+    {
+        let lower = input.to_lowercase();
+        let evidence = model.read(context, &lower).unwrap();
+        let expected = ime_l2_edit_candidates(context, &lower, 48, evidence.choices.len());
+        let raw = ime_l2_word_candidates(context, input, 48);
+        for candidate in &raw {
+            if candidate.kind == L2ImeWordCandidateKind::Completion {
+                assert!(evidence
+                    .choices
+                    .iter()
+                    .any(|h| h.surface == candidate.surface));
+                assert_eq!(candidate.target_evidence, L2ImeTargetEvidence::None);
+                completions += 1;
+            } else {
+                assert!(expected.contains(candidate), "{candidate:?}");
+                edits += 1;
+            }
+        }
+        if expected.len() + evidence.choices.len() <= 48 {
+            assert!(expected.iter().all(|edit| raw.contains(edit)));
+            assert!(evidence.choices.iter().all(|h| raw
+                .iter()
+                .any(|c| c.surface == h.surface && c.kind == L2ImeWordCandidateKind::Completion)));
+        }
+    }
+    assert!(completions > 0 && edits > 0);
+    for invalid in ["", "тeст", "до-", "0123"] {
+        assert!(ime_l2_word_candidates("", invalid, 16).is_empty());
+    }
+    assert!(ime_l2_word_candidates("", "пр", 0).is_empty());
+}
+
+#[test]
 fn correction_readout_does_not_mix_completion_operator() {
+    crate::nanda_wave::prefix_crystal::test_model();
     let correction = correction_l2_word_candidates("я хочу ", "пров", 16);
     let ime = ime_l2_word_candidates("я хочу ", "пров", 16);
 
@@ -952,6 +991,7 @@ fn lexical_phase_field_recovers_inflected_forms_from_compiled_transition_mass() 
 
 #[test]
 fn ime_l2_word_candidates_return_whole_words_not_suffixes() {
+    crate::nanda_wave::prefix_crystal::test_model();
     let candidates = ime_l2_word_candidates("я хочу ", "пров", 8);
     assert!(
         candidates.iter().any(|candidate| {
@@ -970,6 +1010,7 @@ fn ime_l2_word_candidates_return_whole_words_not_suffixes() {
 
 #[test]
 fn lexical_phase_field_feeds_ime_completion_candidates() {
+    crate::nanda_wave::prefix_crystal::test_model();
     let candidates = ime_l2_word_candidates("я хочу ", "пров", 8);
     assert!(
         candidates.iter().any(|candidate| {
@@ -1147,6 +1188,7 @@ fn l2_surface_motif_cell_does_not_rewrite_known_word_without_context() {
 
 #[test]
 fn completion_is_ime_only_and_never_a_post_space_correction() {
+    crate::nanda_wave::prefix_crystal::test_model();
     let original = "делай пров ";
     let l1 = run_l1(original);
     let autocorrect_candidates = run_l2(original, &l1);
@@ -1246,22 +1288,69 @@ fn phrase_cell_does_not_rewrite_customs_actor_without_domain_context() {
 
 #[test]
 fn l2_exposes_l3_phrase_forecast_candidate_when_llmwave_is_enabled() {
-    let memory = super::super::llmwave::LlmWaveMemory::from_text("на улице опять идёт дождь");
-    let path = std::env::temp_dir().join(format!("lay-l2-llmwave-{}.llmw.bin", std::process::id()));
-    super::super::llmwave::write_memory_packet(&path, &memory).unwrap();
-    std::env::set_var("LAY_LLMWAVE_MEMORY", &path);
-
+    use super::super::llmwave;
+    use crate::typing_cpu::TypingCpu;
+    // Keep the process-wide memory and fixture path private to this test.
+    const CHILD: &str = "LAY_TEST_ASSISTANT_PHRASE_MEMORY";
+    if std::env::var_os(CHILD).is_none() {
+        let memory = llmwave::LlmWaveMemory::from_text(
+            "на улице опять идёт дождь\nwe are ready for release",
+        );
+        let path =
+            std::env::temp_dir().join(format!("lay-l2-llmwave-{}.llmw.bin", std::process::id()));
+        llmwave::write_memory_packet(&path, &memory).unwrap();
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("LAY_LLMWAVE_MEMORY", &path)
+            .output();
+        let _ = std::fs::remove_file(path);
+        let run = run.unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
     let original = "на улице опять идёт д";
-    let l1 = run_l1(original);
-    let options = crate::nanda_wave::WaveOptions::default().with_llmwave_shadow(true);
-    let candidates = run_l2_with_options(original, &l1, &options);
-    std::env::remove_var("LAY_LLMWAVE_MEMORY");
-    let _ = std::fs::remove_file(path);
-
+    let memory = llmwave::load_default_memory_uncached();
+    // Positive control. The original L3 memory really can complete this word.
+    let candidates = llmwave::phrase_forecast_candidates(original, &memory);
     assert!(candidates.iter().any(|candidate| {
         candidate.source == crate::nanda_wave::PHRASE_FORECAST_CELL
             && candidate.text == "на улице опять идёт дождь"
     }));
+    assert!(!TypingCpu::phrase_memory_is_warm());
+    assert!(TypingCpu::phrase_forecast_candidates(original).is_empty());
+    assert!(!TypingCpu::phrase_memory_is_warm());
+    let options = WaveOptions::default().with_llmwave_shadow(true);
+    let wave = |input: &str| run_l2_with_options(input, &run_l1(input), &options);
+    for text in [original, "на улице опять идёт Д", "на улице опять идёт Ё"]
+    {
+        assert!(wave(text)
+            .iter()
+            .all(|candidate| candidate.source != crate::nanda_wave::PHRASE_FORECAST_CELL));
+    }
+    assert!(wave("we are ready for r").iter().any(|candidate| {
+        candidate.source == crate::nanda_wave::PHRASE_FORECAST_CELL
+            && candidate.text == "we are ready for release"
+    }));
+    for (input, expected) in [
+        ("на улице опять идёт ", "на улице опять идёт дождь"),
+        ("we are ready for ", "we are ready for release"),
+        ("we are ready for r", "we are ready for release"),
+    ] {
+        let rows = TypingCpu::phrase_forecast_candidates(input);
+        assert!(rows.iter().any(|c| c.text == expected), "{input}");
+    }
+    assert!(TypingCpu::phrase_memory_is_warm());
+    assert!(TypingCpu::phrase_forecast_candidates(original).is_empty());
 }
 
 #[test]
@@ -1493,4 +1582,62 @@ fn compact_readout_keeps_verified_adjacent_transposition_in_top_k() {
             .any(|candidate| candidate.surface == "понял"),
         "candidates={candidates:#?}"
     );
+}
+
+#[test]
+fn full_wave_keeps_russian_edit_evidence_without_the_suffix_operator() {
+    // Select a non-stable prefix with a real lexical frontier. Otherwise the
+    // old implementation would also pass by returning an empty list.
+    let memory = surface_motif_memory().expect("lexical fixture");
+    let mut checked = 0;
+    for prefix in ["пробу", "переза", "прове", "предска", "остано", "перспек"]
+    {
+        if surface_motif_stable_existing_word(prefix)
+            || !memory
+                .completion_candidates(prefix, 24, 144)
+                .iter()
+                .any(|c| {
+                    c.word.starts_with(prefix)
+                        && (1..=10).contains(&(c.word.chars().count() - prefix.chars().count()))
+                })
+        {
+            continue;
+        }
+        let context = TailContext::from_text(prefix);
+        let l1 = run_l1(prefix);
+        for options in [
+            WaveOptions::default(),
+            WaveOptions::with_disabled(&[L2_SURFACE_MOTIF_CELL.to_string()]),
+        ] {
+            let candidates = surface_motif_word_candidates("", prefix, &context, &l1, &options);
+            assert!(
+                candidates
+                    .iter()
+                    .all(|c| c.source != L2_SURFACE_COMPLETION_CELL
+                        && c.origin != CandidateOrigin::Completion),
+                "{prefix}: {candidates:?}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(
+        checked > 0,
+        "no non-stable control with a real lexical frontier"
+    );
+    for (token, target) in [("пукнт", "пункт"), ("dowenload", "download")] {
+        let context = TailContext::from_text(token);
+        let candidates = surface_motif_word_candidates(
+            "",
+            token,
+            &context,
+            &run_l1(token),
+            &WaveOptions::default(),
+        );
+        assert!(
+            candidates
+                .iter()
+                .any(|c| c.text == target && c.origin == CandidateOrigin::L2Surface),
+            "{token}: {candidates:?}"
+        );
+    }
 }

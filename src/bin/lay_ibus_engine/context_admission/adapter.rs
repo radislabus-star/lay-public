@@ -2215,6 +2215,22 @@ impl ContextAdmissionAdapter {
             .flatten()
     }
 
+    /// Recheck only an existing display. Read the ordered focus history
+    /// under the same lock used by focus ingress, without acquiring a lease.
+    pub(crate) fn revalidate_focus_display(
+        &self,
+        token: &AdmissionToken,
+        position: Sequence,
+    ) -> bool {
+        self.shared.reducer.lock().is_ok_and(|reducer| {
+            reducer.revalidate_bridge(token)
+                && self
+                    .shared
+                    .stamps
+                    .is_current_focus(token.owner_path(), &position)
+        })
+    }
+
     pub(crate) fn revalidate_bridge(&self, token: &AdmissionToken) -> bool {
         self.shared
             .reducer

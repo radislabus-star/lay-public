@@ -57,6 +57,14 @@ impl TypingCpu {
         candidate_gate::live_completion_readout_for_scene(request, scene)
     }
 
+    /// Only the matching display readout can satisfy the IBus fast path.
+    pub fn cached_live_readout_for_scene(
+        request: LiveCompletionRequest<'_>,
+        scene: LiveCompletionScene,
+    ) -> Option<Vec<LiveCompletionCandidate>> {
+        candidate_gate::cached_live_readout_for_scene(request, scene)
+    }
+
     pub fn cached_live_completion_candidates_for_scene(
         request: LiveCompletionRequest<'_>,
         scene: LiveCompletionScene,
@@ -83,12 +91,38 @@ impl TypingCpu {
         crate::nanda_wave::l2::ime_word_candidate_memory_is_warm()
     }
 
+    fn permits_word_prediction(config: &crate::config::LayConfig) -> bool {
+        config.active_nanda_precognition()
+            && config.active_correction_safety() != crate::config::CorrectionSafety::Strict
+    }
+
+    /// Request the same model after a profile change, off the input thread.
+    pub fn warm_word_prediction(config: &crate::config::LayConfig) {
+        if Self::permits_word_prediction(config) {
+            candidate_gate::ensure_prediction_warmup();
+        }
+    }
+
     pub fn ensure_ime_warmup_started() {
         crate::nanda_wave::ensure_l2_ime_warmup_started();
     }
 
     pub fn ensure_ime_runtime_warmup_started(nanda_autocorrect: bool) {
         crate::nanda_wave::ensure_ime_runtime_warmup_started(nanda_autocorrect);
+    }
+
+    /// On the synchronous startup worker, complete permitted hints before
+    /// serving the first word. The return value describes correction readiness.
+    pub fn warm_ime_for_profile(config: &crate::config::LayConfig) -> bool {
+        if Self::permits_word_prediction(config) {
+            Self::warm_l2_for_ime()
+        } else {
+            Self::warm_ime_corrections()
+        }
+    }
+
+    pub fn warm_ime_corrections() -> bool {
+        crate::nanda_wave::warm_up_ime_corrections()
     }
 
     pub fn warm_l2_for_ime() -> bool {
@@ -116,15 +150,13 @@ impl TypingCpu {
     }
 
     pub fn phrase_forecast_candidates(text: &str) -> Vec<PhraseForecastCandidate> {
-        llmwave::with_default_memory(|memory| {
-            llmwave::phrase_forecast_candidates(text, memory)
-                .into_iter()
-                .map(|candidate| PhraseForecastCandidate {
-                    text: candidate.text,
-                    score: (candidate.energy - candidate.risk).clamp(0.0, 1.0),
-                })
-                .collect()
-        })
+        llmwave::assistant_phrase_forecast_candidates(text)
+            .into_iter()
+            .map(|candidate| PhraseForecastCandidate {
+                text: candidate.text,
+                score: (candidate.energy - candidate.risk).clamp(0.0, 1.0),
+            })
+            .collect()
     }
 
     /// Refreshes shared usage only on the existing background worker.

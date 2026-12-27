@@ -305,10 +305,12 @@ class KdeCheckboxMenuTests(unittest.TestCase):
 
                 chrome_hints = "Подсказки Lay при открытом списке поиска Chrome"
                 chrome_hints_key = "kde_allow_competing_hints"
-                legacy_profile = {"text_backend": "auto", "custom": 31}
+                legacy_profile = {"text_backend": "auto", "custom": 31,
+                                  "ime_l22_share_percent": 50, "ime_hint_style": {"mode": "brackets"}}
                 tray.save_config(legacy_profile)
                 for enabled in (True, False):
                     popup()
+                    self.assertNotIn("Прогноз L2.2", [item.text() for item in menu.actions()])
                     checkbox = action(chrome_hints)
                     self.assertTrue(checkbox.isCheckable())
                     self.assertIs(checkbox.isChecked(), not enabled)

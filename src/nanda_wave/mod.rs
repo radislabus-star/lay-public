@@ -26,6 +26,8 @@ pub(crate) mod l4_signed_memory;
 pub mod learned;
 pub mod lexical_attractor;
 mod lexical_grokking;
+#[cfg(feature = "lexical-compiler")]
+pub use lexical_grokking::open_prefix;
 mod lexical_phase;
 #[cfg(feature = "research-tools")]
 pub use lexical_phase::compiler_api as lexical_phase_compiler;
@@ -37,6 +39,9 @@ pub mod packet;
 pub mod pattern_wave;
 pub(crate) mod phase_field;
 pub mod precognition;
+pub(crate) mod prefix_crystal;
+#[doc(hidden)]
+pub use prefix_crystal::embedded_prediction_sha256;
 pub mod resonance_memory;
 #[cfg(any(test, feature = "research-tools"))]
 mod self_teacher_l3;
@@ -1695,7 +1700,14 @@ pub fn warm_up_for_ime() {
     let _ = llmwave::load_default_memory();
 }
 
+/// Explicit, synchronous preparation for an IME with word hints enabled.
 pub fn warm_up_l2_for_ime() -> bool {
+    let available = warm_up_ime_corrections();
+    prefix_crystal::warm_up();
+    available
+}
+
+pub(crate) fn warm_up_ime_corrections() -> bool {
     L2_IME_WARMUP_STARTED.store(true, std::sync::atomic::Ordering::Relaxed);
     let started = std::time::Instant::now();
     record_ime_runtime_trace(|| {
@@ -1765,6 +1777,6 @@ pub fn ensure_l2_ime_warmup_started() {
                 r#"{{"kind":"ibus_l2_ime_warmup","stage":"async_request_claimed","caller_thread":{caller_thread}}}"#
             )
         });
-        std::thread::spawn(warm_up_l2_for_ime);
+        std::thread::spawn(warm_up_ime_corrections);
     }
 }

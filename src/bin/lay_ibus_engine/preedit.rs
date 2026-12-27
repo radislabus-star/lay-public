@@ -107,17 +107,62 @@ fn observed_prediction_outcome(
     }
 }
 
+/// Negative display evidence only. A matching record allows the current
+/// focus callback to retry hiding an existing frame, never to accept a word.
+#[derive(Clone, Debug)]
+pub(super) struct RetiredOffer {
+    token: crate::context_admission::AdmissionToken,
+    focus: u64,
+    epoch: u64,
+    revision: u64,
+    cursor: usize,
+}
+
+impl RetiredOffer {
+    pub(super) fn for_word(
+        engine: &LayIbusEngine,
+        token: &crate::context_admission::AdmissionToken,
+    ) -> Box<Self> {
+        Box::new(Self {
+            token: token.clone(),
+            focus: engine.client_context.focus_serial,
+            epoch: engine.committed_tail.epoch,
+            revision: engine.client_context.surrounding_observation_revision,
+            cursor: engine.composition.cursor,
+        })
+    }
+
+    pub(super) fn matches(
+        &self,
+        engine: &LayIbusEngine,
+        current: &crate::context_admission::AdmissionToken,
+    ) -> bool {
+        &self.token == current
+            && self.focus == engine.client_context.focus_serial
+            && self.epoch == engine.committed_tail.epoch
+            && self.revision == engine.client_context.surrounding_observation_revision
+            && self.cursor == engine.composition.cursor
+            && !engine.composition.preedit_dirty
+            && !engine.composition.preedit_display_only_pending
+            && engine.composition.preedit_candidates.is_empty()
+            && engine.composition.preedit_suffix.is_empty()
+            && engine.composition.preedit_fast.target_surface.is_none()
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PreeditFastState {
     token: String,
     target_surface: Option<String>,
     declined_target_surfaces: Vec<String>,
     observed_prediction: Option<ObservedPrediction>,
+    pub(super) retired_offer: Option<Box<RetiredOffer>>,
 }
 
 impl PreeditFastState {
     pub(crate) fn reset(&mut self) {
         self.token.clear();
+        self.retired_offer = None;
         self.target_surface = None;
         self.declined_target_surfaces.clear();
         self.observed_prediction = None;
@@ -219,6 +264,7 @@ impl PreeditFastState {
     }
 
     pub(crate) fn clear_candidate_tracking(&mut self) {
+        self.retired_offer = None;
         self.target_surface = None;
         self.declined_target_surfaces.clear();
         self.observed_prediction = None;
@@ -512,6 +558,7 @@ impl LayIbusEngine {
         emitter: &mut EngineOutput<'_, '_>,
     ) -> fdo::Result<()> {
         let was_visible = self.preedit_clear_needed();
+        self.composition.preedit_fast.retired_offer = None;
         self.composition.preedit_suffix.clear();
         self.composition.preedit_candidates.clear();
         self.composition.preedit_replacement_targets.clear();
@@ -533,7 +580,7 @@ impl LayIbusEngine {
             } else {
                 Ok(())
             };
-            let composition_clear = self.clear_visible_composition(emitter).await;
+            let composition_clear = self.clear_visible_composition(emitter, |_| true).await;
             auxiliary_clear.and(composition_clear)
         })
         .await
@@ -542,6 +589,7 @@ impl LayIbusEngine {
     async fn clear_visible_composition(
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
+        current: impl Fn(&Self) -> bool,
     ) -> fdo::Result<()> {
         if !self.composition.preedit_visible {
             return Ok(());
@@ -562,6 +610,12 @@ impl LayIbusEngine {
         );
         result.map_err(|e| fdo::Error::Failed(e.to_string()))?;
         let diagnostic_started = trace::diagnostics_enabled_cached().then(Instant::now);
+        // The first update already marked the payload invisible. A delayed
+        // focus withdrawal cannot hide a successor after the transport await.
+        if !current(self) {
+            self.composition.preedit_visible = false;
+            return Ok(());
+        }
         self.trace_client_output_metadata("hide", "before", diagnostic_started, None, None, None);
         let result = emitter.hide_preedit_text().await;
         self.trace_client_output_metadata(
@@ -646,6 +700,25 @@ impl LayIbusEngine {
         text: String,
         cursor_pos: u32,
     ) -> fdo::Result<()> {
+        let result = self
+            .send_precognition_payload(emitter, text, cursor_pos)
+            .await;
+        if result.is_err() {
+            // A previous frame can still need hiding. Do not retain a Tab
+            // choice or learn a rejection of a choice that never arrived.
+            self.withdraw_competing_hint();
+        } else if !self.composition.preedit_suffix.is_empty() {
+            self.mark_view_prediction_published();
+        }
+        result
+    }
+
+    async fn send_precognition_payload(
+        &mut self,
+        emitter: &mut EngineOutput<'_, '_>,
+        text: String,
+        cursor_pos: u32,
+    ) -> fdo::Result<()> {
         let inline = crate::display::completion_presentation(self.config.active_layout_backend())
             == crate::display::CompletionPresentation::Inline;
         let shell_view = self.gnome_terminal_presentation()
@@ -668,7 +741,7 @@ impl LayIbusEngine {
             .unwrap_or(&text)
             .to_owned();
         if self.composition.buffer.is_empty() {
-            self.clear_visible_composition(emitter).await?;
+            self.clear_visible_composition(emitter, |_| true).await?;
         } else {
             let cursor = self
                 .composition
@@ -727,7 +800,6 @@ impl LayIbusEngine {
         {
             let visible = self.finish_inline_frame(result)? && visible;
             if visible {
-                self.mark_view_prediction_published();
                 if let Some(popup) = popup {
                     popup.arm(self, emitter);
                 }
@@ -741,7 +813,7 @@ impl LayIbusEngine {
         if let Err(error) = Box::pin(emitter.update_auxiliary_text(hint_payload, visible)).await {
             // The last successful display may still be on screen. Keep its
             // visibility for a later clear, but never accept an unseen result.
-            self.clear_visible_precognition_candidates();
+            self.withdraw_competing_hint();
             return Err(error);
         }
         self.composition.auxiliary_visible = visible;
@@ -811,6 +883,7 @@ impl LayIbusEngine {
                 .map_err(|e| fdo::Error::Failed(e.to_string()))?;
             trace::record_preedit("show", true, trace_chars, trace_cursor, trace_text);
         }
+        self.composition.preedit_fast.retired_offer = None;
         self.composition.preedit_visible = true;
         Ok(())
     }
@@ -1016,6 +1089,7 @@ impl LayIbusEngine {
     }
 
     fn install_precognition_candidates(&mut self, proposals: Vec<ImeCandidateProposal>) {
+        self.composition.preedit_fast.retired_offer = None;
         self.composition.preedit_display_only_pending = false;
         let proposals = proposals
             .into_iter()
@@ -1057,7 +1131,7 @@ impl LayIbusEngine {
         result: fdo::Result<()>,
     ) -> fdo::Result<()> {
         if result.is_err() {
-            self.clear_visible_precognition_candidates();
+            self.withdraw_competing_hint();
         }
         result
     }
@@ -1675,10 +1749,10 @@ impl LayIbusEngine {
             return Ok(false);
         }
         self.cancel_precognition_display_generation();
+        self.withdraw_competing_hint();
         if self.composition.buffer.is_empty() {
             self.clear_preedit(emitter).await?;
         } else {
-            self.clear_visible_precognition_candidates();
             let cursor_pos = self
                 .composition
                 .cursor
@@ -1731,8 +1805,67 @@ impl LayIbusEngine {
             .unwrap_or_default()
     }
 
+    /// A remembered target can outlive the displayed list while a new frame
+    /// is pending. Revoke both on a material change to the request policy.
+    pub(crate) fn retire_changed_prediction(&mut self, previous: &lay::config::LayConfig) -> bool {
+        if self.composition.preedit_candidates.is_empty()
+            && self.composition.preedit_suffix.is_empty()
+            && !self.composition.preedit_display_only_pending
+            && self.composition.preedit_fast.target_surface().is_none()
+        {
+            return false;
+        }
+        let same_policy = previous.active_correction_safety()
+            == self.config.active_correction_safety()
+            && previous.active_nanda_precognition() == self.config.active_nanda_precognition();
+        if same_policy {
+            return false;
+        }
+        self.clear_preedit_completion_state();
+        true
+    }
+
+    /// Withdraw only the channel that contained the previous suffix.
+    pub(super) async fn withdraw_retired_prediction(
+        &mut self,
+        emitter: &mut EngineOutput<'_, '_>,
+        current: impl Fn(&Self) -> bool,
+    ) -> fdo::Result<()> {
+        if !self.preedit_clear_needed()
+            || !emitter.is_legacy()
+            || self.context_handoff_sealed
+            || !self.content_allows_text_assistance()
+            || !current(self)
+        {
+            return Ok(());
+        }
+        if self.composition.auxiliary_visible {
+            // The owned text, if any, was already sent without the suffix.
+            self.publish_auxiliary_hint(emitter, String::new()).await?;
+        } else if self.composition.buffer.is_empty() {
+            self.clear_visible_composition(emitter, current).await?;
+        } else if self.exact_owned_legacy_preedit_is_current() {
+            // Inline IBus preedit is one payload. Keep only the exact owned text.
+            let cursor = self
+                .composition
+                .cursor
+                .min(self.composition.buffer.chars().count()) as u32;
+            self.publish_preedit_payload(emitter, self.composition.buffer.clone(), cursor)
+                .await?;
+        } else {
+            return Ok(());
+        }
+        // A stale stamp or failed publication must leave the retry intact.
+        self.composition.preedit_fast.retired_offer = None;
+        Ok(())
+    }
+
     fn precognition_input(&self) -> Option<PrecognitionInput> {
+        // The payload can display a suffix only at the end of the composition.
+        // Do not keep a hidden candidate that a subsequent Tab could accept.
         if !self.precognition_preedit_enabled()
+            || !self.composition.buffer.is_empty()
+                && self.composition.cursor != self.composition.buffer.chars().count()
             || self.composition.buffer.is_empty()
                 && self.committed_tail.buffer.ends_with(char::is_whitespace)
         {
@@ -1898,6 +2031,11 @@ impl LayIbusEngine {
             prediction
         } else {
             let suffix = self.selected_visible_completion_suffix();
+            // With no earlier proposal, an empty suffix would turn the
+            // user's own word into its own confirmed prediction.
+            if suffix.is_empty() {
+                return;
+            }
             let Some((_, target_surface)) =
                 preedit_suffix_context_and_word(tail_before_boundary, &suffix)
             else {

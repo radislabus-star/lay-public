@@ -2086,15 +2086,18 @@ impl LayIbusEngine {
         admission.current_layout_intent_token_for(owner)
     }
 
+    #[cfg(test)]
     pub(crate) async fn activate_context_from_header(
         &mut self,
         header: &zbus::message::Header<'_>,
         callback_entered: Instant,
         native_context: Option<&str>,
     ) -> bool {
-        self.observe_context_activation_from_header(header, callback_entered, native_context)
-            .await
-            == ContextActivationObservation::Activated
+        matches!(
+            self.observe_context_activation_from_header(header, callback_entered, native_context)
+                .await,
+            ContextActivationObservation::Activated | ContextActivationObservation::Enriched(_)
+        )
     }
 
     async fn observe_context_activation_from_header(
@@ -2145,7 +2148,7 @@ impl LayIbusEngine {
             {
                 return if enriched {
                     self.context_token = admission.current_token();
-                    ContextActivationObservation::Activated
+                    ContextActivationObservation::Enriched(observed.position)
                 } else {
                     self.fail_context_activation();
                     ContextActivationObservation::Refused
@@ -6882,8 +6885,41 @@ pub(crate) enum ContextRevocationReceipt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ContextActivationObservation {
     Activated,
+    Enriched(zbus::message::Sequence),
     Refused,
     Ignored,
+}
+
+/// Local to one FocusInId callback. This is a snapshot, never a new grant.
+struct RepeatedWordFocus {
+    token: Box<AdmissionToken>,
+    position: zbus::message::Sequence,
+}
+
+impl RepeatedWordFocus {
+    fn matches_word(engine: &LayIbusEngine, token: &AdmissionToken) -> bool {
+        let Some(owner) = engine.context_owner.as_ref() else {
+            return false;
+        };
+        owner.path.as_str() == engine.path
+            && token.matches_owner(owner)
+            && engine.context_token.as_ref() == Some(token)
+            && engine
+                .context_word_scope
+                .as_ref()
+                .is_some_and(|s| token.matches_word_scope(s))
+            && engine.shared.lock().is_ok_and(|shared| {
+                shared.active_path.as_deref() == Some(engine.path.as_str())
+                    && shared.context_owner_generation == Some(owner.generation.0)
+            })
+    }
+
+    fn is_current(&self, engine: &LayIbusEngine) -> bool {
+        Self::matches_word(engine, &self.token)
+            && engine.context_admission.as_ref().is_some_and(|admission| {
+                admission.revalidate_focus_display(&self.token, self.position)
+            })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7454,7 +7490,8 @@ impl WindowInteraction {
                         .observe_context_activation_from_header(header, Instant::now(), None)
                         .await
                     {
-                        ContextActivationObservation::Activated => true,
+                        ContextActivationObservation::Activated
+                        | ContextActivationObservation::Enriched(_) => true,
                         ContextActivationObservation::Refused => false,
                         ContextActivationObservation::Ignored => {
                             return Ok(LifecycleReceipt::Focused { changed: false });
@@ -7463,10 +7500,12 @@ impl WindowInteraction {
                 } else {
                     engine.bind_focus_path()
                 };
-                Self::finish_focus_in(engine, changed);
-                if changed {
-                    engine.withdraw_departed_inline_offer(departing).await?;
-                }
+                // A path-only callback never proves a repeated field for an
+                // admission-managed client. Its native receipt owns that proof.
+                Box::pin(Self::reload_focused_prediction(
+                    engine, changed, None, departing, output,
+                ))
+                .await?;
                 Ok(LifecycleReceipt::Focused { changed })
             }
             WindowLifecycleEvent::FocusInId {
@@ -7485,30 +7524,55 @@ impl WindowInteraction {
                 } else {
                     r#"{"kind":"ibus_focus","stage":"focus_in_id","receipt":"same"}"#
                 });
-                let activated = if engine.context_admission_required {
+                let (activated, repeated) = if engine.context_admission_required {
+                    // Capture the original word before callback settlement can
+                    // install a pending activation on this engine.
+                    let previous = if !changed
+                        && (departing.is_some()
+                            || engine.composition.preedit_visible
+                            || engine.composition.auxiliary_visible)
+                    {
+                        engine
+                            .context_token
+                            .as_ref()
+                            .filter(|token| RepeatedWordFocus::matches_word(engine, token))
+                            .cloned()
+                            .map(Box::new)
+                    } else {
+                        None
+                    };
                     let native_path = engine
                         .client_context
                         .focus_receipt
                         .as_deref()
                         .and_then(|receipt| receipt.split('\u{1f}').next())
                         .map(str::to_owned);
-                    engine
-                        .activate_context_from_header(
+                    match engine
+                        .observe_context_activation_from_header(
                             header,
                             Instant::now(),
                             native_path.as_deref(),
                         )
                         .await
+                    {
+                        ContextActivationObservation::Enriched(position) => (
+                            true,
+                            previous.map(|token| RepeatedWordFocus { token, position }),
+                        ),
+                        ContextActivationObservation::Activated => (true, None),
+                        ContextActivationObservation::Refused
+                        | ContextActivationObservation::Ignored => (false, None),
+                    }
                 } else {
-                    engine.bind_focus_path()
+                    (engine.bind_focus_path(), None)
                 };
                 let changed = changed || activated;
-                Self::finish_focus_in(engine, changed);
-                if changed {
-                    engine.withdraw_departed_inline_offer(departing).await?;
-                    if engine.is_writer_gtk_client() {
-                        Box::pin(engine.prime_writer_focus()).await;
-                    }
+                Box::pin(Self::reload_focused_prediction(
+                    engine, changed, repeated, departing, output,
+                ))
+                .await?;
+                if changed && engine.is_writer_gtk_client() {
+                    Box::pin(engine.prime_writer_focus()).await;
                 }
                 Ok(LifecycleReceipt::Focused { changed })
             }
@@ -7993,7 +8057,73 @@ impl WindowInteraction {
         }
     }
 
-    pub(crate) fn finish_focus_in(engine: &mut LayIbusEngine, changed: bool) {
+    async fn reload_focused_prediction(
+        engine: &mut LayIbusEngine,
+        changed: bool,
+        repeated: Option<RepeatedWordFocus>,
+        departing: Option<u64>,
+        output: Option<&mut EngineOutput<'_, '_>>,
+    ) -> fdo::Result<()> {
+        let current = |engine: &LayIbusEngine| {
+            if engine.context_admission_required {
+                repeated
+                    .as_ref()
+                    .is_some_and(|focus| focus.is_current(engine))
+            } else {
+                !changed
+                    && engine.shared.lock().is_ok_and(|shared| {
+                        shared.active_path.as_deref() == Some(engine.path.as_str())
+                    })
+            }
+        };
+        // Capture the old display permission before the reload drops the
+        // suffix, observation and frame protocol. Never promote UnknownStart.
+        // finish_focus_in clears the transport flag. A retry belongs to
+        // the transport at entry and cannot escape an atomic frame.
+        let entered_atomic = engine.atomic.active;
+        let native_offer = departing.is_none()
+            && !entered_atomic
+            && (engine.composition.auxiliary_visible
+                || !engine.composition.preedit_suffix.is_empty())
+            && (current(engine)
+                || repeated
+                    .as_ref()
+                    .is_some_and(|r| RepeatedWordFocus::matches_word(engine, &r.token)))
+            && (engine.context_word_is_known()
+                || engine.context_owns_active_preedit_append_completion()
+                || engine.context_observed_suffix_readout_is_current());
+        let retired = Self::finish_focus_in(engine, changed);
+        // A live repeat preserves both the helper and its selection. A
+        // departing helper must never leave a hidden Tab choice behind.
+        if departing.is_some() && (retired || changed && !current(engine)) {
+            if !retired {
+                engine.clear_preedit_completion_state();
+            }
+            engine.withdraw_departed_inline_offer(departing).await?;
+        }
+        // Configuration is consumed once, even if a newer ingress stamp
+        // forbids drawing. Retain only the identity of the retired display
+        // until its cleanup succeeds. Every send requires fresh validation.
+        let token = repeated.as_ref().map(|r| r.token.as_ref());
+        let pending = engine.composition.preedit_fast.retired_offer.take();
+        let retry = pending
+            .as_ref()
+            .zip(token)
+            .is_some_and(|(offer, token)| offer.matches(engine, token));
+        if departing.is_none() && !entered_atomic && (retired && native_offer || retry) {
+            engine.composition.preedit_fast.retired_offer = if retry {
+                pending
+            } else {
+                token.map(|t| crate::preedit::RetiredOffer::for_word(engine, t))
+            };
+            if let Some(output) = output {
+                engine.withdraw_retired_prediction(output, current).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_focus_in(engine: &mut LayIbusEngine, changed: bool) -> bool {
         engine.discard_atomic_pending();
         engine.atomic.active = false;
         engine.invalidate_input_frame_background_work();
@@ -8003,12 +8133,15 @@ impl WindowInteraction {
             r#"{"kind":"ibus_focus","stage":"focus_in","receipt":"same_path"}"#
         });
         engine.begin_appearance_reload();
-        engine.config = lay::config::LayConfig::load();
+        let previous = std::mem::replace(&mut engine.config, lay::config::LayConfig::load());
+        let retired = engine.retire_changed_prediction(&previous);
+        lay::typing_cpu::TypingCpu::warm_word_prediction(&engine.config);
         engine.context_reset_rereceipt = None;
         engine.client_context.surrounding_text_snapshot = None;
         if !changed && !engine.context_admission_required {
             engine.refresh_empty_tail_from_handoff();
         }
+        retired
     }
 
     pub(crate) fn finish_focus_out(engine: &mut LayIbusEngine) {

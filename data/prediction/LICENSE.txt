@@ -1,0 +1,26 @@
+Lay Russian language data for V10 and L2.2
+
+Lay contributors license their adaptation of the data under the Creative
+Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
+The license terms are available at
+https://creativecommons.org/licenses/by-sa/4.0/legalcode.en
+
+You may share and adapt these data, including for commercial purposes.
+Give appropriate credit, retain the supplied notices and source links,
+include a link or copy of the license, and indicate any changes, including
+earlier changes. When sharing an adaptation, license your contributions
+under CC BY-SA 4.0 or another license permitted by its ShareAlike terms.
+Do not impose legal terms or technological measures that restrict rights
+granted by the license. Credit does not imply endorsement.
+
+UD Russian GSD and UD Russian Taiga are provided under CC BY-SA 4.0.
+The original OpenCorpora dictionary data retain CC BY-SA 3.0 Unported.
+Section 4(b) permits distribution of an adaptation under a later license
+version with the same license elements.
+https://creativecommons.org/licenses/by-sa/3.0/legalcode.en
+
+README.md identifies the sources, contributors and changes made by Lay.
+The software is licensed separately. This data license conveys only rights
+the licensors can grant. No additional rights in the original documents
+are granted. The data are provided as is, without warranties to the extent
+permitted by law. The linked legal terms govern.

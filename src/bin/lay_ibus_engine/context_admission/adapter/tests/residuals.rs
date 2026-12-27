@@ -2449,14 +2449,15 @@ fn td121_prime_completion_material() -> Td121CompletionMemory {
     use lay::typing_cpu::{LiveCompletionRequest, TypingCpu};
     let memory = Td121CompletionMemory::seed();
     assert!(TypingCpu::warm_l2_for_ime());
-    let candidates = TypingCpu::live_completion_candidates(LiveCompletionRequest {
+    let candidates = TypingCpu::live_completion_readout(LiveCompletionRequest {
         context_prefix: "",
         partial: "про",
         max_suffix_chars: 16,
         active_composition: true,
         allow_short_lexical: true,
         limit: 12,
-    });
+    })
+    .candidates;
     assert_eq!(
         candidates
             .first()
@@ -2624,7 +2625,11 @@ fn td121_pending_worker_fills_missing_material_before_exact_receipt() {
             lay::nanda_wave::l2_surface_words_by_usage(1),
             vec!["проверка".to_owned()]
         );
-        assert!(TypingCpu::cached_live_completion_candidates(query.clone()).is_none());
+        assert!(TypingCpu::cached_live_readout_for_scene(
+            query.clone(),
+            lay::typing_cpu::LiveCompletionScene::General
+        )
+        .is_none());
         engine.config.nanda_precognition = true;
         let frame = engine.capture_pending_reset_readout_frame().unwrap();
         assert!(!engine.precognition_identity_matches(&frame));
@@ -2643,7 +2648,11 @@ fn td121_pending_worker_fills_missing_material_before_exact_receipt() {
             "the real worker must compute the missing material"
         );
         assert_eq!(engine.precognition_causal_counts(), (1, 0));
-        assert!(TypingCpu::cached_live_completion_candidates(query).is_some());
+        assert!(TypingCpu::cached_live_readout_for_scene(
+            query,
+            lay::typing_cpu::LiveCompletionScene::General
+        )
+        .is_some());
         assert!(super::terminal_delivery::legacy_effects(&mut harness)
             .await
             .is_empty());
@@ -21423,3 +21432,439 @@ fn native_space_without_eligible_predecessor_cannot_create_reset_authority() {
 mod observed_restoration;
 #[path = "residuals/release97_firefox.rs"]
 mod release97_firefox;
+
+mod prediction_focus {
+    use super::*;
+    use crate::output::TestEngineOutput;
+    use crate::window_interaction::{WindowInteraction, WindowLifecycleEvent};
+    use lay::config::LayConfig;
+    use std::os::unix::fs::DirBuilderExt;
+
+    const CLIENT: &str = "gtk3-im:focus-fixture";
+    const SECOND: &str = "/org/freedesktop/IBus/InputContext_2";
+
+    struct PrivateConfig(std::path::PathBuf, Option<std::ffi::OsString>);
+
+    impl PrivateConfig {
+        fn new(enabled: bool) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "lay-focus-674-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&path)
+                .unwrap();
+            let guard = Self(path, std::env::var_os("LAY_CONFIG_PATH"));
+            let profile = guard.0.join("config.json");
+            std::fs::write(
+                &profile,
+                serde_json::to_vec(&serde_json::json!({
+                    "text_backend": "ime",
+                    "layout_backend": "gnome",
+                    "nanda_precognition": enabled,
+                    "correction_safety": "normal"
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            std::env::set_var("LAY_CONFIG_PATH", profile);
+            assert_eq!(LayConfig::load().active_nanda_precognition(), enabled);
+            guard
+        }
+    }
+
+    impl Drop for PrivateConfig {
+        fn drop(&mut self) {
+            if let Some(old) = &self.1 {
+                std::env::set_var("LAY_CONFIG_PATH", old);
+            } else {
+                std::env::remove_var("LAY_CONFIG_PATH");
+            }
+            let _ = std::fs::remove_file(self.0.join("config.json"));
+            let _ = std::fs::remove_dir(&self.0);
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Case {
+        Known,
+        Unknown,
+        NoActivePath,
+        ForeignPath,
+        WrongGeneration,
+        LaterFocus,
+        LaterSame,
+        LaterSameUnknown,
+        NativeRetry,
+        AuxiliaryRetry,
+        AtomicRetry,
+        QueuedRetry,
+        PendingKey,
+        Unchanged,
+        Disabled,
+        HelperSame,
+        HelperRetire,
+        OnlyPath,
+    }
+
+    async fn stamp(h: &mut Harness, serial: u32, field: &str) -> Message {
+        let message = Message::method_call(TARGET_PATH, "FocusInId")
+            .unwrap()
+            .interface(ENGINE_INTERFACE)
+            .unwrap()
+            .sender(DISPATCH_SENDER)
+            .unwrap()
+            .serial(NonZeroU32::new(serial).unwrap())
+            .with_flags(zbus::message::Flags::NoReplyExpected)
+            .unwrap()
+            .build(&(field, CLIENT))
+            .unwrap();
+        send_manually_dispatched_callback(&mut h.peer, &message, TARGET_PATH, ENGINE_INTERFACE)
+            .await;
+        assert!(h.observer.process_next().await.unwrap());
+        message
+    }
+
+    async fn admitted(h: &mut Harness, unknown: bool) -> LayIbusEngine {
+        let mut engine = if unknown {
+            let mut initial = new_engine(h);
+            start_source_free_unknown(h, &mut initial).await;
+            initial.try_install_pending_context_activation();
+            initial
+        } else {
+            known_engine(h).await
+        };
+        assert!(engine.context_admission_required);
+        assert!(engine.live_context_token().is_some(), "native activation");
+        assert_eq!(engine.context_word_is_known(), !unknown);
+        // Bind the first receipt before creating a local composition. A
+        // repeated native callback must retain this activation and word.
+        engine.bind_focus_receipt(CONTEXT_PATH.into(), CLIENT.into());
+        assert!(!engine.bind_focus_receipt(CONTEXT_PATH.into(), CLIENT.into()));
+        engine.config = LayConfig::load();
+        engine.set_client_capabilities(41);
+        assert!(engine.composition.buffer.is_empty());
+        engine.composition.legacy_word_preedit_active = true;
+        for ch in "дел".chars() {
+            engine.insert_composition_char(ch);
+        }
+        assert!(engine.exact_owned_legacy_preedit_is_current());
+        assert_eq!(engine.composition.cursor, 3);
+        assert_eq!(engine.context_word_is_known(), !unknown);
+        engine
+    }
+
+    async fn exercise(case: Case) {
+        use Case::*;
+        let mut h = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+        let mut e = admitted(&mut h, matches!(case, Unknown | LaterSameUnknown)).await;
+        if case == AuxiliaryRetry {
+            e.config.layout_backend = "kde".into();
+        }
+        let helper = matches!(case, HelperSame | HelperRetire);
+        let same_policy = matches!(case, HelperSame | Unchanged | Disabled);
+        if !same_policy {
+            e.config.correction_safety = "experimental".into();
+        }
+        let owner = e.context_owner.clone().expect("owner");
+        let token = e.live_context_token().expect("scope");
+        let generation = owner.generation.0;
+        assert!(h.adapter.revalidate_bridge(&token));
+        assert!(token.matches_word_scope(e.context_word_scope.as_ref().unwrap()));
+        assert_eq!(h.adapter.current_owner().as_ref(), Some(&owner));
+        {
+            let state = e.shared.lock().unwrap();
+            assert_eq!(state.active_path.as_deref(), Some(TARGET_PATH));
+            assert_eq!(state.context_owner_generation, Some(generation));
+        }
+
+        // Test a visible, already produced suffix. The admission token and
+        // the repeated receipt come from the production adapter above.
+        if case == Disabled {
+            assert!(!e.config.active_nanda_precognition());
+            e.composition.preedit_visible = true;
+        } else {
+            assert!(e.config.active_nanda_precognition());
+            set_fixture_append_completion(&mut e, "аем");
+            if helper {
+                e.shared.lock().unwrap().hint_view =
+                    Some(crate::hint_view::HintViewBus::new(h.connection.clone()));
+                e.remember_hint_geometry(70, 120, 8, 24);
+                e.publish_inline_hint("аем".into(), false)
+                    .await
+                    .expect("test renderer")
+                    .expect("first visible offer");
+                assert!(e.departing_inline_offer().is_some());
+                e.composition.auxiliary_visible = true;
+            } else {
+                let mut first = TestEngineOutput {
+                    legacy_transport: true,
+                    ..Default::default()
+                };
+                e.publish_selected_precognition_candidate(&mut EngineOutput::test(&mut first))
+                    .await
+                    .unwrap();
+                if case == AuxiliaryRetry {
+                    assert!(e.composition.auxiliary_visible);
+                    assert_eq!(first.auxiliary_updates.len(), 1);
+                } else {
+                    assert!(first
+                        .preedit_updates
+                        .iter()
+                        .any(|(s, cursor, visible, _)| *visible
+                            && *cursor == 3
+                            && s.starts_with("дел")
+                            && s.contains("аем")));
+                }
+            }
+            if case == Unknown {
+                assert!(e.context_owns_active_preedit_append_completion());
+            }
+        }
+        let displayed = e.departing_inline_offer();
+        let receipt = e.client_context.focus_receipt.clone();
+        let serial = e.client_context.focus_serial;
+        let focus = if case == OnlyPath {
+            receive(&mut h, 174_001, "FocusIn").await
+        } else {
+            stamp(&mut h, 174_001, CONTEXT_PATH).await
+        };
+        // Feed the independent observer first. No callback for B has run yet.
+
+        let mut later_same = if matches!(case, LaterSame | LaterSameUnknown) {
+            Some(stamp(&mut h, 174_002, CONTEXT_PATH).await)
+        } else {
+            None
+        };
+        if case == LaterFocus {
+            let later = stamp(&mut h, 174_002, SECOND).await;
+            assert!(later.primary_header().serial_num() > focus.primary_header().serial_num());
+        }
+        if case == PendingKey {
+            h.adapter.test_queue_word_input();
+            assert!(!h.adapter.revalidate_bridge(&token));
+        }
+        let before = {
+            let mut state = e.shared.lock().unwrap();
+            match case {
+                NoActivePath => state.active_path = None,
+                ForeignPath => state.active_path = Some(SOURCE_PATH.into()),
+                WrongGeneration => {
+                    state.context_owner_generation = Some(generation.wrapping_add(1))
+                }
+                _ => {}
+            }
+            (state.active_path.clone(), state.context_owner_generation)
+        };
+        assert!(h.adapter.revalidate(&token));
+        let header = focus.header();
+        let event = if case == OnlyPath {
+            WindowLifecycleEvent::FocusIn { header: &header }
+        } else {
+            WindowLifecycleEvent::FocusInId {
+                header: &header,
+                object_path: CONTEXT_PATH.into(),
+                client: CLIENT.into(),
+            }
+        };
+        let retry = matches!(
+            case,
+            NativeRetry | AuxiliaryRetry | AtomicRetry | QueuedRetry
+        );
+        let mut effects = TestEngineOutput {
+            legacy_transport: true,
+            fail_preedit_publication: matches!(case, NativeRetry | AtomicRetry | QueuedRetry),
+            fail_auxiliary_publication: case == AuxiliaryRetry,
+            ..Default::default()
+        };
+        let result = WindowInteraction::observe_lifecycle(
+            &mut e,
+            event,
+            Some(&mut EngineOutput::test(&mut effects)),
+        )
+        .await;
+        assert_eq!(result.is_err(), retry, "{case:?}");
+        if retry || later_same.is_some() {
+            assert!(e.selected_precognition_suffix().is_none());
+            assert!(effects.committed_texts.is_empty() && effects.surrounding_deletes.is_empty());
+            if !retry {
+                assert!(effects.preedit_updates.is_empty() && effects.auxiliary_updates.is_empty());
+            }
+            effects = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            if case == AtomicRetry {
+                e.atomic.active = true;
+            }
+            for serial in [174_002, 174_003] {
+                let next = match later_same.take() {
+                    Some(message) => message,
+                    None => stamp(&mut h, serial, CONTEXT_PATH).await,
+                };
+                let stale = case == QueuedRetry && serial == 174_002;
+                if stale {
+                    later_same = Some(stamp(&mut h, 174_003, CONTEXT_PATH).await);
+                }
+                WindowInteraction::observe_lifecycle(
+                    &mut e,
+                    WindowLifecycleEvent::FocusInId {
+                        header: &next.header(),
+                        object_path: CONTEXT_PATH.into(),
+                        client: CLIENT.into(),
+                    },
+                    Some(&mut EngineOutput::test(&mut effects)),
+                )
+                .await
+                .unwrap();
+                assert_eq!(
+                    effects.auxiliary_updates.len() + effects.preedit_updates.len(),
+                    usize::from(case != AtomicRetry && !stale),
+                    "{case:?}"
+                );
+            }
+        }
+        assert!(effects.committed_texts.is_empty(), "{case:?}");
+        assert!(effects.surrounding_deletes.is_empty(), "{case:?}");
+        if case == AuxiliaryRetry {
+            assert_eq!(effects.auxiliary_updates.len(), 1);
+            assert!(!e.composition.auxiliary_visible);
+        } else if matches!(
+            case,
+            Known | Unknown | LaterSame | LaterSameUnknown | NativeRetry | QueuedRetry
+        ) {
+            assert_eq!(effects.preedit_updates.len(), 1, "{case:?}");
+            let (ref text, pos, visible, _) = effects.preedit_updates[0];
+            assert_eq!((text.as_str(), pos, visible), ("дел", 3, true));
+        } else {
+            assert!(
+                effects.preedit_updates.is_empty() && effects.auxiliary_updates.is_empty(),
+                "unexpected native output for {case:?}: {:?} / {:?}",
+                effects.preedit_updates,
+                effects.auxiliary_updates
+            );
+        }
+        if matches!(
+            case,
+            Known
+                | Unknown
+                | LaterSame
+                | LaterSameUnknown
+                | NativeRetry
+                | AtomicRetry
+                | QueuedRetry
+                | AuxiliaryRetry
+                | Unchanged
+                | Disabled
+                | HelperSame
+                | HelperRetire
+        ) {
+            assert_eq!(e.client_context.focus_receipt, receipt);
+            assert_eq!(e.client_context.focus_serial, serial);
+            assert_eq!(e.context_owner.as_ref(), Some(&owner));
+            assert_eq!(e.live_context_token().as_ref(), Some(&token));
+            assert!(token.matches_word_scope(e.context_word_scope.as_ref().unwrap()));
+            assert!(h.adapter.revalidate_bridge(&token));
+            let state = e.shared.lock().unwrap();
+            assert_eq!(
+                (state.active_path.clone(), state.context_owner_generation),
+                before
+            );
+            drop(state);
+            assert_eq!(e.composition.buffer, "дел");
+            assert_eq!(e.composition.cursor, 3);
+            let keep = matches!(case, HelperSame | Unchanged);
+            assert_eq!(
+                e.selected_precognition_suffix().as_deref(),
+                keep.then_some("аем"),
+                "{case:?}"
+            );
+            if helper {
+                assert_eq!(
+                    e.departing_inline_offer(),
+                    if keep { displayed } else { None },
+                    "visible helper and selectable suffix disagree in {case:?}"
+                );
+            }
+        }
+    }
+
+    fn check(case: Case) {
+        static ENV: Mutex<()> = Mutex::new(());
+        let _lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let _profile = PrivateConfig::new(case != Case::Disabled);
+        zbus::block_on(bounded(exercise(case)));
+    }
+
+    #[test]
+    fn known_native_withdraws_only_suffix() {
+        check(Case::Known);
+    }
+    #[test]
+    fn unknown_owned_native_withdraws_only_suffix() {
+        check(Case::Unknown);
+    }
+    #[test]
+    fn inactive_path_is_silent() {
+        check(Case::NoActivePath);
+    }
+    #[test]
+    fn foreign_path_is_silent() {
+        check(Case::ForeignPath);
+    }
+    #[test]
+    fn foreign_generation_is_silent() {
+        check(Case::WrongGeneration);
+    }
+    #[test]
+    fn newer_focus_ingress_is_silent() {
+        check(Case::LaterFocus);
+    }
+    #[test]
+    fn only_latest_repeat_retires_known_suffix() {
+        check(Case::LaterSame);
+    }
+    #[test]
+    fn only_latest_repeat_retires_unknown_owned_suffix() {
+        check(Case::LaterSameUnknown);
+    }
+    #[test]
+    fn repeated_native_retries_withdrawal() {
+        check(Case::NativeRetry);
+        check(Case::QueuedRetry);
+        check(Case::AtomicRetry);
+    }
+    #[test]
+    fn repeated_auxiliary_retries_withdrawal() {
+        check(Case::AuxiliaryRetry);
+    }
+    #[test]
+    fn queued_word_input_is_silent() {
+        check(Case::PendingKey);
+    }
+    #[test]
+    fn unchanged_native_keeps_selection() {
+        check(Case::Unchanged);
+    }
+    #[test]
+    fn disabled_prediction_is_silent() {
+        check(Case::Disabled);
+    }
+    #[test]
+    fn unchanged_helper_keeps_visible_selection() {
+        check(Case::HelperSame);
+    }
+    #[test]
+    fn changed_helper_retires_selection_and_image() {
+        check(Case::HelperRetire);
+    }
+    #[test]
+    fn bare_focus_in_cannot_replay_text() {
+        check(Case::OnlyPath);
+    }
+}

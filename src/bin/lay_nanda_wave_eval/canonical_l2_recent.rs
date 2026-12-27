@@ -269,7 +269,7 @@ pub(crate) fn print_phase_coverage(args: &[String]) -> io::Result<()> {
 
     println!("l2_phase_coverage_recent:");
     println!("  source: {}", path.display());
-    println!("  candidate_source: runtime_hot_l2");
+    println!("  candidate_source: correction_l2_word_candidates");
     println!("  scanned_rows: {}", actions.len());
     println!("  candidate_limit: {}", candidate_limit);
     println!("  live_authority: false");
@@ -760,7 +760,9 @@ fn runtime_l2_candidates(
         .rfind(char::is_whitespace)
         .map(|index| &trimmed[..index])
         .unwrap_or_default();
-    lay::nanda_wave::l2::ime_l2_word_candidates(context_prefix, input, limit)
+    // Coverage is measured on finished words. Use the same lexical
+    // correction peaks regardless of the state of the IME predictor.
+    lay::nanda_wave::l2::correction_l2_word_candidates(context_prefix, input, limit)
         .into_iter()
         .map(|candidate| CanonicalL2Candidate {
             word: candidate.surface,
@@ -1314,6 +1316,42 @@ fn compact(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_projects_closed_word_candidates_only() {
+        for input in ["пров", "звгрузи", "dowenload"] {
+            let action = recent_action(&format!("код {input} "), "", None);
+            let actual = runtime_l2_candidates(&action, input, 16);
+            let expected = lay::nanda_wave::l2::correction_l2_word_candidates("код", input, 16);
+            assert_eq!(actual.len(), expected.len(), "{input}");
+            for (a, e) in actual.iter().zip(&expected) {
+                assert_eq!(
+                    (
+                        &a.word,
+                        a.score,
+                        a.l1_overlap,
+                        a.l2_overlap,
+                        a.motif_overlap
+                    ),
+                    (
+                        &e.surface,
+                        e.score,
+                        e.l1_overlap,
+                        e.l2_overlap,
+                        e.motif_overlap
+                    )
+                );
+                assert!(!a.prefix_match);
+                assert!(!(a.word.starts_with(input) && a.word.len() > input.len()));
+            }
+            if input == "dowenload" {
+                assert!(actual.iter().any(|c| c.word == "download"));
+            }
+            if input == "звгрузи" {
+                assert!(actual.iter().any(|c| c.word == "загрузи"));
+            }
+        }
+    }
 
     #[test]
     fn last_word_normalizes_tail() {

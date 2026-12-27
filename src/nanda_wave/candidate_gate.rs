@@ -19,12 +19,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+const MAX_STRUCTURAL_SUPPORT: f32 = 0.72;
 const LIVE_L2_MATERIAL_FACTOR: usize = 2;
 const LIVE_L2_MATERIAL_CAP: usize = 64;
 const LIVE_L3_CONTEXT_BIRTH_LIMIT: usize = 4;
 const MIN_EXACT_PREFIX_COMPETITORS: usize = 3;
 
 mod cache;
+mod prediction;
+
+use prediction::MaterialPlan;
+pub(crate) use prediction::{ensure_warmup as ensure_prediction_warmup, russian_ime_material};
 
 use cache::LiveCompletionCacheKey;
 
@@ -118,7 +123,7 @@ pub fn live_completion_readout_for_scene(
     scene: LiveCompletionScene,
 ) -> LiveCompletionReadout {
     clear_last_live_completion_timing();
-    let candidates = live_completion_candidates_for_scene(request, scene);
+    let candidates = evaluate_request(request, scene, false);
     LiveCompletionReadout {
         candidates,
         timing: last_live_completion_timing(),
@@ -126,14 +131,10 @@ pub fn live_completion_readout_for_scene(
 }
 
 pub(crate) fn warm_up_live_candidate_readout() {
-    let _ = live_completion_candidates(LiveCompletionRequest {
-        context_prefix: "",
-        partial: "пр",
-        max_suffix_chars: 12,
-        active_composition: true,
-        allow_short_lexical: true,
-        limit: 12,
-    });
+    // A verified repair can also project a Cyrillic token onto the Latin
+    // keyboard. Warm those tables without issuing a synthetic word request.
+    let _ = crate::dict::warm_up_ru_to_us();
+    let _ = crate::word_recognizer::warm_up_exact_layout_guard();
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -170,20 +171,28 @@ struct LiveCandidateGateStats {
 fn live_completion_cache_key(
     request: &LiveCompletionRequest<'_>,
     scene: LiveCompletionScene,
+    plan: MaterialPlan,
 ) -> Option<LiveCompletionCacheKey> {
     let partial = request.partial.to_lowercase();
     if request.limit == 0
         || request.max_suffix_chars == 0
         || !(1..=18).contains(&partial.chars().count())
         || !is_live_lexical_surface(&partial)
-        || !l2::ime_word_candidate_memory_is_warm()
+        || (plan.needs_edit_evidence() && !l2::ime_word_candidate_memory_is_warm())
     {
         return None;
     }
     Some(LiveCompletionCacheKey {
         identity: cache::identity()?,
         scene,
-        context_tail: live_completion_context_tail(request.context_prefix),
+        plan,
+        // The relations model distinguishes a sentence break from a blank.
+        // Never reuse its result for a whitespace-normalized context.
+        context_tail: if plan.uses_crystal() {
+            request.context_prefix.to_owned()
+        } else {
+            live_completion_context_tail(request.context_prefix)
+        },
         partial,
         max_suffix_chars: request.max_suffix_chars,
         active_composition: request.active_composition,
@@ -203,10 +212,27 @@ pub fn cached_live_completion_candidates_for_scene(
     request: LiveCompletionRequest<'_>,
     scene: LiveCompletionScene,
 ) -> Option<Vec<LiveCompletionCandidate>> {
-    if super::usage_prior::usage_prior_refresh_due() {
+    cached_request(request, scene, true)
+}
+
+/// Match the exact material requested by live_completion_readout_for_scene.
+pub fn cached_live_readout_for_scene(
+    request: LiveCompletionRequest<'_>,
+    scene: LiveCompletionScene,
+) -> Option<Vec<LiveCompletionCandidate>> {
+    cached_request(request, scene, false)
+}
+
+fn cached_request(
+    request: LiveCompletionRequest<'_>,
+    scene: LiveCompletionScene,
+    include_edits: bool,
+) -> Option<Vec<LiveCompletionCandidate>> {
+    if super::usage_prior::usage_prior_refresh_due() || !request.prediction_ready() {
         return None;
     }
-    cache::get(&live_completion_cache_key(&request, scene)?)
+    let plan = MaterialPlan::new(&request, include_edits);
+    cache::get(&live_completion_cache_key(&request, scene, plan)?)
 }
 
 pub fn live_completion_candidates(
@@ -218,6 +244,14 @@ pub fn live_completion_candidates(
 pub fn live_completion_candidates_for_scene(
     request: LiveCompletionRequest<'_>,
     scene: LiveCompletionScene,
+) -> Vec<LiveCompletionCandidate> {
+    evaluate_request(request, scene, true)
+}
+
+fn evaluate_request(
+    request: LiveCompletionRequest<'_>,
+    scene: LiveCompletionScene,
+    include_edits: bool,
 ) -> Vec<LiveCompletionCandidate> {
     let started = Instant::now();
     if request.limit == 0 || request.max_suffix_chars == 0 {
@@ -242,7 +276,11 @@ pub fn live_completion_candidates_for_scene(
         );
         return Vec::new();
     }
-    if !l2::ime_word_candidate_memory_is_warm() {
+    let plan = MaterialPlan::new(&request, include_edits);
+    if plan.uses_crystal() {
+        ensure_prediction_warmup();
+    }
+    if plan.needs_edit_evidence() && !l2::ime_word_candidate_memory_is_warm() {
         super::ensure_l2_ime_warmup_started();
         record_live_gate_stats(
             started,
@@ -253,7 +291,7 @@ pub fn live_completion_candidates_for_scene(
         );
         return Vec::new();
     }
-    let Some(cache_key) = live_completion_cache_key(&request, scene) else {
+    let Some(cache_key) = live_completion_cache_key(&request, scene, plan) else {
         return Vec::new();
     };
     if let Some(cached) = cache::get(&cache_key) {
@@ -272,20 +310,40 @@ pub fn live_completion_candidates_for_scene(
     // Exact compact form reconstruction settles the observed token. Candidate
     // plausibility alone does not: only an exact form readout protects the input
     // from an unrelated morphology or n-gram replacement.
-    let partial_state_known = live_exact_form_state_is_known(&partial);
     let usage_snapshot = super::usage_prior::cached_usage_prior_snapshot();
     let l2_started = Instant::now();
-    let material =
-        live_l2_word_candidates_with_availability(request.context_prefix, &partial, request.limit);
-    let material_cacheable = material.cacheable;
+    let prediction = plan
+        .uses_crystal()
+        .then(|| prediction::Prediction::read(request.context_prefix, &partial))
+        .flatten();
+    let partial_state_known = if plan.needs_edit_evidence() {
+        live_exact_form_state_is_known(&partial)
+    } else {
+        prediction.as_ref().is_some_and(|p| p.terminal)
+    };
+    let material = plan.material(|| {
+        live_l2_word_candidates_with_availability(
+            request.context_prefix,
+            &partial,
+            request.limit,
+            prediction.as_ref(),
+        )
+    });
+    let material_cacheable = plan.cacheable(&material, prediction.as_ref());
     let canonical_telemetry = material.canonical_telemetry;
     let mut raw = material.candidates;
-    let context_birth_candidates = live_l3_context_birth_candidates(
-        &context_tokens,
-        &partial,
-        &usage_snapshot,
-        LIVE_L3_CONTEXT_BIRTH_LIMIT,
-    );
+    let mut context_birth_candidates = if plan.needs_edit_evidence() {
+        live_l3_context_birth_candidates(
+            &context_tokens,
+            &partial,
+            &usage_snapshot,
+            LIVE_L3_CONTEXT_BIRTH_LIMIT,
+            plan.accepts_external(L2ImeWordCandidateKind::Completion),
+        )
+    } else {
+        Vec::new()
+    };
+    context_birth_candidates.retain(|c| plan.accepts_external(c.kind));
     let context_birth_surfaces = context_birth_candidates
         .iter()
         .map(|candidate| candidate.surface.clone())
@@ -299,6 +357,9 @@ pub fn live_completion_candidates_for_scene(
         } else {
             raw.push(candidate);
         }
+    }
+    if let Some(prediction) = &prediction {
+        prediction.extend(&mut raw);
     }
     let l2_material_us = l2_started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
 
@@ -352,7 +413,10 @@ pub fn live_completion_candidates_for_scene(
             let accepted = memory_readout.accepted_count.max(candidate.accepted_count);
             let common = crate::lexicon::is_common_ru_word(&candidate.surface)
                 || crate::lexicon::is_common_en_technical_word(&candidate.surface);
-            let foundation_rank = l2::l2_surface_foundation_rank(&candidate.surface);
+            let from_crystal = is_completion && plan.uses_crystal();
+            let foundation_rank = (!from_crystal)
+                .then(|| l2::l2_surface_foundation_rank(&candidate.surface))
+                .flatten();
             let lexical_center_grounded = candidate.source.is_lexically_grounded();
             let boundary_center_grounded =
                 matches!(candidate.source, L2ImeWordCandidateSource::BoundaryPhase);
@@ -381,19 +445,29 @@ pub fn live_completion_candidates_for_scene(
                 || corrected_prefix_completion
                 || context_birth;
             let hot = foundation_rank.is_some_and(|rank| rank < 20_000);
-            let structural = structural_support(
-                candidate.score,
-                candidate.l1_overlap,
-                candidate.l2_overlap,
-                candidate.motif_overlap,
-            );
+            let structural = if from_crystal {
+                MAX_STRUCTURAL_SUPPORT * prediction.as_ref()?.support(&candidate.surface)?
+            } else {
+                structural_support(
+                    candidate.score,
+                    candidate.l1_overlap,
+                    candidate.l2_overlap,
+                    candidate.motif_overlap,
+                )
+            };
+            // Only the common field counts personal acceptance of a crystal completion.
+            let (prior_usage, prior_context) = if from_crystal {
+                (0., 0.)
+            } else {
+                (usage, context_usage)
+            };
             let l3_readout = live_l3_context_score(
                 l3_report.as_ref(),
                 candidate.surface.chars().count(),
                 partial_len,
                 request.allow_short_lexical,
-                usage,
-                context_usage,
+                prior_usage,
+                prior_context,
                 l3_memory_warm,
             );
             let l3_transition_related = !is_replacement
@@ -410,8 +484,9 @@ pub fn live_completion_candidates_for_scene(
                 }
             }
             let rejected = memory_readout.rejected_prior + memory_readout.context_rejected;
+            let signed_inputs = prediction::remaining_memory(memory_readout, from_crystal);
             let memory_signal = l4_signed_memory_signal_from_readout(
-                memory_readout,
+                signed_inputs,
                 super::usage_prior::UsageSurfaceCoverage::default(),
             );
             l4_signed.record(&memory_signal);
@@ -423,21 +498,26 @@ pub fn live_completion_candidates_for_scene(
             if l3_memory_supported {
                 l3_supported = l3_supported.saturating_add(1);
             }
-            let wave_peak = super::l2_wave_peak::score_live_completion_peak(
-                &partial,
-                &candidate.surface,
-                structural,
-                usage,
-                context_usage,
-                accepted,
-                rejected,
-            );
+            let wave_peak_rank_bonus = if from_crystal {
+                0.
+            } else {
+                super::l2_wave_peak::score_live_completion_peak(
+                    &partial,
+                    &candidate.surface,
+                    structural,
+                    prior_usage,
+                    prior_context,
+                    accepted,
+                    rejected,
+                )
+                .rank_bonus
+            };
 
             let mut field_score =
                 TransitionDecisionCore::score_live_completion_field(LiveFieldScoreInput {
                     structural,
                     boundary_center_grounded,
-                    wave_peak_rank_bonus: wave_peak.rank_bonus,
+                    wave_peak_rank_bonus,
                     usage,
                     context_usage,
                     accepted,
@@ -471,7 +551,9 @@ pub fn live_completion_candidates_for_scene(
                 replacement_target_evidence,
                 morphology_slots: candidate.morphology_slots,
                 score: field_score.score,
-                source: if boundary_center_grounded {
+                source: if from_crystal {
+                    "V10L22Completion"
+                } else if boundary_center_grounded {
                     "BoundaryCell32"
                 } else if matches!(candidate.source, L2ImeWordCandidateSource::ExactLayoutPhase) {
                     "L1ExactLayoutCell32"
@@ -568,7 +650,19 @@ fn live_l2_word_candidates(
     token: &str,
     limit: usize,
 ) -> Vec<l2::L2ImeWordCandidate> {
-    live_l2_word_candidates_with_availability(context_prefix, token, limit).candidates
+    let prediction = LiveCompletionRequest::uses_russian_dictionary(token)
+        .then(|| prediction::Prediction::read(context_prefix, token))
+        .flatten();
+    let mut material = live_l2_word_candidates_with_availability(
+        context_prefix,
+        token,
+        limit,
+        prediction.as_ref(),
+    );
+    if let Some(prediction) = prediction {
+        prediction.extend(&mut material.candidates);
+    }
+    material.candidates
 }
 
 struct LiveL2Material {
@@ -581,6 +675,7 @@ fn live_l2_word_candidates_with_availability(
     context_prefix: &str,
     token: &str,
     limit: usize,
+    prediction: Option<&prediction::Prediction>,
 ) -> LiveL2Material {
     if limit == 0 {
         return LiveL2Material {
@@ -612,15 +707,25 @@ fn live_l2_word_candidates_with_availability(
     let plain_lexical_surface = normalized.chars().all(is_cyrillic_letter)
         || normalized.chars().all(|ch| ch.is_ascii_alphabetic());
     let lexical_started = Instant::now();
-    let mut candidates = if plain_lexical_surface {
-        l2::ime_l2_word_candidates(context_prefix, &normalized, limit)
-    } else {
-        Vec::new()
+    let russian = LiveCompletionRequest::uses_russian_dictionary(&normalized);
+    let extensions = prediction.map_or(0, prediction::Prediction::len);
+    let lexical = |count| {
+        if russian {
+            l2::ime_l2_edit_candidates(context_prefix, &normalized, count, extensions)
+        } else if plain_lexical_surface {
+            l2::ime_l2_word_candidates(context_prefix, &normalized, count)
+        } else {
+            Vec::new()
+        }
     };
-    let canonical_needed =
-        plain_lexical_surface && live_exact_prefix_field_is_thin(&normalized, &candidates, limit);
+    let mut candidates = lexical(limit);
+    let canonical_needed = if russian {
+        extensions < live_prefix_reserve(limit)
+    } else {
+        plain_lexical_surface && live_exact_prefix_field_is_thin(&normalized, &candidates, limit)
+    };
     if canonical_needed && material_limit > limit {
-        candidates = l2::ime_l2_word_candidates(context_prefix, &normalized, material_limit);
+        candidates = lexical(material_limit);
     }
     // Exact-prefix completion and one-deletion repair are distinct operations:
     // a token may validly belong to both lanes. Existing surface merging keeps
@@ -637,13 +742,16 @@ fn live_l2_word_candidates_with_availability(
     let canonical_started = Instant::now();
     let mut canonical_telemetry = super::l2_field::CanonicalFieldTelemetry::default();
     let canonical_availability = if canonical_needed {
-        let (availability, canonical, telemetry) =
+        let (availability, mut canonical, telemetry) =
             super::l2_field::canonical_ime_candidates_observed(
                 context_prefix,
                 &normalized,
                 material_limit,
             );
         canonical_telemetry = telemetry;
+        if russian {
+            canonical.retain(|c| c.kind != L2ImeWordCandidateKind::Completion);
+        }
         merge_live_candidate_material(&mut candidates, canonical);
         availability
     } else if plain_lexical_surface {
@@ -659,7 +767,7 @@ fn live_l2_word_candidates_with_availability(
     );
     let layout_us = layout_started.elapsed().as_micros();
     let boundary_started = Instant::now();
-    let boundary_probe = should_probe_live_boundary(&normalized, &candidates);
+    let boundary_probe = should_probe_live_boundary(&normalized, extensions);
     if boundary_probe {
         merge_live_candidate_material(
             &mut candidates,
@@ -818,14 +926,18 @@ fn live_exact_form_state_is_known(surface: &str) -> bool {
         || crate::russian_lexicon::is_reference_backed_russian_form(surface)
 }
 
+fn live_prefix_reserve(display_limit: usize) -> usize {
+    display_limit
+        .saturating_div(2)
+        .clamp(1, MIN_EXACT_PREFIX_COMPETITORS)
+}
+
 fn live_exact_prefix_field_is_thin(
     token: &str,
     lexical: &[l2::L2ImeWordCandidate],
     display_limit: usize,
 ) -> bool {
-    let exact_prefix_reserve = display_limit
-        .saturating_div(2)
-        .clamp(1, MIN_EXACT_PREFIX_COMPETITORS);
+    let exact_prefix_reserve = live_prefix_reserve(display_limit);
     lexical
         .iter()
         .filter(|candidate| {
@@ -1099,18 +1211,11 @@ fn bound_live_l2_material(
     bounded
 }
 
-fn should_probe_live_boundary(token: &str, candidates: &[l2::L2ImeWordCandidate]) -> bool {
-    if !(4..=18).contains(&token.chars().count()) || !token.chars().all(is_cyrillic_letter) {
-        return false;
-    }
-    let exact_completions = candidates
-        .iter()
-        .filter(|candidate| {
-            candidate.kind == L2ImeWordCandidateKind::Completion
-                && candidate.surface.starts_with(token)
-        })
-        .count();
-    exact_completions < 2 && l2::ime_l2_boundary_evidence(token)
+fn should_probe_live_boundary(token: &str, exact_completions: usize) -> bool {
+    exact_completions < 2
+        && (4..=18).contains(&token.chars().count())
+        && token.chars().all(is_cyrillic_letter)
+        && l2::ime_l2_boundary_evidence(token)
 }
 
 fn merge_live_candidate_material(
@@ -1219,18 +1324,23 @@ fn live_l3_context_birth_candidates(
     partial: &str,
     usage: &super::usage_prior::UsagePriorSnapshot,
     limit: usize,
+    allow_extensions: bool,
 ) -> Vec<l2::L2ImeWordCandidate> {
     if context_tokens.is_empty() || partial.is_empty() || limit == 0 {
         return Vec::new();
     }
     let prepared = usage.prepare_hot_context(context_tokens);
-    let mut material = usage
-        .context_prefix_candidates(&prepared, partial, limit.saturating_mul(2))
-        .into_iter()
-        .filter(|candidate| l2::l2_decoder_contains_surface(&candidate.word))
-        .take(limit)
-        .map(|candidate| (candidate, L2ImeWordCandidateKind::Completion))
-        .collect::<Vec<_>>();
+    let mut material = if allow_extensions {
+        usage
+            .context_prefix_candidates(&prepared, partial, limit.saturating_mul(2))
+            .into_iter()
+            .filter(|candidate| l2::l2_decoder_contains_surface(&candidate.word))
+            .take(limit)
+            .map(|candidate| (candidate, L2ImeWordCandidateKind::Completion))
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let mut seen = material
         .iter()
         .map(|(candidate, _)| candidate.word.clone())
@@ -1241,6 +1351,7 @@ fn live_l3_context_birth_candidates(
                 break;
             }
             if seen.contains(&candidate.word)
+                || (!allow_extensions && candidate.word.starts_with(partial))
                 || !l2::l2_decoder_contains_surface(&candidate.word)
                 || !one_edit_context_prefix(partial, &candidate.word)
             {
@@ -1697,7 +1808,7 @@ fn structural_support(
     let l1_part = (l1_overlap.min(10) as f32) * 0.012;
     let l2_part = (l2_overlap.min(8) as f32) * 0.025;
     let motif_part = (motif_overlap.min(4) as f32) * 0.055;
-    (score_part + l1_part + l2_part + motif_part).clamp(0.0, 0.72)
+    (score_part + l1_part + l2_part + motif_part).clamp(0.0, MAX_STRUCTURAL_SUPPORT)
 }
 
 #[cfg(test)]
@@ -2029,7 +2140,11 @@ mod tests {
                 .any(|candidate| candidate.word == "проверка"),
             "the accepted usage event must enter the context frontier: {frontier:?}"
         );
-        let candidates = live_l3_context_birth_candidates(&context, "п", &usage, 4);
+        let candidates = live_l3_context_birth_candidates(&context, "п", &usage, 4, true);
+        let edits = live_l3_context_birth_candidates(&context, "пров", &usage, 4, false);
+        assert!(edits
+            .iter()
+            .all(|candidate| !candidate.surface.starts_with("пров")));
 
         assert!(
             candidates
@@ -2047,7 +2162,7 @@ mod tests {
         );
         let context = super::super::llmwave::tokenize("нужна быстрая ");
 
-        let candidates = live_l3_context_birth_candidates(&context, "провр", &usage, 4);
+        let candidates = live_l3_context_birth_candidates(&context, "провр", &usage, 4, false);
 
         assert!(
             candidates.iter().any(|candidate| {

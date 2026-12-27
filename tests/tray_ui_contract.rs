@@ -136,6 +136,21 @@ fn one_shared_settings_view_owns_both_entrypoints() {
 }
 
 #[test]
+fn retired_prediction_share_has_no_settings_binding() {
+    for file in ["settings_view.js", "tray_support.js"] {
+        let source = read_extension(file);
+        for retired in [
+            "Прогноз L2.2",
+            "ime_l22_share_percent",
+            "PREDICTION_SHARE_OPTIONS",
+            "_predictionShareRow",
+        ] {
+            assert!(!source.contains(retired), "{file} still exposes {retired}");
+        }
+    }
+}
+
+#[test]
 fn settings_expose_only_user_owned_controls() {
     let settings = read_extension("settings_view.js");
     for label in [
