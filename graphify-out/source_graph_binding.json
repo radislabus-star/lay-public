@@ -1,6 +1,6 @@
 {
-  "graph_fingerprint": "09cf73eab0520056a7555c39d493cef323732bd24d8fa6d895c39ccf3981ed60",
-  "manifest_fingerprint": "b58a83471d2a105fbcb8dc522ba91a844a7cdd7383c015e2c905b423a9416485",
+  "graph_fingerprint": "6b0568bf8194ac6a6f216eee105e4f121e3a68cb340120569ac5b313bf697b36",
+  "manifest_fingerprint": "411887a4f8c824fd20708c81daa5fade5ae2b1a79a59fcdf7d76a8c235198f2c",
   "rust_sources": {
     "src/action_log.rs": "0d75bb29e4518ef77a3f02555eea889fd3fda2e8e4cd3ea2173351d0e78a4ac2",
     "src/action_log_tests.rs": "a09cfd712afd8ea8e26c11cd1c1af7d6c39880e7689a941fac044d3c8d9301fa",
@@ -207,7 +207,7 @@
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals/release97_firefox.rs": "05d6db73ca030f0e7849d09ea530c5f65e849626d514eaabbb2bca5cd94506b4",
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/stock_owned_source.rs": "d06c9082cf3b19d0878c2a4b747f2909a94a979e1e29c5d88222cbc97650f4e6",
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/stock_surrounding.rs": "631ba58d0a5f304f5cb2442d847c58b2157f6c15344dc31e9af30c1af3f82ea7",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs": "f84213714346848190d70e4405eec4ca933a649d2691f1113f84fbc0564ecc99",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs": "25af36aff1e7899e45a493b87ebcfce9fd38499036de0c20947ad9bf852651f1",
     "src/bin/lay_ibus_engine/context_admission/adapter/tests/word_scope.rs": "118fe53fc0adc6aec98a823b9faa1e44fd7b34e8f5581e17f02198f3e446b3fb",
     "src/bin/lay_ibus_engine/context_admission/ordered_merge.rs": "07a189ca12f842d8931d2dea0aaa798a038e96214550240b8d432973a14174f9",
     "src/bin/lay_ibus_engine/context_admission/rendezvous.rs": "ede8fcb9229b4681e9a230a622e3791a96ca5ad2c0d3ad8495bb4d4d7e06eee2",
@@ -328,7 +328,7 @@
     "src/bin/lay_ibus_engine/window_interaction/mod.rs": "5bb1c4074f358970f3268a802288a06c2a722d52ceba7ccf4e48c1bf0bb6375e",
     "src/bin/lay_ibus_engine/window_interaction/native_cursor_edit.rs": "222940139b08928c926f20b3e30f2cbefcc74670529d57cf542a53c7ee3c3ec1",
     "src/bin/lay_ibus_engine/window_interaction/native_cursor_observation.rs": "124071049e6bbd75f7ea36dc70ca103c0979870daadae84329244f4c35fdd889",
-    "src/bin/lay_ibus_engine/window_interaction/observation.rs": "44a79b4192153a3355d6d8905defe7c3b13a3cc55c8eb3f35579ca2df8e514c0",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs": "6c4bbe55d27f9c14bfb8495303d26300bd0f1cab6a4f616c20437b2378b6b722",
     "src/bin/lay_ibus_engine/window_interaction/terminal_extent.rs": "08f1a619ff85155176cb52e23c5b30cfced6db0680d76b18b7deebad439c05a8",
     "src/bin/lay_ibus_engine/window_interaction/tests.rs": "678ab14f9240236258dca68d8f7fbd2cb7399f89a96989f5eb589b76744d4cac",
     "src/bin/lay_ibus_engine/xml.rs": "4c1c0446ffa4c2fd3ef2e63ef6c1df2a283d39da46470175cfc50f23b77a23d0",

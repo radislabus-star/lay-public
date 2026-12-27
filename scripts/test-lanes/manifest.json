@@ -13,13 +13,13 @@
     "project": []
   },
   "counts": {
-    "correctness": 3888,
+    "correctness": 3890,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 535,
+    "process": 537,
     "target": 3446
   },
   "package_fixtures": [
@@ -3603,6 +3603,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::terminal_delivery::td121_visible_tail_refuses_unqualified_unknown_suffixes_without_side_effects",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::terminal_delivery::td410_gnome_gtk3_completed_replay_admits_third_manual_toggle",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::terminal_delivery::td410_gnome_gtk3_completed_replay_rejects_foreign_or_spent_receipts",
       "target": "bin:lay-ibus-engine"
     },
     {

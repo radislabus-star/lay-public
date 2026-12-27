@@ -1,22 +1,19 @@
 {
   "schema": "lay.field-integration-scope.v1",
-  "base": "32b3325fb1874ee28e3d553f8ec05953ef55d072",
+  "base": "f6891afba9a0a448803ee728a0bd0b3435cc366a",
   "components": [
     "gnome",
     "tooling"
   ],
   "shared_paths": [
-    "src/bin/lay_ibus_engine/committed_tail.rs",
-    "src/bin/lay_ibus_engine/output.rs",
-    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
     "scripts/test-lanes/manifest.json",
     "scripts/test-lanes/known_failures.json",
     "docs/development/active-field-integration-scope.json",
-    "docs/architecture/decisions/2026-12-27-gnome-fragment-mode-registration.json",
-    "docs/development/remote-input-183.md",
+    "docs/architecture/decisions/2026-12-27-gnome-gtk3-exact-replay-suffix.json",
     "docs/development/native-field-recipes.md",
-    "docs/development/lay2-handoff.md",
-    "tech_debt/README.md"
+    "docs/development/hint-style-restore-and-refresh.md"
   ],
-  "decision": "docs/architecture/decisions/2026-12-27-gnome-fragment-mode-registration.json"
+  "decision": "docs/architecture/decisions/2026-12-27-gnome-gtk3-exact-replay-suffix.json"
 }
