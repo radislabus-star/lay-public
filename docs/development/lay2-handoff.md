@@ -1,3 +1,16 @@
+## 2026-12-27 · TD-410 · Кандидат 1.0.183 и демонстрация
+Branch codex/lay-183-consolidated-20261227 base f596f7c4
+Map @4c8a8ffc src/bin/lay_ibus_engine/window_interaction/observation.rs → confirm_gnome_gtk3_replay_suffix → src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs
+База f6891afb. В 4c8a8ffc третий Double Shift в GNOME GTK3 снова меняет «пров» на «ghjd».
+После повторного ввода Lay один раз сверяет префикс, слово, каретку и владельца по завершённому событию.
+На базе отказали C1, C2 и D1. В кандидате прошли 12/12 порядков, контроль TD-121 и 4/4 ввода в двух изолированных сеансах.
+Одна запись монитора пришла на 73 мкс позже внутренней метки. Обе исходные пометки сохранены в [разборе](hint-style-restore-and-refresh.md#td-410).
+Проверка разработки на Mini прошла 3926/3926. Отчёт в `~/.cache/lay/development/run-ofev5rkm/RESULT.json`.
+Данные полей и порядок событий в `~/.cache/lay/development/route179-183-20261225/style-after183/parallel-183/lab-410/generation-pair/client-trigger/replay-order/RESULT.md`.
+В f596f7c4 перенесена публичная демонстрация af1f9090. Исходники и тесты совпадают с 4c8a8ffc.
+Следующий отдельный дефект TD-409 относится к раннему отпусканию пробела в Chrome на Plasma XRDP.
+Установка, проверка физического жеста пользователем и выпуск этого кандидата не выполнялись.
+
 ## 2026-12-27 · TD-379 · первая регистрация InputMode в GNOME
 Branch codex/lay-mode-379-20261227 base 32b3325f
 Map @32b3325f src/bin/lay_ibus_engine/committed_tail.rs → complete_fragment_word_mode → src/bin/lay_ibus_engine/output.rs → src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs
