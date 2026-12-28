@@ -63,8 +63,8 @@ impl Band {
             }
         }
         let mut sum = 0.;
-        for j in 0..WIDTH {
-            sum += (h[j] + self.bias[j] + self.role[t][j]).tanh() * self.out[j]
+        for (j, &value) in h.iter().enumerate() {
+            sum += (value + self.bias[j] + self.role[t][j]).tanh() * self.out[j]
         }
         4. * (sum / 4.).tanh()
     }

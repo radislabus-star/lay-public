@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4079,
+    "correctness": 4111,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 553,
-    "target": 3619
+    "process": 561,
+    "target": 3643
   },
   "package_fixtures": [
     {
@@ -533,6 +533,62 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::receive_order_key_blocks_focus_out_seal_until_handler_settlement",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::direct_owner_replacement_cancels_the_outstanding_marker",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::registrations::interrupted_add_match_releases_already_applied_broker_rule",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::registrations::registration_drains_an_earlier_rule_and_observer_drop_releases_three_rules",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::revoked_bridge_stops_before_a_late_ping_can_send_a_marker",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::startup_cancellation_precedes_buffered_events",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::startup_overflow_refuses_an_incomplete_history",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::startup_preserves_each_change_before_the_first_and_last_reply",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::startup_tests::startup_replays_owner_replacement_before_any_later_event",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -4439,6 +4495,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "bridge_policy::tests::manual_replace_kinds_suppress_immediate_ime_autocorrect",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "bus_transport::tests::synchronous_callback_receives_both_retained_and_cold_bus_replies",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "bus_transport::tests::synchronous_callback_receives_both_retained_and_cold_bus_replies",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -8820,6 +8890,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "kde_focus::tests::legacy_path_requires_the_exact_script_reply",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "kde_focus::tests::legacy_path_requires_the_exact_script_reply",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "kde_focus::tests::no_active_window_and_metadata_cannot_replace_stable_identity",
       "target": "bin:lay-daemon"
     },
@@ -9452,6 +9536,13 @@
       "lane": "correctness",
       "name": "layout_autoswitch::tests::l2_surface_foundation_word_has_layout_authority",
       "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "layout_controller::gnome_dbus::tests::old_extension_only_when_alt_shift_method_is_missing",
+      "target": "bin:lay-daemon"
     },
     {
       "isolation": "target",
@@ -10753,6 +10844,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::candidate_gate::prediction::tests::request_operation_and_sentence_breaks_are_material_cache_dependencies",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::td530_context_reuses_only_an_existing_exact_completion",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::td530_independent_context_or_refusal_cancels_the_preference",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::td530_recall_requires_an_exact_model_form_and_never_votes_twice",
       "target": "lib:lay"
     },
     {
@@ -19019,6 +19131,27 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::hot::address_tests::td530_addresses_redact_ordinals_and_guard_compaction",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::hot::address_tests::td530_an_unmapped_choice_must_not_create_false_uniqueness",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::hot::address_tests::td530_pending_binding_cannot_replace_a_newer_local_event",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::accepted_fix_creates_negative_trace_for_corrected_away_word_only",
       "target": "lib:lay"
     },
@@ -19244,6 +19377,41 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::tail_compaction_never_keeps_half_of_an_episode",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td530_context_free_address_matches_incremental_and_compiled_memory",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td530_counts_without_an_exact_completion_receipt_cannot_open_an_address",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td533_changed_generation_retries_once_without_installing_an_unstable_result",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td533_equal_length_rotation_keeps_the_later_refusal_on_every_reload",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td533_unreadable_cold_journal_cannot_make_a_local_choice_unique",
       "target": "lib:lay"
     },
     {
@@ -21162,6 +21330,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "server::tests::bridge_refuses_parallel_activation_and_allows_clean_restart",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "server::tests::factory_refuses_early_calls_and_answers_after_startup_without_admission",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -25333,6 +25508,34 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "transport_task::tests::detached_survives_caller_and_finishes_once",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "transport_task::tests::retained_cancels_only_after_last_holder_drops",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "transport_task::tests::retained_dropped_before_first_poll_releases_capture",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "transport_task::tests::retained_wait_observes_exactly_one_completed_body",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "tray_actions_have_real_runtime_owners",
       "target": "test:tray_ui_contract"
     },
@@ -26705,6 +26908,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "typing_transition::live_candidate::tests::td530_preference_changes_only_the_order_of_visible_general_suffixes",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "typing_transition::live_candidate::tests::terminal_command_preference_cannot_admit_ungrounded_or_replacement",
       "target": "lib:lay"
     },
@@ -27426,6 +27636,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::native_document_bus_same_guid_reconnect_survives_late_error_from_old_clone",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::native_document_edit_snapshot_never_requests_presentation_geometry",
       "target": "bin:lay-ibus-engine"
     },
@@ -27448,6 +27665,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::native_document::bus::tests::native_document_geometry_pending_does_not_extend_the_observation_deadline",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::native_document::bus::tests::native_document_receipt_progresses_before_the_first_engine_refresh",
       "target": "bin:lay-ibus-engine"
     },
     {

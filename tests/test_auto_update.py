@@ -46,7 +46,9 @@ class UpdateInstallTests(unittest.TestCase):
         shutil.copy2(ROOT / "update.sh", self.source / "update.sh")
         shutil.copy2(ROOT / "Cargo.toml", self.source / "Cargo.toml")
         self.shell(self.bin / "cargo", "exit 0")
-        self.shell(self.bin / "rustc", "echo rust-test")
+        for name in ("RUSTC", "CARGO_BUILD_RUSTC", "LAY_RUST_TOOLCHAIN"):
+            self.env.pop(name, None)
+        self.shell(self.bin / "rustc", "echo rustc 1.89.0")
         self.shell(self.bin / "systemctl",
                    'test "$*" = "--user daemon-reload" || exit 93\necho reload >> "$HOME/calls"')
         self.shell(self.bin / "update-desktop-database", "exit 0")
@@ -66,6 +68,7 @@ class UpdateInstallTests(unittest.TestCase):
         }
         for name, body in scripts.items():
             self.shell(self.source / "scripts" / name, body)
+        shutil.copy2(ROOT / "scripts/cargo-guard.sh", self.source / "scripts")
         shutil.copy2(ROOT / "scripts/lay_session.py", self.source / "scripts")
         (self.source / "scripts/compat").mkdir()
         shutil.copy2(ROOT / "scripts/compat/lay_xrdp_refresh.py", self.source / "scripts/compat")
@@ -353,7 +356,7 @@ touch target/release/lay target/release/lay-daemon
 
     def test_existing_rustup_environment_precedes_system_cargo(self):
         self.shell(self.home / ".cargo/bin/cargo", "exit 0")
-        self.shell(self.home / ".cargo/bin/rustc", "echo rustup-existing")
+        self.shell(self.home / ".cargo/bin/rustc", 'echo "rustc 1.97.1 (rustup-existing)"')
         (self.home / ".cargo/env").write_text(
             'export PATH="$HOME/.cargo/bin:$PATH"\n')
         self.shell(self.source / "scripts/build-release-binaries.sh", '''set -e
@@ -361,7 +364,7 @@ if [ "$(command -v cargo)" != "$HOME/.cargo/bin/cargo" ]; then
     echo 'existing rustup environment not loaded before compiler' >&2
     exit 92
 fi
-test "$(rustc --version)" = rustup-existing
+test "$(rustc --version)" = "rustc 1.97.1 (rustup-existing)"
 echo build >> "$HOME/calls"
 mkdir -p target/release
 touch target/release/lay target/release/lay-daemon
@@ -370,6 +373,48 @@ touch target/release/lay target/release/lay-daemon
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertFalse((self.home / "forbidden").exists())
         self.assertEqual('{"manual_corrections": 3}', self.personal.read_text())
+
+    def test_selected_rust_is_checked_before_update_side_effects(self):
+        self.env.pop("RUSTUP_AUTO_INSTALL", None)
+        self.shell(self.bin / "cargo", """
+test "${RUSTUP_AUTO_INSTALL-unset}" = "${EXPECTED_AUTO_INSTALL-unset}" || exit 91
+case "$*" in
+    --version|"+new --version"|"+broken --version") echo cargo 1.100.0 ;;
+    *) exit 92 ;;
+esac""")
+        self.shell(self.bin / "rustc", """
+test "${RUSTUP_AUTO_INSTALL-unset}" = "${EXPECTED_AUTO_INSTALL-unset}" || exit 91
+case "$*" in
+    --version) echo rustc 1.88.0 ;;
+    "+new --version"|"+missing --version") echo rustc 1.100.0 ;;
+    "+broken --version") echo unreadable ;;
+    *) exit 92 ;;
+esac""")
+        old = self.home / "compiler override"
+        self.shell(old, 'test "$*" = --version || exit 93; echo rustc 1.88.1')
+        self.shell(self.source / "scripts/resolve-l2-package.sh", 'echo resolve >> "$HOME/calls"; exit 55')
+        prior = self.home / ".config/systemd/user/lay-auto-update.service"
+        prior.parent.mkdir(parents=True)
+        prior.write_text("unchanged")
+        for selected, override in (("", {}), ("missing", {}), ("broken", {}),
+                                   ("new", {"RUSTC": str(old)}), ("new", {"CARGO_BUILD_RUSTC": str(old)})):
+            with self.subTest(selected=selected, override=override):
+                with patch.dict(self.env, LAY_RUST_TOOLCHAIN=selected, **override):
+                    result = self.install()
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertIn("1.89", result.stderr)
+                self.assertFalse((self.home / "calls").exists())
+                self.assertEqual("unchanged", prior.read_text())
+        self.env["LAY_RUST_TOOLCHAIN"] = "new"
+        for policy in (None, "0"):
+            with self.subTest(auto_install=policy):
+                if policy is not None:
+                    self.env.update(RUSTUP_AUTO_INSTALL=policy, EXPECTED_AUTO_INSTALL=policy)
+                result = self.install()
+                self.assertEqual(55, result.returncode, result.stderr)
+                calls = self.home / "calls"
+                self.assertEqual(["resolve"], calls.read_text().splitlines())
+                calls.unlink()
 
     def test_build_failure_precedes_binary_and_updater_replacement(self):
         self.shell(self.source / "scripts/build-release-binaries.sh", "exit 44")

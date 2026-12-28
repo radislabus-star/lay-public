@@ -5,8 +5,8 @@ use super::{
 };
 use crate::managed::ManualEntry;
 use std::sync::{Mutex, OnceLock};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, Message};
+use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue};
 
 #[path = "bus/chrome_search.rs"]
 mod chrome_search;
@@ -60,12 +60,14 @@ impl NativeBusCache {
         Ok(connection)
     }
 
+    // Connection::server_guid borrows a field of the connection's shared
+    // allocation. Compare that field's address, never its value. Reopening
+    // the same bus can yield the same GUID on a different connection.
     fn forget(&self, failed: &Connection) {
         if let Ok(mut cache) = self.connection.lock() {
-            if cache
-                .as_ref()
-                .is_some_and(|(_, current)| std::ptr::eq(current.executor(), failed.executor()))
-            {
+            if cache.as_ref().is_some_and(|(_, current)| {
+                std::ptr::eq(current.server_guid(), failed.server_guid())
+            }) {
                 *cache = None;
             }
         }
@@ -77,7 +79,7 @@ fn native_bus_cache() -> &'static NativeBusCache {
     CACHE.get_or_init(NativeBusCache::default)
 }
 
-pub(super) async fn call<B: serde::Serialize + zbus::zvariant::DynamicType + Sync>(
+pub(super) async fn call<B: serde::Serialize + zbus::DynamicType + Sync>(
     connection: &Connection,
     owner: &str,
     path: &str,
@@ -867,17 +869,19 @@ enum FieldQuery {
 }
 
 async fn accessibility_address() -> NativeResult<String> {
-    let session = Connection::session().await.map_err(|error| {
-        crate::trace::record(
-            serde_json::json!({
-                "kind": "ibus_native_document",
-                "stage": "session_connect_error",
-                "error": error.to_string(),
-            })
-            .to_string(),
-        );
-        "native_session_bus"
-    })?;
+    let session = crate::bus_transport::open(zbus::connection::Builder::session())
+        .await
+        .map_err(|error| {
+            crate::trace::record(
+                serde_json::json!({
+                    "kind": "ibus_native_document",
+                    "stage": "session_connect_error",
+                    "error": error.to_string(),
+                })
+                .to_string(),
+            );
+            "native_session_bus"
+        })?;
     let address: String = call(
         &session,
         "org.a11y.Bus",
@@ -900,11 +904,11 @@ async fn read_focused_identity(
     let address = accessibility_address().await?;
     let connection = native_bus_cache()
         .connect(&address, || async {
-            zbus::connection::Builder::address(address.as_str())
-                .map_err(|_| "native_bus_address")?
-                .build()
-                .await
-                .map_err(|_| "native_bus_connect")
+            crate::bus_transport::open(zbus::connection::Builder::address(
+                zbus::Address::try_from(address.as_str()).map_err(|_| "native_bus_address")?,
+            ))
+            .await
+            .map_err(|_| "native_bus_connect")
         })
         .await?;
     let (owner, application) = application_for_pid(&connection, desktop.pid).await?;
@@ -1211,14 +1215,14 @@ pub(super) fn text_event_registration(event: &'static str) -> (&'static str, Vec
 pub(super) async fn observe_text_changes(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-) -> NativeResult<zbus::MessageStream> {
+) -> NativeResult<super::observer::Changes> {
     observe_field_changes(connection, identity, false).await
 }
 
 pub(super) async fn observe_expansion(
     connection: &Connection,
     identity: &NativeFieldIdentity,
-) -> NativeResult<zbus::MessageStream> {
+) -> NativeResult<super::observer::Changes> {
     observe_field_changes(connection, identity, true).await
 }
 
@@ -1226,30 +1230,36 @@ async fn observe_field_changes(
     connection: &Connection,
     identity: &NativeFieldIdentity,
     expansion: bool,
-) -> NativeResult<zbus::MessageStream> {
+) -> NativeResult<super::observer::Changes> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(identity.owner.as_str())
-        .map_err(|_| "native_signal_sender")?
-        .path(identity.field.as_str())
-        .map_err(|_| "native_signal_path")?
+        .sender(
+            zbus::names::BusName::try_from(identity.owner.as_str())
+                .map_err(|_| "native_signal_sender")?,
+        )
+        .path(
+            zbus::ObjectPath::try_from(identity.field.as_str())
+                .map_err(|_| "native_signal_path")?,
+        )
         .interface("org.a11y.atspi.Event.Object")
-        .map_err(|_| "native_signal_interface")?
         .member(if expansion {
             "StateChanged"
         } else {
             "TextChanged"
-        })
-        .map_err(|_| "native_signal_member")?;
+        });
     let rule = if expansion {
         rule.arg(0, "expanded")
-            .map_err(|_| "native_signal_argument")?
     } else {
         rule
     };
-    let events = zbus::MessageStream::for_match_rule(rule.build(), connection, Some(8))
-        .await
-        .map_err(|_| "native_signal_subscribe")?;
+    let events = zbus::MessageStream::for_match_rule(
+        rule.build().map_err(|_| "native_signal_argument")?,
+        connection,
+        std::num::NonZeroUsize::new(8),
+    )
+    .await
+    .map_err(|_| "native_signal_subscribe")?;
+    let events = super::observer::Changes::listen(events);
     // Register on the adapter's own retained connection, as select_exact does.
     // No external observer or test flag is needed to activate the bridge.
     call(
@@ -1413,18 +1423,22 @@ pub(super) async fn prepare_exact_range<'a>(
     }
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(identity.owner.as_str())
-        .map_err(|_| "native_signal_sender")?
-        .path(identity.field.as_str())
-        .map_err(|_| "native_signal_path")?
+        .sender(
+            zbus::names::BusName::try_from(identity.owner.as_str())
+                .map_err(|_| "native_signal_sender")?,
+        )
+        .path(
+            zbus::ObjectPath::try_from(identity.field.as_str())
+                .map_err(|_| "native_signal_path")?,
+        )
         .interface("org.a11y.atspi.Event.Object")
-        .map_err(|_| "native_signal_interface")?
         .member("TextSelectionChanged")
-        .map_err(|_| "native_signal_member")?
-        .build();
-    let mut events = zbus::MessageStream::for_match_rule(rule, connection, Some(1))
-        .await
-        .map_err(|_| "native_signal_subscribe")?;
+        .build()
+        .map_err(|_| "native_signal_member")?;
+    let mut events =
+        zbus::MessageStream::for_match_rule(rule, connection, std::num::NonZeroUsize::new(1))
+            .await
+            .map_err(|_| "native_signal_subscribe")?;
     let register = async {
         // This connection registers its own event interest; an external test
         // listener must never be a production precondition. Disconnect removes it.

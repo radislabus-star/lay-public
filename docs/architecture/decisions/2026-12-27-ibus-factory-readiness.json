@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-517 and TD-518, N767 replan. The first CreateEngine after a successful RequestName was lost even with ordered packets. A revoked bridge rearmed on a late Ping without granting a token.",
+  "decision": "Use the connection builder to register the existing factory before reading any packet. No new endpoint. Allow CreateEngine only after publishing the existing admission outcome at the end of startup. Use the actual dispatcher connection. Preserve name ownership, profile, normal bootstrap budget, factory path, bridge publication order and no-admission fallback. During a bridge ping stop on the existing cancellation event. Check cancellation while holding the existing pending slot before arming.",
+  "verification": "Run both real Unix socket reply orderings and require first and control calls. Confirm no engine can be made while unpublished and no new acquisition after revocation. Check fallback without admission, duplicate claim, same-name controls, startup and normal gestures on both desktops.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-27-ibus-factory-readiness.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/startup.rs",
+    "src/bin/lay_ibus_engine/factory.rs",
+    "src/bin/lay_ibus_engine/server.rs"
+  ]
+}

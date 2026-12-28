@@ -306,15 +306,13 @@ fn service(
     script_paths: &[&'static str],
 ) -> zbus::Connection {
     let mut builder = zbus::connection::Builder::address(address)
-        .unwrap()
-        .serve_at("/Scripting", PeerScripting(state.clone()))
-        .unwrap();
+        .serve_at("/Scripting", PeerScripting(state.clone()));
     for path in script_paths {
-        builder = builder.serve_at(*path, PeerScript(state.clone())).unwrap();
+        builder = builder.serve_at(*path, PeerScript(state.clone()));
     }
     bounded(
         Instant::now() + Duration::from_secs(3),
-        builder.name("org.kde.KWin").unwrap().build(),
+        builder.name("org.kde.KWin").build(),
     )
     .unwrap()
     .unwrap()
@@ -346,9 +344,7 @@ fn client_on(bus: &PrivateBus) -> Client {
     let conn = bounded(
         Instant::now() + Duration::from_secs(3),
         zbus::connection::Builder::address(bus.address.as_str())
-            .unwrap()
             .serve_at(PATH, Ingress(mailbox.clone()))
-            .unwrap()
             .build(),
     )
     .unwrap()
@@ -359,6 +355,41 @@ fn client_on(bus: &PrivateBus) -> Client {
         mailbox,
         cleanup: None,
     }
+}
+
+#[test]
+fn legacy_path_requires_the_exact_script_reply() {
+    const ABSENT: &str = "org.freedesktop.DBus.Error.UnknownObject";
+    let call = zbus::Message::method_call("/Scripting/Script0", "run")
+        .sender(":1.9")
+        .destination(":1.8")
+        .build(&())
+        .unwrap();
+    let serial = call.primary_header().serial_num();
+    let reply = |name: &'static str, sender: &'static str| {
+        zbus::Message::error(&call.header(), name)
+            .sender(sender)
+            .build(&"absent")
+            .unwrap()
+    };
+    let absent = reply(ABSENT, ":1.8");
+    let classify = |msg: &zbus::Message| script_run_reply(msg, serial, ":1.8", ":1.9");
+    assert_eq!(classify(&absent).unwrap(), Some(ScriptRun::Missing));
+    assert!(classify(&reply(ABSENT, ":1.7")).is_err());
+    assert!(script_run_reply(&absent, serial, ":1.8", ":1.6").is_err());
+    assert_eq!(
+        script_run_reply(
+            &absent,
+            absent.primary_header().serial_num(),
+            ":1.8",
+            ":1.9"
+        )
+        .unwrap(),
+        None
+    );
+    assert!(classify(&reply("org.freedesktop.DBus.Error.UnknownMethod", ":1.8")).is_err());
+    assert!(classify(&reply("org.freedesktop.DBus.Error.Failed", ":1.8")).is_err());
+    assert_eq!(classify(&call).unwrap(), None);
 }
 
 #[test]
@@ -529,9 +560,7 @@ fn actual_ipc_failed_cleanup_blocks_new_load_and_wrong_sender_refuses() {
     client.mailbox.clear();
     let intruder = bounded(
         Instant::now() + READ_BUDGET,
-        zbus::connection::Builder::address(server.bus.address.as_str())
-            .unwrap()
-            .build(),
+        zbus::connection::Builder::address(server.bus.address.as_str()).build(),
     )
     .unwrap()
     .unwrap();

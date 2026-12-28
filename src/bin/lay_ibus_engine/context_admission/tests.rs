@@ -1169,6 +1169,28 @@ fn p121_3_sender_roles_and_space_budget_are_exact() {
     .unwrap();
     assert!(bindings.accepts(HeaderRole::EngineCallback, &dispatched));
 
+    // A parseable reserved sender has only its authenticated bootstrap role.
+    let stock =
+        SenderBindings::new("org.freedesktop.IBus", ":1.1", "org.freedesktop.DBus").unwrap();
+    let signal = zbus::Message::signal(
+        "/org/freedesktop/IBus",
+        "org.freedesktop.IBus",
+        "GlobalEngineChanged",
+    )
+    .sender("org.freedesktop.IBus")
+    .build(&"lay-ime-ru")
+    .unwrap();
+    let received = zbus::Message::from_parts(signal.data().to_vec(), &mut Vec::new()).unwrap();
+    let lifecycle = HeaderKey::from_zbus_header(epoch, &received.header()).unwrap();
+    assert!(stock.accepts(HeaderRole::IbusLifecycle, &lifecycle));
+    assert!(!stock.accepts(HeaderRole::PrivateMarker, &lifecycle));
+    assert!(!stock.accepts(HeaderRole::EngineCallback, &lifecycle));
+    assert!(!stock.accepts(HeaderRole::IbusLifecycle, &dispatched));
+    assert!(!stock.accepts(HeaderRole::IbusLifecycle, &ibus));
+    assert!(!bindings.accepts(HeaderRole::IbusLifecycle, &lifecycle));
+    assert!(stock.accepts(HeaderRole::EngineCallback, &dispatched));
+    assert!(stock.accepts(HeaderRole::PrivateMarker, &marker));
+
     assert_eq!(remaining_space_wait_budget_us(0), 3_500);
     assert_eq!(remaining_space_wait_budget_us(999), 2_501);
     assert_eq!(remaining_space_wait_budget_us(3_500), 0);
@@ -2250,7 +2272,6 @@ fn p121_2_d2_actual_zbus_join_holds_ready_marker_for_earlier_stream() {
         zbus::block_on(
             connection::Builder::unix_stream(server_socket)
                 .server(server_guid)
-                .unwrap()
                 .p2p()
                 .build(),
         )
@@ -2267,37 +2288,36 @@ fn p121_2_d2_actual_zbus_join_holds_ready_marker_for_earlier_stream() {
     let signal_rule = |interface: &'static str, member: Option<&'static str>| {
         let builder = MatchRule::builder()
             .msg_type(Type::Signal)
-            .interface(interface)
-            .unwrap();
+            .interface(interface);
         match member {
-            Some(member) => builder.member(member).unwrap().build(),
-            None => builder.build(),
+            Some(member) => builder.member(member).build().unwrap(),
+            None => builder.build().unwrap(),
         }
     };
 
     let mut setup = zbus::block_on(MessageStream::for_match_rule(
         signal_rule(SETUP_IFACE, None),
         &receiver,
-        Some(8),
+        std::num::NonZeroUsize::new(8),
     ))
     .unwrap();
     let lifecycle = zbus::block_on(MessageStream::for_match_rule(
         signal_rule(LIFECYCLE_IFACE, Some("GlobalEngineChanged")),
         &receiver,
-        Some(8),
+        std::num::NonZeroUsize::new(8),
     ))
     .unwrap();
     let marker = zbus::block_on(MessageStream::for_match_rule(
         signal_rule(MARKER_IFACE, Some("ContextAdmissionBarrier")),
         &receiver,
-        Some(8),
+        std::num::NonZeroUsize::new(8),
     ))
     .unwrap();
     let mut marker_probe = marker.clone();
     let idle = zbus::block_on(MessageStream::for_match_rule(
         signal_rule(MARKER_IFACE, Some("NeverEmitted")),
         &receiver,
-        Some(1),
+        std::num::NonZeroUsize::new(1),
     ))
     .unwrap();
 

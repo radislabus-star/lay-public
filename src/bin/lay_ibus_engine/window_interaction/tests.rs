@@ -449,9 +449,7 @@ fn native_terminal_executor_selection_keeps_exact_contract_and_field_identity() 
 
 fn callback_message(member: &str) -> zbus::Message {
     zbus::Message::method_call("/engine/window_interaction", member)
-        .unwrap()
         .interface("org.freedesktop.IBus.Engine")
-        .unwrap()
         .build(&())
         .unwrap()
 }

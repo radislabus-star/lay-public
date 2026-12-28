@@ -157,6 +157,16 @@ def failure_block(output: str, test: str) -> str:
     return output[start:end].strip()
 
 
+def _harness_exit(completed: subprocess.CompletedProcess[bytes]) -> str:
+    # Combined stdout and stderr identify a marker, but cannot prove who wrote it.
+    detail = f"exit={completed.returncode}"
+    if completed.returncode and re.search(
+        rb"^fatal runtime error: stack overflow, aborting\r?$", completed.stdout, re.MULTILINE
+    ):
+        detail += "; marker=rust_stack_overflow"
+    return detail
+
+
 def run_harness(
     artifact: dict[str, str],
     command: list[str],
@@ -172,24 +182,35 @@ def run_harness(
         env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
         check=False,
     )
     elapsed = time.monotonic() - started
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    log_path.write_text(completed.stdout, encoding="utf-8")
-    statuses = parse_statuses(completed.stdout)
+    # Keep the original bytes even when a child dies midway through a UTF-8 character.
+    log_path.write_bytes(completed.stdout)
+    try:
+        output = completed.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ExecutionError(
+            f"{artifact['target']}: invalid UTF-8 in harness output; {_harness_exit(completed)}"
+        ) from None
+    statuses = parse_statuses(output)
     observed = {name for name in statuses if name in expected}
     if observed != expected:
         missing = sorted(expected - observed)
         raise ExecutionError(
-            f"{artifact['target']}: harness status coverage mismatch; missing={missing[:20]}"
+            f"{artifact['target']}: harness status coverage mismatch; "
+            f"{_harness_exit(completed)}; missing={missing[:20]}"
         )
+    # splitlines() already handled CRLF for statuses. Only failure blocks need
+    # the universal newlines previously supplied by subprocess text mode.
+    if completed.returncode:
+        output = output.replace("\r\n", "\n").replace("\r", "\n")
     failures = [
         {
             "target": artifact["target"],
             "test": name,
-            "failure_block": failure_block(completed.stdout, name),
+            "failure_block": failure_block(output, name),
         }
         for name in sorted(expected)
         if statuses[name] == "FAILED"

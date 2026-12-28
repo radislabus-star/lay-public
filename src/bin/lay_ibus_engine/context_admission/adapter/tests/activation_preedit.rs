@@ -126,7 +126,7 @@ fn stock_delayed_surrounding_callback_transfers_literal_only_with_live_admission
                 })
                 .map(|message| {
                     let body = message.body();
-                    let text = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                    let text = body.deserialize::<zbus::Variant<'_>>().unwrap();
                     crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
                 })
                 .collect();
@@ -369,7 +369,7 @@ fn admitted_stock_terminal_unknown_suffix_tab_appends_only_visible_completion() 
             })
             .map(|message| {
                 let body = message.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect();
@@ -591,14 +591,10 @@ async fn literal_before_context_ready_with_queued_tail(
     let next_context = "/org/freedesktop/IBus/InputContext_2";
     let focus = if native {
         Message::method_call(TARGET_PATH, "FocusInId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(161_401).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(next_context, "preedit-client"))
             .unwrap()
     } else {
@@ -702,9 +698,7 @@ async fn literal_before_context_ready_with_queued_tail(
     if native || stock_no_snapshot {
         let nonce = held.body().deserialize::<u64>().unwrap();
         let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&nonce)
             .unwrap();
         harness.peer.connection.send(&forwarded).await.unwrap();
@@ -999,7 +993,7 @@ async fn ready_during_literal_rendezvous(install_before_callback: bool) {
         })
         .map(|message| {
             let body = message.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
         })
         .collect();
@@ -1219,7 +1213,7 @@ fn c08_activation_ready_preserves_consumed_literal_preedit() {
             })
             .map(|message| {
                 let body = message.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect();
@@ -1389,7 +1383,7 @@ fn c08_activation_ready_without_preedit_keeps_already_committed_input() {
             })
             .map(|message| {
                 let body = message.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect();
@@ -1480,9 +1474,7 @@ async fn pending_transfer_lineage(
         }
     }
     let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-        .unwrap()
         .sender(IBUS_SENDER)
-        .unwrap()
         .build(&"lay-ru")
         .unwrap();
     harness.peer.connection.send(&signal).await.unwrap();

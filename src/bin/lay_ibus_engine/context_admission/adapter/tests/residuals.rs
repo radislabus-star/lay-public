@@ -291,7 +291,7 @@ fn td379_committed_fragment_publishes_the_current_mode_for_a_late_gnome_listener
                         "RegisterProperties"
                     );
                     let body = list.body();
-                    let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
+                    let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
                     assert_eq!(value, crate::text::make_ibus_input_mode_properties(true));
                     assert!(layout.kde_activations.is_empty());
                 } else {
@@ -997,11 +997,8 @@ fn td121_text_inert_release_authentication_is_bound_to_owner_and_metadata() {
         .enumerate()
         {
             let message = Message::method_call(path, member)
-                .unwrap()
                 .interface(interface)
-                .unwrap()
                 .sender(sender)
-                .unwrap()
                 .serial(NonZeroU32::new(92_201 + index as u32).unwrap())
                 .build(&(keyval, 30_u32, state))
                 .unwrap();
@@ -2980,7 +2977,7 @@ fn td121_deferred_completion_cannot_survive_frame_revocation() {
                 if message.header().member().unwrap().as_str() == "UpdatePreeditText" {
                     let body = message.body();
                     let (text, _, visible, _) = body
-                        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                         .unwrap();
                     assert!(
                         !visible
@@ -3063,7 +3060,7 @@ fn td121_exact_receipt_publishes_cached_current_suffix_before_alt() {
                 for effect in &effects {
                     let body = effect.body();
                     let (text, _, visible, _) = body
-                        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                         .unwrap();
                     assert!(visible);
                     assert!(crate::ibus_interface::ibus_text_value_to_string(&text)
@@ -3135,11 +3132,8 @@ fn td121_alt_before_exact_receipt_cannot_accept_later_cached_hint() {
 
 fn typed_key_message(serial: u32, member: &str, keyval: u32, keycode: u32, state: u32) -> Message {
     Message::method_call(TARGET_PATH, member)
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
         .build(&(keyval, keycode, state))
         .unwrap()
@@ -3153,14 +3147,10 @@ fn manual_typed_key_message(
     state: u32,
 ) -> Message {
     Message::method_call(TARGET_PATH, member)
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&(keyval, keycode, state))
         .unwrap()
 }
@@ -3454,6 +3444,28 @@ fn firefox_bridge_publication_survives_shift_received_after_reset_suffix_binding
     }));
 }
 
+pub(super) async fn assert_cancelled_bridge_quiet(harness: &mut Harness, nonce_before: u64) {
+    let adapter = &harness.adapter;
+    assert!(adapter.shared.cancelled.load(Ordering::Acquire));
+    assert_eq!(
+        adapter.shared.next_nonce.load(Ordering::Acquire),
+        nonce_before
+    );
+    assert!(adapter.shared.pending.lock().unwrap().is_none());
+    assert!(adapter.current_token().is_none());
+    let end = Message::signal("/org/lay/Fence", "org.lay.Fence", "Arrived")
+        .sender(ADAPTER_SENDER)
+        .build(&())
+        .unwrap();
+    harness.connection.send(&end).await.unwrap();
+    let message = bounded(next_peer_message(&mut harness.peer)).await;
+    assert_eq!(
+        message.primary_header().serial_num(),
+        end.primary_header().serial_num()
+    );
+    assert_eq!(message.header().member().unwrap().as_str(), "Arrived");
+}
+
 #[test]
 fn firefox_bridge_readonly_shift_does_not_exempt_other_input_or_lifecycle() {
     for (member, keyval, keycode, state) in [
@@ -3477,14 +3489,10 @@ fn firefox_bridge_readonly_shift_does_not_exempt_other_input_or_lifecycle() {
             let token = bridge_fence(&mut harness).await.unwrap();
             let key = match member {
                 "malformed" => Message::method_call(TARGET_PATH, "ProcessKeyEvent")
-                    .unwrap()
                     .interface(ENGINE_INTERFACE)
-                    .unwrap()
                     .sender(DISPATCH_SENDER)
-                    .unwrap()
                     .serial(NonZeroU32::new(14_900).unwrap())
-                    .with_flags(zbus::message::Flags::NoReplyExpected)
-                    .unwrap()
+                    .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                     .build(&())
                     .unwrap(),
                 "FocusOut" => method_message(
@@ -3495,14 +3503,10 @@ fn firefox_bridge_readonly_shift_does_not_exempt_other_input_or_lifecycle() {
                     "FocusOut",
                 ),
                 _ => Message::method_call(TARGET_PATH, member)
-                    .unwrap()
                     .interface(ENGINE_INTERFACE)
-                    .unwrap()
                     .sender(DISPATCH_SENDER)
-                    .unwrap()
                     .serial(NonZeroU32::new(14_900).unwrap())
-                    .with_flags(zbus::message::Flags::NoReplyExpected)
-                    .unwrap()
+                    .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                     .build(&(keyval, keycode, state))
                     .unwrap(),
             };
@@ -3524,41 +3528,12 @@ fn firefox_bridge_readonly_shift_does_not_exempt_other_input_or_lifecycle() {
                 "{member}, keyval={keyval}, state={state}"
             );
             if member == "malformed" {
-                let adapter = harness.adapter.clone();
-                let (fence, ()) = bounded(future::zip(
-                    async {
-                        let fence = adapter.begin_bridge_fence().await?;
-                        adapter.complete_bridge_fence(fence).await
-                    },
-                    async {
-                        let ping = next_peer_message(&mut harness.peer).await;
-                        assert_eq!(ping.header().member().unwrap().as_str(), "Ping");
-                        let value = ping.body().deserialize::<OwnedValue>().unwrap();
-                        harness
-                            .peer
-                            .connection
-                            .reply(&ping.header(), &value)
-                            .await
-                            .unwrap();
-                        // Cancellation is checked after the actual bridge marker
-                        // publication. Consume only that exact protocol signal;
-                        // it is not client output and must not hide a text effect.
-                        let marker = next_peer_message(&mut harness.peer).await;
-                        assert_eq!(marker.header().message_type(), Type::Signal);
-                        assert_eq!(marker.header().path().unwrap().as_str(), MARKER_PATH);
-                        assert_eq!(
-                            marker.header().interface().unwrap().as_str(),
-                            MARKER_INTERFACE
-                        );
-                        assert_eq!(marker.header().member().unwrap().as_str(), MARKER_MEMBER);
-                        assert_eq!(
-                            marker.body().deserialize::<u64>().unwrap(),
-                            u64::try_from(value).unwrap()
-                        );
-                    },
-                ))
-                .await;
-                assert!(matches!(fence, Err(AdapterError::Cancelled)));
+                let nonce = harness.adapter.shared.next_nonce.load(Ordering::Acquire);
+                assert!(matches!(
+                    harness.adapter.begin_bridge_fence().await,
+                    Err(AdapterError::Cancelled)
+                ));
+                assert_cancelled_bridge_quiet(&mut harness, nonce).await;
             } else {
                 assert!(bridge_fence(&mut harness).await.is_err());
             }
@@ -3836,14 +3811,10 @@ fn td359_replay(
         let panel = if intermediate {
             let panel = receive(&mut harness, 99_130, "FocusInId").await;
             let blur_panel = Message::method_call(TARGET_PATH, "FocusOutId")
-                .unwrap()
                 .interface(ENGINE_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(NonZeroU32::new(99_131).unwrap())
-                .with_flags(zbus::message::Flags::NoReplyExpected)
-                .unwrap()
+                .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                 .build(&PANEL_CONTEXT)
                 .unwrap();
             send_manually_dispatched_callback(
@@ -4067,18 +4038,14 @@ fn delayed_focus_out_after_later_word_revocation_preserves_successor_stamps() {
             let focus_in = receive(&mut harness, 30_101, "FocusInId").await;
             let later = if later_event == "Set" {
                 let set = Message::method_call(TARGET_PATH, "Set")
-                    .unwrap()
                     .interface(PROPERTIES_INTERFACE)
-                    .unwrap()
                     .sender(DISPATCH_SENDER)
-                    .unwrap()
                     .serial(NonZeroU32::new(30_102).unwrap())
-                    .with_flags(zbus::message::Flags::NoReplyExpected)
-                    .unwrap()
+                    .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                     .build(&(
                         ENGINE_INTERFACE,
                         "ContentType",
-                        zbus::zvariant::Value::from((0u32, 1u32)),
+                        zbus::Variant::from((0u32, 1u32)),
                     ))
                     .unwrap();
                 send_manually_dispatched_callback(
@@ -4208,14 +4175,10 @@ pub(super) async fn actual_disable(harness: &mut Harness, engine: &mut LayIbusEn
 
 fn factory_message(serial: u32) -> Message {
     Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-        .unwrap()
         .interface(FACTORY_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&"lay-us")
         .unwrap()
 }
@@ -4260,18 +4223,14 @@ async fn actual_pending_word_reset(
 ) {
     if terminal_content_type {
         let set = Message::method_call(TARGET_PATH, "Set")
-            .unwrap()
             .interface(PROPERTIES_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(serial).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(
                 ENGINE_INTERFACE,
                 "ContentType",
-                zbus::zvariant::Value::from((10u32, 0u32)),
+                zbus::Variant::from((10u32, 0u32)),
             ))
             .unwrap();
         send_manually_dispatched_callback(
@@ -4411,9 +4370,7 @@ async fn held_compatibility_get_word_loss_case(word_loss: PendingWordLoss) {
     }
     assert!(!harness.adapter.revalidate(&old_token));
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&original_nonce.0)
         .unwrap();
     harness.peer.connection.send(&forwarded).await.unwrap();
@@ -4557,9 +4514,7 @@ fn residual_compatibility_refocus_without_disable_keeps_original_get_and_word() 
             assert!(request.reply.is_some());
         }
         let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&nonce.0)
             .unwrap();
         harness.peer.connection.send(&forwarded).await.unwrap();
@@ -4685,9 +4640,7 @@ async fn published_source_free_then_compatibility_refocus_case(
         assert!(pending.deadline > Instant::now());
     }
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&nonce.0)
         .unwrap();
     harness.peer.connection.send(&forwarded).await.unwrap();
@@ -4829,9 +4782,7 @@ async fn hold_default_activation_marker(harness: &mut Harness, native: bool) -> 
 
 async fn deliver_held_marker(harness: &mut Harness, nonce: u64) {
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&nonce)
         .unwrap();
     harness.peer.connection.send(&forwarded).await.unwrap();
@@ -5010,16 +4961,13 @@ fn residual_pending_get_rejects_unrelated_or_malformed_content_type_without_revi
                 "ContentType"
             };
             let value = if invalid == 2 {
-                zbus::zvariant::Value::from(10u32)
+                zbus::Variant::from(10u32)
             } else {
-                zbus::zvariant::Value::from((10u32, 0u32))
+                zbus::Variant::from((10u32, 0u32))
             };
             let set = Message::method_call(TARGET_PATH, "Set")
-                .unwrap()
                 .interface(PROPERTIES_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(NonZeroU32::new(3_252).unwrap())
                 .build(&(interface, property, value))
                 .unwrap();
@@ -5569,9 +5517,7 @@ fn residual_later_factory_retires_revoked_transfer_and_recovers_source_free() {
         );
 
         let late_old_marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&old_nonce.0)
             .unwrap();
         harness
@@ -5596,9 +5542,7 @@ fn residual_later_factory_retires_revoked_transfer_and_recovers_source_free() {
         );
 
         let forwarded_fresh_marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&fresh_marker_nonce)
             .unwrap();
         harness
@@ -5959,7 +5903,7 @@ async fn bridge_toggle_terminal(
     let commit = bounded(next_peer_message(&mut harness.peer)).await;
     assert_eq!(commit.header().member().unwrap().as_str(), "CommitText");
     let body = commit.body();
-    let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+    let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&value).as_deref(),
         Some(expected),
@@ -6028,7 +5972,7 @@ async fn drain_output_to_text_proof(harness: &mut Harness) -> (Vec<String>, Vec<
         }
         if member == "CommitText" {
             let body = message.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             committed.push(
                 crate::ibus_interface::ibus_text_value_to_string(&value)
                     .expect("CommitText string"),
@@ -6858,18 +6802,14 @@ fn firefox_revoked_release_retirement_cannot_hide_effects_gaps_or_foreign_conten
             let key = receive(&mut harness, 13_410, "ProcessKeyEvent").await;
             let content = if gap == "sensitive" {
                 let set = Message::method_call(TARGET_PATH, "Set")
-                    .unwrap()
                     .interface(PROPERTIES_INTERFACE)
-                    .unwrap()
                     .sender(DISPATCH_SENDER)
-                    .unwrap()
                     .serial(NonZeroU32::new(13_411).unwrap())
-                    .with_flags(zbus::message::Flags::NoReplyExpected)
-                    .unwrap()
+                    .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                     .build(&(
                         ENGINE_INTERFACE,
                         "ContentType",
-                        zbus::zvariant::Value::from((8u32, 0u32)),
+                        zbus::Variant::from((8u32, 0u32)),
                     ))
                     .unwrap();
                 send_manually_dispatched_callback(
@@ -7071,9 +7011,7 @@ async fn publish_fixture_append_completion(
         "UpdateAuxiliaryText"
     );
     let body = message.body();
-    let (text, visible) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-        .unwrap();
+    let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
         Some(expected.as_str())
@@ -7107,7 +7045,7 @@ fn assert_legacy_auxiliary_candidate(
     if retired_preedit {
         let body = effects[0].body();
         let (text, cursor, visible, mode) = body
-            .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+            .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
             .unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -7117,9 +7055,7 @@ fn assert_legacy_auxiliary_candidate(
         assert!(effects[1].body().deserialize::<()>().is_ok());
     }
     let body = effects.last().unwrap().body();
-    let (text, visible) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-        .unwrap();
+    let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
         Some(suffix)
@@ -7167,7 +7103,7 @@ async fn publish_fixture_document_preedit_completion(
     );
     let body = message.body();
     let (text, cursor, visible, mode) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
         .unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -8333,14 +8269,10 @@ pub(crate) async fn assert_window_interaction_reset_rereceipt_contract() {
 
 fn observed_callback_without_reply(serial: u32, path: &str, member: &str) -> Message {
     Message::method_call(path, member)
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&())
         .unwrap()
 }
@@ -8366,18 +8298,14 @@ async fn repeated_terminal_metadata(
     serial: u32,
 ) {
     let set = Message::method_call(engine.path.as_str(), "Set")
-        .unwrap()
         .interface(PROPERTIES_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&(
             ENGINE_INTERFACE,
             "ContentType",
-            zbus::zvariant::Value::from((10u32, 0u32)),
+            zbus::Variant::from((10u32, 0u32)),
         ))
         .unwrap();
     send_manually_dispatched_callback(
@@ -8444,14 +8372,10 @@ async fn manual_toggle_bridge_round_trips(leading_boundary: bool) {
             let serial = 8_010 + turn * 10;
             let target_path = format!("{TARGET_PATH}_{boundary}_{turn}");
             let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-                .unwrap()
                 .interface(FACTORY_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(NonZeroU32::new(serial).unwrap())
-                .with_flags(zbus::message::Flags::NoReplyExpected)
-                .unwrap()
+                .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                 .build(&"lay-us")
                 .unwrap();
             send_manually_dispatched_callback(
@@ -9231,19 +9155,15 @@ async fn ready_transfer(harness: &mut Harness) -> LayIbusEngine {
 async fn revoke_ready(harness: &mut Harness, owner: &EngineOwner, content_type: bool) -> Message {
     let message = if content_type {
         Message::method_call(TARGET_PATH, "Set")
-            .unwrap()
             .interface(PROPERTIES_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(3_041).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(
                 ENGINE_INTERFACE,
                 "ContentType",
                 // This is a real hints change; repeating (0,0) is idempotent.
-                zbus::zvariant::Value::from((0u32, 1u32)),
+                zbus::Variant::from((0u32, 1u32)),
             ))
             .unwrap()
     } else {
@@ -9286,9 +9206,7 @@ async fn revoke_ready(harness: &mut Harness, owner: &EngineOwner, content_type: 
 
 pub(super) async fn global_engine_changed(harness: &mut Harness, serial: u32, profile: &str) {
     let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-        .unwrap()
         .sender(IBUS_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
         .build(&profile)
         .unwrap();
@@ -9733,7 +9651,7 @@ async fn retained_boundary_literal_keys(
             next_legacy_text_effect(&mut harness.peer, engine, input_mode_before_key).await;
         assert_eq!(commit.header().member().unwrap().as_str(), "CommitText");
         let body = commit.body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some(ch.to_string())
@@ -9788,7 +9706,7 @@ async fn td121_expect_legacy_commit_text(peer: &mut ControlledPeer, expected: &s
         assert_ne!(member, "DeleteSurroundingText");
         if member == "CommitText" {
             let body = message.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value).as_deref(),
                 Some(expected)
@@ -9834,7 +9752,7 @@ fn no_surrounding_browser_accepts_only_its_live_owned_preedit_completion() {
         );
         let body = published.body();
         let (text, _, visible, _) = body
-            .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+            .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
             .unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -9847,9 +9765,7 @@ fn no_surrounding_browser_accepts_only_its_live_owned_preedit_completion() {
             "UpdateAuxiliaryText"
         );
         let body = hint.body();
-        let (text, visible) = body
-            .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-            .unwrap();
+        let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
             Some("bc")
@@ -9971,7 +9887,7 @@ async fn c06_exact_refresh_owned_second_word(harness: &mut Harness, serial: u32)
     assert_eq!(updates.len(), 1);
     let body = updates[0].body();
     let (text, cursor, visible, _) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
         .unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -9989,9 +9905,7 @@ async fn c06_exact_refresh_owned_second_word(harness: &mut Harness, serial: u32)
         .collect::<Vec<_>>();
     assert_eq!(hints.len(), 1);
     let body = hints[0].body();
-    let (text, visible) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-        .unwrap();
+    let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
         Some("bc")
@@ -10019,7 +9933,7 @@ fn c06_exact_refresh_observed_second_word_accepts_live_owned_append_once() {
             .filter(|effect| effect.header().member().unwrap().as_str() == "CommitText")
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -10181,7 +10095,7 @@ fn c06_owned_backspace_retype_accepts_live_append_without_client_edit() {
             .filter(|message| message.header().member().unwrap().as_str() == "CommitText")
             .map(|message| {
                 let body = message.body();
-                let text = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let text = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
             })
             .collect::<Vec<_>>();
@@ -10487,7 +10401,7 @@ fn no_surrounding_owned_preedit_emits_native_ibus_input_mode_signal() {
             "RegisterProperties"
         );
         let body = registration.body();
-        let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
+        let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
         assert_eq!(value.value_signature().to_string(), "(sa{sv}av)");
 
         for (expected_ru, expected_text, expected_symbol) in [(true, "ф", "RU"), (false, "a", "EN")]
@@ -10503,7 +10417,7 @@ fn no_surrounding_owned_preedit_emits_native_ibus_input_mode_signal() {
                 "UpdatePreeditText"
             );
             let body = preedit.body();
-            let (text, cursor, visible, _mode): (zbus::zvariant::Value<'_>, u32, bool, u32) =
+            let (text, cursor, visible, _mode): (zbus::Variant<'_>, u32, bool, u32) =
                 body.deserialize().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -10521,19 +10435,17 @@ fn no_surrounding_owned_preedit_emits_native_ibus_input_mode_signal() {
             );
             assert_eq!(header.path().unwrap().as_str(), engine.path);
             let body = property.body();
-            let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
-            let zbus::zvariant::Value::Structure(property) = value else {
+            let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
+            let zbus::Variant::Structure(property) = value else {
                 panic!("UpdateProperty must carry a single IBusProperty");
             };
             let fields = property.fields();
             assert_eq!(fields.len(), 12);
             assert!(
-                matches!(&fields[0], zbus::zvariant::Value::Str(name) if name.as_str() == "IBusProperty")
+                matches!(&fields[0], zbus::Variant::Str(name) if name.as_str() == "IBusProperty")
             );
-            assert!(
-                matches!(&fields[2], zbus::zvariant::Value::Str(key) if key.as_str() == "InputMode")
-            );
-            let zbus::zvariant::Value::Value(symbol) = &fields[11] else {
+            assert!(matches!(&fields[2], zbus::Variant::Str(key) if key.as_str() == "InputMode"));
+            let zbus::Variant::Variant(symbol) = &fields[11] else {
                 panic!("InputMode symbol must be an IBusText variant");
             };
             assert_eq!(
@@ -10986,24 +10898,28 @@ async fn cycle09_collect_no_local_text_effects(harness: &mut Harness) -> Vec<Mes
     effects
 }
 
-async fn cycle09_surrounding_receipt(
-    harness: &mut Harness,
-    engine: &mut LayIbusEngine,
-    text: &str,
+// Several replays await these helpers many times. Allocate their futures in
+// the helpers so each caller's debug poll frame holds only a pinned pointer.
+fn cycle09_surrounding_receipt<'a>(
+    harness: &'a mut Harness,
+    engine: &'a mut LayIbusEngine,
+    text: &'a str,
     cursor_pos: u32,
     anchor_pos: u32,
-) {
-    engine
-        .set_surrounding_text(
-            zbus::object_server::SignalEmitter::new(&harness.connection, engine.path.clone())
-                .unwrap(),
-            crate::text::make_ibus_text(text.to_string()),
-            cursor_pos,
-            anchor_pos,
-        )
-        .await
-        .unwrap();
-    cycle09_assert_no_local_text_effect(harness).await;
+) -> impl std::future::Future<Output = ()> + 'a {
+    Box::pin(async move {
+        engine
+            .set_surrounding_text(
+                zbus::object_server::SignalEmitter::new(&harness.connection, engine.path.clone())
+                    .unwrap(),
+                crate::text::make_ibus_text(text.to_string()),
+                cursor_pos,
+                anchor_pos,
+            )
+            .await
+            .unwrap();
+        cycle09_assert_no_local_text_effect(harness).await;
+    })
 }
 
 async fn cycle09_take_registered_engine(harness: &Harness, path: &str) -> LayIbusEngine {
@@ -11023,12 +10939,14 @@ async fn cycle09_take_registered_engine(harness: &Harness, path: &str) -> LayIbu
     engine
 }
 
-pub(super) async fn cycle09_manual_toggle(
+pub(super) fn cycle09_manual_toggle(
     harness: &mut Harness,
     engine: LayIbusEngine,
-) -> (LayIbusEngine, Result<(u8, bool), String>) {
-    let (engine, result, _) = cycle09_manual_toggle_with_effects(harness, engine).await;
-    (engine, result)
+) -> impl std::future::Future<Output = (LayIbusEngine, Result<(u8, bool), String>)> + '_ {
+    Box::pin(async move {
+        let (engine, result, _) = cycle09_manual_toggle_with_effects(harness, engine).await;
+        (engine, result)
+    })
 }
 
 async fn cycle09_manual_toggle_with_effects(
@@ -11471,7 +11389,7 @@ fn td121_assert_word_mode_wire(effects: &[Message], path: &str, word: &str, targ
         .collect();
     assert_eq!(preedits.len(), 1);
     let body = preedits[0].body();
-    let (text, cursor, visible, _mode): (zbus::zvariant::Value<'_>, u32, bool, u32) =
+    let (text, cursor, visible, _mode): (zbus::Variant<'_>, u32, bool, u32) =
         body.deserialize().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -11497,14 +11415,14 @@ fn td121_assert_word_mode_wire(effects: &[Message], path: &str, word: &str, targ
     assert_eq!(modes.len(), 1);
     assert_eq!(modes[0].header().path().unwrap().as_str(), path);
     let body = modes[0].body();
-    let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
-    let zbus::zvariant::Value::Structure(property) = value else {
+    let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
+    let zbus::Variant::Structure(property) = value else {
         panic!("IBusProperty required")
     };
     let fields = property.fields();
     assert_eq!(fields.len(), 12);
-    assert!(matches!(&fields[2], zbus::zvariant::Value::Str(key) if key.as_str() == "InputMode"));
-    let zbus::zvariant::Value::Value(symbol) = &fields[11] else {
+    assert!(matches!(&fields[2], zbus::Variant::Str(key) if key.as_str() == "InputMode"));
+    let zbus::Variant::Variant(symbol) = &fields[11] else {
         panic!("InputMode symbol required")
     };
     assert_eq!(
@@ -12535,30 +12453,31 @@ fn td159_committed_layout_completes_across_same_activation_word_reset() {
     }
 }
 
-pub(super) async fn cycle09_visible_tail(
+type Cycle09TailReply = Result<(String, String, bool, u64, String, String), String>;
+
+pub(super) fn cycle09_visible_tail(
     harness: &mut Harness,
     engine: LayIbusEngine,
-) -> (
-    LayIbusEngine,
-    Result<(String, String, bool, u64, String, String), String>,
-) {
-    bounded(complete_absent_manual_dispatch(&mut harness.peer)).await;
-    let path = engine.path.clone();
-    let bridge = bridge(harness, &engine);
-    harness
-        .connection
-        .object_server()
-        .at(path.as_str(), engine)
-        .await
-        .unwrap();
-    let (result, ()) = bounded(future::zip(bridge.visible_tail_v3_inner(), async {
-        serve_ping_and_marker(&mut harness.peer).await;
-        assert!(harness.observer.process_next().await.unwrap());
-    }))
-    .await;
-    cycle09_assert_no_local_text_effect(harness).await;
-    let engine = cycle09_take_registered_engine(harness, &path).await;
-    (engine, result.map_err(|error| error.to_string()))
+) -> impl std::future::Future<Output = (LayIbusEngine, Cycle09TailReply)> + '_ {
+    Box::pin(async move {
+        bounded(complete_absent_manual_dispatch(&mut harness.peer)).await;
+        let path = engine.path.clone();
+        let bridge = bridge(harness, &engine);
+        harness
+            .connection
+            .object_server()
+            .at(path.as_str(), engine)
+            .await
+            .unwrap();
+        let (result, ()) = bounded(future::zip(bridge.visible_tail_v3_inner(), async {
+            serve_ping_and_marker(&mut harness.peer).await;
+            assert!(harness.observer.process_next().await.unwrap());
+        }))
+        .await;
+        cycle09_assert_no_local_text_effect(harness).await;
+        let engine = cycle09_take_registered_engine(harness, &path).await;
+        (engine, result.map_err(|error| error.to_string()))
+    })
 }
 
 async fn private_visible_tail_v4(
@@ -12854,7 +12773,7 @@ fn cycle09_exact_suppression_is_armed(engine: &LayIbusEngine) -> bool {
 }
 
 async fn cycle09_harness() -> Harness {
-    let (connection, mut peer) = controlled_pair();
+    let (connection, mut peer) = controlled_pair().await;
     let config = AdapterConfig::new(
         ConnectionGeneration(60),
         vec![profile("lay-ime-us"), profile("lay-ime-ru")],
@@ -12958,14 +12877,10 @@ async fn cycle09_factory_handoff_with_capabilities(
 ) -> LayIbusEngine {
     let (capabilities, snapshot_after_focus, pending_shift) = receiver;
     let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-        .unwrap()
         .interface(FACTORY_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&target_component)
         .unwrap();
     send_manually_dispatched_callback(
@@ -13107,9 +13022,7 @@ async fn cycle09_factory_handoff_with_capabilities(
         }
         let nonce = marker.body().deserialize::<u64>().unwrap();
         let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&nonce)
             .unwrap();
         harness.peer.connection.send(&forwarded).await.unwrap();
@@ -13158,7 +13071,7 @@ async fn cycle09_factory_handoff_with_capabilities(
 }
 
 pub(super) fn cycle09_tail_is_authoritative(
-    reply: &Result<(String, String, bool, u64, String, String), String>,
+    reply: &Cycle09TailReply,
     path: &str,
     layout_is_ru: bool,
     expected_tail: &str,
@@ -13240,15 +13153,17 @@ async fn td121_no_target_snapshot_handoff_with_prefix(
     (harness, target, target_path, source_epoch)
 }
 
-async fn firefox_replay_callback(
-    harness: &mut Harness,
-    engine: &mut LayIbusEngine,
-    serial: &mut u32,
+fn firefox_replay_callback<'a>(
+    harness: &'a mut Harness,
+    engine: &'a mut LayIbusEngine,
+    serial: &'a mut u32,
     key: (u32, u32, u32),
-) -> bool {
-    let handled = firefox_observed_key_callback(harness, engine, serial, key).await;
-    cycle09_assert_no_local_text_effect(harness).await;
-    handled
+) -> impl std::future::Future<Output = bool> + 'a {
+    Box::pin(async move {
+        let handled = firefox_observed_key_callback(harness, engine, serial, key).await;
+        cycle09_assert_no_local_text_effect(harness).await;
+        handled
+    })
 }
 
 async fn firefox_completed_replay_space_callback(
@@ -13287,14 +13202,10 @@ async fn firefox_observed_key_ingress(
     key: (u32, u32, u32),
 ) -> Message {
     let message = Message::method_call(path, "ProcessKeyEvent")
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(*serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&key)
         .unwrap();
     send_manually_dispatched_callback(&mut harness.peer, &message, path, ENGINE_INTERFACE).await;
@@ -13431,7 +13342,7 @@ async fn firefox_empty_reset_expect_commit(
     );
     assert_eq!(message.header().member().unwrap().as_str(), "CommitText");
     let body = message.body();
-    let text = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+    let text = body.deserialize::<zbus::Variant<'_>>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
         Some(expected_text),
@@ -13864,14 +13775,10 @@ async fn firefox_receive_deferred_native_key(
     key: (u32, u32, u32),
 ) -> Message {
     let message = Message::method_call(engine.path.as_str(), "ProcessKeyEvent")
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(*serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&key)
         .unwrap();
     send_manually_dispatched_callback(
@@ -15184,14 +15091,10 @@ fn td121_pending_factory_shift_keeps_other_input_and_malformed_bodies_inert() {
             let mut source = known_engine(&mut harness).await;
             let target_path = format!("{TARGET_PATH}_pending_shift_adverse");
             let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-                .unwrap()
                 .interface(FACTORY_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(NonZeroU32::new(69_000).unwrap())
-                .with_flags(zbus::message::Flags::NoReplyExpected)
-                .unwrap()
+                .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                 .build(&"lay-ru")
                 .unwrap();
             send_manually_dispatched_callback(
@@ -15238,14 +15141,10 @@ fn td121_pending_factory_shift_keeps_other_input_and_malformed_bodies_inert() {
                     member
                 },
             )
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(69_003).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap();
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED);
             let key = if member == "malformed" {
                 builder.build(&()).unwrap()
             } else {
@@ -17980,14 +17879,14 @@ async fn c09_caps9_installed_mode_release_case(transfer: bool) {
     assert_eq!(header.path().unwrap().as_str(), engine.path);
     assert_eq!(header.interface().unwrap().as_str(), ENGINE_INTERFACE);
     let body = updates[0].body();
-    let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
-    let zbus::zvariant::Value::Structure(property) = value else {
+    let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
+    let zbus::Variant::Structure(property) = value else {
         panic!("UpdateProperty must carry a single IBusProperty");
     };
     let fields = property.fields();
     assert_eq!(fields.len(), 12);
-    assert!(matches!(&fields[2], zbus::zvariant::Value::Str(key) if key.as_str() == "InputMode"));
-    let zbus::zvariant::Value::Value(symbol) = &fields[11] else {
+    assert!(matches!(&fields[2], zbus::Variant::Str(key) if key.as_str() == "InputMode"));
+    let zbus::Variant::Variant(symbol) = &fields[11] else {
         panic!("InputMode symbol must be an IBusText variant");
     };
     assert_eq!(
@@ -18207,7 +18106,7 @@ fn c06_native_backspace_preserves_only_inert_confirmed_reset_predecessor() {
             .filter(|effect| effect.header().member().unwrap().as_str() == "CommitText")
             .map(|effect| {
                 let body = effect.body();
-                let (text,) = body.deserialize::<(zbus::zvariant::Value<'_>,)>().unwrap();
+                let (text,) = body.deserialize::<(zbus::Variant<'_>,)>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
             })
             .collect();
@@ -18317,9 +18216,7 @@ fn assert_single_auxiliary_hide(effects: &[zbus::Message]) {
         "UpdateAuxiliaryText"
     );
     let body = effects[0].body();
-    let (text, visible) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-        .unwrap();
+    let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
         Some("")
@@ -18401,7 +18298,7 @@ fn c06_native_backspace_retype_first_and_later_words_uses_fresh_client_receipts(
                 .filter(|e| e.header().member().unwrap().as_str() == "CommitText")
                 .map(|e| {
                     let body = e.body();
-                    let (text,) = body.deserialize::<(zbus::zvariant::Value<'_>,)>().unwrap();
+                    let (text,) = body.deserialize::<(zbus::Variant<'_>,)>().unwrap();
                     crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
                 })
                 .collect();
@@ -18535,19 +18432,11 @@ async fn firefox_receive_deferred_content_type(
     value: (u32, u32),
 ) -> Message {
     let message = Message::method_call(engine.path.as_str(), "Set")
-        .unwrap()
         .interface(PROPERTIES_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(*serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
-        .build(&(
-            ENGINE_INTERFACE,
-            "ContentType",
-            zbus::zvariant::Value::from(value),
-        ))
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+        .build(&(ENGINE_INTERFACE, "ContentType", zbus::Variant::from(value)))
         .unwrap();
     send_manually_dispatched_callback(
         &mut harness.peer,
@@ -18657,14 +18546,10 @@ fn firefox_completed_replay_reset_rejects_malformed_key_ingress_and_later_reset(
             firefox_observer_ahead_six_inserts(&mut serial).await;
         eprintln!("MALFORMED_REPLAY stage=fixture_complete serial={serial}");
         let malformed = Message::method_call(path.as_str(), "ProcessKeyEvent")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(serial).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&())
             .unwrap();
         eprintln!("MALFORMED_REPLAY stage=before_malformed_send serial={serial}");
@@ -18713,11 +18598,8 @@ fn firefox_completed_replay_reset_rejects_malformed_key_ingress_and_later_reset(
         assert!(engine.committed_tail.pending_completion_learning.is_none());
         cycle09_assert_no_local_text_effect(&mut harness).await;
 
-        // Production begins with a real Ping before its cancelled-fence
-        // refusal. Echo only that exact Ping; do not wait for a marker or
-        // drive the already-cancelled metadata observer. The actual marker,
-        // if emitted, is drained by the unchanged no-text-effect FIFO proof.
-        eprintln!("MALFORMED_REPLAY stage=negative_assertions_complete serial={serial}");
+        // A cancelled observer refuses the bridge before its first Ping.
+        let nonce = harness.adapter.shared.next_nonce.load(Ordering::Acquire);
         let bridge = bridge(&harness, &engine);
         harness
             .connection
@@ -18726,26 +18608,8 @@ fn firefox_completed_replay_reset_rejects_malformed_key_ingress_and_later_reset(
             .await
             .unwrap();
         eprintln!("MALFORMED_REPLAY stage=before_cancelled_bridge serial={serial}");
-        let (disposition, ()) = bounded(future::zip(bridge.manual_toggle_v3_inner(), async {
-            let call = bounded(next_peer_message(&mut harness.peer)).await;
-            let header = call.header();
-            assert_eq!(header.message_type(), Type::MethodCall);
-            assert_eq!(header.path().map(|path| path.as_str()), Some(IBUS_PATH));
-            assert_eq!(
-                header.interface().map(|interface| interface.as_str()),
-                Some(IBUS_INTERFACE)
-            );
-            assert_eq!(header.member().map(|member| member.as_str()), Some("Ping"));
-            let value = call.body().deserialize::<OwnedValue>().unwrap();
-            harness
-                .peer
-                .connection
-                .reply(&header, &value)
-                .await
-                .unwrap();
-            eprintln!("MALFORMED_REPLAY stage=actual_ping_echoed serial={serial}");
-        }))
-        .await;
+        let disposition = bounded(bridge.manual_toggle_v3_inner()).await;
+        assert_cancelled_bridge_quiet(&mut harness, nonce).await;
         eprintln!("MALFORMED_REPLAY stage=after_cancelled_bridge serial={serial}");
         assert!(
             matches!(&disposition, Err(zbus::fdo::Error::Failed(reason))
@@ -19017,11 +18881,8 @@ fn firefox_completed_replay_reset_rejects_raw_preedit_only_capability_change() {
             .await
             .unwrap();
         let message = Message::method_call(path.as_str(), "SetCapabilities")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(serial).unwrap())
             .build(&caps)
             .unwrap();
@@ -19127,14 +18988,10 @@ fn expired_focus_out_then_retired_disable_preserves_successor_focus_in_stamp() {
         assert!(bounded(harness.observer.process_next()).await.unwrap());
         let disable = receive(&mut harness, 46_606, "Disable").await;
         let focus_in = Message::method_call(TARGET_PATH, "FocusInId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(46_608).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(
                 CONTEXT_PATH.to_string(),
                 "textarea-owned-fixture".to_string(),
@@ -19527,14 +19384,10 @@ fn retained_strict_prefix_next_receipt_refuses_contradiction_or_identity_gap() {
                 "new_focus" => {
                     actual_focus_out(&mut harness, &mut engine, 49_020).await;
                     let focus = Message::method_call(TARGET_PATH, "FocusInId")
-                        .unwrap()
                         .interface(ENGINE_INTERFACE)
-                        .unwrap()
                         .sender(DISPATCH_SENDER)
-                        .unwrap()
                         .serial(NonZeroU32::new(49_021).unwrap())
-                        .with_flags(zbus::message::Flags::NoReplyExpected)
-                        .unwrap()
+                        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                         .build(&(
                             CONTEXT_PATH.to_string(),
                             "strict-prefix-owned-fixture".to_string(),
@@ -19666,14 +19519,10 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
     let held = interface.get_mut().await;
     let focus = if native {
         Message::method_call(TARGET_PATH, "FocusInId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(61_100).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(CONTEXT_PATH, "c09-owned-fixture"))
             .unwrap()
     } else {
@@ -19764,9 +19613,7 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
         pending.deadline
     };
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&nonce)
         .unwrap();
     harness.peer.connection.send(&forwarded).await.unwrap();
@@ -19819,7 +19666,7 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
     );
     let update = update.unwrap();
     let body = update.body();
-    let (property,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
+    let (property,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
     assert_eq!(
         property,
         crate::text::make_ibus_input_mode_property(expected_ru)
@@ -19910,14 +19757,10 @@ fn c09_acquisition_completion_waits_for_delayed_predecessor_ack() {
         assert!(source.context_owner.is_none());
         let next_path = "/io/github/radislabus_star/LayIme/engine/next";
         let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(4_100).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -19967,14 +19810,10 @@ fn c09_acquisition_completion_waits_for_delayed_predecessor_ack() {
         .await;
         assert!(harness.observer.process_next().await.unwrap());
         let focus_in = Message::method_call(next_path, "FocusInId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(4_103).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(CONTEXT_PATH, "c09-delayed-predecessor-owned-fixture"))
             .unwrap();
         send_manually_dispatched_callback(
@@ -20188,9 +20027,7 @@ fn c09_manual_noreply_repeated_serial_counts_exact_unknown_object() {
             .detached_callback_reply_serials
             .contains(&serial));
         let proof = Message::signal(CONTEXT_PATH, IBUS_INTERFACE, "ControlledManualReplyProof")
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&())
             .unwrap();
         harness.connection.send(&proof).await.unwrap();
@@ -20503,16 +20340,14 @@ fn native_space_observed_boundary_retains_strict_predecessor_until_exact_reset_r
                     );
                 }
                 let body = effects[0].body();
-                let (text, visible) = body
-                    .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-                    .unwrap();
+                let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&text),
                     Some(String::new())
                 );
                 assert!(!visible);
                 let body = effects[1].body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&value),
                     Some(" ".into())
@@ -20654,16 +20489,14 @@ fn native_space_legacy_no_apply_and_manual_suppression_close_scope_without_edit(
                 .collect();
             assert_eq!(members, ["UpdateAuxiliaryText", "CommitText"]);
             let body = effects[0].body();
-            let (text, visible) = body
-                .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-                .unwrap();
+            let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&text),
                 Some(String::new())
             );
             assert!(!visible);
             let body = effects[1].body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value),
                 Some(" ".into())
@@ -21514,14 +21347,10 @@ mod prediction_focus {
 
     async fn stamp(h: &mut Harness, serial: u32, field: &str) -> Message {
         let message = Message::method_call(TARGET_PATH, "FocusInId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(serial).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(field, CLIENT))
             .unwrap();
         send_manually_dispatched_callback(&mut h.peer, &message, TARGET_PATH, ENGINE_INTERFACE)

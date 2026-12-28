@@ -7,7 +7,7 @@ use super::super::{log, AltShiftChord};
 const DBUS_PATH: &str = "/io/github/radislabus_star/LayDaemon";
 const DBUS_INTERFACE: &str = "io.github.radislabus_star.LayDaemon";
 const DBUS_DEST: &str = "org.gnome.Shell";
-static DBUS_CONNECTION: OnceLock<Mutex<Option<zbus::blocking::Connection>>> = OnceLock::new();
+static DBUS_CONNECTION: OnceLock<Mutex<Option<zbus::Connection>>> = OnceLock::new();
 const DBUS_METHOD_TIMEOUT: Duration = Duration::from_millis(250);
 
 pub(super) fn call_list_layouts() -> Result<String, String> {
@@ -129,22 +129,26 @@ pub(super) fn call_current_layout() -> Result<String, String> {
 pub(crate) fn call_alt_shift_context(
     chord: AltShiftChord,
 ) -> Result<Option<(String, bool)>, String> {
-    let reply = dbus_connection()?.call_method(
+    let reply = zbus::block_on(dbus_connection()?.call_method(
         Some(DBUS_DEST),
         DBUS_PATH,
         Some(DBUS_INTERFACE),
         "AltShiftContext",
         &(chord.alt_right, chord.shift_right, chord.shift_second),
-    );
+    ));
+    alt_shift_context_reply(reply)
+}
+
+fn alt_shift_context_reply(
+    reply: zbus::Result<zbus::Message>,
+) -> Result<Option<(String, bool)>, String> {
     match reply {
         Ok(reply) => reply
             .body()
             .deserialize()
             .map(Some)
             .map_err(|e| e.to_string()),
-        Err(zbus::Error::MethodError(name, _, _))
-            if name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod" =>
-        {
+        Err(zbus::Error::FDO(error)) if matches!(*error, zbus::fdo::Error::UnknownMethod(_)) => {
             Ok(None)
         }
         Err(error) => Err(error.to_string()),
@@ -159,18 +163,19 @@ pub(super) fn call_current_layout_once() -> Result<String, String> {
     call_dbus_current_layout()
 }
 
-pub(super) fn dbus_connection() -> Result<zbus::blocking::Connection, String> {
+pub(super) fn dbus_connection() -> Result<zbus::Connection, String> {
     let cell = DBUS_CONNECTION.get_or_init(|| Mutex::new(None));
     let mut guard = cell.lock().map_err(|e| e.to_string())?;
     if let Some(conn) = guard.as_ref() {
         return Ok(conn.clone());
     }
 
-    let conn = zbus::blocking::connection::Builder::session()
-        .map_err(|e| e.to_string())?
-        .method_timeout(DBUS_METHOD_TIMEOUT)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let conn = zbus::block_on(
+        zbus::connection::Builder::session()
+            .method_timeout(DBUS_METHOD_TIMEOUT)
+            .build(),
+    )
+    .map_err(|e| e.to_string())?;
     *guard = Some(conn.clone());
     Ok(conn)
 }
@@ -184,15 +189,14 @@ fn reset_dbus_connection() {
 }
 
 fn call_dbus_ping() -> Result<String, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "Ping",
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "Ping",
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<String>()
@@ -206,15 +210,14 @@ fn call_dbus_replace_text(
     move_right: u32,
     layout_id: &str,
 ) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "ReplaceText",
-            &(move_left, backspaces, text, move_right, layout_id),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "ReplaceText",
+        &(move_left, backspaces, text, move_right, layout_id),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -222,15 +225,14 @@ fn call_dbus_replace_text(
 }
 
 fn call_dbus_activate_layout(id: &str) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "ActivateLayout",
-            &id,
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "ActivateLayout",
+        &id,
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -238,15 +240,14 @@ fn call_dbus_activate_layout(id: &str) -> Result<bool, String> {
 }
 
 fn call_dbus_current_layout() -> Result<String, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "CurrentLayout",
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "CurrentLayout",
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<String>()
@@ -254,15 +255,14 @@ fn call_dbus_current_layout() -> Result<String, String> {
 }
 
 fn call_dbus_current_input_mode() -> Result<String, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "CurrentInputMode",
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "CurrentInputMode",
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<String>()
@@ -270,15 +270,14 @@ fn call_dbus_current_input_mode() -> Result<String, String> {
 }
 
 fn call_dbus_list_layouts() -> Result<String, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "ListLayouts",
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "ListLayouts",
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<String>()
@@ -286,15 +285,14 @@ fn call_dbus_list_layouts() -> Result<String, String> {
 }
 
 fn call_dbus_focused_window_info() -> Result<String, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(DBUS_DEST),
-            DBUS_PATH,
-            Some(DBUS_INTERFACE),
-            "FocusedWindowInfo",
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(DBUS_DEST),
+        DBUS_PATH,
+        Some(DBUS_INTERFACE),
+        "FocusedWindowInfo",
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<String>()

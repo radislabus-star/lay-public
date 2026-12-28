@@ -807,11 +807,11 @@ mod tests {
             let mut deleted = false;
             for (tag, value) in &proposal.1 {
                 if *tag == 2 {
-                    let zbus::zvariant::Value::Structure(structure) = &**value else {
+                    let zbus::Variant::Structure(structure) = &**value else {
                         panic!("delete structure")
                     };
                     let fields = structure.fields();
-                    let (zbus::zvariant::Value::I32(offset), zbus::zvariant::Value::U32(count)) =
+                    let (zbus::Variant::I32(offset), zbus::Variant::U32(count)) =
                         (&fields[0], &fields[1])
                     else {
                         panic!("delete range")

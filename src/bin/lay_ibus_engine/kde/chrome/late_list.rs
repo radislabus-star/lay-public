@@ -112,8 +112,9 @@ impl CollapsedList {
         let path = engine.path.clone();
         let id = Arc::new(());
         let subscribed = Arc::clone(&id);
-        let executor = connection.executor().clone();
-        let task = executor.spawn(
+        let transport = connection.clone();
+        let task = crate::transport_task::retain(
+            &transport,
             async move {
                 let events = match bounded(
                     Instant::now() + BUDGET,

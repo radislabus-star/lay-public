@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn short_page_and_long_prefix_preserve_the_same_candidates_and_ties() {
         let n = PAGE * 2 + 723;
-        let space = |i: usize| (i % 5 != 0).then_some((i % 7, (i % 31) as f32));
+        let space = |i: usize| (!i.is_multiple_of(5)).then_some((i % 7, (i % 31) as f32));
         let tree = Index::new(n, space);
         for w in [0..n, 9..42, 100..PAGE * 2, 23..n - 13, PAGE * 2..n, 0..0] {
             let mut got = Vec::new();
@@ -405,7 +405,7 @@ mod tests {
 fn striped_pages_are_identical_to_separately_constructed_full_pages() {
     let n = PAGE * 64 + 217;
     let key = |i: usize| {
-        if i % 19 == 0 {
+        if i.is_multiple_of(19) {
             None
         } else {
             Some(((i * 19 + 5) % 97, ((i % 23) + 1) as f32 / 31.))

@@ -246,11 +246,46 @@ where
     }
 }
 
+// Only sorted model ordinals and unresolved three-letter buckets.
+// Both are private, since access to the model could reverse them.
+#[derive(Clone, Default, PartialEq, Eq)]
+struct ImeAddresses {
+    unavailable: bool,
+    sorted: std::sync::Arc<Vec<u32>>,
+    blocked: std::sync::Arc<Vec<u16>>,
+    pending: bool,
+    attempted: std::sync::OnceLock<()>,
+}
+
+// Block the entire bucket if any matching receipt cannot be mapped.
+// This over-approximates ambiguity, including for longer queries.
+// 33³ = 35,937 distinct keys. No possible collision between е and ё.
+fn ime_bucket(prefix: &str) -> Option<u16> {
+    let mut chars = prefix.chars();
+    let mut key = 0;
+    for _ in 0..3 {
+        let digit = match chars.next()? {
+            c @ 'а'..='я' => c as u16 - 'а' as u16,
+            'ё' => 32,
+            _ => return None,
+        };
+        key = key * 33 + digit;
+    }
+    Some(key)
+}
+
+impl std::fmt::Debug for ImeAddresses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ImeAddresses(..)")
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct UsageHotState {
     restored_words: HashMap<UsageTextId, Vec<UsageTextId>>,
     words: UsageHotCountMap<UsageTextId>,
     accepted_words: UsageHotCountMap<UsageTextId>,
+    ime: ImeAddresses,
     context_words: UsageHotCountMap<UsageContextWordKey>,
     context_frontier: UsageContextFrontier,
     rejected_words: UsageHotCountMap<UsageTextId>,
@@ -265,7 +300,11 @@ pub(super) struct UsageHotState {
 
 impl UsageHotState {
     pub(super) fn from_counts(counts: &UsageCounts) -> Self {
-        Self {
+        let mut hot = Self {
+            ime: ImeAddresses {
+                unavailable: counts.journal_unavailable,
+                ..ImeAddresses::default()
+            },
             restored_words: counts
                 .restored_words
                 .iter()
@@ -317,7 +356,122 @@ impl UsageHotState {
                 &counts.surface_attract,
                 &counts.surface_repel,
             ),
+        };
+        if !counts.accepted_words.is_empty() && !hot.address_space_saturated() {
+            let model = super::super::prefix_crystal::ready();
+            for word in counts.accepted_words.keys() {
+                // Index competing acceptances even when they cannot claim
+                // the standalone preference (context, case, operation).
+                if hot.accepted_words.get_text(word) == 0 || ime_bucket(word).is_none() {
+                    continue;
+                }
+                let Some(model) = model else {
+                    hot.ime.pending = true;
+                    break;
+                };
+                if let Some(id) = model.observed_terminal_id(word) {
+                    std::sync::Arc::make_mut(&mut hot.ime.sorted).push(id);
+                } else if let Some(key) = ime_bucket(word) {
+                    std::sync::Arc::make_mut(&mut hot.ime.blocked).push(key);
+                }
+            }
+            let ids = std::sync::Arc::make_mut(&mut hot.ime.sorted);
+            ids.sort_unstable();
+            ids.dedup();
+            ids.shrink_to_fit();
+            let blocked = std::sync::Arc::make_mut(&mut hot.ime.blocked);
+            blocked.sort_unstable();
+            blocked.dedup();
+            blocked.shrink_to_fit();
         }
+        hot
+    }
+
+    // A compacted map could have omitted an address or contrary evidence.
+    // The existing persisted format does not distinguish an exact fit.
+    fn address_space_saturated(&self) -> bool {
+        self.ime.unavailable
+            || self.words.counts.len() >= super::USAGE_COUNTS_MAX_WORDS
+            || self.accepted_words.counts.len() >= super::USAGE_COUNTS_MAX_ACCEPTED_WORDS
+            || self.rejected_words.counts.len() >= super::USAGE_COUNTS_MAX_REJECTED_WORDS
+            || self.rejected_context_words.counts.len()
+                >= super::USAGE_COUNTS_MAX_REJECTED_CONTEXT_WORDS
+            || self.transition_attract.counts.len() >= super::USAGE_COUNTS_MAX_TRANSITION_STATES
+            || self.transition_repel.counts.len() >= super::USAGE_COUNTS_MAX_TRANSITION_STATES
+    }
+
+    fn has_standalone_receipt(&self, word: &str) -> bool {
+        if word.len() < 6
+            || !word.chars().all(|c| matches!(c, 'а'..='я' | 'ё'))
+            || self.accepted_words.get_text(word) == 0
+            || self.words.get_text(word) == 0
+        {
+            return false;
+        }
+        // Match the exact operator key (legacy or typed), never a generic
+        // fallback from edits or a second positive count.
+        let target = usage_text_id(&crate::transition_relation::signed_memory_target_id(word));
+        ["completion", "accept_completion"].iter().any(|operation| {
+            self.transition_attract.get(UsageTransitionKey {
+                context: usage_text_id(""),
+                source: usage_text_id("ime"),
+                operation: usage_text_id(operation),
+                state_word: usage_text_id(TRANSITION_ANY),
+                word: target,
+            }) > 0
+        })
+    }
+
+    fn remember_ime_address(&mut self, word: &str) {
+        if self.ime.pending || self.address_space_saturated() || ime_bucket(word).is_none() {
+            return;
+        }
+        let Some(model) = super::super::prefix_crystal::ready() else {
+            self.ime.pending = true;
+            return;
+        };
+        if let Some(id) = model.observed_terminal_id(word) {
+            if let Err(i) = self.ime.sorted.binary_search(&id) {
+                std::sync::Arc::make_mut(&mut self.ime.sorted).insert(i, id);
+            }
+        } else if let Some(key) = ime_bucket(word) {
+            if let Err(i) = self.ime.blocked.binary_search(&key) {
+                std::sync::Arc::make_mut(&mut self.ime.blocked).insert(i, key);
+            }
+        }
+    }
+
+    pub(super) fn pending_ime_addresses(&self) -> bool {
+        self.ime.pending && self.ime.attempted.get().is_none() && !self.address_space_saturated()
+    }
+
+    pub(super) fn claim_ime_refresh(&self) -> bool {
+        self.pending_ime_addresses() && self.ime.attempted.set(()).is_ok()
+    }
+
+    // Only the derived addresses may differ at early activation. A changed
+    // profile remains subject to ordinary refresh and its revision checks.
+    pub(super) fn same_evidence(&mut self, baseline: &Self) -> bool {
+        let staged = std::mem::replace(&mut self.ime, baseline.ime.clone());
+        let same = *self == *baseline;
+        self.ime = staged;
+        same
+    }
+
+    pub(super) fn standalone_ime_extension(&self, prefix: &str) -> Option<&'static str> {
+        if self.ime.pending || self.ime.sorted.is_empty() || self.address_space_saturated() {
+            return None;
+        }
+        if !self.ime.blocked.is_empty()
+            && self.ime.blocked.binary_search(&ime_bucket(prefix)?).is_ok()
+        {
+            return None;
+        }
+        let word = super::super::prefix_crystal::ready()?
+            .unique_observed_extension(&self.ime.sorted, prefix)?;
+        // Exactly one surviving lexical address. Validate its signed key
+        // once, before it can contribute a candidate or change the order.
+        self.has_standalone_receipt(word).then_some(word)
     }
 
     pub(super) fn logical_payload_bytes(&self) -> usize {
@@ -330,6 +484,8 @@ impl UsageHotState {
                     .sum::<usize>(),
             )
             .saturating_add(self.accepted_words.logical_payload_bytes())
+            .saturating_add(self.ime.sorted.len() * mem::size_of::<u32>())
+            .saturating_add(self.ime.blocked.len() * mem::size_of::<u16>())
             .saturating_add(self.context_words.logical_payload_bytes())
             .saturating_add(self.context_frontier.logical_payload_bytes())
             .saturating_add(self.rejected_words.logical_payload_bytes())
@@ -343,6 +499,9 @@ impl UsageHotState {
     }
 
     pub(super) fn apply_event(&mut self, event: &UsageEvent) {
+        if self.ime.pending {
+            self.ime.attempted = std::sync::OnceLock::new();
+        }
         if let Some(word) = super::restorations::restored_word(event) {
             let episode = usage_text_id(event.episode_id.as_deref().expect("validated episode"));
             let votes = self.restored_words.entry(usage_text_id(&word)).or_default();
@@ -423,6 +582,7 @@ impl UsageHotState {
                 &projected.transition_target,
                 projected.transition_weight,
             );
+            self.remember_ime_address(&projected.word);
         }
         if projected.records_rejected_fix_sources() {
             self.add_rejected_fix_sources(
@@ -1062,4 +1222,123 @@ pub(super) fn usage_text_id(text: &str) -> UsageTextId {
     let mut id = UsageTextIdBuilder::default();
     id.push_bytes(text.as_bytes());
     id.finish()
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+    use crate::nanda_wave::usage_prior as usage;
+
+    fn sample() -> UsageCounts {
+        let mut counts = UsageCounts::default();
+        usage::add_usage_event_counts(
+            &mut counts,
+            r#"{"ts":1,"kind":"accepted_ime","word":"проверка","context":[],"to":"проверка","source":"ime","operation":"completion"}"#,
+        );
+        counts
+    }
+
+    #[test]
+    fn td530_addresses_redact_ordinals_and_guard_compaction() {
+        let model = crate::nanda_wave::prefix_crystal::test_model();
+        let mut counts = sample();
+        let first = UsageHotState::from_counts(&counts);
+        assert_eq!(
+            first.ime.sorted.as_slice(),
+            &[model.observed_terminal_id("проверка").unwrap()]
+        );
+        assert_eq!(format!("{:?}", first.ime), "ImeAddresses(..)");
+        assert!(!format!("{first:?}").contains("проверка"));
+        let mut copy = first.clone();
+        let bytes = first.logical_payload_bytes();
+        assert!(std::sync::Arc::ptr_eq(&copy.ime.sorted, &first.ime.sorted));
+        let event = UsageEvent::from_typing_memory_event(
+            &crate::typing_memory::TypingMemoryEvent::accepted_ime("", "проверить")[0],
+        );
+        copy.apply_event(&event);
+        assert_eq!(first.standalone_ime_extension("про"), Some("проверка"));
+        assert_eq!(copy.standalone_ime_extension("про"), None);
+        assert!(copy.logical_payload_bytes() > bytes);
+        for i in 0..usage::USAGE_COUNTS_MAX_ACCEPTED_WORDS {
+            counts.accepted_words.insert(format!("test{i}"), 1);
+        }
+        let compact = usage::compact_usage_counts_for_persist(&counts);
+        for profile in [&counts, &compact] {
+            assert!(profile.accepted_words.contains_key("проверка"));
+            assert_eq!(
+                UsageHotState::from_counts(profile).standalone_ime_extension("про"),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn td530_an_unmapped_choice_must_not_create_false_uniqueness() {
+        let model = crate::nanda_wave::prefix_crystal::test_model();
+        assert_ne!(ime_bucket("про"), ime_bucket("прё"));
+        assert_ne!(ime_bucket("все"), ime_bucket("всё"));
+        assert_eq!(ime_bucket("ёёё"), Some(35_936));
+        assert_eq!(ime_bucket("пр"), None);
+        let mut counts = sample();
+        let mut hot = UsageHotState::from_counts(&counts);
+        let other_case = UsageEvent::from_typing_memory_event(
+            &crate::typing_memory::TypingMemoryEvent::accepted_ime("", "Проверить")[0],
+        );
+        let mut mixed = counts.clone();
+        usage::add_usage_event_count(&mut mixed, &other_case);
+        let mut changed = hot.clone();
+        changed.apply_event(&other_case);
+        for state in [&changed, &UsageHotState::from_counts(&mixed)] {
+            assert_eq!(state.standalone_ime_extension("про"), None);
+            assert_eq!(state.standalone_ime_extension("провери"), None);
+            assert_eq!(state.standalone_ime_extension("проверк"), Some("проверка"));
+        }
+        for word in ["дождь", "прояяяяьы", "прояяяяьы"] {
+            let event = UsageEvent::from_typing_memory_event(
+                &crate::typing_memory::TypingMemoryEvent::accepted_ime("", word)[0],
+            );
+            usage::add_usage_event_count(&mut counts, &event);
+            hot.apply_event(&event);
+        }
+        assert_eq!(model.observed_terminal_id("прояяяяьы"), None);
+        let cold = UsageHotState::from_counts(&counts);
+        for state in [&hot, &cold] {
+            assert_eq!(state.ime.blocked.len(), 1);
+            assert_eq!(state.standalone_ime_extension("про"), None);
+            assert_eq!(state.standalone_ime_extension("провер"), None);
+            assert_eq!(state.standalone_ime_extension("дож"), Some("дождь"));
+        }
+    }
+
+    #[test]
+    fn td530_pending_binding_cannot_replace_a_newer_local_event() {
+        let _model = crate::nanda_wave::prefix_crystal::test_model();
+        let counts = sample();
+        let mut staged = UsageHotState::from_counts(&counts);
+        let mut before = staged.clone();
+        before.ime = ImeAddresses {
+            pending: true,
+            ..Default::default()
+        };
+        let mut cache = usage::UsageCache {
+            hot: std::sync::Arc::new(before),
+            ..Default::default()
+        };
+        let prior = usage::usage_refresh_baseline(&cache, true).unwrap();
+        assert!(prior.claim_ime_refresh());
+        assert!(!prior.claim_ime_refresh());
+        assert!(staged.same_evidence(&prior));
+        let event = UsageEvent::from_typing_memory_event(
+            &crate::typing_memory::TypingMemoryEvent::accepted_ime("", "дождь")[0],
+        );
+        std::sync::Arc::make_mut(&mut cache.hot).apply_event(&event);
+        assert!(!staged.same_evidence(&cache.hot));
+        assert!(
+            usage::publish_usage_refresh(&mut cache, &prior, std::sync::Arc::new(staged)).is_err()
+        );
+        assert_eq!(cache.hot.accepted_word_count("дождь"), 5);
+        assert!(cache.hot.pending_ime_addresses());
+        cache.unpersisted_local_events = 1;
+        assert!(usage::usage_refresh_baseline(&cache, true).is_none());
+    }
 }

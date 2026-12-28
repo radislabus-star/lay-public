@@ -187,7 +187,24 @@ if ! command -v cargo >/dev/null; then
     echo "  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y" >&2
     exit 1
 fi
-echo "✓ $(rustc --version)"
+minimum_rust="$(awk -F '"' '
+    /^[[:space:]]*\[/ { pkg = ($0 ~ /^[[:space:]]*\[package\]/) }
+    pkg && /^[[:space:]]*rust-version[[:space:]]*=/ { print $2 }
+' Cargo.toml)"
+if [[ ! "$minimum_rust" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "Не найдена минимальная версия Rust в Cargo.toml." >&2
+    exit 1
+fi
+if ! rust="$(scripts/cargo-guard.sh --rustc-version)" ||
+   [[ ! "$rust" =~ ^rustc[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+)([-+[:space:]]|$) ]]; then
+    echo "Не удалось проверить выбранный компилятор. Нужен Rust $minimum_rust или новее." >&2
+    exit 1
+fi
+if ! printf '%s\n' "$minimum_rust" "${BASH_REMATCH[1]}" | LC_ALL=C sort -VC; then
+    echo "Выбран $rust. Нужен Rust $minimum_rust или новее." >&2
+    exit 1
+fi
+echo "✓ $rust"
 
 if [ "$UPDATE_EXISTING" = 0 ]; then
 echo ""

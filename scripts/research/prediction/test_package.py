@@ -15,6 +15,22 @@ class PredictionPackage(unittest.TestCase):
         cls.parts = package.verify(cls.data, cls.manifest)
         cls.inventory = cls.manifest["inventory_sha256"]
 
+    def test_manifest_requires_the_adaptation_license(self):
+        missing = dict(self.manifest)
+        self.assertEqual(missing.pop("license"), "CC-BY-SA-4.0")
+        for manifest in (missing, dict(missing, license=None), dict(missing, license="MIT"),
+                         dict(missing, license="CC-BY-SA-3.0")):
+            with self.subTest(license=manifest.get("license", "missing")):
+                with self.assertRaisesRegex(ValueError, "license"):
+                    package.verify(self.data, manifest)
+
+    def test_published_notice_matches_the_embedded_attribution(self):
+        notice = package.DEFAULT.with_name("notice.txt").read_bytes()
+        self.assertEqual(self.parts["notice.txt"], notice)
+        for label in (b"CC BY-SA 4.0", b"CC BY-SA 3.0"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "attribution"):
+                package.encode({**self.parts, "notice.txt": notice.replace(label, b"")}, self.inventory)
+
     def test_substituted_context_models_require_the_same_training_inventory(self):
         for name in ("grammar.bin", "resolver.bin", "spelling.bin"):
             body = bytearray(self.parts[name][:-32])

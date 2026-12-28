@@ -1442,6 +1442,12 @@ def main() -> int:
 
         def _build_menu(self) -> None:
             cfg = load_config()
+            # clear() detaches menu actions but leaves child QMenus alive.
+            # A mode action may still be emitting triggered during this rebuild.
+            for old_action in self.menu.actions():
+                submenu = old_action.menu()
+                if submenu is not None and submenu.parent() is self.menu:
+                    submenu.deleteLater()
             self.menu.clear()
             self.menu_style.dark = dark_palette(self.app)
             icon = self.menu_style.icon

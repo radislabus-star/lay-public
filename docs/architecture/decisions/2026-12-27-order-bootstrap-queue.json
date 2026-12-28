@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-517. I759 private peer wrote all four replies. The ninth GlobalEngineChanged blocked the reader before the final reply.",
+  "decision": "Consume each already ordered event while startup subscribes and awaits its identity. Retain the bounded prefix and replay once in the existing observer after identity and normal configuration. Do not assign focus, collapse or infer a profile from the prefix. Stop with no access on overflow or timeout. Keep each wire AddMatch in the inline ordered reader. When interrupted, allow only its own late result to release its reference with a bounded lifetime. No raw RemoveMatch, retry, or caller budget extension. A silent peer is not evidence that the broker released its rule.",
+  "verification": "Check FIFO order, original 8/9 transition, early and late calls, exact limit and overflow, withheld replies, cancellation and repeated control with the same sender. Check the existing focus and field gates on both desktops. Check overflow while a registration reply is outstanding, early cancellation, first-call timeout, and a second subscriber on the same connection.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-27-order-bootstrap-queue.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/startup.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/startup.rs"
+  ]
+}

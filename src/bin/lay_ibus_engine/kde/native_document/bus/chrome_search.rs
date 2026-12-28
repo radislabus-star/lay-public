@@ -56,6 +56,18 @@ fn search_list(attrs: &Attributes) -> bool {
         )
 }
 
+async fn recheck_search(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<()> {
+    if focused_field(connection, &identity.owner, &identity.application).await? != identity.field
+        || !is_search_input(connection, identity).await?
+    {
+        return Err("native_field_changed");
+    }
+    Ok(())
+}
+
 pub(super) async fn refresh(
     connection: &Connection,
     identity: &NativeFieldIdentity,
@@ -93,28 +105,33 @@ pub(super) async fn refresh(
     if hit.0 != *owner || hit.1 != identity.field {
         return Err("native_search_hit");
     }
-    // Never follow the hit or infer letters from the caret. After the
-    // exact stale prefix, Chrome can publish its new length *during* the
-    // second GetText. Only this sequence allows a final independent read
-    // within the original observation deadline. Two torn reads still fail.
+    // Never follow the hit or infer letters from the caret. A length
+    // change may appear during GetText or just after its closing count.
+    // Both paths share the one final read and the caller's deadline.
     let mut stale_prefix = false;
     for attempt in 0..3 {
-        if focused_field(connection, owner, &identity.application).await? != identity.field
-            || !is_search_input(connection, identity).await?
-        {
-            return Err("native_field_changed");
-        }
+        recheck_search(connection, identity).await?;
         let result = if attempt == 1 && stale_prefix {
             let read = super::DocumentRead::Text;
             let sample = super::sample_text(connection, identity, read).await?;
             // A generic changed-count error can also mask a moved caret,
-            // selection or a deletion. Discard only the witnessed catch-up.
+            // selection or a deletion. Only an exact prefix can be retried.
             if sample.count == previous_count
                 && sample.text == previous_text
-                && sample.final_count == end
+                && (sample.final_count == end || sample.final_count == previous_count)
                 && sample.caret == Ok(end)
                 && sample.selected == Ok(0)
             {
+                if sample.final_count == previous_count {
+                    // With two intact stale replies, wait for positive length
+                    // evidence before even requesting another copy of the text.
+                    recheck_search(connection, identity).await?;
+                    state(connection, owner, path).await?;
+                    if super::property(connection, owner, path, "CharacterCount").await? != end {
+                        return Err("native_search_changed");
+                    }
+                }
+                // Loop back through identity and type after the last await.
                 continue;
             }
             super::check_sample(connection, identity, read, sample).await

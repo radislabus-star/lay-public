@@ -9,8 +9,8 @@
           "file": "src/typing_transition/live_candidate.rs"
         },
         {
-          "byte_end": 3165,
-          "byte_start": 3148,
+          "byte_end": 3283,
+          "byte_start": 3266,
           "file": "src/typing_transition/live_candidate.rs"
         }
       ],

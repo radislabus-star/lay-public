@@ -47,7 +47,7 @@ fn terminal_delivery_opaque_or_terminal_managed_word_retains_native_space() {
                 .collect();
             assert_eq!(commits.len(), 1);
             let body = commits[0].body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value),
                 Some("д".into())
@@ -108,7 +108,7 @@ fn terminal_delivery_managed_no_apply_space_stays_in_commit_stream_without_recei
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect()
@@ -437,7 +437,7 @@ fn terminal_delivery_first_observed_pair_uses_one_verified_frame_and_exact_inver
         assert_eq!(effects.len(), 1, "one terminal replacement frame");
         assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
         let body = effects[0].body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(11) + "должны быть ")
@@ -554,7 +554,7 @@ fn terminal_delivery_first_pair_after_enter_preserves_known_start_and_one_exact_
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
         let body = effects[0].body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(11) + "должны быть ")
@@ -725,7 +725,7 @@ fn terminal_delivery_line_clear_retires_native_prefix_without_granting_a_word_st
             assert_eq!(effects.len(), 1);
             assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
             let body = effects[0].body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value),
                 Some("\u{7f}".repeat(11) + "должны быть ")
@@ -984,7 +984,7 @@ async fn expect_one_empty_preedit_clear(harness: &mut Harness) {
     );
     let update_body = effects[0].body();
     let (text, cursor, visible, mode) = update_body
-        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
         .unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text),
@@ -1042,11 +1042,8 @@ fn td121_native_engine_dispatch_preserves_burst_order_and_exact_replay() {
             let serial = 24_000 + offset as u32;
             expected_serials.push(serial);
             let message = Message::method_call(path.as_str(), "ProcessKeyEvent")
-                .unwrap()
                 .interface(ENGINE_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(std::num::NonZeroU32::new(serial).unwrap())
                 .build(event)
                 .unwrap();
@@ -1879,16 +1876,11 @@ fn td121_batched_reset_callbacks_cannot_restore_invalidated_provenance() {
                     context_admission_required: true,
                     admission: Some(harness.adapter.clone()),
                 };
-                let (visible, ()) = bounded(future::zip(
-                    bridge.visible_tail_v3_inner(),
-                    serve_ping_and_marker(&mut harness.peer),
-                ))
-                .await;
-                let (toggle, ()) = bounded(future::zip(
-                    bridge.manual_toggle_v3_inner(),
-                    serve_ping_and_marker(&mut harness.peer),
-                ))
-                .await;
+                no_legacy_text_output(&mut harness).await;
+                let nonce = harness.adapter.shared.next_nonce.load(Ordering::Acquire);
+                let visible = bounded(bridge.visible_tail_v3_inner()).await;
+                let toggle = bounded(bridge.manual_toggle_v3_inner()).await;
+                super::residuals::assert_cancelled_bridge_quiet(&mut harness, nonce).await;
                 let denied = "org.freedesktop.DBus.Error.Failed: metadata observer cancelled";
                 assert_eq!(
                     visible.map_err(|error| error.to_string()),
@@ -2987,7 +2979,7 @@ fn terminal_delivery_purpose_and_capability_changes_preserve_transport_and_word_
                 let effect = &effects[0];
                 assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&value),
                     Some(key.to_string())
@@ -3105,7 +3097,7 @@ fn assert_native_first_word_correction(advertised_only: bool) {
         let effect = &effects[0];
         assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
         let body = effect.body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(6) + "привет ")
@@ -3202,7 +3194,7 @@ fn terminal_delivery_unknown_first_word_stays_native_and_runs_full_typo_correcti
         let effect = &effects[0];
         assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
         let body = effect.body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(7) + "работает ")
@@ -3315,7 +3307,7 @@ fn terminal_delivery_chrome_unknown_first_word_autocorrects_owned_preedit_on_spa
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3429,7 +3421,7 @@ fn terminal_delivery_gtk_late_snapshots_autocorrect_first_committed_word() {
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3573,7 +3565,7 @@ async fn browser_managed_exact_snapshots_autocorrect_after_admission_loss(
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3672,7 +3664,7 @@ async fn browser_managed_exact_snapshots_autocorrect_after_admission_loss(
         })
         .map(|effect| {
             let body = effect.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
         })
         .collect::<Vec<_>>();
@@ -3972,7 +3964,7 @@ fn terminal_delivery_browser_delayed_surrounding_uses_proved_managed_word_start_
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4313,7 +4305,7 @@ fn terminal_delivery_exact_space_preparation_survives_receipt_before_owned_reset
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4367,7 +4359,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 })
                 .map(|effect| {
                     let body = effect.body();
-                    let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                    let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                     crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
                 })
                 .collect::<Vec<_>>();
@@ -4382,7 +4374,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 }
                 let body = effect.body();
                 let (text, _, _, _) = body
-                    .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                    .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                     .unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text)
                     .as_deref()
@@ -4528,7 +4520,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 }
                 let body = effect.body();
                 let (text, _, _, _) = body
-                    .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                    .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                     .unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text)
                     .as_deref()
@@ -4604,7 +4596,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4707,7 +4699,7 @@ fn terminal_delivery_space_ready_and_refusal_outcomes_have_one_text_owner() {
                 let effect = &effects[0];
                 assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&value),
                     Some("\u{7f}".repeat(6) + "привет ")
@@ -4752,7 +4744,7 @@ fn terminal_delivery_tab_to_caps41_field_requires_fresh_first_word_receipt() {
             })
             .map(|effect| {
                 let body = effect.body();
-                let text = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let text = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
             })
             .collect()
@@ -5399,7 +5391,11 @@ async fn td410_replay_edge(
         let index = (step - 9) / 2;
         (replay_keyval(LETTERS[index]), CODES[index])
     };
-    let state = if step % 2 == 0 { RELEASE_MASK } else { 0 };
+    let state = if step.is_multiple_of(2) {
+        RELEASE_MASK
+    } else {
+        0
+    };
     *serial += 1;
     if !ingress_reset {
         assert!(!legacy_key(harness, engine, *serial, keyval, keycode, state).await);

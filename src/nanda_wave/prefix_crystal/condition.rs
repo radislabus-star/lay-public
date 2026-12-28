@@ -37,7 +37,7 @@ impl Data {
     fn channel8(r: &mut Reader<'_>, n: usize) -> Result<Self> {
         let scale: V = floats(r)?;
         let b = r.take(n * D)?;
-        if b.iter().any(|&v| v == 128)
+        if b.contains(&128)
             || b[..D].iter().any(|&v| v != 0)
             || scale.iter().any(|&v| v <= 0. || v > 128. / 127.)
         {
@@ -247,8 +247,8 @@ impl Head {
     #[inline]
     fn project(&self, ids: [usize; 5]) -> V {
         let mut z = [0.; D];
-        for i in 0..4 {
-            self.dst[i].add(ids[i], &mut z)
+        for (i, &id) in ids[..4].iter().enumerate() {
+            self.dst[i].add(id, &mut z)
         }
         z
     }
@@ -757,19 +757,25 @@ struct SharedColumns {
 
 // Task one uses the existing vector cache only on multi-head packages.
 // The single head reuses that stack space for family-invariant scalars.
-enum HeadMemo {
-    Single([Option<SharedColumns>; DEPTH]),
-    Other([Option<V>; DEPTH]),
+enum HeadMemo<'a> {
+    Single(&'a mut [Option<SharedColumns>; DEPTH]),
+    Other(&'a mut [Option<V>; DEPTH]),
 }
 
-impl HeadMemo {
-    fn new(heads: usize) -> Self {
-        if heads == 1 {
-            Self::Single([None; DEPTH])
-        } else {
-            Self::Other([None; DEPTH])
-        }
+fn with_head_memo<T>(heads: usize, use_memo: impl FnOnce(&mut HeadMemo<'_>) -> T) -> T {
+    if heads == 1 {
+        use_memo(&mut HeadMemo::Single(&mut [None; DEPTH]))
+    } else {
+        use_memo(&mut HeadMemo::Other(&mut [None; DEPTH]))
     }
+}
+
+struct Reading<'a, 'r> {
+    r: &'a Relations<'r>,
+    ctx: &'a Context,
+    key: Key,
+    keys: &'a [Key],
+    family: Family,
 }
 
 fn families<const N: usize>(keys: &[Key]) -> [Family; N] {
@@ -1049,38 +1055,41 @@ impl Signal<'_> {
         let mut delta = [0.; DEPTH];
         let empty = self.c.zero_empty && self.left.iter().all(|l| l[0] == 0);
         let mut cues = [None; DEPTH];
-        let mut memo = HeadMemo::new(self.c.heads.len());
         let mut links = self
             .c
             .links
             .as_ref()
             .map(|links| links.query(self.left[0].map(|id| id as usize)));
-        for (i, key) in keys[..n].iter().enumerate() {
-            if !key.conflict {
-                let family = families[i];
-                delta[i] = self.residue(
-                    r,
-                    ctx,
-                    *key,
-                    &keys[..n],
-                    family,
-                    &mut memo,
-                    &mut joint_cache[family.first],
-                    links.as_mut(),
-                    &mut cues[i],
-                    if empty {
-                        [0.; 2]
-                    } else {
-                        self.c.shape.values(
-                            &best[i].surface,
-                            &best[i].lemma,
-                            &self.root,
-                            &self.form,
-                        )
-                    },
-                );
+        with_head_memo(self.c.heads.len(), |memo| {
+            for (i, key) in keys[..n].iter().enumerate() {
+                if !key.conflict {
+                    let family = families[i];
+                    delta[i] = self.residue(
+                        Reading {
+                            r,
+                            ctx,
+                            key: *key,
+                            keys: &keys[..n],
+                            family,
+                        },
+                        memo,
+                        &mut joint_cache[family.first],
+                        links.as_mut(),
+                        &mut cues[i],
+                        if empty {
+                            [0.; 2]
+                        } else {
+                            self.c.shape.values(
+                                &best[i].surface,
+                                &best[i].lemma,
+                                &self.root,
+                                &self.form,
+                            )
+                        },
+                    );
+                }
             }
-        }
+        });
         let next = normalized(&keys[..n], &delta, floor);
         let mut shifts = Adjustments::new(n);
         for (i, key) in keys[..n].iter().enumerate() {
@@ -1138,9 +1147,20 @@ impl Signal<'_> {
     }
     fn residue(
         &self,
-        r: &Relations<'_>,
-        ctx: &Context,
-        Key {
+        Reading {
+            r,
+            ctx,
+            key,
+            keys,
+            family,
+        }: Reading<'_, '_>,
+        memo: &mut HeadMemo<'_>,
+        cached: &mut Option<(f32, V)>,
+        links: Option<&mut LinkQuery<'_>>,
+        cue: &mut Option<[f32; 3]>,
+        endings: [f32; 2],
+    ) -> f32 {
+        let Key {
             l,
             root,
             t,
@@ -1149,15 +1169,7 @@ impl Signal<'_> {
             score,
             role_signals,
             ..
-        }: Key,
-        keys: &[Key],
-        family: Family,
-        memo: &mut HeadMemo,
-        cached: &mut Option<(f32, V)>,
-        links: Option<&mut LinkQuery<'_>>,
-        cue: &mut Option<[f32; 3]>,
-        endings: [f32; 2],
-    ) -> f32 {
+        } = key;
         let high = score.max(family.high);
         let highest = nf.max(family.highest);
         let c = self.c;
@@ -1292,8 +1304,8 @@ impl Signal<'_> {
             *v += w
         }
         let mut z = 0.;
-        for i in 0..c.width {
-            z += c.out[i] * h[i].tanh()
+        for (i, &value) in h[..c.width].iter().enumerate() {
+            z += c.out[i] * value.tanh()
         }
         c.limit * (z / c.limit).tanh()
     }
@@ -1749,8 +1761,8 @@ mod lanes_test {
                 let mut input = [0.; 52];
                 for i in 0..if sparse { 52 } else { 44 } {
                     input[i] = (i as f32 - 24.) / 13.;
-                    for lane in 0..width {
-                        weights[i][lane] = ((17 * i + lane * 7) % 29) as f32 / 37. - 0.4;
+                    for (lane, weight) in weights[i][..width].iter_mut().enumerate() {
+                        *weight = ((17 * i + lane * 7) % 29) as f32 / 37. - 0.4;
                     }
                 }
                 let mut bias = [0.; D];
@@ -2039,47 +2051,48 @@ mod surface_proof {
             key(None, Some(2), 1, false),
         ];
         let stats = families::<DEPTH>(&keys);
-        let mut memo = HeadMemo::new(1);
-        let mut values = [0.; 6];
-        for (i, &key) in keys.iter().enumerate().skip(1) {
-            let ending = if i == 2 { 1. } else { 0. };
-            let compute = |memo: &mut HeadMemo| {
-                signal.residue(
-                    &r,
-                    &ctx,
-                    key,
-                    &keys,
-                    stats[i],
-                    memo,
-                    &mut None,
-                    None,
-                    &mut None,
-                    [ending, 0.],
-                )
+        with_head_memo(1, |memo| {
+            let mut values = [0.; 6];
+            for (i, &key) in keys.iter().enumerate().skip(1) {
+                let ending = if i == 2 { 1. } else { 0. };
+                let compute = |memo: &mut HeadMemo<'_>| {
+                    signal.residue(
+                        Reading {
+                            r: &r,
+                            ctx: &ctx,
+                            key,
+                            keys: &keys,
+                            family: stats[i],
+                        },
+                        memo,
+                        &mut None,
+                        None,
+                        &mut None,
+                        [ending, 0.],
+                    )
+                };
+                let reference = with_head_memo(1, compute);
+                values[i] = compute(memo);
+                assert_eq!(values[i].to_bits(), reference.to_bits());
+                let first = key.l.map_or_else(
+                    || c.roots[ids.unseen_row(key.root.unwrap())].shape[0],
+                    |id| c.lex[id].root.shape[0],
+                );
+                let mut raw = 0.25 * (f32::from(first) / 1024.);
+                raw += 0.5 * ending;
+                raw += 0.125 * key.l.map_or(0., |l| if l == 0 { 3. } else { -3. });
+                let expected = c.limit * (raw.tanh() / c.limit).tanh();
+                assert_eq!(values[i].to_bits(), expected.to_bits());
+            }
+            assert_ne!(values[1], values[2]); // Same lemma, different ending.
+            assert_ne!(values[1], values[3]); // Same role, opposite spectral rows.
+            assert_ne!(values[4], values[5]); // Unknown lemmas have distinct roots.
+            let HeadMemo::Single(slots) = memo else {
+                panic!("expected single head")
             };
-            values[i] = compute(&mut memo);
-            assert_eq!(
-                values[i].to_bits(),
-                compute(&mut HeadMemo::new(1)).to_bits()
-            );
-            let first = key.l.map_or_else(
-                || c.roots[ids.unseen_row(key.root.unwrap())].shape[0],
-                |id| c.lex[id].root.shape[0],
-            );
-            let mut raw = 0.25 * (f32::from(first) / 1024.);
-            raw += 0.5 * ending;
-            raw += 0.125 * key.l.map_or(0., |l| if l == 0 { 3. } else { -3. });
-            let expected = c.limit * (raw.tanh() / c.limit).tanh();
-            assert_eq!(values[i].to_bits(), expected.to_bits());
-        }
-        assert_ne!(values[1], values[2]); // Same lemma, different ending.
-        assert_ne!(values[1], values[3]); // Same role, opposite spectral rows.
-        assert_ne!(values[4], values[5]); // Unknown lemmas have distinct roots.
-        let HeadMemo::Single(slots) = memo else {
-            panic!("expected single head")
-        };
-        assert!(slots[0].is_some() && slots[1].is_none() && slots[2].is_none());
-        assert_eq!(slots.iter().flatten().count(), 4);
+            assert!(slots[0].is_some() && slots[1].is_none() && slots[2].is_none());
+            assert_eq!(slots.iter().flatten().count(), 4);
+        });
     }
 
     #[test]

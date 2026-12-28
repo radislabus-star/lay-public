@@ -584,7 +584,6 @@ fn legacy_reset_retries_failed_auxiliary_hide_after_retiring_owned_composition()
     engine.composition.preedit_candidates = vec!["верка".into()];
     engine.composition.preedit_replacement_targets = vec![None];
     let message = zbus::Message::method_call("/test", "Reset")
-        .unwrap()
         .build(&())
         .unwrap();
     let mut observed = TestEngineOutput {
@@ -1966,6 +1965,62 @@ fn punctuation_closes_inactive_completion_for_previous_word() {
     assert_eq!(engine.composition.preedit_suffix, "");
 }
 
+// These inputs request Russian suffixes only, with no declines or phrase material.
+// Check the actual gate before relying on the adapter's L2 label or installed strings.
+fn assert_ordered_russian_endings(engine: &LayIbusEngine, prefix: &str) {
+    let input = engine.precognition_input().unwrap();
+    assert_eq!(input.context_prefix, "ка ");
+    assert_eq!(input.partial, prefix);
+    assert!(input.declined_target_surfaces.is_empty());
+    assert!(!semantic_phrase_readout_applicable(&input));
+    let request = word_completion_request(&input).unwrap();
+    let gate = TypingCpu::live_completion_readout_for_scene(request, input.scene);
+    let selected = engine.precognition_candidates();
+    let installed = &engine.composition.preedit_candidates;
+    assert_eq!(gate.candidates.len(), selected.len());
+    assert_eq!(selected.len(), installed.len());
+
+    let mut later_ending = false;
+    for (order, (word, proposal)) in gate.candidates.iter().zip(&selected).enumerate() {
+        assert_eq!(word.source, "V10L22Completion");
+        assert!(!word.replacement && !word.suffix.is_empty());
+        assert_eq!(word.surface, format!("{prefix}{}", word.suffix));
+        assert_eq!(proposal.source, ImeCandidateSource::L2Completion);
+        assert_eq!(proposal.authority_order, Some(order));
+        assert!(!proposal.is_replacement());
+        assert_eq!(proposal.suffix, word.suffix);
+        assert_eq!(installed[order], word.suffix);
+
+        if word.suffix.chars().count() != 1 || matches!(word.suffix.as_str(), "и" | "я") {
+            continue;
+        }
+        assert!(!is_allowed_visible_completion_suffix(&word.suffix));
+        assert!(word.suffix.chars().all(lay::keyboard::is_cyrillic_letter));
+        let mut unranked = proposal.clone();
+        unranked.authority_order = None;
+        if order == 0 {
+            // The first L2 already had authority without an explicit order.
+            let kept = select_precognition_material(&input, vec![unranked.clone()]);
+            assert_eq!(kept, [unranked]);
+            continue;
+        }
+        later_ending = true;
+        // Keep the first L2 in place so its exception cannot mask missing authority.
+        let mut phrase = proposal.clone();
+        phrase.source = ImeCandidateSource::L3Context;
+        let mut plain_phrase = phrase.clone();
+        plain_phrase.authority_order = None;
+        for invalid in [unranked, phrase, plain_phrase] {
+            let kept = select_precognition_material(&input, vec![selected[0].clone(), invalid]);
+            assert_eq!(kept.as_slice(), &selected[..1]);
+        }
+    }
+    assert!(
+        later_ending,
+        "missing a weak non-leading ending for {prefix:?}: {installed:?}"
+    );
+}
+
 #[test]
 fn short_russian_prefix_stays_fast_without_dropping_valid_candidates() {
     lay::nanda_wave::warm_up_l2_for_ime();
@@ -1988,16 +2043,7 @@ fn short_russian_prefix_stays_fast_without_dropping_valid_candidates() {
 
     engine.refresh_precognition_candidates();
 
-    assert!(
-        engine
-            .composition
-            .preedit_candidates
-            .iter()
-            .all(|suffix| suffix.chars().count() != 1
-                || is_allowed_visible_completion_suffix(suffix)),
-        "short prefix candidates must keep the single-letter guard: {:?}",
-        engine.composition.preedit_candidates
-    );
+    assert_ordered_russian_endings(&engine, "сло");
 }
 
 #[test]
@@ -2020,17 +2066,17 @@ fn four_letter_russian_prefix_can_use_wave_lookup() {
     }
     engine.refresh_precognition_candidates();
 
-    for suffix in &engine.composition.preedit_candidates {
-        if suffix.chars().count() == 1 && !is_allowed_visible_completion_suffix(suffix) {
-            let completed = format!("слов{suffix}");
-            assert!(
-                lay::lexicon::is_common_ru_word(&completed)
-                    || lay::russian_lexicon::is_known_russian_word_or_form(&completed),
-                "a weak one-letter suffix needs an attested completed center: {completed:?} from {:?}",
-                engine.composition.preedit_candidates
-            );
-        }
-    }
+    assert_ordered_russian_endings(&engine, "слов");
+    // Retain a separate leading, independently attested one-letter control.
+    let first = &engine.composition.preedit_candidates[0];
+    assert_eq!(first.chars().count(), 1);
+    assert!(!is_allowed_visible_completion_suffix(first));
+    let completed = format!("слов{first}");
+    assert!(
+        lay::lexicon::is_common_ru_word(&completed)
+            || lay::russian_lexicon::is_known_russian_word_or_form(&completed),
+        "missing attested leading control: {completed:?}"
+    );
 }
 
 #[test]
@@ -3899,48 +3945,68 @@ fn stale_layout_frame_cannot_publish_a_retained_surface() {
 #[test]
 fn atomic_output_refresh_materializes_candidates_before_publication() {
     lay::nanda_wave::warm_up_l2_for_ime();
-    let shared = Arc::new(Mutex::new(Default::default()));
-    let mut engine = LayIbusEngine::new(
-        "/test".to_string(),
-        Arc::clone(&shared),
-        true,
-        true,
-        LayConfig {
-            text_backend: "ime".to_string(),
-            nanda_precognition: true,
-            correction_safety: "experimental".to_string(),
-            ..LayConfig::default()
-        },
-    );
-    for ch in "пров".chars() {
-        engine.push_tail_char(ch);
+    for (prefix, present) in [("провер", true), ("пров", false)] {
+        let shared = Arc::new(Mutex::new(Default::default()));
+        let mut engine = LayIbusEngine::new(
+            "/test".to_string(),
+            Arc::clone(&shared),
+            true,
+            true,
+            LayConfig {
+                text_backend: "ime".to_string(),
+                nanda_precognition: true,
+                correction_safety: "experimental".to_string(),
+                ..LayConfig::default()
+            },
+        );
+        for ch in prefix.chars() {
+            engine.push_tail_char(ch);
+        }
+        // Preserve the choice across a refresh. A remembered surface cannot
+        // manufacture a candidate. The producer must supply the actual suffix
+        // in this frame, without relying on usage learned by an earlier test.
+        engine
+            .composition
+            .preedit_fast
+            .remember_target(Some("проверка".into()));
+        assert!(engine.composition.preedit_candidates.is_empty());
+        assert!(engine.composition.preedit_suffix.is_empty());
+        shared.lock().expect("shared state").active_path = Some("/test".to_string());
+        let frame = engine.capture_input_frame_identity();
+
+        use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
+        let mut builder = AtomicEffectBuilder::default();
+        let mut output = EngineOutput::atomic(&mut builder);
+        zbus::block_on(
+            engine.refresh_precognition_after_visible_input_with_background(
+                &mut output,
+                frame,
+                false,
+            ),
+        )
+        .expect("atomic synchronous refresh");
+
+        let candidates = &engine.composition.preedit_candidates;
+        let first = candidates.first().expect("admitted current completion");
+        let remembered = "проверка".strip_prefix(prefix).unwrap();
+        let retained = candidates.iter().position(|s| s == remembered);
+        if present {
+            assert!(retained.is_some_and(|index| index > 0), "{candidates:?}");
+        } else {
+            assert_eq!(retained, None, "{candidates:?}");
+        }
+        let expected = if present { remembered } else { first.as_str() };
+        assert_eq!(
+            engine.composition.preedit_candidate_index,
+            retained.unwrap_or(0)
+        );
+        assert_eq!(
+            engine.selected_precognition_suffix().as_deref(),
+            Some(expected)
+        );
+        assert_eq!(builder.pending_preedit_update(), Some((expected, 0, 0)));
+        assert_eq!(builder.finish(false).0, PROPOSAL_FRAME_READY);
     }
-    // Preserve the choice across a refresh. A remembered surface cannot
-    // manufacture a candidate. The producer must supply the actual suffix
-    // in this frame, without relying on usage learned by an earlier test.
-    engine
-        .composition
-        .preedit_fast
-        .remember_target(Some("проверка".into()));
-    assert!(engine.composition.preedit_candidates.is_empty());
-    assert!(engine.composition.preedit_suffix.is_empty());
-    shared.lock().expect("shared state").active_path = Some("/test".to_string());
-    let frame = engine.capture_input_frame_identity();
-
-    use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
-    let mut builder = AtomicEffectBuilder::default();
-    let mut output = EngineOutput::atomic(&mut builder);
-    zbus::block_on(
-        engine.refresh_precognition_after_visible_input_with_background(&mut output, frame, false),
-    )
-    .expect("atomic synchronous refresh");
-
-    assert_eq!(
-        engine.selected_precognition_suffix().as_deref(),
-        Some("ерка")
-    );
-    assert_eq!(builder.pending_preedit_update(), Some(("ерка", 0, 0)));
-    assert_eq!(builder.finish(false).0, PROPOSAL_FRAME_READY);
 }
 
 #[test]
@@ -3948,7 +4014,7 @@ fn atomic_first_word_publishes_the_first_readout_and_tab_appends_it() {
     use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
     use crate::protocol::KEY_TAB;
     use std::time::Duration;
-    use zbus::zvariant::Value;
+    use zbus::Variant as Value;
 
     // A new engine alone still shares the process readout cache and usage priors.
     const CHILD: &str = "LAY_TEST_ATOMIC_FIRST_WORD";
@@ -5082,9 +5148,7 @@ fn prediction_reload_withdraws_only_the_same_native_offer_and_preserves_owned_te
             _ => {}
         }
         let msg = zbus::Message::method_call("/test", "FocusInId")
-            .unwrap()
             .interface("org.freedesktop.IBus.Engine")
-            .unwrap()
             .build(&())
             .unwrap();
         let mut effects = TestEngineOutput {

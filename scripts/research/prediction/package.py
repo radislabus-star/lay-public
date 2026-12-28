@@ -74,6 +74,8 @@ def describe(data, parts):
 def verify(data, manifest):
     if manifest.get("schema") != MAGIC.decode() or not data.startswith(MAGIC) or len(data) > LIMIT:
         raise ValueError("invalid generation header")
+    if manifest.get("license") != "CC-BY-SA-4.0":
+        raise ValueError("unexpected prediction data license")
     p = len(MAGIC)
     sections = {}
     for name in PARTS:

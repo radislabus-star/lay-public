@@ -185,11 +185,11 @@ impl Projection {
     #[inline]
     fn dot(q: &V, v: &V, weight: impl Fn(usize) -> f32) -> f32 {
         let mut t = 0.;
-        for j in 0..D {
-            t += weight(j) * q[j];
+        for (j, &value) in q.iter().enumerate() {
+            t += weight(j) * value;
         }
-        for j in 0..D {
-            t += weight(D + j) * v[j];
+        for (j, &value) in v.iter().enumerate() {
+            t += weight(D + j) * value;
         }
         t
     }

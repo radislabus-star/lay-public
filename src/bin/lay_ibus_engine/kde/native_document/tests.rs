@@ -228,7 +228,6 @@ use crate::window_interaction::{
 fn native_text_notification_registration_supports_atspi_2_44() {
     // This is the deployed registry's public wire ABI, not its empty reply.
     let message = zbus::Message::method_call("/org/a11y/atspi/registry", "RegisterEvent")
-        .unwrap()
         .build(&bus::text_event_registration("object:text-changed"))
         .unwrap();
     assert_eq!(message.body().signature().to_string_no_parens(), "sas");
@@ -240,7 +239,6 @@ fn native_text_notification_registration_supports_atspi_2_44() {
 #[test]
 fn native_selection_notification_registration_supports_atspi_2_44() {
     let message = zbus::Message::method_call("/org/a11y/atspi/registry", "RegisterEvent")
-        .unwrap()
         .build(&bus::text_event_registration(
             "object:text-selection-changed",
         ))

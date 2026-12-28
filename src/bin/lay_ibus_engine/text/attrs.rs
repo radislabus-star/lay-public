@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{Structure, Value};
+use zbus::{Structure, Variant as Value};
 
 #[derive(Clone, Copy)]
 pub(crate) struct HintStyle {

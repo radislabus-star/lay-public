@@ -11,30 +11,34 @@
 
 [package]
 edition = "2024"
-rust-version = "1.87"
-name = "zbus_names"
-version = "4.3.2"
-authors = ["Zeeshan Ali Khan <zeeshanak@gnome.org>"]
+rust-version = "1.89"
+name = "zbus_utils"
+version = "6.2.0"
+authors = [
+    "Zeeshan Ali Khan <zeeshanak@gnome.org>",
+    "turbocooler <turbocooler@cocaine.ninja>",
+]
 build = false
 autolib = false
 autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "A collection of D-Bus bus names types"
+description = "Various utilities used by the zbus and zgvariant crates."
 readme = "README.md"
 keywords = [
     "D-Bus",
     "DBus",
     "IPC",
+    "GVariant",
 ]
-categories = ["os::unix-apis"]
+categories = [
+    "data-structures",
+    "encoding",
+    "parsing",
+]
 license = "MIT"
 repository = "https://github.com/z-galaxy/zbus/"
-
-[features]
-# Opt in only for clients of the authenticated IBus daemon's private bus.
-ibus-bus-daemon = []
 
 [package.metadata.docs.rs]
 all-features = true
@@ -47,30 +51,42 @@ targets = [
     "aarch64-linux-android",
 ]
 
-[lib]
-name = "zbus_names"
-path = "src/lib.rs"
-bench = false
+[features]
+ibus-bus-daemon = []
+codegen = [
+    "dep:proc-macro2",
+    "dep:syn",
+    "dep:quote",
+]
+default = ["codegen"]
+gvariant = []
 
-[[bench]]
-name = "benchmarks"
-path = "benches/benchmarks.rs"
-harness = false
+[lib]
+name = "zbus_utils"
+path = "src/lib.rs"
+
+[dependencies.proc-macro2]
+version = "1.0.81"
+optional = true
+
+[dependencies.quote]
+version = "1.0.36"
+optional = true
 
 [dependencies.serde]
 version = "1.0.200"
 features = ["derive"]
 
+[dependencies.syn]
+version = "3.0"
+features = [
+    "extra-traits",
+    "full",
+]
+optional = true
+
 [dependencies.winnow]
 version = "1.0"
-
-[dependencies.zvariant]
-version = "5.10.1"
-features = ["enumflags2"]
-
-[dev-dependencies.criterion]
-version = "4.0.4"
-package = "codspeed-criterion-compat"
 
 [lints.rust.unexpected_cfgs]
 level = "warn"

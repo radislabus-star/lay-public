@@ -127,23 +127,17 @@ fn factory_message(serial: u32) -> Message {
 
 fn factory_message_for_profile(serial: u32, requested_profile: &str) -> Message {
     Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-        .unwrap()
         .interface(FACTORY_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&requested_profile)
         .unwrap()
 }
 
 async fn send_global_engine_changed(harness: &mut Harness, serial: u32, profile_name: &str) {
     let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-        .unwrap()
         .sender(IBUS_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
         .build(&profile_name)
         .unwrap();
@@ -156,14 +150,10 @@ fn focus_out_id_message(serial: u32) -> Message {
 
 fn focus_out_id_message_for(path: &str, serial: u32) -> Message {
     Message::method_call(path, "FocusOutId")
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&CONTEXT_PATH)
         .unwrap()
 }
@@ -229,14 +219,10 @@ async fn start_native_focus_before_marker(
     serial: u32,
 ) -> BarrierNonce {
     let focus = Message::method_call(target_path, "FocusInId")
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&())
         .unwrap();
     send_manually_observed_callback(harness, &focus, target_path, ENGINE_INTERFACE).await;
@@ -272,9 +258,7 @@ async fn forward_exact_marker(peer: &mut ControlledPeer, expected_nonce: Barrier
         expected_nonce.0
     );
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&expected_nonce.0)
         .unwrap();
     peer.connection.send(&forwarded).await.unwrap();
@@ -1000,18 +984,14 @@ async fn pending_cross_profile_word_loss_case(
             "Reset",
         ),
         PendingCrossProfileWordLoss::ContentType => Message::method_call(TARGET_PATH, "Set")
-            .unwrap()
             .interface(PROPERTIES_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(serial + 5).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&(
                 ENGINE_INTERFACE,
                 "ContentType",
-                zbus::zvariant::Value::from((10u32, 0u32)),
+                zbus::Variant::from((10u32, 0u32)),
             ))
             .unwrap(),
     };
@@ -1357,9 +1337,7 @@ fn superseded_source_free_cannot_publish_its_stale_fence() {
                 observed.position,
             ));
         let marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&current_nonce.0)
             .unwrap();
         harness.peer.connection.send(&marker).await.unwrap();

@@ -1,0 +1,25 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "title": "TD-404 and TD-412. Release obsolete Plasma tray submenus after their signal returns",
+  "reason": "The offscreen Qt 6 test left its source menu alive during interpreter shutdown. Rebuilding the live menu independently retained old child menus and their actions after clear().",
+  "decision": "Transfer the reviewed TD-404 test cleanup unchanged. In the existing Plasma tray builder, defer deletion of replaced direct child submenus. Qt owns descendants and delivers deferred destruction. Keep the same root menu, controllers, shortcuts, projection and popup routing.",
+  "impact_analysis": "A mode action can request a rebuild from its own triggered handler. Synchronous deletion may invalidate a live signal sender. Restrict deferred retirement to submenus owned by the source root. The change neither changes client input paths nor touches service ownership, desktop configuration or GNOME.",
+  "verification": "Compare original and candidate under isolated Qt 5 and 6. Check actual process exit, palettes, controls, nested menus, clicks and object counts before and after DeferredDelete across twelve openings and a mode change. Verify native opening in private Plasma, source scope, graph and patch applicability. Original isolated source snapshot 69e9853ea66aadddff95d5eca51e2567784aa66f. Combined acceptance is separate.",
+  "not_tested": "No installation, user desktop, shared services, update or release acceptance. No claim about the exact order of native SIP shutdown.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-kde-tray-menu-lifetime.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_kde_tray_resilience.py"
+  ]
+}

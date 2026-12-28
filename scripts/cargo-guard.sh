@@ -65,6 +65,31 @@ check_budget() {
   fi
 }
 
+select_rust_toolchain() {
+  toolchain="${LAY_RUST_TOOLCHAIN:-}"
+  if [[ -z "$toolchain" ]] && ! rustc --version >/dev/null 2>&1; then
+    toolchain="1.97.1"
+  fi
+  toolchain_args=()
+  if [[ -n "$toolchain" ]]; then
+    toolchain_args+=("+$toolchain")
+  fi
+}
+
+# Query the same selection before any lock, build or installer change.
+if [[ "$#" == 1 && "$1" == "--rustc-version" ]]; then
+  select_rust_toolchain
+  # rustc alone can accept +name with --version even when Cargo does
+  # not understand rustup overrides. Preserve the user's rustup policy.
+  cargo "${toolchain_args[@]}" --version >/dev/null
+  compiler="${RUSTC:-${CARGO_BUILD_RUSTC:-}}"
+  if [[ -n "$compiler" ]]; then
+    if [[ -n "$toolchain" ]]; then export RUSTUP_TOOLCHAIN="$toolchain"; fi
+    exec "$compiler" --version
+  fi
+  exec rustc "${toolchain_args[@]}" --version
+fi
+
 if [[ "${1:-}" == "--status" ]]; then
   bytes="$(target_bytes)"
   printf 'cargo_target=%s bytes=%s budget=%s\n' \
@@ -74,7 +99,7 @@ if [[ "${1:-}" == "--status" ]]; then
 fi
 
 if [[ "$#" == "0" ]]; then
-  echo "usage: scripts/cargo-guard.sh <cargo arguments> | --status" >&2
+  echo "usage: scripts/cargo-guard.sh <cargo arguments> | --status | --rustc-version" >&2
   exit 2
 fi
 
@@ -182,15 +207,8 @@ for ((arg_index = 0; arg_index < ${#args[@]}; arg_index++)); do
   fi
 done
 
-toolchain="${LAY_RUST_TOOLCHAIN:-}"
-if [[ -z "$toolchain" ]] && ! rustc --version >/dev/null 2>&1; then
-  toolchain="1.97.1"
-fi
-
-cargo_command=(cargo)
-if [[ -n "$toolchain" ]]; then
-  cargo_command+=("+$toolchain")
-fi
+select_rust_toolchain
+cargo_command=(cargo "${toolchain_args[@]}")
 
 child_pid=""
 monitor_pid=""

@@ -69,24 +69,18 @@ async fn isolated_p2p_bridge_configured(
     let guid = zbus::Guid::generate();
     let server = std::thread::spawn(move || {
         let builder = if let Some(gate) = write_gate {
-            let split: zbus::connection::socket::BoxedSplit =
-                async_io::Async::new(server_stream).unwrap().into();
-            let (read, write) = split.take();
+            let stream = Arc::new(async_io::Async::new(server_stream).unwrap());
             zbus::connection::Builder::socket(zbus::connection::socket::BoxedSplit::new(
-                read,
-                Box::new(ObservedPartialWriter { inner: write, gate }),
+                Box::new(ObservedReader(stream.clone())),
+                Box::new(ObservedPartialWriter {
+                    inner: stream,
+                    gate,
+                }),
             ))
         } else {
             zbus::connection::Builder::unix_stream(server_stream)
         };
-        zbus::block_on(
-            builder
-                .server(guid)
-                .expect("p2p server identity")
-                .p2p()
-                .build(),
-        )
-        .expect("p2p server connection")
+        zbus::block_on(builder.server(guid).p2p().build()).expect("p2p server connection")
     });
     let builder = zbus::connection::Builder::unix_stream(client_stream).p2p();
     let builder = if let Some(timeout) = timeout {
@@ -134,7 +128,8 @@ async fn register_engine(bridge: &LayImeBridge, path: &str, engine: LayIbusEngin
         .object_server()
         .at(path, engine)
         .await
-        .expect("register isolated engine"));
+        .expect("register isolated engine")
+        .is_none());
 }
 
 async fn prepare_atomic_space(
@@ -530,9 +525,9 @@ struct ObservedGlobalEnginePeer {
 #[zbus::interface(name = "org.freedesktop.IBus")]
 impl ObservedGlobalEnginePeer {
     #[zbus(name = "GetGlobalEngine")]
-    async fn engine(&self) -> zbus::fdo::Result<zbus::zvariant::OwnedValue> {
+    async fn engine(&self) -> zbus::fdo::Result<zbus::OwnedVariant> {
         use std::sync::atomic::Ordering;
-        use zbus::zvariant::{OwnedValue, Structure, Value};
+        use zbus::{OwnedVariant as OwnedValue, Structure, Variant as Value};
         let name = self.name.lock().unwrap().clone();
         let delay = self.delay.swap(0, Ordering::SeqCst);
         if delay != 0 {
@@ -566,9 +561,38 @@ impl Drop for ObservedWriteRelease {
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
+// The gated test uses the same Unix socket and EXTERNAL credentials in both directions.
+#[derive(Debug)]
+struct ObservedReader(Arc<async_io::Async<UnixStream>>);
+#[zbus::export::async_trait::async_trait]
+impl zbus::connection::socket::ReadHalf for ObservedReader {
+    async fn recvmsg(
+        &mut self,
+        buffer: &mut [u8],
+    ) -> std::io::Result<(usize, Vec<std::os::fd::OwnedFd>)> {
+        let received = self
+            .0
+            .read_with(|socket| zocket::recvmsg(socket, buffer))
+            .await?;
+        if received.control_truncated {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "truncated ancillary data on the test socket",
+            ));
+        }
+        Ok((received.len, received.fds))
+    }
+    fn can_pass_unix_fd(&self) -> bool {
+        true
+    }
+    async fn peer_credentials(&mut self) -> std::io::Result<zbus::fdo::ConnectionCredentials> {
+        zbus::fdo::ConnectionCredentials::from_socket(self.0.get_ref())
+    }
+}
+
 #[derive(Debug)]
 struct ObservedPartialWriter {
-    inner: Box<dyn zbus::connection::socket::WriteHalf>,
+    inner: Arc<async_io::Async<UnixStream>>,
     gate: Arc<ObservedWriteGate>,
 }
 #[zbus::export::async_trait::async_trait]
@@ -579,25 +603,38 @@ impl zbus::connection::socket::WriteHalf for ObservedPartialWriter {
         fds: &[std::os::fd::BorrowedFd<'_>],
     ) -> std::io::Result<usize> {
         use std::sync::atomic::Ordering;
-        if self.gate.armed.swap(false, Ordering::SeqCst) {
-            let n = self.inner.sendmsg(&buffer[..1], fds).await?;
-            self.gate.partial.store(true, Ordering::SeqCst);
-            return Ok(n);
+        let first = self.gate.armed.swap(false, Ordering::SeqCst);
+        if first && buffer.len() < 2 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "partial write requires a remaining byte",
+            ));
         }
         while self.gate.partial.load(Ordering::SeqCst) && !self.gate.released.load(Ordering::SeqCst)
         {
             async_io::Timer::after(std::time::Duration::from_millis(1)).await;
         }
-        self.inner.sendmsg(buffer, fds).await
+        let bytes = if first { &buffer[..1] } else { buffer };
+        let n = self
+            .inner
+            .write_with(|socket| zocket::sendmsg(socket, &[std::io::IoSlice::new(bytes)], fds))
+            .await?;
+        if n == 0 && !bytes.is_empty() {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        if first {
+            self.gate.partial.store(true, Ordering::SeqCst);
+        }
+        Ok(n)
     }
     async fn close(&mut self) -> std::io::Result<()> {
-        self.inner.close().await
+        self.inner.get_ref().shutdown(std::net::Shutdown::Both)
     }
     fn can_pass_unix_fd(&self) -> bool {
-        self.inner.can_pass_unix_fd()
+        true
     }
     async fn peer_credentials(&mut self) -> std::io::Result<zbus::fdo::ConnectionCredentials> {
-        self.inner.peer_credentials().await
+        zbus::fdo::ConnectionCredentials::from_socket(self.inner.get_ref())
     }
 }
 struct ObservedFixture {

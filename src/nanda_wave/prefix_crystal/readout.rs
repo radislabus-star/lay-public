@@ -1156,15 +1156,7 @@ impl<'a> Predictor<'a> {
         history: &PersonalHistory,
         full: bool,
     ) -> Result<Readout> {
-        self.suggest_fresh(
-            mode,
-            context,
-            prefix,
-            history,
-            full,
-            #[cfg(test)]
-            None,
-        )
+        self.suggest_fresh(mode, context, prefix, history, full, |_, _| {})
     }
 
     #[cfg(test)]
@@ -1176,8 +1168,14 @@ impl<'a> Predictor<'a> {
         history: &PersonalHistory,
     ) -> Result<(Readout, Option<PreparedContext<'p, 'a>>)> {
         let mut prepared = None;
-        let reply =
-            self.suggest_fresh(mode, context, prefix, history, false, Some(&mut prepared))?;
+        let reply = self.suggest_fresh(mode, context, prefix, history, false, |ctx, signal| {
+            prepared = ctx.take().map(|context| PreparedContext {
+                model: self,
+                mode,
+                context,
+                correction: signal.take(),
+            });
+        })?;
         Ok((reply, prepared))
     }
 
@@ -1188,7 +1186,7 @@ impl<'a> Predictor<'a> {
         prefix: &str,
         history: &PersonalHistory,
         full: bool,
-        #[cfg(test)] retain: Option<&mut Option<PreparedContext<'p, 'a>>>,
+        retain: impl FnOnce(&mut Option<Context>, &mut Option<Signal<'p>>),
     ) -> Result<Readout> {
         if !self.validate_request(mode, prefix)? {
             return Ok(Readout::default());
@@ -1199,7 +1197,7 @@ impl<'a> Predictor<'a> {
             .filter(|_| mode == Mode::Field && self.productive.is_some());
         let prior = self.productive_for(mode);
         let source = self.r.filter(|_| mode != Mode::Forms);
-        let context = if let Some(r) = source {
+        let mut context = if let Some(r) = source {
             Some(r.context(
                 context,
                 mode,
@@ -1219,19 +1217,11 @@ impl<'a> Predictor<'a> {
         let rank = source
             .zip(context.as_ref())
             .map(|(r, ctx)| Rank::new(r, ctx, mode, prior));
-        let correction = cond
+        let mut correction = cond
             .zip(rank.as_ref())
             .map(|(cond, v)| cond.query(v.context.forms, prefix.len() / 2, &self.roots));
         let reply = self.search(mode, prefix, history, full, rank, correction.as_ref());
-        #[cfg(test)]
-        if let Some(slot) = retain {
-            *slot = context.map(|context| PreparedContext {
-                model: self,
-                mode,
-                context,
-                correction,
-            });
-        }
+        retain(&mut context, &mut correction);
         Ok(reply)
     }
 
@@ -2346,7 +2336,7 @@ mod tests {
             Hypothesis::new(
                 surface.to_owned(),
                 "форма".to_owned(),
-                &package.relations.tags[tag],
+                package.relations.tags[tag],
                 score,
             )
             .binding(None, tag, None)

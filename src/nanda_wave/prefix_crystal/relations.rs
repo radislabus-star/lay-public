@@ -262,16 +262,16 @@ impl<'a> Word<'a> {
             ReadingLayout::Packed => self.packed_records(),
         };
         records.chunks_exact(width).map(|p| {
-            let count = match p {
-                &[a, b, slot, lo] => {
+            let count = match *p {
+                [a, b, slot, lo] => {
                     return (
                         usize::from(u16::from_le_bytes([a, b])),
                         usize::from(slot),
                         u32::from(lo),
                     )
                 }
-                &[_, _, _, lo, hi] => u32::from(u16::from_le_bytes([lo, hi])),
-                &[_, _, _, lo, mid, hi] => u32::from_le_bytes([lo, mid, hi, 0]),
+                [_, _, _, lo, hi] => u32::from(u16::from_le_bytes([lo, hi])),
+                [_, _, _, lo, mid, hi] => u32::from_le_bytes([lo, mid, hi, 0]),
                 _ => {
                     return (
                         u32::from_le_bytes(p[..4].try_into().unwrap()) as usize,

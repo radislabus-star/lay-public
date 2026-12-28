@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -527,6 +528,81 @@ class ContractTests(unittest.TestCase):
             [("lib:lay", "unit")],
             [(row["target"], row["test"]) for row in selected["failures"]],
         )
+
+
+class HarnessExitTests(unittest.TestCase):
+    FATAL = b"fatal runtime error: stack overflow, aborting"
+
+    def harness(self, code: int, output: bytes):
+        def run(command, **options):
+            stdout = output.decode("utf-8") if options.get("text") else output
+            return subprocess.CompletedProcess(command, code, stdout=stdout)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            log = root / "logs" / "harness.log"
+            with mock.patch.object(execution, "sandbox_command", return_value=["test"]), \
+                    mock.patch.object(execution.subprocess, "run", side_effect=run):
+                try:
+                    return execution.run_harness(
+                        {"target": "lib:x"}, ["test"], {"one", "two"}, root, log
+                    )[0]
+                finally:
+                    self.assertEqual(output, log.read_bytes())
+
+    def test_incomplete_status_discloses_only_exit_and_exact_fatal_marker(self):
+        fatal = self.FATAL
+        prefix = "test one ... ok\ntest two ... \nадрес 0x112233\n".encode()
+        for code, line, marker in (
+            (0, b"", False),
+            (0, fatal, False),
+            (101, b"private message", False),
+            (101, fatal, True),
+            (-signal.SIGKILL, fatal, True),
+            (-signal.SIGABRT, b"", False),
+            (-signal.SIGABRT, b"prefix " + fatal, False),
+            (-signal.SIGABRT, fatal + b" suffix", False),
+            (-signal.SIGABRT, b"private\xe2\x80\xa8" + fatal, False),
+            (-signal.SIGABRT, fatal, True),
+            (128 + signal.SIGABRT, fatal + b"\r", True),
+        ):
+            with self.subTest(code=code, line=line):
+                with self.assertRaises(execution.ExecutionError) as caught:
+                    self.harness(code, prefix + line + b"\n")
+                hint = "; marker=rust_stack_overflow" if marker else ""
+                self.assertEqual(
+                    f"lib:x: harness status coverage mismatch; exit={code}{hint}; missing=['two']",
+                    str(caught.exception),
+                )
+
+    def test_invalid_utf8_cannot_pass_even_after_complete_statuses(self):
+        raw = b"test one ... ok\ntest two ... ok\nprivate \xff\n"
+        with self.assertRaises(execution.ExecutionError) as caught:
+            self.harness(0, raw)
+        self.assertEqual("lib:x: invalid UTF-8 in harness output; exit=0", str(caught.exception))
+
+    def test_invalid_utf8_retains_only_the_exit_and_complete_marker(self):
+        for raw in (b"private \xff\n" + self.FATAL + b"\n", self.FATAL + b"\r\n\xd0"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(execution.ExecutionError) as caught:
+                    self.harness(101, raw)
+                self.assertEqual(
+                    "lib:x: invalid UTF-8 in harness output; exit=101; marker=rust_stack_overflow",
+                    str(caught.exception),
+                )
+
+    def test_complete_statuses_preserve_success_failure_and_wrong_exit(self):
+        success = b"test one ... ok\ntest two ... ok\n"
+        self.assertEqual([], self.harness(0, success))
+        with self.assertRaisesRegex(execution.ExecutionError, "unsupported harness exit"):
+            self.harness(-signal.SIGABRT, success)
+        failed = "test one ... ok\r\ntest two ... FAILED\r\n---- two stdout ----\r\nошибка\r\nстрока 2\r\n"
+        self.assertEqual(
+            [{"target": "lib:x", "test": "two", "failure_block": "ошибка\nстрока 2"}],
+            self.harness(101, failed.encode()),
+        )
+        with self.assertRaisesRegex(execution.ExecutionError, "unsupported harness exit"):
+            self.harness(0, failed.encode())
 
 
 class ExecutionTests(unittest.TestCase):
@@ -1294,6 +1370,25 @@ class WriteManifestTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_source_closure_tracks_vendor_edits_and_removal(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ):
+            os.environ.pop(reuse.REQUEST_ENV, None)
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=Lay", "-c", "user.email=lay@example.invalid",
+                            "commit", "-qm", "base", "--allow-empty"], cwd=root, check=True)
+            with mock.patch.object(cli, "ROOT", root):
+                start = cli.source_closure_identity()
+                source = root / "vendor" / "local" / "src" / "lib.rs"
+                source.parent.mkdir(parents=True)
+                source.write_text("a")
+                added = cli.source_closure_identity()
+                self.assertEqual(added["files"], start["files"] + 1)
+                source.write_text("b")
+                self.assertNotEqual(cli.source_closure_identity()["sha256"], added["sha256"])
+                source.unlink()
+                self.assertEqual(cli.source_closure_identity(), start)
+
     def test_runtime_helper_content_and_mode_affect_evidence(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(reuse, "HARNESS_PATH", directory), \
                 mock.patch.object(reuse.shutil, "which", side_effect=lambda n, **kw: (

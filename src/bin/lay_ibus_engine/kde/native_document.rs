@@ -267,8 +267,8 @@ pub(crate) struct NativeFieldIdentity {
     desktop: FocusedWindow,
     bus: String,
     owner: String,
-    application: zbus::zvariant::OwnedObjectPath,
-    field: zbus::zvariant::OwnedObjectPath,
+    application: zbus::OwnedObjectPath,
+    field: zbus::OwnedObjectPath,
 }
 
 // A physical client field is independent of the local KWin query transport.

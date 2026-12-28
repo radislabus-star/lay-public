@@ -33,6 +33,43 @@ impl Model {
         })
     }
 
+    // WordTable order is validated on open. The model is immutable for
+    // this process. Ordinals never leave memory or cross model generations.
+    pub(crate) fn observed_terminal_id(&self, word: &str) -> Option<u32> {
+        let index = self.package.relations.forms.find(word.as_bytes())?;
+        self.package
+            .lexical
+            .lookup(word)?
+            .terminal
+            .then_some(index as u32)
+    }
+
+    pub(crate) fn unique_observed_extension(
+        &self,
+        ids: &[u32],
+        prefix: &str,
+    ) -> Option<&'static str> {
+        if prefix.len() < 6 || *ids.last()? as usize >= self.package.relations.forms.len() {
+            return None;
+        }
+        let forms = &self.package.relations.forms;
+        let start = ids.partition_point(|&id| forms.at(id as usize).spelling() < prefix.as_bytes());
+        let (&id, tail) = ids.get(start..)?.split_first()?;
+        let word = forms.at(id as usize).text();
+        if word.len() <= prefix.len()
+            || !word.starts_with(prefix)
+            || tail.first().is_some_and(|&other| {
+                forms
+                    .at(other as usize)
+                    .spelling()
+                    .starts_with(prefix.as_bytes())
+            })
+        {
+            return None;
+        }
+        Some(word)
+    }
+
     pub(crate) fn read(&self, context: &str, prefix: &str) -> Result<Evidence> {
         let support = self.package.lexical.lookup(prefix).unwrap_or_default();
         let mut result = Evidence {
@@ -92,6 +129,10 @@ pub(crate) fn ready() -> Option<&'static Model> {
 pub(crate) fn warm_up() {
     if let Err(reason) = MODEL.get_or_init(Model::open) {
         eprintln!("lay: V10/L2.2 prediction unavailable ({reason})");
+    } else {
+        // MODEL is already published. A delayed or failed refresh cannot
+        // hold up ready(), read a key or discard an intervening local write.
+        crate::nanda_wave::usage_prior::bind_pending_ime_addresses();
     }
 }
 

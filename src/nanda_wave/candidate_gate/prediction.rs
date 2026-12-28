@@ -105,7 +105,83 @@ pub(super) struct Prediction {
     strengths: Vec<(String, f32)>,
 }
 
+pub(super) struct Recall {
+    pub(super) word: &'static str,
+    pub(super) added: bool,
+}
+
+// Only a directly adjacent, complete Russian word belongs to this narrow case.
+// Borrow an existing score from this exact context. Never extend its inventory.
+pub(super) fn contextual_choice(
+    prediction: &Prediction,
+    usage: &crate::nanda_wave::usage_prior::UsagePriorSnapshot,
+    prefix: &str,
+    request: &LiveCompletionRequest<'_>,
+) -> Option<&'static str> {
+    let left = request.context_prefix.strip_suffix(' ')?;
+    if !LiveCompletionRequest::uses_russian_dictionary(left) || request.limit < prediction.len() {
+        return None;
+    }
+    let word = usage.standalone_ime_extension(prefix)?;
+    let strength = prediction.support(word)?;
+    (strength.is_finite()
+        && strength > 0.
+        && word.strip_prefix(prefix)?.chars().count() <= request.max_suffix_chars
+        && usage.rejected_word_prior(word) == 0.)
+        .then_some(word)
+}
+
+// A specific transition or independent support for another completion leaves
+// the ordinary decision intact, even if the competitor was visited last.
+pub(super) fn compatible_with_choice(
+    same: bool,
+    memory: crate::nanda_wave::usage_prior::UsageHotReadout,
+    decision: Option<crate::nanda_wave::l3_phrase_gate::L3PhraseGateDecision>,
+    certified: bool,
+) -> bool {
+    use crate::nanda_wave::l3_phrase_gate::L3PhraseGateDecision::{Support, Suppress};
+    if memory.transition.state_specific {
+        return false;
+    }
+    if same {
+        memory.accepted_count > 0
+            && memory.rejected_count == 0
+            && memory.rejected_prior == 0.
+            && memory.context_rejected == 0.
+            && memory.transition.repel_count == 0
+            && decision != Some(Suppress)
+    } else {
+        memory.accepted_count == 0
+            && memory.word_prior == 0.
+            && memory.context_prior == 0.
+            && memory.transition.attract_count == 0
+            && decision != Some(Support)
+            && !certified
+    }
+}
+
 impl Prediction {
+    // An address in the user's index is not evidence of a lexical reading.
+    // Ask this same ready model to check the exact form, without a second
+    // search, an inferred lemma or a fabricated positive model score.
+    pub(super) fn recall(
+        &mut self,
+        usage: &crate::nanda_wave::usage_prior::UsagePriorSnapshot,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Option<Recall> {
+        let word = usage.standalone_ime_extension(prefix)?;
+        let suffix = word.strip_prefix(prefix)?;
+        if suffix.chars().count() > max_suffix_chars || usage.rejected_word_prior(word) > 0. {
+            return None;
+        }
+        let added = self.support(word).is_none();
+        if added {
+            self.observe(word.to_owned(), 0.);
+        }
+        Some(Recall { word, added })
+    }
+
     pub(super) fn len(&self) -> usize {
         self.strengths.len()
     }

@@ -1,7 +1,7 @@
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Str, Structure, Value};
 use zbus::Connection;
+use zbus::{OwnedVariant as OwnedValue, Str, Structure, Variant as Value};
 
 use super::engine::LayIbusEngine;
 use super::ibus_interface::ibus_text_value_to_string;

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use zbus::fdo;
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::Value;
+use zbus::Variant as Value;
 
 use super::atomic::{AtomicCapability, AtomicEnvelope, AtomicPriorReceipt};
 use super::engine::{LayIbusEngine, SurroundingTextSnapshot};
@@ -508,15 +508,12 @@ mod td121_content_type_tests {
             // A genuine setter/header with no observer stamp: the bounded
             // rendezvous expires, but the property still must protect text.
             let set = zbus::Message::method_call(path, "Set")
-                .unwrap()
                 .interface("org.freedesktop.DBus.Properties")
-                .unwrap()
                 .sender(":1.2")
-                .unwrap()
                 .build(&(
                     "org.freedesktop.IBus.Engine",
                     "ContentType",
-                    zbus::zvariant::Value::from(value),
+                    zbus::Variant::from(value),
                 ))
                 .unwrap();
             zbus::block_on(engine.set_content_type(value, Some(set.header())));
@@ -1217,7 +1214,7 @@ mod tests {
     use super::{configured_atomic_double_shift_key, ibus_text_value_to_string};
     use crate::protocol::{KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT};
     use crate::text::make_ibus_text;
-    use zbus::zvariant::Value;
+    use zbus::Variant as Value;
 
     #[test]
     fn atomic_space_window_is_decided_at_the_second_press() {

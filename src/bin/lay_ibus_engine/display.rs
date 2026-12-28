@@ -1,7 +1,7 @@
 //! Select presentation from the same resolved desktop as layout/focus adapters.
 //! This module formats proposals; it never grants text-edit authority.
 use lay::desktop::LayoutBackend;
-use zbus::zvariant::Value;
+use zbus::Variant as Value;
 
 use crate::text::HintStyle;
 

@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-518. K763. A direct NameOwnerChanged A to B left the saved IBus authority live. A to empty and unrelated-owner controls passed.",
+  "decision": "After authenticating the daemon and the saved name and owner, revoke the existing observer on a different successor, including a nonempty one. Never grant a new owner from a signal.",
+  "verification": "Reject pending activity and late replies both before and after the bootstrap cutoff. Preserve unrelated names, unrelated old owners, the same owner and the existing owner-to-empty control.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-27-ibus-owner-replaced.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/startup.rs"
+  ]
+}

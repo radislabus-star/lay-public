@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{Structure, Value};
+use zbus::{Structure, Variant as Value};
 
 #[path = "text/attrs.rs"]
 mod attrs;
@@ -29,7 +29,7 @@ pub(crate) fn preedit_attribute_geometry(text: &Value<'_>) -> Vec<(u32, u32, u32
     let Value::Structure(text) = text else {
         panic!("IBus text must be a structure");
     };
-    let Some(Value::Value(attributes)) = text.fields().get(3) else {
+    let Some(Value::Variant(attributes)) = text.fields().get(3) else {
         panic!("IBus text must contain an attribute-list variant");
     };
     let Value::Structure(attributes) = attributes.as_ref() else {
@@ -39,7 +39,7 @@ pub(crate) fn preedit_attribute_geometry(text: &Value<'_>) -> Vec<(u32, u32, u32
         panic!("IBus attribute list must contain an array");
     };
     attributes.inner().iter().map(|attribute| {
-        let Value::Value(attribute) = attribute else {
+        let Value::Variant(attribute) = attribute else {
             panic!("IBus attribute must be a variant");
         };
         let Value::Structure(attribute) = attribute.as_ref() else {
@@ -123,7 +123,7 @@ mod tests {
             };
             assert_eq!(name.as_str(), "IBusPropList");
             assert_eq!(properties.inner().len(), 1);
-            let Value::Value(property) = &properties.inner()[0] else {
+            let Value::Variant(property) = &properties.inner()[0] else {
                 panic!("property array must contain variants");
             };
             let Value::Structure(property) = property.as_ref() else {
@@ -135,7 +135,7 @@ mod tests {
             assert!(matches!(&fields[3], Value::U32(0)));
             assert!(matches!(&fields[7], Value::Bool(true)));
             assert!(matches!(&fields[8], Value::Bool(false)));
-            let Value::Value(symbol) = &fields[11] else {
+            let Value::Variant(symbol) = &fields[11] else {
                 panic!("InputMode symbol must be a variant");
             };
             let Value::Structure(symbol) = symbol.as_ref() else {
@@ -146,7 +146,7 @@ mod tests {
     }
 
     fn attribute_geometry(value: &Value<'_>) -> (u32, u32, u32, u32) {
-        let Value::Value(attribute) = value else {
+        let Value::Variant(attribute) = value else {
             panic!("IBus attribute must be a variant: {value:?}");
         };
         let Value::Structure(attribute) = attribute.as_ref() else {
@@ -179,7 +179,7 @@ mod tests {
         };
         let fields = text.fields();
         assert!(matches!(fields.get(2), Some(Value::Str(value)) if value.as_str() == "ерка"));
-        let Some(Value::Value(attributes)) = fields.get(3) else {
+        let Some(Value::Variant(attributes)) = fields.get(3) else {
             panic!("IBus text must contain an attribute-list variant");
         };
         let Value::Structure(attributes) = attributes.as_ref() else {

@@ -181,8 +181,8 @@ mod tests {
         let total = cols.iter().copied().map(f64::from).sum();
         let mut rows = vec![(0, 0)];
         let mut pairs = Vec::new();
-        for i in 1..=12 {
-            rows.push((cols[i], pairs.len() as u32));
+        for (i, &column) in cols.iter().enumerate().skip(1) {
+            rows.push((column, pairs.len() as u32));
             pairs.push([i as u8, 201 + i as u8]);
         }
         rows.push((0, pairs.len() as u32));

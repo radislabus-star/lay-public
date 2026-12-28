@@ -312,10 +312,29 @@ fn evaluate_request(
     // from an unrelated morphology or n-gram replacement.
     let usage_snapshot = super::usage_prior::cached_usage_prior_snapshot();
     let l2_started = Instant::now();
-    let prediction = plan
+    let mut prediction = plan
         .uses_crystal()
         .then(|| prediction::Prediction::read(request.context_prefix, &partial))
         .flatten();
+    let eligible = plan == MaterialPlan::RussianSuffix
+        && scene == LiveCompletionScene::General
+        && partial_len >= 3
+        && request.active_composition
+        && request.allow_short_lexical;
+    let recall = if eligible && request.context_prefix.is_empty() {
+        prediction
+            .as_mut()
+            .and_then(|p| p.recall(&usage_snapshot, &partial, request.max_suffix_chars))
+    } else {
+        None
+    };
+    let mut contextual = if eligible && !request.context_prefix.is_empty() {
+        prediction
+            .as_ref()
+            .and_then(|p| prediction::contextual_choice(p, &usage_snapshot, &partial, &request))
+    } else {
+        None
+    };
     let partial_state_known = if plan.needs_edit_evidence() {
         live_exact_form_state_is_known(&partial)
     } else {
@@ -380,7 +399,8 @@ fn evaluate_request(
     let mut l3_evaluated = 0_u64;
     let mut l3_suppressed = 0_u64;
     let mut l4_signed = LiveSignedOutcomeStats::default();
-    let candidates = raw
+    let mut contextual_score = None;
+    let mut candidates = raw
         .into_iter()
         .zip(context_batch)
         // The exact surface is an already-typed state, not a transition.
@@ -404,6 +424,16 @@ fn evaluate_request(
                 &state_id,
                 &candidate.surface,
             );
+            if contextual.is_some_and(|word| {
+                !prediction::compatible_with_choice(
+                    word == candidate.surface,
+                    memory_readout,
+                    l3_report.as_ref().map(|r| r.decision),
+                    l3_report.as_ref().is_some_and(|r| r.pairwise_certified),
+                )
+            }) {
+                contextual = None;
+            }
             // Context births may carry a bounded specificity witness from the
             // frontier. Preserve it when the same surface was also born by L2;
             // otherwise global word frequency can erase an exact multiword
@@ -470,6 +500,20 @@ fn evaluate_request(
                 prior_context,
                 l3_memory_warm,
             );
+            let recalled = recall
+                .as_ref()
+                .filter(|target| target.word == candidate.surface);
+            let standalone_ime = recalled.is_some()
+                && from_crystal
+                && accepted > 0
+                && !l3_readout.is_some_and(|r| r.suppressed)
+                && memory_readout.rejected_count == 0
+                && memory_readout.context_rejected == 0.
+                && memory_readout.transition.repel_count == 0
+                && !memory_readout.transition.state_specific;
+            if !standalone_ime && recalled.is_some_and(|target| target.added) {
+                return None;
+            }
             let l3_transition_related = !is_replacement
                 || replacement_target_evidence.authorizes()
                 || contextual_replacement_is_input_related(&partial, &candidate.surface);
@@ -513,23 +557,33 @@ fn evaluate_request(
                 .rank_bonus
             };
 
-            let mut field_score =
-                TransitionDecisionCore::score_live_completion_field(LiveFieldScoreInput {
-                    structural,
-                    boundary_center_grounded,
-                    wave_peak_rank_bonus,
-                    usage,
-                    context_usage,
-                    accepted,
-                    common,
-                    hot,
-                    partial_len,
-                    l4_signed_weight: memory_signal.signed_weight,
-                    l3_rank_delta: l3_readout
-                        .as_ref()
-                        .map(|readout| readout.rank_delta)
-                        .unwrap_or_default(),
+            let field_input = LiveFieldScoreInput {
+                structural,
+                boundary_center_grounded,
+                wave_peak_rank_bonus,
+                // Use one preference in DecisionCore instead of also
+                // adding the same receipt to the numerical rank.
+                usage: if standalone_ime { 0. } else { usage },
+                context_usage: if standalone_ime { 0. } else { context_usage },
+                accepted: if standalone_ime { 0 } else { accepted },
+                common,
+                hot,
+                partial_len,
+                l4_signed_weight: memory_signal.signed_weight,
+                l3_rank_delta: l3_readout
+                    .as_ref()
+                    .map(|readout| readout.rank_delta)
+                    .unwrap_or_default(),
+            };
+            if from_crystal && contextual.is_some_and(|word| word == candidate.surface) {
+                contextual_score = Some(LiveFieldScoreInput {
+                    usage: 0.,
+                    context_usage: 0.,
+                    accepted: 0,
+                    ..field_input
                 });
+            }
+            let mut field_score = TransitionDecisionCore::score_live_completion_field(field_input);
             field_score.rank_score += match candidate.source {
                 L2ImeWordCandidateSource::ExactLayoutPhase => 0.16,
                 L2ImeWordCandidateSource::LayoutThenTypoPhase => 0.04,
@@ -539,6 +593,7 @@ fn evaluate_request(
             Some(LiveCompletionProposal {
                 state_before: hidden_state_before,
                 scene,
+                standalone_ime,
                 terminal_command: scene == LiveCompletionScene::Terminal
                     && lane == LiveCandidateLane::ExactCompletion
                     && !is_replacement
@@ -599,6 +654,20 @@ fn evaluate_request(
             })
         })
         .collect::<Vec<_>>();
+    // Decide after the last competitor. With any conflict both ranking and
+    // scores remain exactly the ordinary ones. The same receipt votes once.
+    // A skipped or truncated proposal has not passed the conflict check.
+    if candidates.len() != raw_count {
+        contextual = None;
+    }
+    if let (Some(word), Some(input)) = (contextual, contextual_score) {
+        if let Some(target) = candidates.iter_mut().find(|p| p.surface == word) {
+            let score = TransitionDecisionCore::score_live_completion_field(input);
+            target.standalone_ime = true;
+            target.rank_score = score.rank_score;
+            target.score = score.score;
+        }
+    }
     let decision_started = Instant::now();
     let candidates = TransitionDecisionCore::select_live_completions(candidates, request.limit)
         .into_iter()
@@ -1920,6 +1989,7 @@ mod tests {
         LiveCompletionProposal {
             state_before: crate::nanda_wave::phase_field::hash_text("test-state"),
             scene: LiveCompletionScene::General,
+            standalone_ime: false,
             terminal_command: false,
             surface: "пример".to_string(),
             suffix: "мер".to_string(),

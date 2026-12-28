@@ -58,6 +58,124 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                              text=True, capture_output=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_retired_submenus_are_released_in_both_bindings(self):
+        bindings = [name for name in ("PyQt6", "PyQt5") if importlib.util.find_spec(name)]
+        if not bindings:
+            self.skipTest("requires PyQt5 or PyQt6")
+        for binding in bindings:
+            with self.subTest(binding=binding):
+                run = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--qt-rebuild", binding],
+                                     env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QPA_PLATFORMTHEME": ""},
+                                     text=True, capture_output=True, timeout=30)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def _exercise_rebuild(self, binding):
+        if binding == "PyQt5":
+            # This child exits after exercising just this binding.
+            sys.modules["PyQt6"] = None
+            from PyQt5 import QtCore, QtTest, QtWidgets, sip
+            action_type = QtWidgets.QAction
+        else:
+            from PyQt6 import QtCore, QtGui, QtTest, QtWidgets, sip
+            action_type = QtGui.QAction
+        spec = importlib.util.spec_from_file_location("rebuild_menu_tray", ROOT / "scripts/lay-kde-tray.py")
+        tray = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tray)
+        app = QtWidgets.QApplication(["lay-tray-rebuild"])
+        activation = getattr(QtWidgets.QSystemTrayIcon, "ActivationReason", QtWidgets.QSystemTrayIcon)
+        deferred = getattr(QtCore.QEvent, "Type", QtCore.QEvent).DeferredDelete
+        left = getattr(QtCore.Qt, "MouseButton", QtCore.Qt).LeftButton
+        failures = []
+
+        def exercise():
+            try:
+                (icon,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+                root = icon.contextMenu()
+                self.assertIsInstance(root, QtWidgets.QMenu)
+
+                def children(menu):
+                    return [x.menu() for x in menu.actions() if x.menu() is not None]
+
+                def inspect(stage):
+                    app.sendPostedEvents(None, deferred)
+                    direct = children(root)
+                    live = direct + [nested for child in direct for nested in children(child)]
+                    owned = root.findChildren(QtWidgets.QMenu)
+                    actions = root.findChildren(action_type)
+                    print("TREE", json.dumps([binding, stage, len(live), len(owned), len(actions)]), flush=True)
+                    self.assertEqual(len(live), 4)
+                    self.assertCountEqual(owned, live, "obsolete QMenu retained after DeferredDelete")
+                    self.assertTrue(all(not sip.isdeleted(x) for x in actions))
+                    return owned, actions
+
+                old, actions = inspect("initial")
+                initial = len(actions)
+                external = QtWidgets.QMenu("separate owner")
+                external_action = external.addAction("keep")
+                root.addMenu(external)
+                for n in range(12):
+                    icon.activated.emit(activation.Context if n % 2 else activation.Trigger)
+                    app.processEvents()
+                    self.assertIs(icon.contextMenu(), root)
+                    self.assertTrue(root.isVisible())
+                    previous = old
+                    old, actions = inspect(n+1)
+                    self.assertTrue(all(sip.isdeleted(x) for x in previous))
+                    self.assertEqual(len(actions), initial)
+                    self.assertFalse(sip.isdeleted(external_action))
+                    self.assertEqual(external.actions(), [external_action])
+                    diagnostics = children(root)[-1]
+                    history, = children(diagnostics)
+                    self.assertTrue(history.actions())
+                    root.close()
+                mode = children(root)[1]
+                mode.popup(root.pos())
+                app.processEvents()
+                self.assertTrue(mode.isVisible())
+                change = mode.actions()[1]
+                QtTest.QTest.mouseClick(mode, left, pos=mode.actionGeometry(change).center())
+                controller.assert_called_once_with("channel", "ime")
+                previous = old
+                old, actions = inspect("mode")
+                self.assertTrue(all(sip.isdeleted(x) for x in previous))
+                self.assertTrue(sip.isdeleted(change))
+                self.assertTrue(children(root)[1].actions()[1].isChecked())
+                self.assertEqual(len(actions), initial)
+                self.assertEqual(tray.load_config()["text_backend"], "ime")
+                root.close()
+                inspect("closed")
+            except BaseException as error:
+                failures.append(error)
+            finally:
+                for widget in app.topLevelWidgets():
+                    widget.close()
+                app.quit()
+
+        with tempfile.TemporaryDirectory(prefix="lay-rebuild-") as tmp, ExitStack() as stack:
+            stack.enter_context(patch.object(tray, "CONFIG_PATH", Path(tmp) / "config.json"))
+            tray.save_config(dict(tray.DEFAULTS, text_backend="uinput"))
+            controller = stack.enter_context(patch.object(tray, "runtime_control", return_value=True))
+            for obj, name, value in ((QtWidgets, "QApplication", app),
+                                     (QtWidgets.QSystemTrayIcon, "show", None),
+                                     (tray, "acquire_single_instance_lock", object()),
+                                     (tray, "daemon_active", True),
+                                     (tray, "auto_update_control", (False, "")),
+                                     (tray, "lay_version", "isolated"),
+                                     (tray, "load_recent_actions", []),
+                                     (tray, "temporary_session", False)):
+                stack.enter_context(patch.object(obj, name, return_value=value))
+            stack.enter_context(patch.object(sys, "argv", ["lay-kde-tray"]))
+            QtCore.QTimer.singleShot(0, exercise)
+            self.assertEqual(tray.main(), 0)
+            (icon,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+            root = icon.contextMenu()
+            icon.setContextMenu(None)
+            root.deleteLater()
+            app.sendPostedEvents(root, deferred)
+            self.assertTrue(sip.isdeleted(root))
+        if failures:
+            raise failures[0]
+
     def _exercise_real_menu(self):
         try:
             from PyQt6 import QtCore, QtGui, QtTest, QtWidgets
@@ -470,7 +588,9 @@ class KdeCheckboxMenuTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--qt-case"]:
+    if len(sys.argv) == 3 and sys.argv[1] == "--qt-rebuild":
+        KdeCheckboxMenuTests("_exercise_rebuild")._exercise_rebuild(sys.argv[2])
+    elif sys.argv[1:] == ["--qt-case"]:
         KdeCheckboxMenuTests("_exercise_real_menu")._exercise_real_menu()
     else:
         unittest.main()

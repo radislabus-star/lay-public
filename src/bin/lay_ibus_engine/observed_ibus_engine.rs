@@ -1,8 +1,8 @@
 //! Fresh observational read on the bridge-owned IBus connection; no input state.
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use zbus::zvariant::{OwnedValue, Value};
 use zbus::{fdo, Connection};
+use zbus::{OwnedVariant as OwnedValue, Variant as Value};
 
 // A timed-out session-bus caller does not cancel the detached server method.
 // Allow at most one backend request; others retain the daemon's original CLI.
@@ -51,7 +51,7 @@ pub(crate) fn test_read_in_flight() -> bool {
 pub(crate) fn decode(mut value: &Value<'_>) -> fdo::Result<String> {
     // Properties.Get wraps the serialized IBusEngineDesc in a variant; direct
     // GetGlobalEngine replies use the same descriptor without that wrapper.
-    while let Value::Value(inner) = value {
+    while let Value::Variant(inner) = value {
         value = inner;
     }
     let Value::Structure(desc) = value else {
@@ -79,7 +79,7 @@ pub(crate) fn decode(mut value: &Value<'_>) -> fdo::Result<String> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
-    use zbus::zvariant::Structure;
+    use zbus::Structure;
 
     fn descriptor(tag: &str, name: &str) -> Value<'static> {
         Value::from(Structure::from((
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn descriptor_accepts_property_variant_wrappers_without_changing_identity() {
         for name in ["lay-ime-ru", "lay-ime-us", "xkb:us::eng", "foreign-ime"] {
-            let wrapped = Value::Value(Box::new(Value::Value(Box::new(descriptor(
+            let wrapped = Value::Variant(Box::new(Value::Variant(Box::new(descriptor(
                 "IBusEngineDesc",
                 name,
             )))));

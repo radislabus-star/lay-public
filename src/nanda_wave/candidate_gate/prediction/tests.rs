@@ -191,3 +191,143 @@ fn positive_history_preserves_independent_and_negative_transitions() {
     mixed.accepted_count = 0;
     assert_eq!(remaining_memory(mixed, true).transition, mixed.transition);
 }
+
+#[test]
+fn td530_recall_requires_an_exact_model_form_and_never_votes_twice() {
+    use crate::nanda_wave::usage_prior::snapshot_from_usage_events_for_tests as snapshot;
+    let model = prefix_crystal::test_model();
+    let positive = r#"{"ts":1,"kind":"accepted_ime","word":"проверка","context":[],"to":"проверка","source":"ime","operation":"completion"}"#;
+    let negative = r#"{"ts":2,"kind":"rejected_candidate","word":"проверка","context":[],"to":"проверка","source":"ime","operation":"completion"}"#;
+    let accepted = snapshot(positive);
+    assert!(model.observed_terminal_id("проверка").is_some());
+    assert!(model.observed_terminal_id("проверитьсебязавтра").is_none());
+    for typed in ["", "п", "пр", "проверка", "провод", "дож"] {
+        assert_eq!(accepted.standalone_ime_extension(typed), None);
+    }
+    let mut p = Prediction::default();
+    assert!(p.recall(&accepted, "про", 4).is_none());
+    assert!(p.recall(&snapshot(""), "про", 16).is_none());
+    let refused = snapshot(&format!("{positive}\n{negative}"));
+    assert!(refused.rejected_word_prior("проверка") > 0.);
+    assert!(p.recall(&refused, "про", 16).is_none());
+    let unknown = snapshot(&positive.replace("проверка", "проверитьсебязавтра"));
+    assert!(p.recall(&unknown, "про", 16).is_none());
+    assert_eq!(p.len(), 0);
+    assert!(p.recall(&accepted, "про", 16).unwrap().added);
+    assert_eq!(p.support("проверка"), Some(0.));
+    p.observe("проверка".into(), 0.25);
+    assert!(!p.recall(&accepted, "про", 16).unwrap().added);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p.support("проверка"), Some(0.25));
+    let mut raw = Vec::new();
+    p.extend(&mut raw);
+    assert_eq!(raw.len(), 1);
+    assert_eq!(raw[0].accepted_count, 0);
+    assert_eq!(raw[0].usage_prior, 0.);
+    assert_eq!(raw[0].target_evidence, l2::L2ImeTargetEvidence::None);
+}
+
+#[test]
+fn td530_context_reuses_only_an_existing_exact_completion() {
+    use crate::nanda_wave::usage_prior::snapshot_from_usage_events_for_tests as snapshot;
+    let _model = prefix_crystal::test_model();
+    let positive = r#"{"ts":1,"kind":"accepted_ime","word":"проверка","context":[],"to":"проверка","source":"ime","operation":"completion"}"#;
+    let rejected = r#"{"ts":2,"kind":"rejected_candidate","word":"проверка","context":[],"to":"проверка","source":"ime","operation":"completion"}"#;
+    let one = snapshot(positive);
+    let req = request("слово ", "пров");
+    let mut p = Prediction::default();
+    p.observe("проводит".into(), 1.);
+    assert_eq!(contextual_choice(&p, &one, "пров", &req), None);
+    assert_eq!(p.len(), 1);
+    p.observe("проверка".into(), 0.);
+    assert_eq!(contextual_choice(&p, &one, "пров", &req), None);
+    p.observe("проверка".into(), 0.25);
+    let original = p.strengths.clone();
+    assert_eq!(contextual_choice(&p, &one, "пров", &req), Some("проверка"));
+    assert_eq!(one.accepted_word_count("проверка"), 5);
+    for unavailable in [
+        snapshot(""),
+        snapshot(&format!("{positive}\n{rejected}")),
+        snapshot(&format!(
+            "{positive}\n{}",
+            positive.replace("проверка", "проверить")
+        )),
+    ] {
+        assert_eq!(contextual_choice(&p, &unavailable, "пров", &req), None);
+    }
+    for left in [
+        "",
+        " ",
+        "\n",
+        "слово",
+        "слово. ",
+        "a ",
+        "мы должны ",
+        "слово  ",
+    ] {
+        assert_eq!(
+            contextual_choice(&p, &one, "пров", &request(left, "пров")),
+            None
+        );
+    }
+    let mut small = req.clone();
+    small.max_suffix_chars = 3;
+    assert_eq!(contextual_choice(&p, &one, "пров", &small), None);
+    let mut bounded = req;
+    bounded.limit = 1;
+    assert_eq!(contextual_choice(&p, &one, "пров", &bounded), None);
+    assert_eq!(p.strengths, original);
+}
+
+#[test]
+fn td530_independent_context_or_refusal_cancels_the_preference() {
+    use crate::nanda_wave::l3_phrase_gate::L3PhraseGateDecision::{Neutral, Support, Suppress};
+    use crate::nanda_wave::usage_prior::UsageHotReadout;
+    let neutral = UsageHotReadout::default();
+    let mut choice = UsageHotReadout {
+        accepted_count: 5,
+        ..neutral
+    };
+    assert!(compatible_with_choice(true, choice, Some(Neutral), false));
+    assert!(!compatible_with_choice(true, neutral, None, false));
+    assert!(!compatible_with_choice(true, choice, Some(Suppress), false));
+    assert!(compatible_with_choice(false, neutral, None, false));
+    assert!(!compatible_with_choice(
+        false,
+        neutral,
+        Some(Support),
+        false
+    ));
+    assert!(!compatible_with_choice(false, neutral, Some(Neutral), true));
+    assert!(!compatible_with_choice(false, choice, None, false));
+    let typed = UsageHotReadout {
+        word_prior: 0.01,
+        ..neutral
+    };
+    assert!(!compatible_with_choice(false, typed, None, false));
+    let competing = UsageHotReadout {
+        context_prior: 0.01,
+        ..neutral
+    };
+    assert!(!compatible_with_choice(false, competing, None, false));
+    let mut different = neutral;
+    different.transition.attract_count = 1;
+    assert!(!compatible_with_choice(false, different, None, false));
+    different.transition.attract_count = 0;
+    different.transition.state_specific = true;
+    assert!(!compatible_with_choice(false, different, None, false));
+    choice.transition.state_specific = true;
+    assert!(!compatible_with_choice(true, choice, None, false));
+    choice.transition.state_specific = false;
+    choice.transition.repel_count = 1;
+    assert!(!compatible_with_choice(true, choice, None, false));
+    choice.transition.repel_count = 0;
+    choice.context_rejected = 0.01;
+    assert!(!compatible_with_choice(true, choice, None, false));
+    choice.context_rejected = 0.;
+    choice.rejected_prior = 0.01;
+    assert!(!compatible_with_choice(true, choice, None, false));
+    choice.rejected_prior = 0.;
+    choice.rejected_count = 1;
+    assert!(!compatible_with_choice(true, choice, None, false));
+}

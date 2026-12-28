@@ -9,7 +9,7 @@ use super::context_admission::{
     AdapterConfig, ConnectionGeneration, EngineProfile, PendingContextAdapter,
 };
 use super::factory::LayIbusFactory;
-use super::protocol::{SharedState, BUS_NAME, BUS_PATH, IBUS_ENGINE_NAME, IBUS_FACTORY_PATH};
+use super::protocol::{SharedState, BUS_NAME, BUS_PATH, IBUS_ENGINE_NAME};
 
 const STARTUP_WARMUP_BUDGET: Duration = Duration::from_secs(5);
 
@@ -119,7 +119,7 @@ where
     })
 }
 
-fn complete_startup_warmup(config: lay::config::LayConfig) -> zbus::Result<()> {
+async fn complete_startup_warmup(config: lay::config::LayConfig) -> zbus::Result<()> {
     let started = Instant::now();
     let deadline = started + STARTUP_WARMUP_BUDGET;
     let (sender, receiver) = mpsc::channel();
@@ -161,10 +161,11 @@ fn complete_startup_warmup(config: lay::config::LayConfig) -> zbus::Result<()> {
         .map_err(|error| zbus::Error::Failure(format!("l2 startup worker: {error}")))?;
     drop(sender);
 
-    // This bounded pre-publication wait blocks the server task only. zbus runs
-    // its internal connection executor on a separate thread, so admission
-    // observation remains live while the factory is intentionally absent.
-    let receipt = collect_startup_warmups(receiver, deadline).map_err(zbus::Error::Failure)?;
+    // Use the existing absolute deadline. Waiting on the channel on this
+    // thread would also suspend IBus admission until warmup finishes.
+    let receipt = blocking::unblock(move || collect_startup_warmups(receiver, deadline))
+        .await
+        .map_err(zbus::Error::Failure)?;
     if super::trace::enabled() {
         super::trace::record(format!(
             r#"{{"kind":"ibus_startup_warmup","stage":"completed","exact_available":{},"l2_complete":true,"l2_available":{},"l2_candidate_ready":{},"elapsed_us":{}}}"#,
@@ -181,7 +182,12 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
     let shared = Arc::new(Mutex::new(SharedState::default()));
     let managed_input = managed_input_enabled(args);
     let startup_config = lay::config::LayConfig::load();
-    let ibus_connection = connection::Builder::ibus()?.build().await?;
+    let ibus_connection = LayIbusFactory::listen(
+        connection::Builder::ibus(),
+        Arc::clone(&shared),
+        managed_input,
+    )
+    .await?;
     let admission_config = AdapterConfig::new(
         ConnectionGeneration(1),
         ["lay-ime-us", "lay-ime-ru"]
@@ -199,20 +205,18 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
         Ok(pending) => match pending.bootstrap().await {
             Ok((admission, mut observer, _bootstrap_identity)) => {
                 observer.configure_factory_observation(startup_config.active_layout_backend());
-                ibus_connection
-                    .executor()
-                    .spawn(
-                        async move {
-                            if let Err(error) = observer.run().await {
-                                super::trace::record(format!(
-                                    r#"{{"kind":"ibus_context_admission_observer","status":"stopped","error":{:?}}}"#,
-                                    error.to_string()
-                                ));
-                            }
-                        },
-                        "lay-context-admission-observer",
-                    )
-                    .detach();
+                crate::transport_task::detach(
+                    &ibus_connection,
+                    async move {
+                        if let Err(error) = observer.run().await {
+                            super::trace::record(format!(
+                                r#"{{"kind":"ibus_context_admission_observer","status":"stopped","error":{:?}}}"#,
+                                error.to_string()
+                            ));
+                        }
+                    },
+                    "lay-context-admission-observer",
+                );
                 Some(admission)
             }
             Err(error) => {
@@ -232,8 +236,8 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
         }
     };
     super::space_autocorrect_prefetch::initialize();
-    complete_startup_warmup(startup_config)?;
-    let bridge = connection::Builder::session()?.serve_at(
+    complete_startup_warmup(startup_config).await?;
+    let bridge = connection::Builder::session().serve_at(
         BUS_PATH,
         LayImeBridge {
             ibus_connection: ibus_connection.clone(),
@@ -241,22 +245,11 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
             context_admission_required: true,
             admission: admission.clone(),
         },
-    )?;
+    );
     let session_connection = publish_bridge(bridge).await?;
     shared.lock().expect("lay ime state poisoned").hint_view =
         Some(super::hint_view::HintViewBus::new(session_connection));
-    ibus_connection
-        .object_server()
-        .at(
-            IBUS_FACTORY_PATH,
-            LayIbusFactory {
-                ibus_connection: ibus_connection.clone(),
-                shared: Arc::clone(&shared),
-                admission: admission.clone(),
-                managed_input,
-            },
-        )
-        .await?;
+    LayIbusFactory::enable(&ibus_connection, admission).await?;
     claim_factory(&ibus_connection).await?;
 
     std::future::pending::<()>().await;
@@ -267,7 +260,7 @@ async fn claim_factory(bus: &zbus::Connection) -> zbus::Result<()> {
     use zbus::fdo::{RequestNameFlags, RequestNameReply};
     // Different session buses can still share this IBus daemon.
     match bus
-        .request_name_with_flags(IBUS_ENGINE_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(IBUS_ENGINE_NAME, RequestNameFlags::DO_NOT_QUEUE)
         .await?
     {
         RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner => Ok(()),
@@ -277,8 +270,8 @@ async fn claim_factory(bus: &zbus::Connection) -> zbus::Result<()> {
 
 async fn publish_bridge(builder: connection::Builder<'_>) -> zbus::Result<zbus::Connection> {
     builder
-        .name(BUS_NAME)?
-        // zbus 5 defaults to both replacement flags. A second activation
+        .name(BUS_NAME)
+        // zbus defaults to both replacement flags. A second activation
         // must exit before publishing a factory for the first engine's field.
         .allow_name_replacements(false)
         .replace_existing_names(false)
@@ -306,13 +299,64 @@ mod tests {
     };
 
     #[test]
+    fn factory_refuses_early_calls_and_answers_after_startup_without_admission() {
+        use super::{claim_factory, Arc, LayIbusFactory, Mutex, SharedState, IBUS_ENGINE_NAME};
+        use crate::isolated_bus::PrivateBus;
+        use crate::protocol::IBUS_FACTORY_PATH;
+        use zbus::{connection, OwnedObjectPath};
+        let bus = PrivateBus::start();
+        zbus::block_on(async {
+            let client = || connection::Builder::address(bus.address.as_str());
+            let shared = Arc::new(Mutex::new(SharedState::default()));
+            let server = LayIbusFactory::listen(client(), Arc::clone(&shared), false)
+                .await
+                .unwrap();
+            let caller = client().build().await.unwrap();
+            let send = |dest: String| {
+                let caller = &caller;
+                async move {
+                    caller
+                        .call_method(
+                            Some(dest.as_str()),
+                            IBUS_FACTORY_PATH,
+                            Some("org.freedesktop.IBus.Factory"),
+                            "CreateEngine",
+                            &"lay-ime-us",
+                        )
+                        .await
+                }
+            };
+            let unique = server.unique_name().unwrap().as_str().to_owned();
+            let before = shared.lock().unwrap().next_engine_id;
+            let early = send(unique).await.unwrap_err();
+            assert!(matches!(early, zbus::Error::FDO(ref err)
+                if matches!(err.as_ref(), zbus::fdo::Error::Failed(s) if s == "factory not ready")));
+            assert_eq!(shared.lock().unwrap().next_engine_id, before);
+
+            // None is a completed startup without admission. It is distinct
+            // from a factory called before the bootstrap has finished.
+            LayIbusFactory::enable(&server, None).await.unwrap();
+            assert!(LayIbusFactory::enable(&server, None).await.is_err());
+            claim_factory(&server).await.unwrap();
+            let ready = send(IBUS_ENGINE_NAME.to_owned()).await.unwrap();
+            let path = ready.body().deserialize::<OwnedObjectPath>().unwrap();
+            assert_eq!(
+                path.as_str(),
+                format!("/io/github/radislabus_star/LayIme/engine/lay_ime_us/{before}")
+            );
+            assert_eq!(shared.lock().unwrap().next_engine_id, before + 1);
+            assert!(server.release_name(IBUS_ENGINE_NAME).await.unwrap());
+        });
+    }
+
+    #[test]
     fn bridge_refuses_parallel_activation_and_allows_clean_restart() {
         use super::{claim_factory, publish_bridge, BUS_NAME, IBUS_ENGINE_NAME};
         use crate::isolated_bus::PrivateBus;
         let bus = PrivateBus::start();
         zbus::block_on(async {
-            let client = || zbus::connection::Builder::address(bus.address.as_str()).unwrap();
-            let legacy = || async { client().name(BUS_NAME)?.build().await };
+            let client = || zbus::connection::Builder::address(bus.address.as_str());
+            let legacy = || async { client().name(BUS_NAME).build().await };
             let original = legacy().await.unwrap();
             assert!(matches!(
                 publish_bridge(client()).await,

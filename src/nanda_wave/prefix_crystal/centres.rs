@@ -433,8 +433,8 @@ mod tests {
         let mut reader = Reader::package(&sparse_bytes, OFFSET_TEST_MAGIC).unwrap();
         let b = ResidualIds::read(&mut reader, 130, 6, true).unwrap();
         reader.finish().unwrap();
-        for i in 0..130 {
-            assert_eq!(a.at(i), usize::from(dense[i]));
+        for (i, &id) in dense.iter().enumerate() {
+            assert_eq!(a.at(i), usize::from(id));
             assert_eq!(a.at(i), b.at(i));
         }
         for (offset, value, message) in [

@@ -120,7 +120,7 @@ fn committed_texts(effects: &[Message]) -> Vec<String> {
         })
         .map(|effect| {
             let body = effect.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
         })
         .collect()

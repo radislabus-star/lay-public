@@ -178,6 +178,7 @@ mod tests {
         LiveCompletionProposal {
             state_before: crate::nanda_wave::phase_field::hash_text("live-field-test"),
             scene: crate::nanda_wave::candidate_gate::LiveCompletionScene::General,
+            standalone_ime: false,
             terminal_command: false,
             surface: "проверка".to_string(),
             suffix: suffix.to_string(),
