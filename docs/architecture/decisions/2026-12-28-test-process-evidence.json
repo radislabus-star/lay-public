@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "R772 default test thread overflowed in the isolated Firefox final receipt test. The status reader obscured an aborted process as missing coverage. Preserve both failure paths and raw evidence.",
+  "decision": "TD-525 keeps the same fixture on the default thread. Bound only the allocation of its large test future, following the adjacent Firefox replay test. TD-526 adds a bounded diagnostic for an incomplete harness, preserving all rejection criteria and the sandbox.",
+  "verification": "Require the full Cartesian fixture and neighbor on the default stack, unchanged assertions, timeouts, manifest, and isolation. Prove an aborted child and an incomplete successful child both fail, normal successes and failures retain their meaning. No field or installation authority.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-test-process-evidence.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "scripts/test_lanes/execution.py",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "tech_debt/README.md",
+    "tests/test_test_lanes.py"
+  ]
+}

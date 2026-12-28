@@ -12,12 +12,9 @@ use std::sync::{
 
 static IME_WORD_CANDIDATE_MEMORY_READY: AtomicBool = AtomicBool::new(false);
 static IME_WORD_CANDIDATE_MEMORY_WARMUP: OnceLock<()> = OnceLock::new();
-// English asks for 12 display candidates and Russian asks for a 24-candidate
-// donor field. The live gate doubles each request, then ime_readout retains
-// four lexical competitors per gate candidate. Warm both exact cache keys.
+// The ASCII display lane still needs the shared lexical frontier.
+// Russian edit evidence reads the same memory without a completion probe.
 const IME_EN_HOT_MATERIAL_LIMIT: usize = 96;
-const IME_RU_HOT_MATERIAL_LIMIT: usize = 192;
-const IME_RU_BOOTSTRAP_PREFIXES: &[&str] = &["пр"];
 const IME_EN_BOOTSTRAP_PREFIXES: &[&str] = &["ex"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -47,8 +44,7 @@ pub(crate) fn warm_up_surface_motif_memory() -> bool {
 pub(crate) fn warm_up_ime_word_candidate_memory() -> bool {
     IME_WORD_CANDIDATE_MEMORY_WARMUP.get_or_init(|| {
         let started = std::time::Instant::now();
-        let available = warm_up_prefixes(IME_RU_BOOTSTRAP_PREFIXES, IME_RU_HOT_MATERIAL_LIMIT)
-            && warm_up_prefixes(IME_EN_BOOTSTRAP_PREFIXES, IME_EN_HOT_MATERIAL_LIMIT);
+        let available = warm_up_prefixes(IME_EN_BOOTSTRAP_PREFIXES, IME_EN_HOT_MATERIAL_LIMIT);
         if !available {
             super::super::record_ime_runtime_trace(|| {
                 format!(

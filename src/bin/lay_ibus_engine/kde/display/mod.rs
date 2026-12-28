@@ -18,3 +18,10 @@ pub(crate) enum InlineOffer {
 pub(crate) fn stock_fixed_editor(exe: &std::path::Path) -> bool {
     matches!(exe.to_str(), Some("/usr/bin/kate" | "/usr/bin/kwrite"))
 }
+
+/// Plasma's inline view cannot place a native Wayland offer without a
+/// desktop rectangle. A pending XIM projection has its own lifecycle.
+pub(crate) fn requires_direct_placement(backend: lay::desktop::LayoutBackend) -> bool {
+    backend == lay::desktop::LayoutBackend::Kde
+        && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+}

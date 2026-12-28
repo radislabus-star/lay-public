@@ -171,6 +171,11 @@ No agent quota or cost target can replace a required check.
   fixture. Compare the first failed step with the existing proof and its control.
   Reuse the matching helper and actor. When a finding transfers to another TD,
   refine one row with its distinguishing check, limits, source and counterexample.
+  Add a searchable row for each new diagnostic distinction. Preserve observed
+  failures, mark hypotheses and keep planned controls separate from results.
+  Whenever a recipe helps, say so in the user's terminal. Name the technique,
+  the field where it applied and the repeated work or mistake it prevented.
+  Report measured savings only when a comparable baseline exists.
 - Before another native-input hypothesis or rerun, use the saved-receipt
   workflow in [native diagnostics](docs/development/native-diagnostics-workflow.md):
   `python3 scripts/lay-diagnose.py report <receipt> --output <new-directory>`.
@@ -290,12 +295,13 @@ Rules:
 
 ## Accepted-version publication
 
-- Group **6 to 10 independently verified fixes** into each public
-  release. Count distinct broken behaviours resolved since the previous
-  stable tag. One root cause counts once, including all its clients, tests,
-  follow-ups and commits. Exclude documentation, version changes, unverified
-  work and refactors without a demonstrated fix. Keep smaller batches untagged.
-  Queue overflow for the next release. See DEVELOPMENT.md for the checklist.
+- Each public release requires **at least 6 independently verified fixes**.
+  Aim for 10 when planning. Larger batches are welcome. Count distinct broken
+  behaviours resolved since the previous stable tag. One root cause counts
+  once, including all its clients, tests, follow-ups and commits. Exclude
+  documentation, version changes, unverified work and refactors without a
+  demonstrated fix. Keep smaller batches untagged. See DEVELOPMENT.md for
+  the checklist.
 - Check KDE on the affected desktop before publishing changes to its input
   routes, shared input paths, session startup or client integration. A batch
   with no such impact can omit the KDE run with a recorded scope rationale.

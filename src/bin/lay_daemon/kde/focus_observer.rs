@@ -292,11 +292,10 @@ impl Client {
         if let Some(conn) = &self.connection {
             return Ok(conn.clone());
         }
-        let builder = zbus::connection::Builder::session()
-            .map_err(|e| e.to_string())?
-            .serve_at(PATH, Ingress(self.mailbox.clone()))
-            .map_err(|e| e.to_string())?;
-        let conn = bounded(deadline, builder.build())?.map_err(|e| e.to_string())?;
+        let builder =
+            zbus::connection::Builder::session().serve_at(PATH, Ingress(self.mailbox.clone()));
+        let conn =
+            bounded(deadline, crate::bus_transport::open(builder))?.map_err(|e| e.to_string())?;
         self.lifetime = serial()?;
         self.connection = Some(conn.clone());
         Ok(conn)
@@ -404,44 +403,91 @@ fn kwin_owner(conn: &zbus::Connection, deadline: Instant) -> Result<String, Stri
     Ok(owner)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum ScriptRun {
+    Ran,
+    Missing,
+}
+
+fn script_run_reply(
+    reply: &zbus::Message,
+    serial: std::num::NonZeroU32,
+    owner: &str,
+    caller: &str,
+) -> Result<Option<ScriptRun>, String> {
+    use zbus::message::Type;
+    let header = reply.header();
+    if !matches!(reply.message_type(), Type::MethodReturn | Type::Error)
+        || header.reply_serial() != Some(serial)
+    {
+        return Ok(None);
+    }
+    if header.sender().map(|name| name.as_str()) != Some(owner)
+        || header.destination().map(|name| name.as_str()) != Some(caller)
+    {
+        return Err("unconfirmed KWin script reply".into());
+    }
+    if reply.message_type() == Type::MethodReturn {
+        return Ok(Some(ScriptRun::Ran));
+    }
+    if header.error_name().map(|name| name.as_str())
+        == Some("org.freedesktop.DBus.Error.UnknownObject")
+    {
+        return Ok(Some(ScriptRun::Missing));
+    }
+    Err(zbus::Error::from(reply.clone()).to_string())
+}
+
 fn run_script(
     conn: &zbus::Connection,
     owner: &str,
     id: i32,
     deadline: Instant,
 ) -> Result<(), String> {
+    use futures_lite::StreamExt;
     const INTERFACE: &str = "org.kde.kwin.Script";
     let path = format!("/Scripting/Script{id}");
-    match bounded(
-        deadline,
-        conn.call_method(Some(owner), path.as_str(), Some(INTERFACE), "run", &()),
-    )? {
-        Ok(_) => Ok(()),
-        // KWin 5 exposes the same loaded script at a different object path.
-        // Only a reply from this KWin owner confirming absence permits another call.
-        Err(zbus::Error::MethodError(name, _, reply))
-            if name.as_str() == "org.freedesktop.DBus.Error.UnknownObject"
-                && reply
-                    .header()
-                    .sender()
-                    .is_some_and(|sender| sender.as_str() == owner) =>
-        {
-            rpc(
-                conn,
-                owner,
-                &format!("/{id}"),
-                INTERFACE,
-                "run",
-                &(),
-                deadline,
-            )
-            .map(|_| ())
+    let caller = conn.unique_name().ok_or("missing KWin query bus name")?;
+    let call = zbus::Message::method_call(path.as_str(), "run")
+        .interface(INTERFACE)
+        .sender(caller)
+        .destination(owner)
+        .build(&())
+        .map_err(|e| e.to_string())?;
+    // zbus 6 converts UnknownObject to a typed error without its sender.
+    // Read the original reply on this query connection before allowing a
+    // second run at KWin 5's shorter path. Do not renew the read deadline.
+    let mut replies = zbus::MessageStream::from(conn);
+    bounded(deadline, conn.send(&call))?.map_err(|e| e.to_string())?;
+    loop {
+        let reply = bounded(deadline, replies.next())?
+            .ok_or("KWin script connection closed")?
+            .map_err(|e| e.to_string())?;
+        match script_run_reply(
+            &reply,
+            call.primary_header().serial_num(),
+            owner,
+            caller.as_str(),
+        )? {
+            None => continue,
+            Some(ScriptRun::Ran) => return Ok(()),
+            Some(ScriptRun::Missing) => break,
         }
-        Err(error) => Err(error.to_string()),
     }
+    drop(replies);
+    rpc(
+        conn,
+        owner,
+        &format!("/{id}"),
+        INTERFACE,
+        "run",
+        &(),
+        deadline,
+    )
+    .map(|_| ())
 }
 
-fn rpc<B: serde::ser::Serialize + zbus::zvariant::DynamicType>(
+fn rpc<B: serde::ser::Serialize + zbus::DynamicType>(
     conn: &zbus::Connection,
     destination: &str,
     path: &str,

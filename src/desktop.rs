@@ -3,6 +3,8 @@
 //! GNOME, KDE, Niri and X11 use different integration layers, but they still need the
 //! same backend selection and layout-id normalization rules.
 
+pub mod niri;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutBackend {
     Gnome,

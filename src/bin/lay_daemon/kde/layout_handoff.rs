@@ -56,7 +56,7 @@ pub(crate) trait Io {
 }
 
 pub(crate) struct Session {
-    connection: zbus::blocking::Connection,
+    connection: zbus::Connection,
 }
 
 pub(crate) struct Handoff<I = Session> {
@@ -249,19 +249,17 @@ impl<I: Io> Handoff<I> {
 
 impl Session {
     fn owner(&self, name: &str) -> Result<String, String> {
-        let owner: String = self
-            .connection
-            .call_method(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                Some("org.freedesktop.DBus"),
-                "GetNameOwner",
-                &(name,),
-            )
-            .map_err(|e| e.to_string())?
-            .body()
-            .deserialize()
-            .map_err(|e| e.to_string())?;
+        let owner: String = zbus::block_on(self.connection.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(name,),
+        ))
+        .map_err(|e| e.to_string())?
+        .body()
+        .deserialize()
+        .map_err(|e| e.to_string())?;
         zbus::names::UniqueName::try_from(owner.as_str()).map_err(|e| e.to_string())?;
         Ok(owner)
     }
@@ -272,21 +270,20 @@ impl Session {
         Ok((self.owner("org.kde.keyboard")?, self.owner("org.kde.KWin")?))
     }
 
-    fn keyboard_call<B: serde::ser::Serialize + zbus::zvariant::DynamicType>(
+    fn keyboard_call<B: serde::ser::Serialize + zbus::DynamicType>(
         &self,
         owner: &str,
         method: &str,
         body: &B,
     ) -> Result<zbus::Message, String> {
-        self.connection
-            .call_method(
-                Some(owner),
-                "/Layouts",
-                Some("org.kde.KeyboardLayouts"),
-                method,
-                body,
-            )
-            .map_err(|e| e.to_string())
+        zbus::block_on(self.connection.call_method(
+            Some(owner),
+            "/Layouts",
+            Some("org.kde.KeyboardLayouts"),
+            method,
+            body,
+        ))
+        .map_err(|e| e.to_string())
     }
 }
 

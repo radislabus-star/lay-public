@@ -15,6 +15,7 @@ mod format;
 mod forward_decoder_index;
 mod model;
 mod ngram_graph;
+pub mod open_prefix;
 mod pairwise;
 #[cfg(test)]
 mod peak_oracle;

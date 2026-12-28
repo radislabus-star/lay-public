@@ -85,9 +85,7 @@ async fn native_replay_late_reset(install_ready: bool) {
     if install_ready {
         let nonce = marker.body().deserialize::<u64>().unwrap();
         let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&nonce)
             .unwrap();
         harness.peer.connection.send(&forwarded).await.unwrap();
@@ -301,14 +299,10 @@ fn native_replay_refocus_cycles_do_not_swallow_backspace_after_owner_revocation(
             // They are not field evidence and must not be manufactured to admit
             // the next real key callback.
             let message = Message::method_call(engine.path.as_str(), "ProcessKeyEvent")
-                .unwrap()
                 .interface(ENGINE_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(NonZeroU32::new(serial).unwrap())
-                .with_flags(zbus::message::Flags::NoReplyExpected)
-                .unwrap()
+                .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
                 .build(&(KEY_BACKSPACE, 14u32, 0u32))
                 .unwrap();
             send_manually_dispatched_callback(

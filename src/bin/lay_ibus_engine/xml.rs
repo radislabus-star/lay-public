@@ -1,4 +1,8 @@
 pub(crate) fn component_xml(exec_path: &str) -> String {
+    let license = include_str!("../../../LICENSE")
+        .lines()
+        .next()
+        .expect("software license has a title");
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <component>
@@ -7,14 +11,14 @@ pub(crate) fn component_xml(exec_path: &str) -> String {
   <exec>{exec_path} --ibus --managed</exec>
   <version>{}</version>
   <author>radislabus</author>
-  <license>MIT</license>
+  <license>{license}</license>
   <homepage>https://github.com/radislabus-star/lay-public</homepage>
   <textdomain>lay</textdomain>
   <engines>
     <engine>
       <name>lay-ime-us</name>
       <language>en</language>
-      <license>MIT</license>
+      <license>{license}</license>
       <author>radislabus</author>
       <icon>io.github.radislabus_star.LaySettings</icon>
       <layout>us</layout>
@@ -25,7 +29,7 @@ pub(crate) fn component_xml(exec_path: &str) -> String {
     <engine>
       <name>lay-ime-ru</name>
       <language>ru</language>
-      <license>MIT</license>
+      <license>{license}</license>
       <author>radislabus</author>
       <icon>io.github.radislabus_star.LaySettings</icon>
       <layout>ru</layout>

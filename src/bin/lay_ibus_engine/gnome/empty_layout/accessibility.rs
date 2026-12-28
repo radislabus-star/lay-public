@@ -14,11 +14,12 @@ pub(in crate::window_interaction::native_document) async fn confirm(
     // Drop the registration with this connection, including on expiry. Never
     // attach a gesture-specific listener to the cached document transport.
     let address = accessibility_address().await?;
-    let connection = zbus::connection::Builder::address(address.as_str())
-        .map_err(|_| "native_bus_address")?
-        .build()
-        .await
-        .map_err(|_| "native_bus_connect")?;
+    let connection = zbus::connection::Builder::address(
+        zbus::Address::try_from(address.as_str()).map_err(|_| "native_bus_address")?,
+    )
+    .build()
+    .await
+    .map_err(|_| "native_bus_connect")?;
     let (owner, application) = application_for_layout(&connection, desktop.pid).await?;
     let field = focused_control(&connection, &owner, &application).await?;
     let identity = NativeFieldIdentity {
@@ -118,16 +119,15 @@ async fn focused_control(
     }
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(owner)
-        .map_err(|_| "native_signal_sender")?
+        .sender(zbus::names::BusName::try_from(owner).map_err(|_| "native_signal_sender")?)
         .interface("org.a11y.atspi.Event.Object")
-        .map_err(|_| "native_signal_interface")?
         .member("TextCaretMoved")
-        .map_err(|_| "native_signal_member")?
-        .build();
-    let mut events = zbus::MessageStream::for_match_rule(rule, connection, Some(8))
-        .await
-        .map_err(|_| "native_signal_subscribe")?;
+        .build()
+        .map_err(|_| "native_signal_member")?;
+    let mut events =
+        zbus::MessageStream::for_match_rule(rule, connection, std::num::NonZeroUsize::new(8))
+            .await
+            .map_err(|_| "native_signal_subscribe")?;
     call(
         connection,
         REGISTRY,

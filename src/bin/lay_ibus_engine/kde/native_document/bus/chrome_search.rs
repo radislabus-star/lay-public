@@ -56,6 +56,18 @@ fn search_list(attrs: &Attributes) -> bool {
         )
 }
 
+async fn recheck_search(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+) -> NativeResult<()> {
+    if focused_field(connection, &identity.owner, &identity.application).await? != identity.field
+        || !is_search_input(connection, identity).await?
+    {
+        return Err("native_field_changed");
+    }
+    Ok(())
+}
+
 pub(super) async fn refresh(
     connection: &Connection,
     identity: &NativeFieldIdentity,
@@ -93,24 +105,51 @@ pub(super) async fn refresh(
     if hit.0 != *owner || hit.1 != identity.field {
         return Err("native_search_hit");
     }
-    // Never follow the returned object or derive characters from the caret.
-    // A pending commit can change CharacterCount during GetText. Revalidate
-    // the same focused search input before each of at most two text reads.
-    for attempt in 0..2 {
-        if focused_field(connection, owner, &identity.application).await? != identity.field
-            || !is_search_input(connection, identity).await?
-        {
-            return Err("native_field_changed");
-        }
-        let (text, count, caret) = match read_text(connection, identity).await {
-            Err("native_document_changed") => continue,
-            result => result?,
-        };
-        if count != end || caret != end {
-            // The first read may still report the exact short value from before the hit.
-            if attempt == 0 && count == previous_count && caret == end && text == previous_text {
+    // Never follow the hit or infer letters from the caret. A length
+    // change may appear during GetText or just after its closing count.
+    // Both paths share the one final read and the caller's deadline.
+    let mut stale_prefix = false;
+    for attempt in 0..3 {
+        recheck_search(connection, identity).await?;
+        let result = if attempt == 1 && stale_prefix {
+            let read = super::DocumentRead::Text;
+            let sample = super::sample_text(connection, identity, read).await?;
+            // A generic changed-count error can also mask a moved caret,
+            // selection or a deletion. Only an exact prefix can be retried.
+            if sample.count == previous_count
+                && sample.text == previous_text
+                && (sample.final_count == end || sample.final_count == previous_count)
+                && sample.caret == Ok(end)
+                && sample.selected == Ok(0)
+            {
+                if sample.final_count == previous_count {
+                    // With two intact stale replies, wait for positive length
+                    // evidence before even requesting another copy of the text.
+                    recheck_search(connection, identity).await?;
+                    state(connection, owner, path).await?;
+                    if super::property(connection, owner, path, "CharacterCount").await? != end {
+                        return Err("native_search_changed");
+                    }
+                }
+                // Loop back through identity and type after the last await.
                 continue;
             }
+            super::check_sample(connection, identity, read, sample).await
+        } else {
+            read_text(connection, identity).await
+        };
+        let (text, count, caret) = match result {
+            Err("native_document_changed") if attempt == 0 => {
+                continue;
+            }
+            Err("native_document_changed") => break,
+            result => result?,
+        };
+        if attempt == 0 && count == previous_count && caret == end && text == previous_text {
+            stale_prefix = true;
+            continue;
+        }
+        if count != end || caret != end || (attempt == 2 && !text.starts_with(&previous_text)) {
             return Err("native_search_changed");
         }
         return checked_snapshot(text, count, caret, 0);

@@ -578,7 +578,7 @@ impl LayIbusEngine {
         if ch.is_alphabetic() || is_completion_learning_boundary(ch) {
             self.confirm_pending_ime_completion_at_stable_boundary();
         }
-        if self.composition.legacy_word_preedit_active && !ch.is_alphabetic() {
+        if self.composition.legacy_word_preedit_active && !self.legacy_preedit_word_char(ch) {
             self.invalidate_space_autocorrect_path();
             self.cancel_precognition_display_generation();
             self.insert_composition_char(ch);
@@ -830,6 +830,20 @@ impl LayIbusEngine {
         self.gtk3_program_label().is_some()
     }
 
+    // Keep an ambiguous physical key with its own US word until Space
+    // can evaluate the full token. A literal separator still commits the
+    // composition immediately. This gives no authority over document text.
+    fn legacy_preedit_word_char(&self, ch: char) -> bool {
+        ch.is_alphabetic()
+            || (self.config.auto_switch_layout
+                && !self.layout_gesture.layout_is_ru
+                && !is_completion_learning_boundary(ch)
+                && ch != '-'
+                && lay::typing_cpu::is_ascii_layout_letter_symbol(ch)
+                && !self.uses_native_terminal_input()
+                && self.composition.buffer.is_ascii())
+    }
+
     fn should_start_legacy_word_preedit(
         &self,
         emitter: &EngineOutput<'_, '_>,
@@ -892,7 +906,7 @@ impl LayIbusEngine {
                 || observed_preedit_boundary
                 || stock_without_snapshot)
             && self.content_allows_text_assistance()
-            && ch.is_alphabetic()
+            && self.legacy_preedit_word_char(ch)
             && self
                 .committed_tail
                 .buffer

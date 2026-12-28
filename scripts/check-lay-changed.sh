@@ -286,7 +286,7 @@ if [[ "$work_changes" == "1" || "$diagnostic_changes" == "1" ]]; then
     echo "== development tooling checks complete =="
     finish
   fi
-elif ! has_file_matching '(^src/|^tests/|^data/|^Cargo\.toml$|^Cargo\.lock$)'; then
+elif ! has_file_matching '(^src/|^tests/|^data/|^vendor/|^LICENSE$|^Cargo\.toml$|^Cargo\.lock$)'; then
   echo "== no Rust/data/test changes =="
   finish
 fi

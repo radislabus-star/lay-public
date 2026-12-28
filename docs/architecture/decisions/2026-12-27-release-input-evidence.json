@@ -1,0 +1,30 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "R765 identified four independent release evidence gaps. TD-520. Изменение только vendor/zbus_utils пропускает Rust. При замене байта во время проверки сохраняется контрольная сумма исходников. TD-521. У компонента и двух движков записано MIT при другой метке в корневом LICENSE. Шаблон стенда повторяет ошибку. TD-522. Обе команды CI с несколькими аргументами bash -n разбирают только первый файл и пропускают ошибку в следующем. TD-523. Проверка неизменённых секций принимает постороннюю метку лицензии в манифесте модели.",
+  "decision": "Include vendored dependency files in both source snapshots and the changed-file filter. Preserve all existing tests and the independent reuse key. Use the repository license title for the component and the two engines in installed and test XML. Leave execution paths and identity untouched. Check every declared shell source in both CI jobs individually. Fail on the first invalid script. Verify the license field from the same package contract when validating or assembling an L2.2 fixture. Keep the published bytes and source notices unchanged.",
+  "verification": "Check a changed dependency source or manifest, control file, file deletion and a one-byte mutation between checks. Parse rendered XML, both labels and the proof template. No change of the underlying license, model, input or settings. A valid first script and a malformed second or last script must fail the exact commands. Check the real shell sources as well. Reject altered or missing metadata, verify complete original payload and synthetic construction. No change to model scores or runtime input.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    ".github/workflows/ci.yml",
+    "docs/architecture/decisions/2026-12-27-release-input-evidence.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "scripts/check-lay-changed.sh",
+    "scripts/proof/ime-client/component/lay.xml.template",
+    "scripts/research/prediction/package.py",
+    "scripts/research/prediction/test_package.py",
+    "scripts/test_lanes/cli.py",
+    "src/bin/lay_ibus_engine/xml.rs",
+    "tests/test_ime_client_harness.py",
+    "tests/test_resource_guard.py",
+    "tests/test_test_lanes.py"
+  ]
+}

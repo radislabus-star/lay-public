@@ -58,7 +58,7 @@ pub(super) async fn sole_writer_child(
         return Err("writer_object_limit");
     }
     let child = reply.body().deserialize().map_err(|_| "writer_child")?;
-    let count: zbus::zvariant::OwnedValue = call(
+    let count: zbus::OwnedVariant = call(
         connection,
         owner,
         path,

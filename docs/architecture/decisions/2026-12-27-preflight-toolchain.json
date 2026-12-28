@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-516. The v182 updater on Rust 1.88 reached model resolution and unit writes before the release compiler refused the dependency set in R757.",
+  "decision": "Before input access, model resolution or unit writes, check the selected Rust version against this package's rust-version. Share the Cargo guard’s own toolchain selection. Keep the existing updater recovery record and build admission.",
+  "verification": "Run simulated Git and archive upgrades, failures, explicit overrides and a resumed install, preserve resource locks and check updater discovery.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-27-preflight-toolchain.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "install.sh",
+    "scripts/cargo-guard.sh",
+    "tests/test_auto_update.py",
+    "tests/test_input_access.py"
+  ]
+}

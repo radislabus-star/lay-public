@@ -12,7 +12,7 @@ use lay::text_backend::ImeReplaceRequest;
 use lay::text_edit::{tail_chars, VisibleTailSnapshot, VisibleTailSource};
 use serde::de::DeserializeOwned;
 use std::time::{Duration, Instant};
-use zbus::zvariant::Type;
+use zbus::Type;
 
 use super::super::{active_text_backend, log};
 use super::gnome_dbus::dbus_connection;
@@ -246,7 +246,7 @@ pub(super) fn current_input_mode_is_ru() -> Result<bool, String> {
 fn input_mode_from_v3_reply(reply: VisibleTailV3Reply) -> Result<bool, String> {
     // No focus/admission returns a sentinel false without an engine. A real
     // private decoder still has its path even when its text/field is redacted.
-    if reply.4 == "/" || zbus::zvariant::ObjectPath::try_from(reply.4.as_str()).is_err() {
+    if reply.4 == "/" || zbus::ObjectPath::try_from(reply.4.as_str()).is_err() {
         return Err("actual IME decoder observation is unavailable".to_string());
     }
     Ok(reply.2)
@@ -542,15 +542,14 @@ pub(super) fn manual_toggle() -> Result<ImeManualToggleOutcome, String> {
 }
 
 pub(super) fn can_replace_committed_tail(backspaces: u32) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "CanReplaceCommittedTail",
-            &(backspaces,),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "CanReplaceCommittedTail",
+        &(backspaces,),
+    ))
+    .map_err(|e| e.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -567,20 +566,19 @@ pub(super) fn suppress_next_autocorrect_v2(
     expected_path: &str,
     expected_layout_is_ru: bool,
 ) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "SuppressNextAutocorrectV2",
-            &(
-                expected_suffix,
-                expected_epoch,
-                expected_path,
-                expected_layout_is_ru,
-            ),
-        )
-        .map_err(|error| error.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "SuppressNextAutocorrectV2",
+        &(
+            expected_suffix,
+            expected_epoch,
+            expected_path,
+            expected_layout_is_ru,
+        ),
+    ))
+    .map_err(|error| error.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -592,24 +590,23 @@ pub(super) fn complete_fragment_word_mode(
     expected_is_ru: bool,
     target_is_ru: bool,
 ) -> Result<bool, String> {
-    dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "CompleteFragmentWordModeV1",
-            &(
-                lease.expected_suffix(),
-                lease.expected_epoch(),
-                lease.expected_source_path(),
-                expected_is_ru,
-                target_is_ru,
-            ),
-        )
-        .map_err(|error| error.to_string())?
-        .body()
-        .deserialize::<bool>()
-        .map_err(|error| error.to_string())
+    zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "CompleteFragmentWordModeV1",
+        &(
+            lease.expected_suffix(),
+            lease.expected_epoch(),
+            lease.expected_source_path(),
+            expected_is_ru,
+            target_is_ru,
+        ),
+    ))
+    .map_err(|error| error.to_string())?
+    .body()
+    .deserialize::<bool>()
+    .map_err(|error| error.to_string())
 }
 
 pub(super) fn native_replay_processed(
@@ -617,15 +614,14 @@ pub(super) fn native_replay_processed(
     expected_path: &str,
     expected_layout_is_ru: bool,
 ) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "NativeReplayProcessedV1",
-            &(expected_epoch, expected_path, expected_layout_is_ru),
-        )
-        .map_err(|error| error.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "NativeReplayProcessedV1",
+        &(expected_epoch, expected_path, expected_layout_is_ru),
+    ))
+    .map_err(|error| error.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -636,15 +632,14 @@ pub(super) fn cancel_exact_manual_toggle_handoff_v2(
     expected_epoch: u64,
     expected_path: &str,
 ) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "CancelExactManualToggleHandoffV2",
-            &(expected_epoch, expected_path),
-        )
-        .map_err(|error| error.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "CancelExactManualToggleHandoffV2",
+        &(expected_epoch, expected_path),
+    ))
+    .map_err(|error| error.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -655,15 +650,14 @@ pub(super) fn cancel_exact_manual_toggle_suppression_v2(
     expected_epoch: u64,
     expected_path: &str,
 ) -> Result<bool, String> {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "CancelExactManualToggleSuppressionV2",
-            &(expected_epoch, expected_path),
-        )
-        .map_err(|error| error.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "CancelExactManualToggleSuppressionV2",
+        &(expected_epoch, expected_path),
+    ))
+    .map_err(|error| error.to_string())?;
     reply
         .body()
         .deserialize::<bool>()
@@ -674,16 +668,15 @@ pub(super) fn observed_ibus_engine() -> Result<String, String> {
     observed_ibus_engine_on(&dbus_connection()?)
 }
 
-fn observed_ibus_engine_on(connection: &zbus::blocking::Connection) -> Result<String, String> {
-    let reply = connection
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "ObservedIbusEngine",
-            &(),
-        )
-        .map_err(|error| error.to_string())?;
+fn observed_ibus_engine_on(connection: &zbus::Connection) -> Result<String, String> {
+    let reply = zbus::block_on(connection.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "ObservedIbusEngine",
+        &(),
+    ))
+    .map_err(|error| error.to_string())?;
     reply
         .body()
         .deserialize::<String>()
@@ -694,15 +687,14 @@ fn call_ime_noarg<T>(method: &str) -> Result<T, String>
 where
     T: DeserializeOwned + Type,
 {
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            method,
-            &(),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        method,
+        &(),
+    ))
+    .map_err(|e| e.to_string())?;
     reply.body().deserialize::<T>().map_err(|e| e.to_string())
 }
 
@@ -715,22 +707,21 @@ fn replace_tail_checked(
     expected_focus: &str,
 ) -> Result<bool, String> {
     let started = std::time::Instant::now();
-    let reply = dbus_connection()?
-        .call_method(
-            Some(IME_DBUS_DEST),
-            IME_DBUS_PATH,
-            Some(IME_DBUS_INTERFACE),
-            "ReplaceTailV4",
-            &(
-                backspaces,
-                text,
-                kind,
-                expected_tail,
-                expected_epoch,
-                expected_focus,
-            ),
-        )
-        .map_err(|e| e.to_string())?;
+    let reply = zbus::block_on(dbus_connection()?.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "ReplaceTailV4",
+        &(
+            backspaces,
+            text,
+            kind,
+            expected_tail,
+            expected_epoch,
+            expected_focus,
+        ),
+    ))
+    .map_err(|e| e.to_string())?;
     let call_ms = started.elapsed().as_millis();
     lay::action_log::record_timing_profile(
         "ime-bridge",
@@ -1324,24 +1315,26 @@ mod observed_engine_rpc_tests {
     }
     fn peer<T: zbus::object_server::Interface + Send + Sync + 'static>(
         service: T,
-    ) -> (zbus::blocking::Connection, zbus::blocking::Connection) {
+    ) -> (zbus::Connection, zbus::Connection) {
         let (server_stream, client_stream) = std::os::unix::net::UnixStream::pair().unwrap();
         let guid = zbus::Guid::generate();
         let server = std::thread::spawn(move || {
-            zbus::blocking::connection::Builder::unix_stream(server_stream)
-                .server(guid)
-                .unwrap()
-                .p2p()
-                .serve_at(IME_DBUS_PATH, service)
-                .unwrap()
-                .build()
-                .unwrap()
+            zbus::block_on(
+                zbus::connection::Builder::unix_stream(server_stream)
+                    .server(guid)
+                    .p2p()
+                    .serve_at(IME_DBUS_PATH, service)
+                    .build(),
+            )
+            .unwrap()
         });
-        let client = zbus::blocking::connection::Builder::unix_stream(client_stream)
-            .p2p()
-            .method_timeout(Duration::from_millis(250))
-            .build()
-            .unwrap();
+        let client = zbus::block_on(
+            zbus::connection::Builder::unix_stream(client_stream)
+                .p2p()
+                .method_timeout(Duration::from_millis(250))
+                .build(),
+        )
+        .unwrap();
         (client, server.join().unwrap())
     }
     #[test]
@@ -1353,7 +1346,7 @@ mod observed_engine_rpc_tests {
         assert_eq!(observed_ibus_engine_on(&client).unwrap(), "lay-ime-us");
         value.lock().unwrap().clear();
         assert!(observed_ibus_engine_on(&client).is_err());
-        zbus::block_on(client.inner().clone().close()).unwrap();
+        zbus::block_on(client.clone().close()).unwrap();
         assert!(observed_ibus_engine_on(&client).is_err());
     }
     #[test]

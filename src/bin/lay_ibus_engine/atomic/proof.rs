@@ -213,11 +213,11 @@ fn committed_texts(proposal: &AtomicProposal) -> Vec<String> {
 
 fn published_preedit_text(proposal: &AtomicProposal) -> Option<String> {
     let (_, value) = proposal.1.iter().find(|(tag, _)| *tag == 3)?;
-    let zbus::zvariant::Value::Structure(structure) = &**value else {
+    let zbus::Variant::Structure(structure) = &**value else {
         return None;
     };
     match structure.fields().first() {
-        Some(zbus::zvariant::Value::Str(text)) => Some(text.as_str().to_string()),
+        Some(zbus::Variant::Str(text)) => Some(text.as_str().to_string()),
         _ => None,
     }
 }
@@ -259,7 +259,6 @@ fn atomic_printable_route_materializes_completion_in_its_submitted_frame() {
     let published_target = format!("пров{published_suffix}");
     assert!(
         !published_suffix.is_empty()
-            && matches!(published_target.as_str(), "проверка" | "проверить")
             && lay::russian_lexicon::is_known_russian_word_or_form(&published_target),
         "atomic proposal published an unsupported completion target: {published_target:?}"
     );
@@ -267,6 +266,13 @@ fn atomic_printable_route_materializes_completion_in_its_submitted_frame() {
         live.settle_atomic_pending(41, &(RECEIPT_SUBMITTED_ATOMIC, 71, vec![17; DIGEST_BYTES]),)
     );
     assert_eq!(live.committed_tail.buffer, "пров");
+    // This fresh frame has no earlier choice. The submitted bytes must be
+    // the first admitted suffix of the same settled frame.
+    assert_eq!(live.composition.preedit_candidate_index, 0);
+    assert_eq!(
+        live.composition.preedit_candidates.first(),
+        Some(&published_suffix)
+    );
     assert_eq!(
         live.selected_precognition_suffix().as_deref(),
         Some(published_suffix.as_str())

@@ -1,0 +1,22 @@
+Lay Russian data for V10 and L2.2
+Lay contributors adapted training words, annotations and dictionary entries
+into inflection tables, a prefix index and ranking models.
+CC BY-SA 4.0 International https://creativecommons.org/licenses/by-sa/4.0/
+
+UD Russian GSD (CC BY-SA 4.0)
+Google, Ryan McDonald, Vitaly Nikolaev, Olga Lyashevskaya
+https://universaldependencies.org/treebanks/ru_gsd/index.html
+
+UD Russian Taiga (CC BY-SA 4.0)
+HSE, Olga Lyashevskaya, Olga Rudina, Natalia Vlasova, Anna Zhuravleva
+Source collections include work by Tatiana Shavrina and Alena Fenogenova.
+https://universaldependencies.org/treebanks/ru_taiga/index.html
+
+OpenCorpora dictionary contributors, revision 417150
+pymorphy3-dicts-ru by Danylo Halaiko
+https://pypi.org/project/pymorphy3-dicts-ru/2.4.417150.4580142/
+Original data CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+
+Provided as is, without warranties. No endorsement is implied.
+
+This revision adds context-conditioned role, within-lemma and spelling-end weights, with per-row quantization.

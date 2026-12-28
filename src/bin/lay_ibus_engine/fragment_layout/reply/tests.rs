@@ -138,8 +138,8 @@ fn fragment_known_native_word_readiness_preserves_an_observed_older_prefix() {
 #[test]
 fn fragment_reply_has_the_identical_bool_signature_and_body() {
     for handled in [false, true] {
-        let context = zbus::zvariant::serialized::Context::new_dbus(zbus::zvariant::LE, 0);
-        let expected = zbus::zvariant::to_bytes(context, &handled).unwrap();
+        let context = zbus::wire::serialized::Context::new(zbus::wire::LE, 0);
+        let expected = zbus::wire::to_bytes(context, &handled).unwrap();
         let (notified, _listener) = ResponseDispatchNotifier::new(handled);
         for reply in [
             KeyEventReply::Plain(handled),
@@ -147,7 +147,7 @@ fn fragment_reply_has_the_identical_bool_signature_and_body() {
         ] {
             assert_eq!(KeyEventReply::SIGNATURE, bool::SIGNATURE);
             assert_eq!(reply.handled(), handled);
-            let actual = zbus::zvariant::to_bytes(context, &reply).unwrap();
+            let actual = zbus::wire::to_bytes(context, &reply).unwrap();
             assert_eq!(actual.bytes(), expected.bytes());
             let (decoded, _) = actual.deserialize::<bool>().unwrap();
             assert_eq!(decoded, handled);
@@ -301,10 +301,8 @@ fn fragment_notifier_is_silent_until_the_bool_response_is_dispatched() {
         zbus::block_on(
             zbus::connection::Builder::unix_stream(server_socket)
                 .server(zbus::Guid::generate())
-                .unwrap()
                 .p2p()
                 .serve_at("/reply", ReplyService(Some(KeyEventReply::Notified(reply))))
-                .unwrap()
                 .build(),
         )
         .unwrap()

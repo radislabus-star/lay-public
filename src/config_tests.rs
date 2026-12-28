@@ -36,6 +36,46 @@ fn config_defaults_preserve_public_runtime_behavior() {
 }
 
 #[test]
+fn retired_prediction_share_is_ignored_when_opening_a_profile() {
+    for raw in [
+        "0",
+        "10",
+        "50",
+        "100",
+        "10.0",
+        "5e1",
+        "null",
+        "true",
+        "-1",
+        "9",
+        "10.5",
+        "101",
+        "256",
+        "1e90",
+        "1e309",
+        "-5e9999",
+        r#""50""#,
+        "[100]",
+        "{}",
+        r#"{"nested":1e309}"#,
+    ] {
+        let profile = format!(
+            r#"{{"ime_l22_share_percent":{raw},"text_backend":"ime","tap_max_ms":225,
+                "nanda_precognition":true,"ime_bracket_candidates":true,
+                "nanda_l2_weight_percent":7,"nanda_l3_weight_percent":3,
+                "ime_hint_style":{{"mode":"brackets"}}}}"#
+        );
+        let cfg: LayConfig = serde_json::from_str(&profile).unwrap();
+        assert!(cfg.active_nanda_precognition() && cfg.ime_bracket_candidates);
+        assert_eq!(cfg.tap_max_ms, 225);
+        assert_eq!(cfg.nanda_l2_weight_percent, 7);
+        assert_eq!(cfg.nanda_l3_weight_percent, 3);
+        assert!(!cfg.auto_replace && !cfg.learning_log && !cfg.typing_assist);
+        assert_eq!(cfg.ime_hint_style.unwrap().render("ет".into()), "[ет]");
+    }
+}
+
+#[test]
 fn influence_weights_are_clamped_to_safe_range() {
     let cfg = LayConfig {
         nanda_l2_weight_percent: 201,

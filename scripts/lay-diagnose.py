@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import time
 
-from native_diagnostics import gnome, receipts, wire
+from native_diagnostics import gnome, receipts, route, wire
 
 
 _DEVICE_MARKER = re.compile(rb"^(?:" + gnome.DEVICE_MARKER + rb"|(RDPSRC))(?=[ \t\r\n]|$)",
@@ -74,11 +74,18 @@ def main():
     timeline.add_argument("input", type=Path)
     timeline.add_argument("--compare", type=Path, help="previous sanitized wire capture")
     timeline.add_argument("--output", type=Path, required=True)
+    transition = sub.add_parser("route", help="compare ordered steps from two saved actor runs")
+    transition.add_argument("input", type=Path, help="later private actor log or .fields array")
+    transition.add_argument("--compare", type=Path, required=True, help="earlier paired actor run")
+    transition.add_argument("--output", type=Path, required=True, help="new private output directory")
     args = parser.parse_args()
     started = time.perf_counter()
     try:
         if args.command == "report":
             data = _case_report(args)
+            artifacts = {"report.json": data}
+        elif args.command == "route":
+            data = route.compare(route.load(args.compare), route.load(args.input))
             artifacts = {"report.json": data}
         else:
             data, trace = wire.analyze(wire.load_events(args.input))
@@ -86,7 +93,8 @@ def main():
                 previous, _ = wire.analyze(wire.load_events(args.compare))
                 data["comparison"] = wire.compare(previous, data)
             artifacts = {"report.json": data, "trace.perfetto.json": trace}
-        data["analysis_elapsed_ms"] = (time.perf_counter() - started) * 1000
+        if args.command != "route":
+            data["analysis_elapsed_ms"] = (time.perf_counter() - started) * 1000
         args.output.mkdir(parents=True, exist_ok=False, mode=0o700)
         for name, value in artifacts.items():
             path = args.output / name
@@ -100,13 +108,19 @@ def main():
                 compact.update({k: data[k] for k in ("stages_ms", "stage_coverage", "measured_union_ms")})
             if data["schema"] == gnome.SCHEMA:
                 compact.update(browser=data["browser"], window=data["window"])
+        elif args.command == "route":
+            compact = {k: data[k] for k in ("schema", "scope", "counts")}
         else:
             compact = {k: v for k, v in data.items() if k != "comparison"}
         if "comparison" in data:
             compact["comparison"] = {k: v for k, v in data["comparison"].items() if k != "changed_cases"}
-        compact["report"] = "report.json" if data["schema"] == gnome.SCHEMA else str(args.output / "report.json")
+        compact["report"] = ("report.json" if args.command == "route" or data["schema"] == gnome.SCHEMA
+                             else str(args.output / "report.json"))
         print(json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
         return 3 if data.get("pairing") == "INCOMPLETE" or data.get("comparison", {}).get("pairing_complete") is False else 0
+    except route.IncompletePairing as error:
+        print(json.dumps({"status": "INCOMPLETE_PAIRING", "error": str(error)}))
+        return 3
     except (OSError, ValueError) as error:
         if isinstance(error, receipts.EvidenceError):
             message = str(error)

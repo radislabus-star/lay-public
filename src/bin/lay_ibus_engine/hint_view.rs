@@ -9,6 +9,13 @@ use super::output::EngineOutput;
 use super::protocol::{BUS_NAME, BUS_PATH};
 use crate::kde::display::GtkHintStyle;
 
+/// A successful signal can also withdraw an offer that cannot be placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlinePublication {
+    Submitted,
+    Withheld,
+}
+
 /// Optional rendering data, never a document or input authority.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub(crate) struct SuffixTextStyle {
@@ -84,6 +91,10 @@ pub(crate) struct HintViewBus {
     // The paint-only reply can race a focus callback that has captured
     // the previous wire revision. It never replaces the underlying offer.
     gtk_refinement_of: Option<u64>,
+    // Only uninterrupted, horizontal geometry publications of the same
+    // GTK offer may finish the one sample issued at this revision.
+    gtk_motion_from: Option<u64>,
+    gtk_delivery: Option<std::sync::Arc<event_listener::Event>>,
     gtk_attempt: Option<Box<GtkHintWindow>>,
     // At most one observation. Dropping the current frame cancels its task.
     observation: Option<PresentationTask>,
@@ -93,20 +104,24 @@ pub(crate) struct HintViewBus {
 
 #[derive(Debug, Clone)]
 struct PresentationTask {
-    _task: std::sync::Arc<zbus::Task<()>>,
+    _task: std::sync::Arc<crate::transport_task::Task>,
     xim: bool,
 }
 
 enum DisplaySample {
     Xim(Option<[i32; 4]>),
-    Gtk(AdmissionToken, GtkHintStyle),
+    Gtk(
+        AdmissionToken,
+        GtkHintStyle,
+        super::context_admission::ContextAdmissionAdapter,
+    ),
 }
 
 #[derive(Debug, Clone)]
 struct PopupObserver {
     id: std::sync::Arc<()>,
     revision: u64,
-    task: std::sync::Arc<zbus::Task<()>>,
+    task: std::sync::Arc<crate::transport_task::Task>,
 }
 
 impl HintViewBus {
@@ -126,6 +141,8 @@ impl HintViewBus {
             revision: 0,
             publication_failed: false,
             gtk_refinement_of: None,
+            gtk_motion_from: None,
+            gtk_delivery: None,
             gtk_attempt: None,
             observation: None,
             popup: None,
@@ -138,7 +155,12 @@ impl HintViewBus {
         expected: u64,
         sample: DisplaySample,
     ) -> Option<()> {
-        if self.revision != expected
+        let follows_motion = matches!(&sample, DisplaySample::Gtk(token, ..)
+            if self.gtk_motion_from == Some(expected)
+                && self.gtk_delivery.is_none()
+                && !self.publication_failed
+                && self.gtk_attempt.as_deref().is_some_and(|old| &old.activation == token));
+        if (self.revision != expected && !follows_motion)
             || self.frame.text.is_empty()
             || (!matches!(sample, DisplaySample::Xim(None)) && active != Some(&self.frame.owner))
         {
@@ -150,17 +172,22 @@ impl HintViewBus {
                 self.frame.rect = rect;
                 self.frame.monospace = rect.is_some();
             }
-            DisplaySample::Gtk(activation, gtk) => {
+            DisplaySample::Gtk(activation, gtk, admission) => {
                 if self.frame.monospace
                     || self.frame.outlined
                     || self.frame.rect.is_none()
                     || self.frame.suffix_style.is_some()
                     || self.popup.is_some()
                     || activation.owner_path() != self.frame.owner
+                    // Waiting for geometry must not extend an input activation.
+                    || !admission.revalidate(&activation)
                 {
                     return None;
                 }
-                self.gtk_refinement_of = Some(expected);
+                // A concurrent departure captured this latest geometry,
+                // not necessarily the revision that started the sample.
+                self.gtk_motion_from = None;
+                self.gtk_refinement_of = Some(self.revision);
                 self.frame.suffix_style = Some(SuffixPresentation::GtkEntry {
                     gtk,
                     activation: Box::new(activation),
@@ -181,7 +208,11 @@ impl HintViewBus {
             .then_some(self.revision)
     }
 
-    pub(crate) fn track_popup(&mut self, id: std::sync::Arc<()>, task: zbus::Task<()>) {
+    pub(crate) fn track_popup(
+        &mut self,
+        id: std::sync::Arc<()>,
+        task: crate::transport_task::Task,
+    ) {
         self.popup = Some(PopupObserver {
             id,
             revision: self.revision,
@@ -193,7 +224,7 @@ impl HintViewBus {
         &mut self,
         owner: &str,
         id: &std::sync::Arc<()>,
-    ) -> Option<std::sync::Arc<zbus::Task<()>>> {
+    ) -> Option<std::sync::Arc<crate::transport_task::Task>> {
         let watcher = self.popup.as_ref()?;
         if self.offer_revision(owner) != Some(watcher.revision)
             || !std::sync::Arc::ptr_eq(&watcher.id, id)
@@ -218,9 +249,46 @@ impl HintViewBus {
         .then_some(old)
     }
 
+    pub(crate) fn gtk_sample_anchor(
+        &self,
+        rect: [i32; 4],
+        token: &AdmissionToken,
+        expected: u64,
+    ) -> Option<[i32; 4]> {
+        let old = self.gtk_attempt_on_row(rect, token)?;
+        if self.publication_failed
+            || (self.revision != expected && self.gtk_motion_from != Some(expected))
+            || &old.activation != token
+        {
+            return None;
+        }
+        self.frame.rect
+    }
+
+    fn finish_gtk_delivery(&mut self) {
+        if let Some(done) = self.gtk_delivery.take() {
+            done.notify(usize::MAX);
+        }
+    }
+
     fn advance_publication(&mut self, geometry_of: Option<u64>) {
+        self.finish_gtk_delivery();
         self.gtk_refinement_of = None;
         let previous = self.revision;
+        // Publication already removed the row witness on withdrawal, row
+        // change or activation change. Only geometry can carry the task.
+        if geometry_of == Some(previous)
+            && self.gtk_attempt.is_some()
+            && self.observation.as_ref().is_some_and(|job| !job.xim)
+            && self.frame.suffix_style.is_none()
+            && !self.publication_failed
+        {
+            self.gtk_motion_from.get_or_insert(previous);
+            self.gtk_delivery = Some(std::sync::Arc::new(event_listener::Event::new()));
+        } else {
+            self.gtk_motion_from = None;
+            self.observation = None;
+        }
         self.revision = previous.saturating_add(1);
         self.frame.revision = self.revision.to_string();
         if let Some(watch) = self.popup.as_mut() {
@@ -342,20 +410,32 @@ impl HintViewFrame {
     }
 }
 
-// A delayed read or focus notification may update only its own revision.
+// Delayed samples follow only their own offer. XIM requires the exact
+// revision. A GTK sample can follow that offer through horizontal motion.
 // The existing frame still owns all text, stream and field identity.
 async fn refine_projection(
     state: &std::sync::Weak<std::sync::Mutex<crate::protocol::SharedState>>,
     expected: u64,
     sample: DisplaySample,
 ) -> Option<u64> {
-    let (connection, payload, revision) = {
-        let shared = state.upgrade()?;
-        let mut shared = shared.lock().ok()?;
-        let active = shared.active_path.clone();
-        let view = shared.hint_view.as_mut()?;
-        view.apply_sample(active.as_deref(), expected, sample)?;
-        (view.connection.clone(), view.snapshot(), view.revision)
+    let (connection, payload, revision) = loop {
+        // Only the asynchronous reply waits, never the input handler.
+        // A successful repaint cannot mask a failed geometry publication.
+        let delivered = {
+            let shared = state.upgrade()?;
+            let mut shared = shared.lock().ok()?;
+            let active = shared.active_path.clone();
+            let view = shared.hint_view.as_mut()?;
+            if let Some(done) = view.gtk_delivery.as_ref().filter(|_| {
+                matches!(sample, DisplaySample::Gtk(..)) && view.gtk_motion_from == Some(expected)
+            }) {
+                done.listen()
+            } else {
+                view.apply_sample(active.as_deref(), expected, sample)?;
+                break (view.connection.clone(), view.snapshot(), view.revision);
+            }
+        };
+        delivered.await;
     };
     let failed = connection
         .emit_signal(
@@ -498,6 +578,7 @@ impl LayIbusEngine {
     ) -> Option<fdo::Result<()>> {
         self.publish_inline_frame(text, fixed_editor, None, None)
             .await
+            .map(|result| result.map(|_| ()))
     }
 
     pub(crate) async fn publish_inline_frame(
@@ -506,7 +587,7 @@ impl LayIbusEngine {
         fixed_editor: bool,
         geometry_of: Option<u64>,
         gtk_window: Option<GtkHintWindow>,
-    ) -> Option<fdo::Result<()>> {
+    ) -> Option<fdo::Result<InlinePublication>> {
         // Test/isolated transports have no session renderer and must not
         // perform any native display read.
         self.shared
@@ -514,9 +595,12 @@ impl LayIbusEngine {
             .expect("lay ime state poisoned")
             .hint_view
             .as_ref()?;
+        let shell_view = self.gnome_terminal_suffix_view();
         let mut geometry_failure = None;
         let (rect, suffix_style) = if text.is_empty() {
             (None, None)
+        } else if shell_view {
+            (self.current_cursor_rect(), None)
         } else {
             match Box::pin(self.kde_firefox_owned_hint_presentation()).await {
                 None => (
@@ -545,11 +629,21 @@ impl LayIbusEngine {
             }
         };
         let monospace = self.has_proven_terminal_input();
-        let projection = if rect.is_none() && !text.is_empty() {
+        let projection = if !shell_view && rect.is_none() && !text.is_empty() {
             self.kde_xim_hint_point()
                 .and_then(|point| self.kde_wezterm_projection(point, &text))
         } else {
             None
+        };
+        let publication = if !text.is_empty()
+            && rect.is_none()
+            && projection.is_none()
+            && crate::kde::display::requires_direct_placement(self.config.active_layout_backend())
+        {
+            text.clear();
+            InlinePublication::Withheld
+        } else {
+            InlinePublication::Submitted
         };
         let gtk = rect
             .filter(|_| !text.is_empty() && !monospace && !fixed_editor && suffix_style.is_none())
@@ -562,7 +656,7 @@ impl LayIbusEngine {
                 view.frame.owner != self.path
                     || (view.revision != expected && view.gtk_refinement_of != Some(expected))
             }) {
-                return Some(Ok(()));
+                return Some(Ok(InlinePublication::Submitted));
             }
             let same_offer = geometry_of.filter(|_| {
                 !text.is_empty() && view.frame.text == text && !view.publication_failed
@@ -601,6 +695,13 @@ impl LayIbusEngine {
                 && !text.is_empty()
                 && (request.is_some()
                     || (!continues && view.gtk_attempt.is_some() && view.observation.is_some()));
+            // Geometry retries can repaint a failed submission without
+            // reviving its Tab authority or changing its original style.
+            let paint = if geometry_of.is_some() && !text.is_empty() && view.frame.text == text {
+                view.frame.paint
+            } else {
+                self.hint_appearance().map(|hint| hint.paint)
+            };
             let changed = view.frame.replace_with_style(
                 active.as_deref(),
                 &self.path,
@@ -609,7 +710,7 @@ impl LayIbusEngine {
                 monospace,
                 false,
                 suffix_style,
-                self.config.hint_appearance().map(|hint| hint.paint),
+                paint,
             );
             let refresh_point = view.frame.refresh_xim(
                 active.as_deref(),
@@ -618,9 +719,8 @@ impl LayIbusEngine {
                 view.observation.as_ref().is_some_and(|job| job.xim),
             );
             if !changed && !view.publication_failed && !refresh_point && !new_gtk_owner {
-                return Some(Ok(()));
+                return Some(Ok(publication));
             }
-            view.observation = None;
             if !was_attempted {
                 view.gtk_attempt = request
                     .as_ref()
@@ -651,7 +751,7 @@ impl LayIbusEngine {
             });
         let gtk = request
             .filter(|_| result.is_ok())
-            .and_then(|(window, rect)| self.gtk_hint_sample(rect, window));
+            .and_then(|(window, rect)| self.gtk_hint_sample(rect, window, revision));
         if let Some(view) = self
             .shared
             .lock()
@@ -661,9 +761,11 @@ impl LayIbusEngine {
         {
             if view.revision == revision {
                 view.publication_failed = result.is_err();
+                view.finish_gtk_delivery();
                 if let Some(projection) = projection.filter(|_| result.is_ok()) {
                     let state = std::sync::Arc::downgrade(&self.shared);
-                    let task = connection.executor().spawn(
+                    let task = crate::transport_task::retain(
+                        &connection,
                         async move {
                             let Some(frame) = projection.await else {
                                 return;
@@ -688,13 +790,14 @@ impl LayIbusEngine {
                     });
                 } else if let Some(gtk) = gtk {
                     let state = std::sync::Arc::downgrade(&self.shared);
-                    let task = connection.executor().spawn(
+                    let task = crate::transport_task::retain(
+                        &connection,
                         async move {
-                            if let Some((origin, style)) = gtk.await {
+                            if let Some((origin, style, admission)) = gtk.await {
                                 refine_projection(
                                     &state,
                                     revision,
-                                    DisplaySample::Gtk(origin, style),
+                                    DisplaySample::Gtk(origin, style, admission),
                                 )
                                 .await;
                             }
@@ -708,7 +811,7 @@ impl LayIbusEngine {
                 }
             }
         }
-        Some(result)
+        Some(result.map(|()| publication))
     }
 
     /// A cursor update belongs to the new field. Only withdraw the frame
@@ -751,11 +854,30 @@ impl LayIbusEngine {
                     (view.frame.text.clone(), fixed_editor, view.revision)
                 })
         };
-        if let Some((text, fixed_editor, revision)) = current {
+        if let Some((mut text, fixed_editor, revision)) = current {
+            let terminal = self.gnome_terminal_presentation();
+            if terminal {
+                if !text.is_empty()
+                    && (!self.uses_native_terminal_input()
+                        || self
+                            .current_cursor_rect()
+                            .is_none_or(|r| !(5..=32).contains(&r[2])))
+                {
+                    self.withdraw_competing_hint();
+                    text.clear();
+                } else if self.composition.preedit_display_only_pending {
+                    // A geometry update alone cannot move the old frame.
+                    return Ok(());
+                }
+            }
+            let hidden = text.is_empty();
             if let Some(result) =
                 Box::pin(self.publish_inline_frame(text, fixed_editor, Some(revision), None)).await
             {
-                self.finish_inline_hint_publication(result)?;
+                self.finish_inline_frame(result)?;
+                if hidden && terminal {
+                    self.composition.auxiliary_visible = false;
+                }
             }
         }
         Ok(())
@@ -777,9 +899,7 @@ mod tests {
             17,
         );
         let observer = || {
-            connection
-                .executor()
-                .spawn(std::future::pending::<()>(), "popup-test")
+            crate::transport_task::retain(&connection, std::future::pending::<()>(), "popup-test")
         };
         let mut view = HintViewBus::new(connection.clone());
         assert!(view.frame.replace(
@@ -862,7 +982,7 @@ mod tests {
             view.apply_sample(
                 Some(path),
                 departing,
-                DisplaySample::Gtk(adapter.current_token().unwrap(), style),
+                DisplaySample::Gtk(adapter.current_token().unwrap(), style, adapter.clone()),
             )
             .unwrap();
             assert!(view.revision > departing);
@@ -919,11 +1039,11 @@ mod tests {
         let snapshot = view.snapshot();
         assert!(!snapshot.contains("first"));
         view.observation = Some(PresentationTask {
-            _task: std::sync::Arc::new(
-                connection
-                    .executor()
-                    .spawn(std::future::pending::<()>(), "held-gtk-sample"),
-            ),
+            _task: std::sync::Arc::new(crate::transport_task::retain(
+                &connection,
+                std::future::pending::<()>(),
+                "held-gtk-sample",
+            )),
             xim: false,
         });
         for (x, text) in [(66, "[ет]"), (79, "[т]")] {
@@ -977,7 +1097,7 @@ mod tests {
                 ]),
             )
             .unwrap();
-            DisplaySample::Gtk(token.clone(), style)
+            DisplaySample::Gtk(token.clone(), style, adapter.clone())
         };
         let mut view = HintViewBus::new(connection);
         assert!(view
@@ -986,6 +1106,96 @@ mod tests {
         view.advance_publication(None);
         let start = view.revision;
         let before = view.snapshot();
+        let (other_context, _other_grant, _peer) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_gtk_other",
+            WordCompleteness::KnownStart,
+            8,
+        );
+        // TD-405: a row may advance more than once while GTK replies.
+        // Match the live offer, never restore its old anchor or its authority.
+        for end_x in [67, 83] {
+            let mut moving = view.clone();
+            moving.gtk_attempt = Some(Box::new(GtkHintWindow {
+                identity: "one".into(),
+                pid: 21,
+                activation: token.clone(),
+                surface: Some((3, 5)),
+            }));
+            moving.observation = Some(PresentationTask {
+                _task: std::sync::Arc::new(crate::transport_task::retain(
+                    &view.connection,
+                    std::future::pending::<()>(),
+                    "held-gtk-motion",
+                )),
+                xim: false,
+            });
+            for x in [67, 83].into_iter().take_while(|x| *x <= end_x) {
+                let previous = moving.revision;
+                moving.frame.rect = Some([x, 50, 0, 47]);
+                moving.advance_publication(Some(previous));
+                assert!(moving.observation.is_some());
+                // Before the geometry send settles no later reply may leapfrog it.
+                assert!(moving.apply_sample(Some(path), start, sample()).is_none());
+                if x == end_x {
+                    // Simulate an in-flight reply crossing a failed geometry emit.
+                    let state =
+                        std::sync::Arc::new(std::sync::Mutex::new(crate::protocol::SharedState {
+                            active_path: Some(path.into()),
+                            hint_view: Some(moving.clone()),
+                            ..Default::default()
+                        }));
+                    let weak = std::sync::Arc::downgrade(&state);
+                    let mut reply = Box::pin(refine_projection(&weak, start, sample()));
+                    assert!(
+                        zbus::block_on(futures_lite::future::poll_once(reply.as_mut())).is_none()
+                    );
+                    {
+                        let mut state = state.lock().unwrap();
+                        let pending = state.hint_view.as_mut().unwrap();
+                        assert!(pending.frame.suffix_style.is_none());
+                        pending.publication_failed = true;
+                        pending.finish_gtk_delivery();
+                    }
+                    assert_eq!(zbus::block_on(reply), None);
+                }
+                moving.finish_gtk_delivery();
+            }
+            let departing = moving.revision;
+            assert_eq!(
+                moving.gtk_sample_anchor(rect, &token, start),
+                moving.frame.rect
+            );
+            assert!(moving
+                .gtk_sample_anchor([55, 97, 0, 47], &token, start)
+                .is_none());
+            let mut stale = moving.clone();
+            stale.publication_failed = true;
+            assert!(stale.apply_sample(Some(path), start, sample()).is_none());
+            stale.publication_failed = false;
+            assert!(stale
+                .apply_sample(Some(path), start, DisplaySample::Xim(None))
+                .is_none());
+            assert!(moving.apply_sample(Some(other), start, sample()).is_none());
+            let mut departed = sample();
+            if let DisplaySample::Gtk(_, _, admission) = &mut departed {
+                *admission = other_context.clone();
+            }
+            assert!(moving.apply_sample(Some(path), start, departed).is_none());
+            assert!(moving.apply_sample(Some(path), start, sample()).is_some());
+            assert_eq!(moving.frame.rect, Some([end_x, 50, 0, 47]));
+            assert_eq!(moving.frame.text, "[вет]");
+            assert_eq!(moving.gtk_refinement_of, Some(departing));
+            assert_eq!(moving.revision, departing + 1);
+            assert!(moving.apply_sample(Some(path), start, sample()).is_none());
+            stale.advance_publication(None);
+            assert!(stale.observation.is_none());
+            stale.frame.owner = other.into();
+            stale.advance_publication(None);
+            stale.frame.owner = path.into();
+            assert!(stale.apply_sample(Some(path), start, sample()).is_none());
+        }
+
         assert_eq!(view.apply_sample(Some(other), start, sample()), None);
         assert_eq!(view.snapshot(), before);
         view.apply_sample(Some(path), start, sample()).unwrap();

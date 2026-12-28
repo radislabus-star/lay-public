@@ -444,6 +444,10 @@ enum UsageEventKind {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 struct UsageCounts {
+    // In-memory only. A local event must not imply uniqueness if the
+    // initial journal was unreadable or moved during both read attempts.
+    #[serde(skip)]
+    journal_unavailable: bool,
     words: HashMap<String, u32>,
     #[serde(default)]
     restored_words: restorations::Episodes,
@@ -540,6 +544,10 @@ impl UsagePriorSnapshot {
         self.hot.context_word_prior(context, word)
     }
 
+    pub(crate) fn standalone_ime_extension(&self, prefix: &str) -> Option<&'static str> {
+        self.hot.standalone_ime_extension(prefix)
+    }
+
     pub fn accepted_word_count(&self, word: &str) -> u32 {
         self.hot.accepted_word_count(word)
     }
@@ -609,11 +617,37 @@ impl UsagePriorSnapshot {
     }
 }
 
+// A compacted journal can have exactly its old length. Only the local
+// journal cache uses this identity. Portable feedback is independent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+struct JournalGeneration {
+    device: u64,
+    inode: u64,
+    changed_sec: i64,
+    changed_nsec: i64,
+}
+
+fn journal_generation(path: &Path) -> std::io::Result<(u64, JournalGeneration)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path)?;
+    Ok((
+        meta.len(),
+        JournalGeneration {
+            device: meta.dev(),
+            inode: meta.ino(),
+            changed_sec: meta.ctime(),
+            changed_nsec: meta.ctime_nsec(),
+        },
+    ))
+}
+
 #[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
 struct PersistedUsageCounts {
     #[serde(default)]
     schema_version: u32,
     source_len: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    journal: Option<JournalGeneration>,
     counts: UsageCounts,
 }
 
@@ -833,15 +867,57 @@ fn usage_learning_enabled() -> bool {
 pub(crate) fn usage_prior_refresh_due() -> bool {
     usage_cache().lock().is_ok_and(|cache| {
         cache.unpersisted_local_events == 0
-            && cache
+            && (cache
                 .loaded_at
                 .is_none_or(|loaded| loaded.elapsed() >= USAGE_REFRESH_INTERVAL)
+                || (cache.hot.pending_ime_addresses() && super::prefix_crystal::ready().is_some()))
     })
 }
 
 /// Called by the existing background materialization worker, never key handling.
 pub(crate) fn refresh_usage_prior_for_live_worker() {
     let _ = ingest_usage_hot_state_if_stale();
+    bind_pending_ime_addresses();
+}
+
+/// Workers only. No extra reads for a cold model, an empty profile or a
+/// profile loaded after prediction startup. At most one early read per Arc.
+pub(crate) fn bind_pending_ime_addresses() {
+    if super::prefix_crystal::ready().is_none() {
+        return;
+    }
+    let baseline = {
+        let Ok(cache) = usage_cache().lock() else {
+            return;
+        };
+        let Some(profile) = usage_refresh_baseline(&cache, true) else {
+            return;
+        };
+        if !profile.claim_ime_refresh() {
+            return;
+        }
+        profile
+    };
+    let path = usage_events_path();
+    let Some(counts) = stable_usage_counts() else {
+        return;
+    };
+    let mut hot = UsageHotState::from_counts(&counts);
+    if !hot.same_evidence(&baseline) {
+        return;
+    }
+    let hot = Arc::new(hot);
+    let Ok(mut cache) = usage_cache().lock() else {
+        return;
+    };
+    let staged = if path == usage_events_path() {
+        publish_usage_refresh(&mut cache, &baseline, hot)
+    } else {
+        Err(hot)
+    };
+    drop(cache);
+    // In particular, release a losing staged profile outside the hot mutex.
+    drop(staged);
 }
 
 fn usage_refresh_baseline(cache: &UsageCache, force: bool) -> Option<Arc<UsageHotState>> {
@@ -884,7 +960,14 @@ fn ingest_usage_hot_state_if_stale() -> Arc<UsageHotState> {
         baseline
     };
     // Both file loading and full hot-state construction stay outside the mutex.
-    let hot = Arc::new(UsageHotState::from_counts(&load_usage_counts()));
+    let Some(counts) = stable_usage_counts() else {
+        return usage_cache()
+            .lock()
+            .map(|cache| Arc::clone(&cache.hot))
+            .unwrap_or(baseline);
+    };
+    let hot = Arc::new(UsageHotState::from_counts(&counts));
+    drop(counts);
     let Ok(mut cache) = usage_cache().lock() else {
         return baseline;
     };
@@ -1150,7 +1233,9 @@ fn refresh_usage_counts_from_disk() -> UsageCounts {
         .lock()
         .ok()
         .and_then(|cache| usage_refresh_baseline(&cache, true));
-    let counts = load_usage_counts();
+    let Some(counts) = stable_usage_counts() else {
+        return UsageCounts::default();
+    };
     if let Some(baseline) = baseline {
         let hot = Arc::new(UsageHotState::from_counts(&counts));
         if let Ok(mut cache) = usage_cache().lock() {
@@ -1267,11 +1352,20 @@ fn load_usage_counts() -> UsageCounts {
     {
         add_legacy_usage_counts(&mut counts, &text);
     }
-    merge_usage_counts(&mut counts, load_usage_event_counts());
+    if let Some(events) = load_usage_event_counts() {
+        merge_usage_counts(&mut counts, events);
+    } else {
+        counts.journal_unavailable = true;
+    }
     if let Some(path) = usage_events_path() {
         restorations::merge(&mut counts.restored_words, restorations::load(&path));
     }
     counts
+}
+
+fn stable_usage_counts() -> Option<UsageCounts> {
+    let counts = load_usage_counts();
+    (!counts.journal_unavailable).then_some(counts)
 }
 
 fn load_usage_feedback_counts() -> UsageCounts {
@@ -1281,28 +1375,57 @@ fn load_usage_feedback_counts() -> UsageCounts {
     load_persisted_usage_counts(&path, None).unwrap_or_default()
 }
 
-fn load_usage_event_counts() -> UsageCounts {
+fn load_usage_event_counts() -> Option<UsageCounts> {
     let Some(path) = usage_events_path() else {
-        return UsageCounts::default();
+        return Some(UsageCounts::default());
     };
-    let source_len = std::fs::metadata(&path)
-        .map(|meta| meta.len())
-        .unwrap_or_default();
-    if let Some(snapshot) = load_usage_counts_snapshot(source_len) {
-        return snapshot;
-    }
+    load_usage_event_counts_from(&path, usage_counts_path().as_deref())
+}
 
-    let text = if source_len <= USAGE_EVENTS_FULL_REBUILD_MAX_BYTES {
-        read_full_text_lossy(&path)
-    } else {
-        read_usage_events_text(&path)
-    };
-    let mut counts = UsageCounts::default();
-    if let Some(text) = text {
+fn load_usage_event_counts_from(path: &Path, cache: Option<&Path>) -> Option<UsageCounts> {
+    read_journal_generation(path, cache, |bytes| {
+        if bytes <= USAGE_EVENTS_FULL_REBUILD_MAX_BYTES {
+            read_full_text_lossy(path)
+        } else {
+            read_usage_events_text(path)
+        }
+    })
+}
+
+fn read_journal_generation(
+    path: &Path,
+    cache: Option<&Path>,
+    mut read: impl FnMut(u64) -> Option<String>,
+) -> Option<UsageCounts> {
+    // A rename during a rebuild must not publish the previous generation
+    // either in memory or on disk. Allow one retry, never spin on a writer.
+    for attempt in 0..2 {
+        let source = match journal_generation(path) {
+            Ok(source) => source,
+            Err(error) if attempt == 0 && error.kind() == std::io::ErrorKind::NotFound => {
+                return Some(UsageCounts::default());
+            }
+            Err(_) => return None,
+        };
+        if let Some(snapshot) = cache.and_then(|out| load_persisted_usage_counts(out, Some(source)))
+        {
+            if journal_generation(path).ok() == Some(source) {
+                return Some(snapshot);
+            }
+            continue;
+        }
+        let text = read(source.0)?;
+        let mut counts = UsageCounts::default();
         add_usage_event_counts(&mut counts, &text);
+        if journal_generation(path).ok() != Some(source) {
+            continue;
+        }
+        if let Some(out) = cache {
+            let _ = persist_usage_counts_snapshot_to_path(out, &counts, source.0, Some(source.1));
+        }
+        return Some(counts);
     }
-    persist_usage_counts_snapshot(&counts, source_len);
-    counts
+    None
 }
 
 fn merge_usage_counts(target: &mut UsageCounts, source: UsageCounts) {
@@ -1868,23 +1991,16 @@ fn read_tail_text_lossy(path: &Path, max_bytes: usize) -> Option<String> {
     )
 }
 
-fn load_usage_counts_snapshot(source_len: u64) -> Option<UsageCounts> {
-    let path = usage_counts_path()?;
-    load_persisted_usage_counts(&path, Some(source_len))
-}
-
-fn persist_usage_counts_snapshot(counts: &UsageCounts, source_len: u64) {
-    let Some(path) = usage_counts_path() else {
-        return;
-    };
-    let _ = persist_usage_counts_snapshot_to_path(&path, counts, source_len);
-}
-
-fn load_persisted_usage_counts(path: &Path, source_len: Option<u64>) -> Option<UsageCounts> {
+fn load_persisted_usage_counts(
+    path: &Path,
+    source: Option<(u64, JournalGeneration)>,
+) -> Option<UsageCounts> {
     let text = std::fs::read_to_string(path).ok()?;
     let snapshot = serde_json::from_str::<PersistedUsageCounts>(&text).ok()?;
     (snapshot.schema_version == USAGE_COUNTS_SCHEMA_VERSION
-        && source_len.is_none_or(|expected| snapshot.source_len == expected))
+        && source.is_none_or(|(len, generation)| {
+            snapshot.source_len == len && snapshot.journal == Some(generation)
+        }))
     .then_some(snapshot.counts)
 }
 
@@ -1892,10 +2008,12 @@ fn persist_usage_counts_snapshot_to_path(
     path: &Path,
     counts: &UsageCounts,
     source_len: u64,
+    journal: Option<JournalGeneration>,
 ) -> std::io::Result<()> {
     let snapshot = PersistedUsageCounts {
         schema_version: USAGE_COUNTS_SCHEMA_VERSION,
         source_len,
+        journal,
         counts: compact_usage_counts_for_persist(counts),
     };
     let mut text = serde_json::to_string(&snapshot)?;
@@ -1916,7 +2034,7 @@ pub fn compile_usage_feedback_snapshot(
     }
     let usage_event_count = usage_events_from_jsonl(&text).count();
     let correction_receipt_count = correction_feedback_receipts_from_jsonl(&text).count();
-    persist_usage_counts_snapshot_to_path(output, &counts, text.len() as u64)?;
+    persist_usage_counts_snapshot_to_path(output, &counts, text.len() as u64, None)?;
     let hot = UsageHotState::from_counts(&counts);
     Ok(serde_json::json!({
         "kind": "typing_feedback_snapshot_compile",
@@ -2048,6 +2166,7 @@ fn correction_feedback_receipts_from_jsonl(
 
 fn compact_usage_counts_for_persist(counts: &UsageCounts) -> UsageCounts {
     UsageCounts {
+        journal_unavailable: counts.journal_unavailable,
         // These are explicit preferences, not frequency-ranked activity.
         restored_words: counts.restored_words.clone(),
         words: top_count_entries(&counts.words, USAGE_COUNTS_MAX_WORDS),

@@ -1,0 +1,47 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "4e2e379caf6c2075c146ce4a3f087d9999fa2ff5",
+  "parent": "471b28d5fc748c9477e78d1b1727030bad67c58c",
+  "decision": "Accumulate eleven separate fixes in the local 1.0.183 candidate. Retain the minimum of six independently verified fixes per stable release. Ten is a planning target. Users may keep larger batches together. Each cause counts once. Keep all existing tests and release checks.",
+  "reason": "The user removed the ceiling on 2026-12-26. Deferring TD-385 in candidate C left a real failure in Chrome, Firefox and GTK3 on niri. TD-408 and TD-385 concern independent transitions and each needs its own proof.",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "protected_paths": [
+    "AGENTS.md",
+    "DEVELOPMENT.md",
+    "docs/architecture/decisions/2026-12-26-correction-385-batch-size.json",
+    "docs/development/remote-input-183.md",
+    "docs/development/lay2-handoff.md",
+    "tech_debt/README.md",
+    "src/ime_correction.rs",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "scope": "correction-only relative to C. Restore the complete TD-385 implementation and test from B. Keep the existing field scope, TD-408 observation, all gesture, ownership, display, layout and delivery contracts.",
+  "correction": {
+    "source": "2a24ca0124044fd9aebdaba72f99bc04bc0d0b6a",
+    "path": "src/ime_correction.rs",
+    "sha256": "6baecb27f8ecacf209d9a05127e679aa010541932c723e506cb2d852fc2058db",
+    "owner": "docs/architecture/decisions/2026-12-26-field-receipts-over-remote-desktops.json#td385Projection",
+    "effect": "A protected fragment cannot veto a certified full-token edit solely because the lowercase fragment is attested only as capitals. Require the exact EN-to-RU certificate, single layout-letter key, plain unprotected core and verified edit. Other guards remain in force."
+  },
+  "verification": "Compare every candidate file with C, the restored file with B and the test inventory with both. Check active-word, existing and restored cases, graph and canon. Track actual browser, niri and GTK3 results in docs/development/remote-input-183.md. Preserve all earlier failures.",
+  "not_tested": "No publication, installation, physical-keyboard or release acceptance follows from this decision. The independent TD-379 indicator failure remains open.",
+  "runtime_authority_changed": false
+}

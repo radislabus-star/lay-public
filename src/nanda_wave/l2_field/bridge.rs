@@ -68,6 +68,19 @@ pub(crate) fn canonical_text_readout_observed_with_frame(
     observed
 }
 
+fn canonical_ime_surface_allowed(normalized: &str, surface: &str, russian: bool) -> bool {
+    if surface.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if russian {
+        // Reserved for the single predictor. The canonical field can still
+        // supply edits, including layout, transposition and prefix repair.
+        !surface.to_lowercase().starts_with(normalized)
+    } else {
+        !surface.eq_ignore_ascii_case(normalized)
+    }
+}
+
 /// Projects the one canonical L1.1 -> Productive V90 field into the live IME
 /// lattice. The shared candidate gate remains the only ranking owner and Tab
 /// remains the only mutation authority for whole-token replacements.
@@ -101,6 +114,8 @@ pub(crate) fn canonical_ime_candidates_observed(
     }
 
     let normalized = token.to_lowercase();
+    let russian =
+        super::super::candidate_gate::LiveCompletionRequest::uses_russian_dictionary(&normalized);
     let usage = super::super::usage_prior::cached_usage_prior_snapshot();
     let context = super::super::llmwave::tokenize(context_prefix);
     let prepared_usage = usage.prepare_hot_context(&context);
@@ -113,8 +128,7 @@ pub(crate) fn canonical_ime_candidates_observed(
         .into_iter()
         .filter_map(|candidate| {
             let (_, surface) = split_last_alphabetic_token(&candidate.replacement)?;
-            if surface.eq_ignore_ascii_case(&normalized) || surface.chars().any(char::is_whitespace)
-            {
+            if !canonical_ime_surface_allowed(&normalized, surface, russian) {
                 return None;
             }
             let source = match candidate.origin {

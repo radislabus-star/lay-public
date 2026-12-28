@@ -18,13 +18,17 @@ import {
     SAFETY_OPTIONS,
     TRIGGER_OPTIONS,
     applyInputChannel,
+    currentHintAppearanceDigest,
     isPlasmaDesktop,
     layIcon,
     loadConfig,
+    normalizeConfig,
     normalizeImeHintStyle,
     openDiagnosticsLog,
     openUri,
+    refreshHintAppearance,
     restartDaemon,
+    saveHintAppearance,
     saveSettingsChanges,
 } from './tray_support.js';
 
@@ -329,10 +333,14 @@ function addSuffixButton(row, label, iconName, callback) {
     return button;
 }
 
-function colorButton(title, color) {
+function colorRgba(color) {
     const rgba = new Gdk.RGBA();
     rgba.parse(color);
-    return new Gtk.ColorButton({title, rgba, use_alpha: false, valign: Gtk.Align.CENTER});
+    return rgba;
+}
+
+function colorButton(title, color) {
+    return new Gtk.ColorButton({title, rgba: colorRgba(color), use_alpha: false, valign: Gtk.Align.CENTER});
 }
 
 function buttonColor(button) {
@@ -527,20 +535,38 @@ export class LaySettingsView {
     _timingRow(title, subtitle, key, minimum, maximum, step) {
         const row = new Adw.ActionRow({title, subtitle});
         row.add_prefix(glyph(ROW_ICONS[key]));
-        const spin = Gtk.SpinButton.new_with_range(minimum, maximum, step);
-        spin.valign = Gtk.Align.CENTER;
-        spin.numeric = true;
-        spin.value = this.cfg[key];
-        row.add_suffix(spin);
-        row.activatable_widget = spin;
-        spin.connect('value-changed', () => {
-            const value = Math.round(spin.value);
+        const stepButton = (symbol, action) => {
+            const name = `${action} значение «${title}»`;
+            const button = new Gtk.Button({label: symbol, tooltip_text: name});
+            button.update_property([Gtk.AccessibleProperty.LABEL], [name]);
+            return button;
+        };
+        const decrease = stepButton('−', 'Уменьшить');
+        const increase = stepButton('+', 'Увеличить');
+        const valueLabel = new Gtk.Label({width_chars: 4, margin_start: 8, margin_end: 8, css_classes: ['numeric']});
+        const control = new Gtk.Box({valign: Gtk.Align.CENTER, css_classes: ['linked']});
+        control.append(decrease);
+        control.append(valueLabel);
+        control.append(increase);
+        row.add_suffix(control);
+
+        const refresh = () => {
+            const value = this.cfg[key];
+            valueLabel.label = String(value);
+            decrease.sensitive = value > minimum;
+            increase.sensitive = value < maximum;
+        };
+        const adjust = delta => {
+            const value = Math.min(maximum, Math.max(minimum, this.cfg[key] + delta));
             if (value === this.cfg[key])
                 return;
             this.cfg[key] = value;
-            if (!this._save(key, {restart: true}))
-                spin.value = this.cfg[key];
-        });
+            this._save(key, {restart: true});
+            refresh();
+        };
+        decrease.connect('clicked', () => adjust(-step));
+        increase.connect('clicked', () => adjust(step));
+        refresh();
         return row;
     }
 
@@ -601,10 +627,14 @@ export class LaySettingsView {
 
     _buildHintStyleGroup() {
         const group = new Adw.PreferencesGroup({title: 'Вид подсказки'});
-        const draft = normalizeImeHintStyle(this.cfg.ime_hint_style) ?? {
-            mode: this.cfg.ime_bracket_candidates ? 'brackets' : null, ...IME_HINT_STYLE_DEFAULTS,
+        const defaultDraft = {mode: null, ...IME_HINT_STYLE_DEFAULTS};
+        let draft = normalizeImeHintStyle(this.cfg.ime_hint_style) ?? {
+            ...defaultDraft, mode: this.cfg.ime_bracket_candidates ? 'brackets' : null,
         };
-        let applied = {...draft};
+        let savedDraft = {...draft};
+        let restoringDraft = false;
+        let pendingAppearance = null;
+        let loading = false;
         const choices = [
             ['brackets', 'В скобках', 'Обычный текст в квадратных скобках', 'brackets'],
             ['contrast', 'Выделение', 'Чёрный текст на белом фоне', 'display'],
@@ -648,7 +678,8 @@ export class LaySettingsView {
             return {tone, button};
         });
         const backgroundRow = new Adw.ActionRow({title: 'Цветной фон'});
-        const backgroundColor = colorButton('Цвет фона подсказки', draft.background ?? '#fff1b3');
+        const defaultBackground = '#fff1b3';
+        const backgroundColor = colorButton('Цвет фона подсказки', draft.background ?? defaultBackground);
         backgroundRow.add_suffix(backgroundColor);
         const background = new Gtk.Switch({active: draft.background !== null, valign: Gtk.Align.CENTER});
         addCustomRow(backgroundRow, 'layers', background);
@@ -670,29 +701,49 @@ export class LaySettingsView {
         preview.append(warning);
         const error = new Gtk.Label({xalign: 0, wrap: true, visible: false, css_classes: ['error', 'lay-hint-error']});
         preview.append(error);
+        const status = new Gtk.Label({xalign: 0, wrap: true, visible: false, css_classes: ['lay-hint-load-status']});
+        preview.append(status);
+        const retry = new Gtk.Button({label: 'Повторить загрузку', halign: Gtk.Align.END, visible: false});
+        preview.append(retry);
         const apply = new Gtk.Button({
-            label: 'Применить вид', halign: Gtk.Align.END,
+            label: 'Применить вид',
             css_classes: ['suggested-action', 'lay-hint-apply'],
         });
-        preview.append(apply);
+        const reset = new Gtk.Button({label: 'Вернуть по умолчанию'});
+        const actions = new Gtk.Box({halign: Gtk.Align.END, spacing: 8});
+        actions.append(reset);
+        actions.append(apply);
+        preview.append(actions);
         group.add(preview);
 
-        const refresh = () => {
+        const showStatus = text => {
+            status.label = text;
+            status.visible = true;
+        };
+        const updateActions = () => {
+            apply.sensitive = !loading && draft.mode !== null &&
+                Object.keys(draft).some(key => draft[key] !== savedDraft[key]);
+            reset.sensitive = !loading;
+            retry.visible = pendingAppearance !== null && !loading;
+        };
+        const refresh = (layoutBackend = this.cfg.layout_backend) => {
             const custom = draft.mode === 'custom';
             customRows.forEach(row => row.visible = custom);
             backgroundColor.visible = draft.background !== null;
-            group.description = applied.mode === null ? 'Сейчас используется оформление среды без скобок.' : '';
+            group.description = savedDraft.mode === null ? 'В настройках выбран стандартный вид без скобок.' : '';
             let lowContrast = false;
             for (const {tone, paper, word} of sampleWords) {
-                const style = hintPreviewStyle(draft, tone, this.cfg.layout_backend);
+                const style = hintPreviewStyle(draft, tone, layoutBackend);
                 word.set_markup(hintPreviewMarkup(style));
                 if (custom && contrastRatio(style.foreground, style.background ?? paper) < 4.5)
                     lowContrast = true;
             }
             warning.visible = lowContrast;
-            apply.sensitive = draft.mode !== null && Object.keys(draft).some(key => draft[key] !== applied[key]);
+            updateActions();
         };
         const stage = (key, value) => {
+            if (restoringDraft)
+                return;
             draft[key] = value;
             error.visible = false;
             refresh();
@@ -709,28 +760,100 @@ export class LaySettingsView {
                 stage('background', buttonColor(backgroundColor));
         });
         underline.connect('notify::active', () => stage('underline', underline.active));
-        apply.connect('clicked', () => {
-            if (!apply.sensitive)
-                return;
-            const style = {...draft};
-            const darkTheme = Adw.StyleManager.get_default()?.dark;
-            if (typeof darkTheme === 'boolean')
-                style.dark_theme = darkTheme;
+        const restoreDraft = () => {
+            restoringDraft = true;
+            draft = {...defaultDraft};
             try {
-                const saved = saveSettingsChanges({ime_hint_style: style});
-                this.cfg.ime_hint_style = saved.ime_hint_style;
-                this.cfg.ime_bracket_candidates = saved.ime_bracket_candidates;
+                radios.forEach(radio => radio.active = false);
+                brackets.selected = IME_HINT_BRACKETS.indexOf(draft.brackets);
+                colors.forEach(({tone, button}) => button.rgba = colorRgba(draft[tone]));
+                background.active = false;
+                backgroundColor.rgba = colorRgba(defaultBackground);
+                underline.active = draft.underline;
+            } finally {
+                restoringDraft = false;
+            }
+        };
+
+        const unconfirmed = 'Вид сохранён, загрузка не подтверждена.';
+        const newerProfile = 'Загрузка не подтверждена. Сохранённый профиль изменился.';
+        const confirmLoad = async (digest = null) => {
+            if (pendingAppearance === null || loading)
+                return;
+            loading = true;
+            updateActions();
+            showStatus('Вид сохранён. Lay загружает его…');
+            let message = unconfirmed;
+            try {
+                // Retry only the saved appearance. Unrelated settings may have
+                // changed the file digest while leaving that appearance intact.
+                const requested = digest ?? currentHintAppearanceDigest(pendingAppearance);
+                if (requested === null) {
+                    message = newerProfile;
+                } else {
+                    const reply = await refreshHintAppearance(requested);
+                    const current = currentHintAppearanceDigest(pendingAppearance);
+                    if (current === null) {
+                        message = newerProfile;
+                    } else if (current === requested && (reply === 'applied' || reply === 'next_focus')) {
+                        pendingAppearance = null;
+                        message = reply === 'applied' ? 'Сохранённый вид загружен для следующей подсказки.' :
+                            'Вид сохранён. Lay загрузит его при следующем фокусе поля.';
+                    }
+                }
+            } catch (_) {
+                // The saved appearance remains available for an explicit retry.
+            }
+            loading = false;
+            showStatus(message);
+            updateActions();
+        };
+
+        apply.connect('clicked', button => saveStyle(button));
+        reset.connect('clicked', button => saveStyle(button));
+        retry.connect('clicked', () => confirmLoad());
+        const saveStyle = button => {
+            const resetRequested = button === reset;
+            if (loading || (!resetRequested && !apply.sensitive))
+                return;
+            let saved;
+            try {
+                const style = resetRequested ? null : {...draft};
+                if (style) {
+                    const darkTheme = Adw.StyleManager.get_default()?.dark;
+                    if (typeof darkTheme === 'boolean')
+                        style.dark_theme = darkTheme;
+                }
+                saved = saveHintAppearance(style);
             } catch (e) {
+                if (pendingAppearance === null)
+                    status.visible = false;
                 error.label = `Не удалось сохранить вид подсказки. ${e.message}`;
                 error.visible = true;
                 return;
             }
+            if (resetRequested) {
+                delete this.cfg.ime_hint_style;
+                restoreDraft();
+            } else {
+                this.cfg.ime_hint_style = saved.data.ime_hint_style;
+            }
+            this.cfg.ime_bracket_candidates = saved.data.ime_bracket_candidates === true;
             this.saved = {...this.cfg};
-            applied = {...draft};
+            savedDraft = {...draft};
             error.visible = false;
-            refresh();
-            restartDaemon();
-        });
+            refresh(resetRequested ? normalizeConfig(saved.data).layout_backend : this.cfg.layout_backend);
+            if (saved.digest !== null) {
+                pendingAppearance = saved.appearance;
+                confirmLoad(saved.digest);
+            } else if (pendingAppearance !== null) {
+                // This explicit selection now matches the profile on disk.
+                pendingAppearance = saved.appearance;
+                showStatus(unconfirmed);
+            } else {
+                showStatus(resetRequested ? 'В настройках уже выбран стандартный вид.' : 'Этот вид уже сохранён в настройках.');
+            }
+        };
         refresh();
         this.page.add(group);
         return () => {

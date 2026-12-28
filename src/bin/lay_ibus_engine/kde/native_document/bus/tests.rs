@@ -61,7 +61,17 @@ impl Text {
 
     #[zbus(property)]
     fn character_count(&self) -> i32 {
-        self.0.lock().unwrap().text.chars().count() as i32
+        let mut d = self.0.lock().unwrap();
+        let count = d.text.chars().count() as i32;
+        // The metadata reply can race a same-object change of input type.
+        if d.text_reads == 3 && count == d.caret {
+            match d.point_case {
+                "late_count_type_after" => d.html_tag = Some("textarea".into()),
+                "late_count_moved_after" => d.field = "/other".try_into().unwrap(),
+                _ => {}
+            }
+        }
+        count
     }
 
     #[zbus(property)]
@@ -86,6 +96,31 @@ impl Text {
         state.text_reads += 1;
         if state.point_case == "delayed_moved" && state.point_reads == 1 && state.text_reads == 2 {
             state.field = "/other".try_into().unwrap();
+        }
+        // The first post-hit reply is still the exact old prefix. On the
+        // next GetText the provider catches up before the closing count.
+        if state.point_reads == 1 && state.point_case.starts_with("delayed_torn_") {
+            if state.text_reads == 3 {
+                state.text = state.search_line.clone().unwrap();
+                match state.point_case {
+                    "delayed_torn_restore_selection" => state.selected = 1,
+                    "delayed_torn_restore_caret" => state.caret -= 1,
+                    "delayed_torn_restore_length" => state.text.clear(),
+                    "delayed_torn_deadline" => state.hold_text = true,
+                    "delayed_torn_private" => state.private = true,
+                    "delayed_torn_moved" => state.field = "/other".try_into().unwrap(),
+                    "delayed_torn_selection" => state.selected = 1,
+                    "delayed_torn_type" => state.search_line = None,
+                    "delayed_torn_caret" => state.caret -= 1,
+                    "delayed_torn_prefix" => state.text = state.text.replacen('п', "с", 1),
+                    "delayed_torn_size" => {
+                        state.text.pop();
+                    }
+                    _ => {}
+                }
+            } else if state.text_reads == 4 && state.point_case == "delayed_torn_twice" {
+                state.text.push('х');
+            }
         }
         if state.changes_after_text > 0 {
             state.changes_after_text -= 1;
@@ -146,7 +181,10 @@ impl Component {
         d.point_reads += 1;
         let mut owner = ":1.1";
         let mut field = "/field";
-        if d.point_case != "stale" && !d.point_case.starts_with("delayed_") {
+        if d.point_case != "stale"
+            && !d.point_case.starts_with("delayed_")
+            && !d.point_case.starts_with("late_count_")
+        {
             d.text = d.search_line.clone().unwrap();
         }
         match d.point_case {
@@ -197,14 +235,42 @@ impl Accessible {
 
     fn get_attributes(&self) -> std::collections::HashMap<String, String> {
         let mut d = self.0.lock().unwrap();
+        // A third short, internally consistent reply has already closed.
+        // Only a new metadata request can observe a later publication.
+        if d.point_case.starts_with("late_count_") && d.point_reads == 1 && d.text_reads == 3 {
+            d.text = d.search_line.clone().unwrap();
+            match d.point_case {
+                "late_count_selection" => d.selected = 1,
+                "late_count_caret" => d.caret -= 1,
+                "late_count_type" => d.html_tag = None,
+                "late_count_private" => d.private = true,
+                "late_count_prefix" => d.text = d.text.replacen('п', "с", 1),
+                "late_count_size" => d.text.push('х'),
+                "late_count_deadline" => d.hold_text = true,
+                _ => {}
+            }
+        }
         // Publish after the first post-hit read has returned the short value.
-        if d.point_case.starts_with("delayed_") && d.point_reads == 1 && d.text_reads == 2 {
+        if d.point_case.starts_with("delayed_")
+            && !d.point_case.starts_with("delayed_torn_")
+            && d.point_reads == 1
+            && d.text_reads == 2
+        {
             d.text = d.search_line.clone().unwrap();
             match d.point_case {
                 "delayed_private" => d.private = true,
                 "delayed_selection" => d.selected = 1,
                 _ => {}
             }
+        }
+        // A subsequent read cannot erase an intervening contradiction.
+        if d.point_reads == 1
+            && d.text_reads == 3
+            && d.point_case.starts_with("delayed_torn_restore_")
+        {
+            d.text = d.search_line.clone().unwrap();
+            d.selected = 0;
+            d.caret = d.text.chars().count() as i32;
         }
         if d.cold_attributes != 0 {
             d.cold_attributes -= 1;
@@ -330,18 +396,12 @@ fn peer() -> (
         zbus::block_on(
             zbus::connection::Builder::unix_stream(server_socket)
                 .server(guid)
-                .unwrap()
                 .p2p()
                 .serve_at("/field", Component(shared.clone()))
-                .unwrap()
                 .serve_at("/field", Text(shared.clone()))
-                .unwrap()
                 .serve_at("/field", Accessible(shared.clone()))
-                .unwrap()
                 .serve_at("/parent", DocumentParent(shared.clone()))
-                .unwrap()
                 .serve_at("/application", Collection(shared))
-                .unwrap()
                 .build(),
         )
         .unwrap()
@@ -468,9 +528,7 @@ impl ChangingRegistry {
                     "org.a11y.atspi.Event.Object",
                     "TextSelectionChanged",
                 )
-                .unwrap()
                 .sender(":1.1")
-                .unwrap()
                 .build(&())
                 .unwrap();
                 connection.send(&signal).await.unwrap();
@@ -507,14 +565,16 @@ fn xrdp_entry_preflight_never_selects_and_revoked_source_cannot_issue() {
                     LayoutApplication(Arc::new(Mutex::new(root))),
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             assert!(objects
                 .at(
                     "/org/a11y/atspi/registry",
                     ChangingRegistry(document.clone(), "stable"),
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             let snapshot = SurroundingTextSnapshot::new("пров".into(), 4, 4);
             let live = AtomicBool::new(true);
             let check = || live.load(Ordering::Acquire);
@@ -581,14 +641,16 @@ fn xrdp_entry_last_observation_follows_selection_registration() {
                     LayoutApplication(Arc::new(Mutex::new(root)))
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             assert!(objects
                 .at(
                     "/org/a11y/atspi/registry",
                     ChangingRegistry(document.clone(), event)
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             let snapshot = SurroundingTextSnapshot::new("пров".into(), 4, 4);
             super::super::bounded(
                 Instant::now() + Duration::from_secs(2),
@@ -639,7 +701,8 @@ fn xrdp_entry_module_requires_matching_peer_and_toolkit_major() {
                     ManualApplication { toolkit, version }
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             let mut messages = zbus::MessageStream::from(&server);
             let result = super::super::bounded(
                 Instant::now() + Duration::from_secs(2),
@@ -751,7 +814,8 @@ fn manual_selection_queries_only_required_application_properties() {
                     ManualApplication { toolkit, version },
                 )
                 .await
-                .unwrap());
+                .unwrap()
+                .is_none());
             verify_fixture_selection(&server, &client, &identity, properties).await
         });
         assert_eq!(result, expected, "{toolkit} {version:?}");
@@ -776,7 +840,8 @@ fn manual_selection_requires_properties_from_the_bound_application() {
                 },
             )
             .await
-            .unwrap());
+            .unwrap()
+            .is_none());
         assert_eq!(
             verify_fixture_selection(&server, &client, &identity, &[]).await,
             Ok(None)
@@ -792,7 +857,8 @@ fn manual_selection_requires_properties_from_the_bound_application() {
             .object_server()
             .at(identity.application.as_str(), MalformedManualApplication)
             .await
-            .unwrap());
+            .unwrap()
+            .is_none());
         assert_eq!(
             verify_fixture_selection(&server, &client, &identity, &["ToolkitName", "Version"])
                 .await,
@@ -1017,17 +1083,16 @@ fn native_selection_burst_cannot_block_or_substitute_the_first_reply() {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .path("/field")
-            .unwrap()
             .interface("org.a11y.atspi.Event.Object")
-            .unwrap()
             .member("TextSelectionChanged")
-            .unwrap()
-            .build();
+            .build()
+            .unwrap();
         document.lock().unwrap().selected = i32::from(exact);
         let got = zbus::block_on(async {
-            let events = zbus::MessageStream::for_match_rule(rule, &client, Some(1))
-                .await
-                .unwrap();
+            let events =
+                zbus::MessageStream::for_match_rule(rule, &client, std::num::NonZeroUsize::new(1))
+                    .await
+                    .unwrap();
             super::super::bounded(
                 Instant::now() + Duration::from_millis(350),
                 first_selection_matches(events, async {
@@ -1054,6 +1119,65 @@ fn native_selection_burst_cannot_block_or_substitute_the_first_reply() {
 }
 
 #[test]
+fn native_document_receipt_progresses_before_the_first_engine_refresh() {
+    use super::super::bounded;
+    use super::super::observer::{watch_changes, Changes};
+    use std::cell::Cell;
+
+    // Create both peers outside the dispatcher that is about to be busy.
+    let (server, client, identity, _) = std::thread::spawn(peer).join().unwrap();
+    zbus::block_on(async {
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .path("/field")
+            .interface("org.a11y.atspi.Event.Object")
+            .member("TextChanged")
+            .build()
+            .unwrap();
+        let events =
+            zbus::MessageStream::for_match_rule(rule, &client, std::num::NonZeroUsize::new(8))
+                .await
+                .unwrap();
+        assert_eq!(events.max_queued().get(), 8);
+        let changes = Changes::listen(events);
+        // Initial registration can yield a burst before its reply. No engine
+        // refresh is being polled and signal payloads contain no field data.
+        let count = async_io::block_on(bounded(
+            Instant::now() + Duration::from_millis(250),
+            async {
+                for _ in 0..64 {
+                    server
+                        .emit_signal(
+                            None::<&str>,
+                            "/field",
+                            "org.a11y.atspi.Event.Object",
+                            "TextChanged",
+                            &(),
+                        )
+                        .await
+                        .unwrap();
+                }
+                selections(&client, &identity).await
+            },
+        ))
+        .unwrap();
+        assert_eq!(count, 0);
+        let calls = Cell::new(0);
+        bounded(Instant::now() + Duration::from_millis(250), async {
+            watch_changes(changes, || {
+                calls.set(calls.get() + 1);
+                std::future::ready(false)
+            })
+            .await;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls.get(), 1);
+    });
+}
+
+#[test]
 fn native_document_event_burst_keeps_read_receipts_live_while_engine_is_busy() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1061,21 +1185,27 @@ fn native_document_event_burst_keeps_read_receipts_live_while_engine_is_busy() {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .path("/field")
-        .unwrap()
         .interface("org.a11y.atspi.Event.Object")
-        .unwrap()
         .member("TextChanged")
-        .unwrap()
-        .build();
-    let events =
-        zbus::block_on(zbus::MessageStream::for_match_rule(rule, &client, Some(8))).unwrap();
+        .build()
+        .unwrap();
+    let events = zbus::block_on(zbus::MessageStream::for_match_rule(
+        rule,
+        &client,
+        std::num::NonZeroUsize::new(8),
+    ))
+    .unwrap();
     let busy = Arc::new(AtomicBool::new(false));
     let entered = busy.clone();
-    let observer = client.executor().spawn(
-        super::super::observer::watch_changes(events, move || {
-            entered.store(true, Ordering::Release);
-            std::future::pending::<bool>()
-        }),
+    let observer = crate::transport_task::retain(
+        &client,
+        super::super::observer::watch_changes(
+            super::super::observer::Changes::listen(events),
+            move || {
+                entered.store(true, Ordering::Release);
+                std::future::pending::<bool>()
+            },
+        ),
         "native-event-burst-regression",
     );
     let signal = || {
@@ -1132,7 +1262,7 @@ fn native_document_bus_reuses_transport_but_reads_fresh_document_data() {
                 })
                 .await
                 .unwrap();
-            assert!(std::ptr::eq(retained.executor(), client.executor()));
+            assert!(std::ptr::eq(retained.server_guid(), client.server_guid()));
         }
         assert_eq!(opens.load(Ordering::SeqCst), 1);
         let first = text_snapshot(&client, &identity, DocumentRead::Text)
@@ -1176,10 +1306,10 @@ fn native_document_bus_concurrent_openers_publish_only_one_transport() {
     assert_eq!(opens.load(Ordering::SeqCst), 2);
     let first = first.unwrap();
     let second = second.unwrap();
-    assert!(std::ptr::eq(first.executor(), second.executor()));
+    assert!(std::ptr::eq(first.server_guid(), second.server_guid()));
     let retained =
         zbus::block_on(cache.connect("same-address", || async { Err("unexpected_open") })).unwrap();
-    assert!(std::ptr::eq(first.executor(), retained.executor()));
+    assert!(std::ptr::eq(first.server_guid(), retained.server_guid()));
 }
 
 #[test]
@@ -1198,23 +1328,72 @@ fn native_document_bus_cancel_failure_and_old_disconnect_cannot_poison_new_trans
     assert!(zbus::block_on(futures_lite::future::poll_once(cancelled.as_mut())).is_none());
     drop(cancelled);
     let first = zbus::block_on(cache.connect("bus-a", || async { Ok(client_a.clone()) })).unwrap();
-    assert!(std::ptr::eq(first.executor(), client_a.executor()));
+    assert!(std::ptr::eq(first.server_guid(), client_a.server_guid()));
     assert!(
         zbus::block_on(cache.connect("bus-b", || async { Err("native_bus_connect") })).is_err()
     );
     let still_a =
         zbus::block_on(cache.connect("bus-a", || async { Err("unexpected_open") })).unwrap();
-    assert!(std::ptr::eq(first.executor(), still_a.executor()));
+    assert!(std::ptr::eq(first.server_guid(), still_a.server_guid()));
     let second = zbus::block_on(cache.connect("bus-b", || async { Ok(client_b.clone()) })).unwrap();
-    assert!(!std::ptr::eq(first.executor(), second.executor()));
+    assert!(!std::ptr::eq(first.server_guid(), second.server_guid()));
     cache.forget(&first);
     let still_b =
         zbus::block_on(cache.connect("bus-b", || async { Err("unexpected_open") })).unwrap();
-    assert!(std::ptr::eq(second.executor(), still_b.executor()));
+    assert!(std::ptr::eq(second.server_guid(), still_b.server_guid()));
     cache.forget(&second);
     assert!(
         zbus::block_on(cache.connect("bus-b", || async { Err("fresh_open_requested") })).is_err()
     );
+}
+
+#[test]
+fn native_document_bus_same_guid_reconnect_survives_late_error_from_old_clone() {
+    async fn pair(guid: zbus::Guid<'static>) -> (Connection, Connection) {
+        use std::os::unix::net::UnixStream;
+        use zbus::connection::Builder;
+        let (server, client) = UnixStream::pair().unwrap();
+        let (server, client) = futures_lite::future::zip(
+            Builder::unix_stream(server).server(guid).p2p().build(),
+            Builder::unix_stream(client).p2p().build(),
+        )
+        .await;
+        (server.unwrap(), client.unwrap())
+    }
+
+    zbus::block_on(async {
+        let guid = zbus::Guid::generate();
+        let (_old_server, old) = pair(guid.clone()).await;
+        let (_new_server, new) = pair(guid).await;
+        assert_eq!(old.server_guid(), new.server_guid());
+        assert!(old.unique_name().is_none() && new.unique_name().is_none());
+        assert!(std::ptr::eq(old.server_guid(), old.clone().server_guid()));
+        assert!(!std::ptr::eq(old.server_guid(), new.server_guid()));
+
+        let cache = NativeBusCache::default();
+        let first = cache
+            .connect("same", || async { Ok(old.clone()) })
+            .await
+            .unwrap();
+        let delayed = first.clone();
+        cache.forget(&old);
+        let replacement = cache
+            .connect("same", || async { Ok(new.clone()) })
+            .await
+            .unwrap();
+        assert!(std::ptr::eq(new.server_guid(), replacement.server_guid()));
+        cache.forget(&delayed);
+        let retained = cache
+            .connect("same", || async { Err("stale_eviction") })
+            .await
+            .unwrap();
+        assert!(std::ptr::eq(new.server_guid(), retained.server_guid()));
+        cache.forget(&replacement);
+        assert!(matches!(
+            cache.connect("same", || async { Err("reopen") }).await,
+            Err("reopen")
+        ));
+    });
 }
 
 #[test]
@@ -1267,6 +1446,113 @@ fn native_document_search_line_requires_exact_text_and_end_witness() {
             (ch.into(), left, right)
         )
         .is_err());
+    }
+}
+
+#[test]
+fn td408_search_point_rechecks_one_torn_refresh_after_the_exact_old_prefix() {
+    use super::super::bounded;
+    for case in [
+        "delayed_torn_restore_selection",
+        "delayed_torn_restore_caret",
+        "delayed_torn_restore_length",
+        "delayed_torn_tab",
+        "delayed_torn_deadline",
+        "delayed_torn_word",
+        "delayed_torn_private",
+        "delayed_torn_moved",
+        "delayed_torn_selection",
+        "delayed_torn_type",
+        "delayed_torn_caret",
+        "delayed_torn_prefix",
+        "delayed_torn_size",
+        "delayed_torn_twice",
+        "late_count_tab",
+        "late_count_word",
+        "late_count_selection",
+        "late_count_caret",
+        "late_count_type",
+        "late_count_type_after",
+        "late_count_moved_after",
+        "late_count_private",
+        "late_count_prefix",
+        "late_count_size",
+        "late_count_deadline",
+    ] {
+        let (_server, client, identity, document) = peer();
+        let (before, after) = if case == "late_count_tab" {
+            ("привет пров", "привет проворчал ")
+        } else if matches!(case, "delayed_torn_word" | "late_count_word") {
+            ("новая кни", "новая книга ")
+        } else {
+            ("привет пров", "привет проверка ")
+        };
+        let end = after.chars().count() as u32;
+        {
+            let mut d = document.lock().unwrap();
+            d.text = before.into();
+            d.caret = end as i32;
+            d.html_tag = Some("input".into());
+            d.search_line = Some(after.into());
+            d.point_case = case;
+        }
+        let budget = if case.ends_with("_deadline") {
+            super::super::OBSERVATION_BUDGET
+        } else {
+            Duration::from_millis(250)
+        };
+        let result = zbus::block_on(bounded(
+            Instant::now() + budget,
+            snapshot_for(&client, &identity, DocumentRead::ChromeClosedWord),
+        ));
+        let mut d = document.lock().unwrap();
+        d.hold_text = false;
+        assert_eq!(d.private_text_reads, 0, "{case}");
+        assert_eq!(d.geometry_calls, 0, "{case}");
+        assert_eq!(d.point_reads, 1, "{case}");
+        match case {
+            "delayed_torn_tab" | "delayed_torn_word" | "late_count_tab" | "late_count_word" => {
+                let observed = result.unwrap_or_else(|e| panic!("{case}: {e}"));
+                assert_eq!(
+                    observed.snapshot,
+                    SurroundingTextSnapshot::new(after.into(), end, end),
+                    "{case}"
+                );
+                assert_eq!(observed.hint_rect, None);
+            }
+            "delayed_torn_private" | "late_count_private" => {
+                assert_eq!(result.err(), Some("native_private_or_terminal"))
+            }
+            "delayed_torn_moved"
+            | "delayed_torn_type"
+            | "late_count_type"
+            | "late_count_type_after"
+            | "late_count_moved_after" => {
+                assert_eq!(result.err(), Some("native_field_changed"), "{case}")
+            }
+            "late_count_selection" => assert_eq!(result.err(), Some("native_selection_present")),
+            "delayed_torn_deadline" | "late_count_deadline" => {
+                assert_eq!(result.err(), Some("native_deadline"))
+            }
+            _ => assert_eq!(result.err(), Some("native_search_changed"), "{case}"),
+        }
+        let stopped_before_text = !matches!(
+            case,
+            "delayed_torn_tab"
+                | "delayed_torn_word"
+                | "delayed_torn_prefix"
+                | "delayed_torn_twice"
+                | "late_count_tab"
+                | "late_count_word"
+                | "late_count_prefix"
+                | "late_count_caret"
+                | "late_count_selection"
+        );
+        assert_eq!(
+            d.text_reads,
+            if stopped_before_text { 3 } else { 4 },
+            "{case}"
+        );
     }
 }
 

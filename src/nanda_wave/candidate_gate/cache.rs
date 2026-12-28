@@ -14,6 +14,7 @@ const LIVE_COMPLETION_CACHE_LIMIT: usize = 128;
 pub(super) struct LiveCompletionCacheKey {
     pub(super) identity: CacheIdentity,
     pub(super) scene: LiveCompletionScene,
+    pub(super) plan: super::MaterialPlan,
     pub(super) context_tail: String,
     pub(super) partial: String,
     pub(super) max_suffix_chars: usize,
@@ -131,6 +132,7 @@ mod tests {
         LiveCompletionCacheKey {
             identity: identity().unwrap(),
             scene: LiveCompletionScene::General,
+            plan: super::super::MaterialPlan::RussianSuffix,
             context_tail: String::new(),
             partial: "про".into(),
             max_suffix_chars: 16,

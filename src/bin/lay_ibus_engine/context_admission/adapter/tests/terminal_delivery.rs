@@ -47,7 +47,7 @@ fn terminal_delivery_opaque_or_terminal_managed_word_retains_native_space() {
                 .collect();
             assert_eq!(commits.len(), 1);
             let body = commits[0].body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value),
                 Some("д".into())
@@ -108,7 +108,7 @@ fn terminal_delivery_managed_no_apply_space_stays_in_commit_stream_without_recei
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect()
@@ -437,7 +437,7 @@ fn terminal_delivery_first_observed_pair_uses_one_verified_frame_and_exact_inver
         assert_eq!(effects.len(), 1, "one terminal replacement frame");
         assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
         let body = effects[0].body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(11) + "должны быть ")
@@ -554,7 +554,7 @@ fn terminal_delivery_first_pair_after_enter_preserves_known_start_and_one_exact_
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
         let body = effects[0].body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(11) + "должны быть ")
@@ -725,7 +725,7 @@ fn terminal_delivery_line_clear_retires_native_prefix_without_granting_a_word_st
             assert_eq!(effects.len(), 1);
             assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
             let body = effects[0].body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             assert_eq!(
                 crate::ibus_interface::ibus_text_value_to_string(&value),
                 Some("\u{7f}".repeat(11) + "должны быть ")
@@ -776,6 +776,23 @@ async fn armed_exact_replay(
     target_layout_is_ru: bool,
     reset_choreography: bool,
 ) -> (Harness, LayIbusEngine) {
+    armed_exact_replay_with_test_prefix(
+        tail,
+        expected_suffix,
+        target_layout_is_ru,
+        reset_choreography,
+        None,
+    )
+    .await
+}
+
+async fn armed_exact_replay_with_test_prefix(
+    tail: &str,
+    expected_suffix: &str,
+    target_layout_is_ru: bool,
+    reset_choreography: bool,
+    test_prefix: Option<&str>,
+) -> (Harness, LayIbusEngine) {
     let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
     let mut engine = new_engine(&harness);
     engine.config.auto_replace = false;
@@ -812,6 +829,7 @@ async fn armed_exact_replay(
                 'g' => 34,
                 'h' => 35,
                 'b' => 48,
+                'j' => 36,
                 'd' => 32,
                 't' => 20,
                 'n' => 49,
@@ -839,8 +857,18 @@ async fn armed_exact_replay(
             engine.push_tail_char(ch);
         }
     }
-    engine.set_client_capabilities(1 << 5);
-    let visible_tail = engine.committed_tail.buffer.clone();
+    if test_prefix.is_some() {
+        engine.config.layout_backend = "gnome".into();
+        engine.client_context.focus_receipt = Some("/field\u{1f}gtk3-im:example".into());
+        engine.set_client_capabilities(41);
+    } else {
+        engine.set_client_capabilities(1 << 5);
+    }
+    let visible_tail = format!(
+        "{}{}",
+        test_prefix.unwrap_or_default(),
+        engine.committed_tail.buffer
+    );
     let cursor = visible_tail.chars().count() as u32;
     if reset_choreography {
         exact_replay_surrounding_receipt(&mut harness, &mut engine, &visible_tail).await;
@@ -864,7 +892,11 @@ async fn armed_exact_replay(
     );
     if reset_choreography {
         reset_to_unknown_start_with_one_preedit_clear(&mut harness, &mut engine).await;
-        let visible_tail = engine.committed_tail.buffer.clone();
+        let visible_tail = format!(
+            "{}{}",
+            test_prefix.unwrap_or_default(),
+            engine.committed_tail.buffer
+        );
         exact_replay_surrounding_receipt(&mut harness, &mut engine, &visible_tail).await;
         assert!(engine.context_reset_rereceipt_exact_manual_handoff_allowed());
         let emitter =
@@ -952,7 +984,7 @@ async fn expect_one_empty_preedit_clear(harness: &mut Harness) {
     );
     let update_body = effects[0].body();
     let (text, cursor, visible, mode) = update_body
-        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
         .unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text),
@@ -1010,11 +1042,8 @@ fn td121_native_engine_dispatch_preserves_burst_order_and_exact_replay() {
             let serial = 24_000 + offset as u32;
             expected_serials.push(serial);
             let message = Message::method_call(path.as_str(), "ProcessKeyEvent")
-                .unwrap()
                 .interface(ENGINE_INTERFACE)
-                .unwrap()
                 .sender(DISPATCH_SENDER)
-                .unwrap()
                 .serial(std::num::NonZeroU32::new(serial).unwrap())
                 .build(event)
                 .unwrap();
@@ -1847,16 +1876,11 @@ fn td121_batched_reset_callbacks_cannot_restore_invalidated_provenance() {
                     context_admission_required: true,
                     admission: Some(harness.adapter.clone()),
                 };
-                let (visible, ()) = bounded(future::zip(
-                    bridge.visible_tail_v3_inner(),
-                    serve_ping_and_marker(&mut harness.peer),
-                ))
-                .await;
-                let (toggle, ()) = bounded(future::zip(
-                    bridge.manual_toggle_v3_inner(),
-                    serve_ping_and_marker(&mut harness.peer),
-                ))
-                .await;
+                no_legacy_text_output(&mut harness).await;
+                let nonce = harness.adapter.shared.next_nonce.load(Ordering::Acquire);
+                let visible = bounded(bridge.visible_tail_v3_inner()).await;
+                let toggle = bounded(bridge.manual_toggle_v3_inner()).await;
+                super::residuals::assert_cancelled_bridge_quiet(&mut harness, nonce).await;
                 let denied = "org.freedesktop.DBus.Error.Failed: metadata observer cancelled";
                 assert_eq!(
                     visible.map_err(|error| error.to_string()),
@@ -2955,7 +2979,7 @@ fn terminal_delivery_purpose_and_capability_changes_preserve_transport_and_word_
                 let effect = &effects[0];
                 assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&value),
                     Some(key.to_string())
@@ -3073,7 +3097,7 @@ fn assert_native_first_word_correction(advertised_only: bool) {
         let effect = &effects[0];
         assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
         let body = effect.body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(6) + "привет ")
@@ -3170,7 +3194,7 @@ fn terminal_delivery_unknown_first_word_stays_native_and_runs_full_typo_correcti
         let effect = &effects[0];
         assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
         let body = effect.body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value),
             Some("\u{7f}".repeat(7) + "работает ")
@@ -3283,7 +3307,7 @@ fn terminal_delivery_chrome_unknown_first_word_autocorrects_owned_preedit_on_spa
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3397,7 +3421,7 @@ fn terminal_delivery_gtk_late_snapshots_autocorrect_first_committed_word() {
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3541,7 +3565,7 @@ async fn browser_managed_exact_snapshots_autocorrect_after_admission_loss(
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -3640,7 +3664,7 @@ async fn browser_managed_exact_snapshots_autocorrect_after_admission_loss(
         })
         .map(|effect| {
             let body = effect.body();
-            let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+            let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
             crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
         })
         .collect::<Vec<_>>();
@@ -3940,7 +3964,7 @@ fn terminal_delivery_browser_delayed_surrounding_uses_proved_managed_word_start_
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4281,7 +4305,7 @@ fn terminal_delivery_exact_space_preparation_survives_receipt_before_owned_reset
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4335,7 +4359,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 })
                 .map(|effect| {
                     let body = effect.body();
-                    let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                    let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                     crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
                 })
                 .collect::<Vec<_>>();
@@ -4350,7 +4374,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 }
                 let body = effect.body();
                 let (text, _, _, _) = body
-                    .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                    .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                     .unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text)
                     .as_deref()
@@ -4496,7 +4520,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
                 }
                 let body = effect.body();
                 let (text, _, _, _) = body
-                    .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                    .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                     .unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text)
                     .as_deref()
@@ -4572,7 +4596,7 @@ fn terminal_delivery_firefox_exact_refresh_keeps_prefix_committed_and_schedules_
             })
             .map(|effect| {
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
             })
             .collect::<Vec<_>>();
@@ -4675,7 +4699,7 @@ fn terminal_delivery_space_ready_and_refusal_outcomes_have_one_text_owner() {
                 let effect = &effects[0];
                 assert_eq!(effect.header().member().unwrap().as_str(), "CommitText");
                 let body = effect.body();
-                let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 assert_eq!(
                     crate::ibus_interface::ibus_text_value_to_string(&value),
                     Some("\u{7f}".repeat(6) + "привет ")
@@ -4720,7 +4744,7 @@ fn terminal_delivery_tab_to_caps41_field_requires_fresh_first_word_receipt() {
             })
             .map(|effect| {
                 let body = effect.body();
-                let text = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+                let text = body.deserialize::<zbus::Variant<'_>>().unwrap();
                 crate::ibus_interface::ibus_text_value_to_string(&text).unwrap()
             })
             .collect()
@@ -5214,5 +5238,593 @@ fn native_restoration_uses_admitted_callbacks_for_first_and_second_words() {
             }
         }
         std::fs::remove_dir_all(directory).unwrap();
+    });
+}
+
+// Numbers count observed key edges (press and release). A final Set can
+// precede release of the fourth replacement key. These orders come from the
+// private GNOME GTK3 OPEN01 and OPEN02 captures.
+#[derive(Clone, Copy)]
+enum Td410Event {
+    Reset,
+    Surface(&'static str),
+    MovedCaret(&'static str),
+}
+
+const TD410_C1: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (0, Td410Event::Surface("ghjd")),
+    (3, Td410Event::Reset),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("gh")),
+    (6, Td410Event::Reset),
+    (6, Td410Event::Surface("g")),
+    (6, Td410Event::Surface("g")),
+    (6, Td410Event::Surface("g")),
+    (11, Td410Event::Reset),
+    (11, Td410Event::Surface("п")),
+    (11, Td410Event::Surface("п")),
+    (11, Td410Event::Surface("п")),
+    (15, Td410Event::Surface("пр")),
+    (15, Td410Event::Surface("про")),
+];
+
+const TD410_C2: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (0, Td410Event::Surface("ghjd")),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("ghj")),
+    (4, Td410Event::Reset),
+    (5, Td410Event::Reset),
+    (5, Td410Event::Surface("g")),
+    (5, Td410Event::Surface("g")),
+    (9, Td410Event::Reset),
+    (9, Td410Event::Surface("п")),
+    (9, Td410Event::Surface("п")),
+    (11, Td410Event::Surface("пр")),
+    (11, Td410Event::Surface("пр")),
+    (11, Td410Event::Surface("пр")),
+    (15, Td410Event::Surface("про")),
+];
+
+const TD410_D1: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (2, Td410Event::Reset),
+    (2, Td410Event::Surface("ghj")),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("gh")),
+    (4, Td410Event::Surface("gh")),
+    (4, Td410Event::Surface("gh")),
+    (8, Td410Event::Reset),
+    (9, Td410Event::Reset),
+    (9, Td410Event::Surface("п")),
+    (9, Td410Event::Surface("п")),
+    (9, Td410Event::Surface("п")),
+    (13, Td410Event::Surface("пр")),
+    (13, Td410Event::Surface("про")),
+    (13, Td410Event::Surface("про")),
+];
+
+const TD410_D2: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (2, Td410Event::Reset),
+    (2, Td410Event::Surface("ghj")),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("gh")),
+    (6, Td410Event::Reset),
+    (6, Td410Event::Surface("g")),
+    (8, Td410Event::Reset),
+    (8, Td410Event::Surface("")),
+    (8, Td410Event::Surface("")),
+    (12, Td410Event::Surface("п")),
+    (12, Td410Event::Surface("пр")),
+    (12, Td410Event::Surface("пр")),
+    (14, Td410Event::Surface("про")),
+    (14, Td410Event::Surface("про")),
+];
+
+const TD410_OPEN02: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (2, Td410Event::Reset),
+    (2, Td410Event::Surface("ghj")),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("gh")),
+    (6, Td410Event::Reset),
+    (6, Td410Event::Surface("g")),
+    (8, Td410Event::Reset),
+    (8, Td410Event::Surface("")),
+    (8, Td410Event::Surface("")),
+    (8, Td410Event::Surface("")),
+    (13, Td410Event::Surface("п")),
+    (14, Td410Event::Surface("пр")),
+    (14, Td410Event::Surface("пр")),
+    (16, Td410Event::Surface("про")),
+];
+
+const TD410_ONE_EMPTY: &[(usize, Td410Event)] = &[
+    (0, Td410Event::Surface("ghjd")),
+    (0, Td410Event::Surface("ghjd")),
+    (3, Td410Event::Reset),
+    (4, Td410Event::Reset),
+    (4, Td410Event::Surface("gh")),
+    (6, Td410Event::Reset),
+    (6, Td410Event::Surface("g")),
+    (6, Td410Event::Surface("g")),
+    (9, Td410Event::Reset),
+    (9, Td410Event::Surface("")),
+    (10, Td410Event::Surface("п")),
+    (10, Td410Event::Surface("п")),
+    (12, Td410Event::Surface("пр")),
+    (12, Td410Event::Surface("пр")),
+    (14, Td410Event::Surface("про")),
+];
+
+async fn td410_drain_replay_output(harness: &mut Harness, engine: &LayIbusEngine) {
+    for signal in legacy_effects(harness).await {
+        let name = signal.header().member().unwrap().as_str().to_owned();
+        match name.as_str() {
+            "UpdateProperty" => {
+                assert_input_mode_update(&signal, engine, engine.layout_gesture.layout_is_ru)
+            }
+            "RequireSurroundingText"
+            | "UpdatePreeditText"
+            | "UpdatePreeditTextWithMode"
+            | "ShowPreeditText"
+            | "HidePreeditText" => (),
+            _ => panic!("unexpected local signal during native replay: {name}"),
+        }
+    }
+}
+
+async fn td410_replay_edge(
+    harness: &mut Harness,
+    engine: &mut LayIbusEngine,
+    step: usize,
+    serial: &mut u32,
+    ingress_reset: bool,
+) {
+    let (keyval, keycode) = if step <= 8 {
+        (KEY_BACKSPACE, 14)
+    } else {
+        const LETTERS: [char; 4] = ['п', 'р', 'о', 'в'];
+        const CODES: [u32; 4] = [34, 35, 36, 32];
+        let index = (step - 9) / 2;
+        (replay_keyval(LETTERS[index]), CODES[index])
+    };
+    let state = if step.is_multiple_of(2) {
+        RELEASE_MASK
+    } else {
+        0
+    };
+    *serial += 1;
+    if !ingress_reset {
+        assert!(!legacy_key(harness, engine, *serial, keyval, keycode, state).await);
+        td410_drain_replay_output(harness, engine).await;
+        return;
+    }
+    assert_eq!(step, 9);
+    let key = legacy_key_message_at(*serial, TARGET_PATH, keyval, keycode, state);
+    harness.peer.detached_callback_reply_serials.insert(*serial);
+    harness.peer.connection.send(&key).await.unwrap();
+    assert!(bounded(harness.observer.process_next()).await.unwrap());
+    *serial += 1;
+    let reset = method_message(
+        DISPATCH_SENDER,
+        *serial,
+        TARGET_PATH,
+        ENGINE_INTERFACE,
+        "Reset",
+    );
+    send_manually_dispatched_callback(&mut harness.peer, &reset, TARGET_PATH, ENGINE_INTERFACE)
+        .await;
+    assert!(bounded(harness.observer.process_next()).await.unwrap());
+    // Only the ingress observer runs ahead. Complete the engine callbacks in
+    // real order, press first and Reset second.
+    assert!(!run_received_legacy_key(harness, engine, &key, keyval, keycode, state).await);
+    td410_drain_replay_output(harness, engine).await;
+    assert!(engine.committed_tail.last_input_at.is_some());
+    engine.committed_tail.last_input_at = Some(Instant::now());
+    engine
+        .reset(
+            reset.header(),
+            zbus::object_server::SignalEmitter::new(&harness.connection, engine.path.clone())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    no_legacy_text_output(harness).await;
+}
+
+async fn td410_open_replay(
+    prefix: &str,
+    order: &[(usize, Td410Event)],
+    final_edge: usize,
+    ingress_before_press_settlement: bool,
+) -> (Harness, LayIbusEngine) {
+    let (mut harness, mut engine) =
+        armed_exact_replay_with_test_prefix("ghjd", "ghjd", true, true, Some(prefix)).await;
+    let Some(crate::protocol::AutocorrectSuppression::ExactReplay(scope)) =
+        engine.committed_tail.autocorrect_suppression.as_ref()
+    else {
+        panic!("the first manual handoff must arm native replay");
+    };
+    assert!(scope.source_token.is_some());
+    assert_eq!(scope.observed_external_prefix.as_deref(), Some(prefix));
+    assert_eq!(scope.replacement, "пров");
+    let source_epoch = engine.committed_tail.epoch;
+    let mut serial = 25_100;
+    let mut pending = order.iter().peekable();
+    for edge in 0..=final_edge {
+        let ahead = ingress_before_press_settlement && edge == 9;
+        if edge > 0 {
+            td410_replay_edge(&mut harness, &mut engine, edge, &mut serial, ahead).await;
+        }
+        if ahead {
+            assert!(matches!(pending.next(), Some((9, Td410Event::Reset))));
+        }
+        while pending.peek().is_some_and(|(slot, _)| *slot == edge) {
+            match pending.next().unwrap().1 {
+                Td410Event::Reset => {
+                    serial += 1;
+                    text_free_owned_soft_reset(&mut harness, &mut engine, serial).await;
+                }
+                Td410Event::Surface(text) => {
+                    let surface = format!("{prefix}{text}");
+                    exact_replay_surrounding_receipt(&mut harness, &mut engine, &surface).await;
+                }
+                Td410Event::MovedCaret(text) => {
+                    let surface = format!("{prefix}{text}");
+                    let cursor = surface.chars().count() as u32 - 1;
+                    super::residuals::surrounding_receipt(
+                        &mut harness,
+                        &mut engine,
+                        &surface,
+                        cursor,
+                        cursor,
+                    )
+                    .await;
+                }
+            }
+        }
+    }
+    assert!(pending.next().is_none());
+    assert_eq!(engine.committed_tail.buffer, "пров");
+    assert_eq!(engine.committed_tail.epoch, source_epoch + 8);
+    (harness, engine)
+}
+
+async fn td410_enqueue_final_release(harness: &mut Harness, engine: &LayIbusEngine) -> Message {
+    let serial = 25_200;
+    let token = engine.live_context_token().unwrap();
+    let key = legacy_key_message_at(serial, TARGET_PATH, replay_keyval('в'), 32, RELEASE_MASK);
+    harness.peer.detached_callback_reply_serials.insert(serial);
+    harness.peer.connection.send(&key).await.unwrap();
+    assert!(bounded(harness.observer.process_next()).await.unwrap());
+    assert!(!harness.adapter.revalidate_bridge(&token));
+    key
+}
+
+async fn td410_settle_final_release(
+    harness: &mut Harness,
+    engine: &mut LayIbusEngine,
+    key: &Message,
+) {
+    assert!(
+        !run_received_legacy_key(harness, engine, key, replay_keyval('в'), 32, RELEASE_MASK).await
+    );
+    td410_drain_replay_output(harness, engine).await;
+}
+
+#[test]
+fn td410_gnome_gtk3_completed_replay_admits_third_manual_toggle() {
+    zbus::block_on(async {
+        for (name, prefix, order, final_edge, ingress_ahead, partial) in [
+            ("C1", "", TD410_C1, 15, false, true),
+            ("C2", "", TD410_C2, 15, false, true),
+            ("D1", "", TD410_D1, 15, true, true),
+            ("D1 queued release", "", TD410_D1, 15, true, true),
+            ("D2", "", TD410_D2, 16, false, false),
+            ("OPEN02", "привет ", TD410_OPEN02, 16, false, false),
+            (
+                "single empty callback",
+                "",
+                TD410_ONE_EMPTY,
+                16,
+                false,
+                false,
+            ),
+        ] {
+            let (mut harness, mut engine) =
+                td410_open_replay(prefix, order, final_edge, ingress_ahead).await;
+            assert_eq!(
+                harness
+                    .adapter
+                    .shared
+                    .reducer
+                    .lock()
+                    .unwrap()
+                    .latest_tail_epoch,
+                engine.committed_tail.epoch,
+                "{name} reducer epoch",
+            );
+            let before = engine.context_word_scope.as_ref().unwrap().lineage();
+            assert_eq!(
+                before.completeness,
+                WordCompleteness::UnknownStart,
+                "{name}"
+            );
+            if partial {
+                assert!((1..4).contains(&before.observed_suffix_chars), "{name}");
+                assert!(
+                    engine.exact_replay_reset_provenance(true).is_some(),
+                    "{name}"
+                );
+            }
+            let queued_release = if name == "D1 queued release" {
+                Some(td410_enqueue_final_release(&mut harness, &engine).await)
+            } else {
+                None
+            };
+            let text = format!("{prefix}пров");
+            exact_replay_surrounding_receipt(&mut harness, &mut engine, &text).await;
+            if let Some(release) = queued_release.as_ref() {
+                assert!(!engine.context_reset_rereceipt_exact_manual_handoff_allowed());
+                td410_settle_final_release(&mut harness, &mut engine, release).await;
+            } else if final_edge == 15 {
+                let mut release_serial = 25_200;
+                td410_replay_edge(&mut harness, &mut engine, 16, &mut release_serial, false).await;
+            }
+            assert_eq!(
+                engine.context_word_scope.as_ref().unwrap().lineage(),
+                before,
+                "{name}"
+            );
+            if partial {
+                assert!(
+                    engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                    "{name}"
+                );
+                assert!(!engine.context_observed_suffix_is_exact_current(), "{name}");
+                assert!(
+                    engine.exact_replay_reset_provenance(true).is_none(),
+                    "{name}"
+                );
+            }
+            let (mut engine, result) =
+                super::residuals::cycle09_manual_toggle(&mut harness, engine).await;
+            assert_eq!(result, Ok((3, false)), "{name}");
+            assert!(!engine.context_word_is_known(), "{name}");
+            if partial {
+                engine.set_layout_is_ru(false);
+                assert!(
+                    engine.arm_exact_manual_toggle_autocorrect_suppression(
+                        "пров",
+                        engine.committed_tail.epoch,
+                        TARGET_PATH,
+                        false,
+                    ),
+                    "{name}"
+                );
+                exact_replay_surrounding_receipt(&mut harness, &mut engine, &text).await;
+                assert!(
+                    !engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                    "{name}"
+                );
+                assert!(
+                    engine.exact_replay_reset_provenance(true).is_none(),
+                    "{name}"
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn td410_gnome_gtk3_completed_replay_rejects_foreign_or_spent_receipts() {
+    zbus::block_on(async {
+        const PREFIX: &str = "привет ";
+        const FIELD: &str = "привет пров";
+        for scenario in [
+            "prefix",
+            "suffix",
+            "selection",
+            "cursor",
+            "stale_cursor",
+            "progress_cursor",
+            "earlier_prefix",
+            "earlier_cursor",
+            "first_prefix",
+            "first_cursor",
+            "before_reset",
+            "missing",
+            "stale_missing",
+            "queued_cursor",
+            "reset",
+            "focus",
+            "cancel",
+            "gtk4",
+            "kde",
+            "native_document",
+            "epoch",
+        ] {
+            let mut order = TD410_D1.to_vec();
+            let bad_progress = match scenario {
+                "earlier_prefix" => Some((13, "про", Td410Event::Surface("чуж"))),
+                "earlier_cursor" => Some((13, "про", Td410Event::MovedCaret("про"))),
+                "first_prefix" => Some((9, "п", Td410Event::Surface("ч"))),
+                "first_cursor" => Some((9, "п", Td410Event::MovedCaret("п"))),
+                "before_reset" => Some((0, "ghjd", Td410Event::Surface("xxxx"))),
+                _ => None,
+            };
+            if let Some((edge, old, contradiction)) = bad_progress {
+                let index = order
+                    .iter()
+                    .rposition(|&(slot, event)| {
+                        slot == edge && matches!(event, Td410Event::Surface(text) if text == old)
+                    })
+                    .expect("captured progress receipt");
+                order[index] = (edge, contradiction);
+            }
+            let final_edge = if scenario == "queued_cursor" { 15 } else { 16 };
+            let (mut harness, mut engine) =
+                td410_open_replay(PREFIX, &order, final_edge, true).await;
+            let reducer_epoch = harness
+                .adapter
+                .shared
+                .reducer
+                .lock()
+                .unwrap()
+                .latest_tail_epoch;
+            let mirror_epoch = engine.committed_tail.epoch;
+            if scenario == "before_reset" {
+                // The early contradiction spends the source before the Reset
+                // can reconcile retired callbacks with the replay mirror.
+                assert!(
+                    reducer_epoch < mirror_epoch,
+                    "{reducer_epoch} < {mirror_epoch}"
+                );
+            } else {
+                assert_eq!(reducer_epoch, mirror_epoch, "{scenario}");
+            }
+            assert_eq!(
+                engine.exact_replay_reset_provenance(true).is_some(),
+                bad_progress.is_none(),
+                "{scenario}"
+            );
+            assert!(
+                !engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                "{scenario}"
+            );
+            let end = FIELD.chars().count() as u32;
+            if matches!(
+                scenario,
+                "stale_cursor" | "stale_missing" | "focus" | "cancel" | "reset"
+            ) {
+                exact_replay_surrounding_receipt(&mut harness, &mut engine, FIELD).await;
+                assert!(
+                    engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                    "{scenario}"
+                );
+            }
+            match scenario {
+                "prefix" => {
+                    exact_replay_surrounding_receipt(&mut harness, &mut engine, "другое пров").await
+                }
+                "suffix" => {
+                    exact_replay_surrounding_receipt(&mut harness, &mut engine, "привет плод").await
+                }
+                "selection" => {
+                    super::residuals::surrounding_receipt(
+                        &mut harness,
+                        &mut engine,
+                        FIELD,
+                        end,
+                        end - 1,
+                    )
+                    .await
+                }
+                "cursor" | "stale_cursor" => {
+                    super::residuals::surrounding_receipt(
+                        &mut harness,
+                        &mut engine,
+                        FIELD,
+                        end - 1,
+                        end - 1,
+                    )
+                    .await
+                }
+                "progress_cursor" => {
+                    let prior = "привет про";
+                    exact_replay_surrounding_receipt(&mut harness, &mut engine, prior).await;
+                    super::residuals::surrounding_receipt(
+                        &mut harness,
+                        &mut engine,
+                        prior,
+                        end - 2,
+                        end - 2,
+                    )
+                    .await;
+                }
+                "earlier_prefix" | "earlier_cursor" | "first_prefix" | "first_cursor"
+                | "before_reset" => (),
+                "missing" | "stale_missing" => engine.observe_external_surrounding_text(None),
+                "queued_cursor" => {
+                    let release = td410_enqueue_final_release(&mut harness, &engine).await;
+                    super::residuals::surrounding_receipt(
+                        &mut harness,
+                        &mut engine,
+                        FIELD,
+                        end - 1,
+                        end - 1,
+                    )
+                    .await;
+                    td410_settle_final_release(&mut harness, &mut engine, &release).await;
+                }
+                "reset" => text_free_owned_soft_reset(&mut harness, &mut engine, 25_201).await,
+                "focus" => {
+                    let old = engine.live_context_token().unwrap();
+                    super::residuals::actual_focus_out(&mut harness, &mut engine, 25_201).await;
+                    let config = engine.config.clone();
+                    let focus_in = method_message(
+                        DISPATCH_SENDER,
+                        25_202,
+                        TARGET_PATH,
+                        ENGINE_INTERFACE,
+                        "FocusInId",
+                    );
+                    send_manually_dispatched_callback(
+                        &mut harness.peer,
+                        &focus_in,
+                        TARGET_PATH,
+                        ENGINE_INTERFACE,
+                    )
+                    .await;
+                    assert!(bounded(harness.observer.process_next()).await.unwrap());
+                    bounded(engine.focus_in_id(
+                        focus_in.header(),
+                        "/org/freedesktop/IBus/InputContext_2".into(),
+                        "gtk3-im:example".into(),
+                    ))
+                    .await;
+                    engine.config = config;
+                    engine.set_client_capabilities(41);
+                    forward_marker_bounded(&mut harness.peer).await;
+                    assert!(bounded(harness.observer.process_next()).await.unwrap());
+                    no_legacy_text_output(&mut harness).await;
+                    assert!(!harness.adapter.revalidate(&old));
+                }
+                "cancel" => engine.revoke_context_word(),
+                "gtk4" => {
+                    engine.client_context.focus_receipt = Some("/field\u{1f}gtk4-im:example".into())
+                }
+                "kde" => engine.config.layout_backend = "kde".into(),
+                "native_document" => engine.observe_document_snapshot(Some(
+                    SurroundingTextSnapshot::new(FIELD.into(), end, end),
+                )),
+                "epoch" => {
+                    harness
+                        .adapter
+                        .shared
+                        .reducer
+                        .lock()
+                        .unwrap()
+                        .latest_tail_epoch += 1
+                }
+                _ => unreachable!(),
+            }
+            if scenario != "native_document" {
+                exact_replay_surrounding_receipt(&mut harness, &mut engine, FIELD).await;
+            }
+            assert!(
+                !engine.context_reset_rereceipt_exact_manual_handoff_allowed(),
+                "{scenario}"
+            );
+            assert!(
+                !engine.context_observed_suffix_is_exact_current(),
+                "{scenario}"
+            );
+            let (_, result) = super::residuals::cycle09_manual_toggle(&mut harness, engine).await;
+            assert_eq!(result, Ok((0, false)), "{scenario}");
+        }
     });
 }

@@ -322,6 +322,140 @@ fn inline_geometry_dispatch_failure_retires_tab_candidate_without_document_edits
 }
 
 #[test]
+fn prediction_publication_retires_unseen_native_choice() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    for layout in ["gnome", "kde"] {
+        let mut engine = display_fixture(layout);
+        engine.composition.buffer = "про".into();
+        engine.composition.cursor = 3;
+        let mut effects = TestEngineOutput {
+            legacy_transport: true,
+            fail_preedit_publication: true,
+            ..Default::default()
+        };
+        assert!(zbus::block_on(
+            engine.publish_selected_precognition_candidate(&mut EngineOutput::test(&mut effects))
+        )
+        .is_err());
+        assert!(
+            engine.selected_visible_completion_suffix().is_empty(),
+            "{layout}"
+        );
+        assert!(engine
+            .composition
+            .preedit_fast
+            .observed_prediction_target()
+            .is_none());
+        assert!(engine.composition.preedit_fast.target_surface().is_none());
+        effects.fail_preedit_publication = false;
+        assert!(!zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut effects), true)
+        )
+        .unwrap());
+        assert_eq!(engine.composition.buffer, "про");
+        assert_eq!(engine.composition.cursor, 3);
+        assert!(effects.committed_texts.is_empty() && effects.surrounding_deletes.is_empty());
+    }
+}
+
+fn display_fixture(layout: &str) -> LayIbusEngine {
+    let mut engine = LayIbusEngine::new(
+        "/test".into(),
+        Arc::new(Mutex::new(Default::default())),
+        true,
+        true,
+        LayConfig {
+            layout_backend: layout.into(),
+            text_backend: "ime".into(),
+            nanda_precognition: true,
+            ..LayConfig::default()
+        },
+    );
+    for ch in "про".chars() {
+        engine.push_tail_char(ch);
+    }
+    engine.install_precognition_candidates(vec![display_candidate("верка")]);
+    engine
+}
+
+fn display_candidate(suffix: &str) -> ImeCandidateProposal {
+    ImeCandidateProposal::new(
+        suffix,
+        1.,
+        lay::typing_cpu::ImeCandidateSource::L2Completion,
+    )
+}
+
+#[test]
+fn prediction_publication_only_records_the_first_served_choice() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    for layout in ["gnome", "kde"] {
+        let mut engine = display_fixture(layout);
+        engine.install_precognition_candidates(vec![
+            display_candidate("верка"),
+            display_candidate("ект"),
+        ]);
+        assert!(engine.cycle_precognition_candidate(1));
+        let mut effects = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        zbus::block_on(
+            engine.publish_selected_precognition_candidate(&mut EngineOutput::test(&mut effects)),
+        )
+        .unwrap();
+        assert!(!effects.preedit_updates.is_empty() || !effects.auxiliary_updates.is_empty());
+        assert_eq!(
+            engine.composition.preedit_fast.observed_prediction_target(),
+            Some("проект")
+        );
+        engine.install_precognition_candidates(vec![display_candidate("цент")]);
+        effects.fail_preedit_publication = true;
+        effects.fail_auxiliary_publication = true;
+        assert!(zbus::block_on(
+            engine.publish_selected_precognition_candidate(&mut EngineOutput::test(&mut effects))
+        )
+        .is_err());
+        assert_eq!(
+            engine.composition.preedit_fast.observed_prediction_target(),
+            Some("проект")
+        );
+        assert!(engine.composition.preedit_fast.target_surface().is_none());
+        assert!(engine.selected_precognition_suffix().is_none());
+        assert!(effects.committed_texts.is_empty() && effects.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
+fn prediction_publication_pending_single_choice_is_not_a_rejection() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    for owned in [false, true] {
+        let mut engine = display_fixture("gnome");
+        if owned {
+            engine.composition.buffer = "про".into();
+            engine.composition.cursor = 3;
+        }
+        let mut effects = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        assert!(!engine.cycle_precognition_candidate(1));
+        engine.composition.preedit_display_only_pending = true;
+        assert!(zbus::block_on(
+            engine.retire_pending_precognition(&mut EngineOutput::test(&mut effects))
+        )
+        .unwrap());
+        assert!(engine
+            .composition
+            .preedit_fast
+            .observed_prediction_target()
+            .is_none());
+        assert!(engine.composition.preedit_fast.target_surface().is_none());
+        assert!(effects.committed_texts.is_empty() && effects.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
 fn legacy_auxiliary_failure_retires_candidates_and_keeps_clear_retry() {
     use crate::output::{EngineOutput, TestEngineOutput};
     for prior_visible in [false, true] {
@@ -337,8 +471,7 @@ fn legacy_auxiliary_failure_retires_candidates_and_keeps_clear_retry() {
         );
         engine.committed_tail.buffer = "про".into();
         engine.composition.auxiliary_visible = prior_visible;
-        engine.composition.preedit_candidates = vec!["верка".into()];
-        engine.composition.preedit_replacement_targets = vec![None];
+        engine.install_precognition_candidates(vec![display_candidate("верка")]);
         let mut observed = TestEngineOutput {
             legacy_transport: true,
             fail_auxiliary_publication: true,
@@ -349,6 +482,12 @@ fn legacy_auxiliary_failure_retires_candidates_and_keeps_clear_retry() {
         )
         .is_err());
         assert_eq!(engine.composition.auxiliary_visible, prior_visible);
+        assert!(engine
+            .composition
+            .preedit_fast
+            .observed_prediction_target()
+            .is_none());
+        assert!(engine.composition.preedit_fast.target_surface().is_none());
         assert!(engine.selected_precognition_suffix().is_none());
         assert!(!zbus::block_on(
             engine.accept_completion(&mut EngineOutput::test(&mut observed), true,)
@@ -445,7 +584,6 @@ fn legacy_reset_retries_failed_auxiliary_hide_after_retiring_owned_composition()
     engine.composition.preedit_candidates = vec!["верка".into()];
     engine.composition.preedit_replacement_targets = vec![None];
     let message = zbus::Message::method_call("/test", "Reset")
-        .unwrap()
         .build(&())
         .unwrap();
     let mut observed = TestEngineOutput {
@@ -1419,6 +1557,40 @@ fn finished_prediction_usage_fixture(private: bool) {
     if private {
         engine.set_content_type_state(0, 2112);
     }
+    if !private {
+        // Typing through a real suggestion and typing with no proposal at all
+        // are different evidence, even for an attested, familiar word.
+        for (word, separator) in [("проверка", ' '), ("работа", '.')] {
+            let mut plain = LayIbusEngine::new(
+                "/no-proposal".into(),
+                Arc::new(Mutex::new(Default::default())),
+                true,
+                true,
+                engine.config.clone(),
+            );
+            assert!(plain.content_allows_personalization());
+            assert!(lay::typing_cpu::TypingCpu::learning_target_is_attested(
+                word
+            ));
+            let before = lay::nanda_wave::cached_word_usage_prior(word);
+            for letter in word.chars() {
+                plain.push_tail_char(letter);
+            }
+            assert!(plain.context_word_is_known());
+            assert!(plain
+                .composition
+                .preedit_fast
+                .observed_prediction_target()
+                .is_none());
+            assert!(plain.selected_visible_completion_suffix().is_empty());
+            plain.push_tail_char(separator);
+            assert_eq!(
+                lay::nanda_wave::cached_word_usage_prior(word),
+                before,
+                "typed-only input generated prediction feedback for {word}"
+            );
+        }
+    }
     assert!(engine.context_word_is_known());
     for ch in "н".chars() {
         engine.push_tail_char(ch);
@@ -1462,6 +1634,10 @@ fn finished_prediction_usage_fixture(private: bool) {
             "{text}"
         );
         assert!(text.contains(r#""word":"ну""#), "{text}");
+        assert!(
+            !text.contains("проверка") && !text.contains("работа"),
+            "{text}"
+        );
         assert!(!text.contains(r#""kind":"rejected_ime""#), "{text}");
     }
 
@@ -1789,6 +1965,62 @@ fn punctuation_closes_inactive_completion_for_previous_word() {
     assert_eq!(engine.composition.preedit_suffix, "");
 }
 
+// These inputs request Russian suffixes only, with no declines or phrase material.
+// Check the actual gate before relying on the adapter's L2 label or installed strings.
+fn assert_ordered_russian_endings(engine: &LayIbusEngine, prefix: &str) {
+    let input = engine.precognition_input().unwrap();
+    assert_eq!(input.context_prefix, "ка ");
+    assert_eq!(input.partial, prefix);
+    assert!(input.declined_target_surfaces.is_empty());
+    assert!(!semantic_phrase_readout_applicable(&input));
+    let request = word_completion_request(&input).unwrap();
+    let gate = TypingCpu::live_completion_readout_for_scene(request, input.scene);
+    let selected = engine.precognition_candidates();
+    let installed = &engine.composition.preedit_candidates;
+    assert_eq!(gate.candidates.len(), selected.len());
+    assert_eq!(selected.len(), installed.len());
+
+    let mut later_ending = false;
+    for (order, (word, proposal)) in gate.candidates.iter().zip(&selected).enumerate() {
+        assert_eq!(word.source, "V10L22Completion");
+        assert!(!word.replacement && !word.suffix.is_empty());
+        assert_eq!(word.surface, format!("{prefix}{}", word.suffix));
+        assert_eq!(proposal.source, ImeCandidateSource::L2Completion);
+        assert_eq!(proposal.authority_order, Some(order));
+        assert!(!proposal.is_replacement());
+        assert_eq!(proposal.suffix, word.suffix);
+        assert_eq!(installed[order], word.suffix);
+
+        if word.suffix.chars().count() != 1 || matches!(word.suffix.as_str(), "и" | "я") {
+            continue;
+        }
+        assert!(!is_allowed_visible_completion_suffix(&word.suffix));
+        assert!(word.suffix.chars().all(lay::keyboard::is_cyrillic_letter));
+        let mut unranked = proposal.clone();
+        unranked.authority_order = None;
+        if order == 0 {
+            // The first L2 already had authority without an explicit order.
+            let kept = select_precognition_material(&input, vec![unranked.clone()]);
+            assert_eq!(kept, [unranked]);
+            continue;
+        }
+        later_ending = true;
+        // Keep the first L2 in place so its exception cannot mask missing authority.
+        let mut phrase = proposal.clone();
+        phrase.source = ImeCandidateSource::L3Context;
+        let mut plain_phrase = phrase.clone();
+        plain_phrase.authority_order = None;
+        for invalid in [unranked, phrase, plain_phrase] {
+            let kept = select_precognition_material(&input, vec![selected[0].clone(), invalid]);
+            assert_eq!(kept.as_slice(), &selected[..1]);
+        }
+    }
+    assert!(
+        later_ending,
+        "missing a weak non-leading ending for {prefix:?}: {installed:?}"
+    );
+}
+
 #[test]
 fn short_russian_prefix_stays_fast_without_dropping_valid_candidates() {
     lay::nanda_wave::warm_up_l2_for_ime();
@@ -1811,16 +2043,7 @@ fn short_russian_prefix_stays_fast_without_dropping_valid_candidates() {
 
     engine.refresh_precognition_candidates();
 
-    assert!(
-        engine
-            .composition
-            .preedit_candidates
-            .iter()
-            .all(|suffix| suffix.chars().count() != 1
-                || is_allowed_visible_completion_suffix(suffix)),
-        "short prefix candidates must keep the single-letter guard: {:?}",
-        engine.composition.preedit_candidates
-    );
+    assert_ordered_russian_endings(&engine, "сло");
 }
 
 #[test]
@@ -1843,17 +2066,17 @@ fn four_letter_russian_prefix_can_use_wave_lookup() {
     }
     engine.refresh_precognition_candidates();
 
-    for suffix in &engine.composition.preedit_candidates {
-        if suffix.chars().count() == 1 && !is_allowed_visible_completion_suffix(suffix) {
-            let completed = format!("слов{suffix}");
-            assert!(
-                lay::lexicon::is_common_ru_word(&completed)
-                    || lay::russian_lexicon::is_known_russian_word_or_form(&completed),
-                "a weak one-letter suffix needs an attested completed center: {completed:?} from {:?}",
-                engine.composition.preedit_candidates
-            );
-        }
-    }
+    assert_ordered_russian_endings(&engine, "слов");
+    // Retain a separate leading, independently attested one-letter control.
+    let first = &engine.composition.preedit_candidates[0];
+    assert_eq!(first.chars().count(), 1);
+    assert!(!is_allowed_visible_completion_suffix(first));
+    let completed = format!("слов{first}");
+    assert!(
+        lay::lexicon::is_common_ru_word(&completed)
+            || lay::russian_lexicon::is_known_russian_word_or_form(&completed),
+        "missing attested leading control: {completed:?}"
+    );
 }
 
 #[test]
@@ -3248,6 +3471,380 @@ fn pending_refresh_retains_divergent_surface_without_accepting_it() {
     );
 }
 
+// The adapter holds the other end of the private D-Bus connection.
+fn terminal_shell_view_for_suffix(
+    typed: &str,
+) -> (
+    LayIbusEngine,
+    crate::context_admission::ContextAdmissionAdapter,
+) {
+    use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+    let path = "/test/terminal_cell";
+    let (adapter, _grant, connection) = ContextAdmissionAdapter::test_established(
+        path,
+        "/org/freedesktop/IBus/InputContext_cell",
+        WordCompleteness::KnownStart,
+        11,
+    );
+    let mut engine = LayIbusEngine::new(
+        path.into(),
+        Default::default(),
+        true,
+        true,
+        LayConfig {
+            layout_backend: "gnome".into(),
+            ..LayConfig::default()
+        },
+    );
+    engine.context_admission_required = false;
+    assert!(engine.bind_focus_path());
+    engine.set_client_capabilities(9);
+    let receipt = "/ctx\u{1f}gnome-shell";
+    engine.client_context.focus_receipt = Some(receipt.into());
+    engine.client_context.cursor_cell_width = 10;
+    assert!(engine.finish_terminal_focus_probe(Some(receipt), true));
+    engine.client_context.gnome_wezterm_serial = Some(engine.client_context.focus_serial);
+    assert!(engine.gnome_terminal_suffix_view());
+    engine.shared.lock().unwrap().hint_view = Some(crate::hint_view::HintViewBus::new(connection));
+    for ch in typed.chars() {
+        engine.push_tail_char(ch);
+    }
+    (engine, adapter)
+}
+
+fn publish_test_hint(
+    engine: &mut LayIbusEngine,
+    output: &mut crate::output::TestEngineOutput,
+    suffix: &str,
+) {
+    let candidate = ImeCandidateProposal::new(
+        suffix,
+        1.0,
+        lay::typing_cpu::ImeCandidateSource::L2Completion,
+    );
+    zbus::block_on(
+        engine.apply_background_precognition(&mut EngineOutput::test(output), vec![candidate]),
+    )
+    .unwrap();
+}
+
+#[test]
+fn td387_unplaced_terminal_hint_is_not_a_tab_offer() {
+    use crate::output::TestEngineOutput;
+    for (typed, suffix) in [("при", "вет"), ("про", "верка")] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix(typed);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        publish_test_hint(&mut engine, &mut output, suffix);
+        let handled =
+            zbus::block_on(engine.accept_completion(&mut EngineOutput::test(&mut output), true))
+                .unwrap();
+        assert!(
+            !handled,
+            "unseen Tab for {typed:?} committed {:?}",
+            output.committed_texts
+        );
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.committed_tail.buffer, typed);
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        zbus::block_on(engine.refresh_inline_hint_geometry()).unwrap();
+        assert!(engine.departing_inline_offer().is_none());
+        assert!(!engine.composition.auxiliary_visible);
+        assert!(engine.selected_precognition_suffix().is_none());
+    }
+}
+
+#[test]
+fn td388_old_suffix_cannot_follow_an_unrelated_terminal_key() {
+    use crate::output::TestEngineOutput;
+    for (typed, first, next) in [("q", "wen", 'h'), ("при", "вет", 'з')] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix(typed);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        publish_test_hint(&mut engine, &mut output, first);
+        let previous = engine.departing_inline_offer().expect("visible offer");
+        assert!(engine.composition.auxiliary_visible);
+        engine.prepare_gnome_terminal_cell(next);
+        engine.push_tail_char(next);
+        engine.composition.preedit_fast.clear_target();
+        zbus::block_on(
+            engine.begin_pending_precognition_refresh(&mut EngineOutput::test(&mut output), true),
+        )
+        .unwrap();
+        engine.remember_hint_geometry(110, 40, 10, 22);
+        zbus::block_on(engine.refresh_inline_hint_geometry()).unwrap();
+        assert_eq!(
+            engine.departing_inline_offer(),
+            Some(previous),
+            "do not reattach the inert view to {typed}{next}, or blink before the result"
+        );
+        assert!(engine.selected_precognition_suffix().is_none());
+        zbus::block_on(
+            engine.apply_background_precognition(&mut EngineOutput::test(&mut output), vec![]),
+        )
+        .unwrap();
+        assert!(engine.departing_inline_offer().is_none(), "{typed}{next}");
+        assert!(!engine.composition.auxiliary_visible);
+        assert!(engine.selected_precognition_suffix().is_none());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+fn hint_cursor_event(
+    engine: &mut LayIbusEngine,
+    output: &mut crate::output::TestEngineOutput,
+    [x, y, width, height]: [i32; 4],
+) {
+    use crate::window_interaction::{WindowFactEvent, WindowInteraction};
+    zbus::block_on(WindowInteraction::observe_facts(
+        engine,
+        WindowFactEvent::CursorGeometry {
+            x,
+            y,
+            width,
+            height,
+        },
+        Some(&mut EngineOutput::test(output)),
+    ))
+    .expect("complete cursor notification");
+}
+
+fn check_plasma_hint_placement(withdraw: bool) {
+    use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+    use crate::output::TestEngineOutput;
+    if std::env::var_os("LAY_TEST_HINT_PLASMA_WAYLAND").is_none() {
+        let own = std::thread::current();
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", own.name().unwrap(), "--nocapture"])
+            .env("LAY_TEST_HINT_PLASMA_WAYLAND", "1")
+            .env("XDG_SESSION_TYPE", "wayland")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    for (typed, suffix) in [("при", "вет"), ("про", "верка")] {
+        let path = "/test/plasma_entry";
+        let (_peer, _grant, connection) = ContextAdmissionAdapter::test_established(
+            path,
+            "/org/freedesktop/IBus/InputContext_placement",
+            WordCompleteness::KnownStart,
+            11,
+        );
+        let mut engine = LayIbusEngine::new(
+            path.into(),
+            Default::default(),
+            true,
+            true,
+            LayConfig {
+                layout_backend: "kde".into(),
+                ..LayConfig::default()
+            },
+        );
+        engine.context_admission_required = false;
+        assert!(engine.bind_focus_path());
+        engine.set_client_capabilities(9);
+        engine.shared.lock().unwrap().hint_view =
+            Some(crate::hint_view::HintViewBus::new(connection));
+        engine.committed_tail.buffer = typed.into();
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let rect = [150, 70, 0, 20];
+        if withdraw {
+            hint_cursor_event(&mut engine, &mut output, rect);
+        }
+        publish_test_hint(&mut engine, &mut output, suffix);
+        if withdraw {
+            assert!(
+                engine.departing_inline_offer().is_some(),
+                "placed offer required"
+            );
+            hint_cursor_event(&mut engine, &mut output, [0, 0, 0, 0]);
+        }
+        let handled =
+            zbus::block_on(engine.accept_completion(&mut EngineOutput::test(&mut output), true))
+                .unwrap();
+        assert!(
+            !handled,
+            "unseen {:?} accepted: {:?}",
+            suffix, output.committed_texts
+        );
+        assert!(engine.departing_inline_offer().is_none());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.committed_tail.buffer, typed);
+        hint_cursor_event(&mut engine, &mut output, rect);
+        assert!(
+            engine.departing_inline_offer().is_none(),
+            "geometry did not restore authority"
+        );
+        publish_test_hint(&mut engine, &mut output, suffix);
+        assert!(engine.departing_inline_offer().is_some());
+        assert!(zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+        )
+        .unwrap());
+        assert_eq!(output.committed_texts, [format!("{suffix} ")]);
+    }
+}
+
+#[test]
+fn td390_plasma_wayland_unplaced_hint_is_not_selectable() {
+    check_plasma_hint_placement(false);
+}
+
+#[test]
+fn td390_plasma_wayland_withdrawn_placement_requires_a_fresh_offer() {
+    check_plasma_hint_placement(true);
+}
+
+#[test]
+fn td387_a_withdrawn_terminal_cell_cannot_be_accepted_or_restored() {
+    use crate::output::TestEngineOutput;
+    for lost in [[0, 0, 0, 0], [100, 40, 0, 22], [100, 40, 10, 0]] {
+        for tab_after_recovery in [false, true] {
+            let (mut engine, _adapter) = terminal_shell_view_for_suffix("при");
+            let mut output = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let cell = [100, 40, 10, 22];
+            hint_cursor_event(&mut engine, &mut output, cell);
+            publish_test_hint(&mut engine, &mut output, "вет");
+            assert!(engine.departing_inline_offer().is_some());
+            hint_cursor_event(&mut engine, &mut output, lost);
+            assert_eq!(engine.client_context.cursor_cell_width, lost[2]);
+            if tab_after_recovery {
+                hint_cursor_event(&mut engine, &mut output, cell);
+            }
+            assert!(
+                !zbus::block_on(
+                    engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+                )
+                .unwrap(),
+                "accepted after {lost:?}, recovered={tab_after_recovery}, wrote {:?}",
+                output.committed_texts
+            );
+            assert!(engine.departing_inline_offer().is_none());
+            assert!(!engine.composition.auxiliary_visible);
+            assert!(engine.selected_precognition_suffix().is_none());
+            assert!(output.committed_texts.is_empty());
+            assert!(output.surrounding_deletes.is_empty());
+            assert_eq!(engine.committed_tail.buffer, "при");
+        }
+    }
+}
+
+#[test]
+fn td389_only_a_current_terminal_position_can_release_the_latest_pending_frame() {
+    use crate::output::TestEngineOutput;
+    for partial in [true, false] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix("п");
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        hint_cursor_event(&mut engine, &mut output, [100, 40, 10, 22]);
+        for ch in ['р', 'и'] {
+            engine.prepare_gnome_terminal_cell(ch);
+            engine.push_tail_char(ch);
+            let frame = engine.capture_input_frame_identity().expect("live prefix");
+            zbus::block_on(
+                engine.refresh_precognition_after_visible_input_with_background(
+                    &mut EngineOutput::test(&mut output),
+                    Some(frame.clone()),
+                    true,
+                ),
+            )
+            .unwrap();
+            assert_eq!(engine.composition.pending_display_frame, Some(frame));
+        }
+        let current = engine.capture_input_frame_identity().unwrap();
+        if partial {
+            hint_cursor_event(&mut engine, &mut output, [110, 40, 10, 22]);
+            assert_eq!(
+                engine.composition.pending_display_frame,
+                Some(current),
+                "cursor of пр cannot display the frame for при"
+            );
+            assert!(engine.selected_precognition_suffix().is_none());
+        }
+        hint_cursor_event(&mut engine, &mut output, [120, 40, 10, 22]);
+        assert!(engine.composition.pending_display_frame.is_none());
+        publish_test_hint(&mut engine, &mut output, "вет");
+        assert_eq!(
+            engine.selected_precognition_suffix().as_deref(),
+            Some("вет")
+        );
+        assert!(engine.departing_inline_offer().is_some());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
+#[test]
+fn td387_terminal_display_wait_ends_on_tab_or_current_cursor() {
+    use crate::output::TestEngineOutput;
+    for early_tab in [true, false] {
+        let (mut engine, _adapter) = terminal_shell_view_for_suffix("при");
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let frame = engine.capture_input_frame_identity().expect("live prefix");
+        zbus::block_on(
+            engine.refresh_precognition_after_visible_input_with_background(
+                &mut EngineOutput::test(&mut output),
+                Some(frame.clone()),
+                true,
+            ),
+        )
+        .unwrap();
+        zbus::block_on(engine.flush_dirty_preedit(&mut EngineOutput::test(&mut output))).unwrap();
+        assert_eq!(engine.composition.pending_display_frame, Some(frame));
+        assert!(engine.composition.preedit_display_only_pending);
+        assert!(engine.departing_inline_offer().is_none());
+        if early_tab {
+            assert!(!zbus::block_on(
+                engine.accept_completion(&mut EngineOutput::test(&mut output), true,)
+            )
+            .unwrap());
+        }
+        engine.remember_hint_geometry(100, 40, 10, 22);
+        zbus::block_on(engine.flush_dirty_preedit(&mut EngineOutput::test(&mut output))).unwrap();
+        assert!(engine.composition.pending_display_frame.is_none());
+        if early_tab {
+            assert!(engine.departing_inline_offer().is_none());
+            assert!(engine.selected_precognition_suffix().is_none());
+        } else {
+            // Isolated output has no worker. Exercise the same current publication
+            // deterministically, independently of the test host's dictionary.
+            publish_test_hint(&mut engine, &mut output, "вет");
+            assert!(engine.departing_inline_offer().is_some());
+            assert_eq!(
+                engine.selected_precognition_suffix().as_deref(),
+                Some("вет")
+            );
+        }
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
 #[test]
 fn terminal_cursor_ack_wait_publishes_the_shortened_surface_first() {
     use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
@@ -3348,39 +3945,224 @@ fn stale_layout_frame_cannot_publish_a_retained_surface() {
 #[test]
 fn atomic_output_refresh_materializes_candidates_before_publication() {
     lay::nanda_wave::warm_up_l2_for_ime();
-    let shared = Arc::new(Mutex::new(Default::default()));
+    for (prefix, present) in [("провер", true), ("пров", false)] {
+        let shared = Arc::new(Mutex::new(Default::default()));
+        let mut engine = LayIbusEngine::new(
+            "/test".to_string(),
+            Arc::clone(&shared),
+            true,
+            true,
+            LayConfig {
+                text_backend: "ime".to_string(),
+                nanda_precognition: true,
+                correction_safety: "experimental".to_string(),
+                ..LayConfig::default()
+            },
+        );
+        for ch in prefix.chars() {
+            engine.push_tail_char(ch);
+        }
+        // Preserve the choice across a refresh. A remembered surface cannot
+        // manufacture a candidate. The producer must supply the actual suffix
+        // in this frame, without relying on usage learned by an earlier test.
+        engine
+            .composition
+            .preedit_fast
+            .remember_target(Some("проверка".into()));
+        assert!(engine.composition.preedit_candidates.is_empty());
+        assert!(engine.composition.preedit_suffix.is_empty());
+        shared.lock().expect("shared state").active_path = Some("/test".to_string());
+        let frame = engine.capture_input_frame_identity();
+
+        use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
+        let mut builder = AtomicEffectBuilder::default();
+        let mut output = EngineOutput::atomic(&mut builder);
+        zbus::block_on(
+            engine.refresh_precognition_after_visible_input_with_background(
+                &mut output,
+                frame,
+                false,
+            ),
+        )
+        .expect("atomic synchronous refresh");
+
+        let candidates = &engine.composition.preedit_candidates;
+        let first = candidates.first().expect("admitted current completion");
+        let remembered = "проверка".strip_prefix(prefix).unwrap();
+        let retained = candidates.iter().position(|s| s == remembered);
+        if present {
+            assert!(retained.is_some_and(|index| index > 0), "{candidates:?}");
+        } else {
+            assert_eq!(retained, None, "{candidates:?}");
+        }
+        let expected = if present { remembered } else { first.as_str() };
+        assert_eq!(
+            engine.composition.preedit_candidate_index,
+            retained.unwrap_or(0)
+        );
+        assert_eq!(
+            engine.selected_precognition_suffix().as_deref(),
+            Some(expected)
+        );
+        assert_eq!(builder.pending_preedit_update(), Some((expected, 0, 0)));
+        assert_eq!(builder.finish(false).0, PROPOSAL_FRAME_READY);
+    }
+}
+
+#[test]
+fn atomic_first_word_publishes_the_first_readout_and_tab_appends_it() {
+    use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
+    use crate::protocol::KEY_TAB;
+    use std::time::Duration;
+    use zbus::Variant as Value;
+
+    // A new engine alone still shares the process readout cache and usage priors.
+    const CHILD: &str = "LAY_TEST_ATOMIC_FIRST_WORD";
+    if std::env::var_os(CHILD).is_none() {
+        use std::os::unix::fs::DirBuilderExt;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("lay-first-word-{}-{stamp}", std::process::id()));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(CHILD, "1");
+        for key in [
+            "LAY_CONFIG_PATH",
+            "LAY_NANDA_WORD_USAGE_EVENTS",
+            "LAY_NANDA_WORD_USAGE_COUNTS",
+            "LAY_NANDA_WORD_USAGE_FEEDBACK_COUNTS",
+            "LAY_NANDA_USAGE_PRIOR",
+            "LAY_L4_CROSS_SCENE_MEMORY",
+            "LAY_L4_CROSS_SCENE_INBOX",
+        ] {
+            child.env(key, dir.join(key));
+        }
+        let result = child.output();
+        std::fs::remove_dir_all(dir).unwrap();
+        let run = result.unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+
+    let config = LayConfig {
+        text_backend: "ime".into(),
+        layout_backend: "gnome".into(),
+        nanda_precognition: true,
+        ..LayConfig::default()
+    };
+    TypingCpu::warm_word_prediction(&config);
     let mut engine = LayIbusEngine::new(
-        "/test".to_string(),
-        Arc::clone(&shared),
+        "/test".into(),
+        Arc::new(Mutex::new(Default::default())),
         true,
         true,
-        LayConfig {
-            text_backend: "ime".to_string(),
-            nanda_precognition: true,
-            correction_safety: "experimental".to_string(),
-            ..LayConfig::default()
-        },
+        config,
     );
-    for ch in "пров".chars() {
+    engine.bind_focus_path();
+    let prefix = "пров";
+    for ch in prefix.chars() {
         engine.push_tail_char(ch);
     }
-    shared.lock().expect("shared state").active_path = Some("/test".to_string());
-    let frame = engine.capture_input_frame_identity();
+    let input = engine.precognition_input().unwrap();
+    assert_eq!(input.partial, prefix);
+    assert!(input.active_composition && input.context_prefix.is_empty());
+    assert!(input.declined_target_surfaces.is_empty());
+    assert!(engine.composition.preedit_fast.target_surface().is_none());
+    assert!(engine
+        .composition
+        .preedit_fast
+        .observed_prediction_target()
+        .is_none());
+    assert!(engine.composition.preedit_candidates.is_empty());
+    let request = word_completion_request(&input).unwrap();
+    let until = Instant::now() + Duration::from_secs(30);
+    while !request.prediction_ready() {
+        assert!(Instant::now() < until, "prediction initialization timeout");
+        std::thread::sleep(Duration::from_millis(2));
+    }
 
-    use crate::output::{AtomicEffectBuilder, EngineOutput, PROPOSAL_FRAME_READY};
-    let mut builder = AtomicEffectBuilder::default();
-    let mut output = EngineOutput::atomic(&mut builder);
+    // Only the Atomic refresh may populate this entry. Read its order afterwards.
+    let frame = engine.capture_input_frame_identity().expect("fresh frame");
+    let mut offer = AtomicEffectBuilder::default();
+    TypingCpu::clear_last_live_completion_timing();
     zbus::block_on(
-        engine.refresh_precognition_after_visible_input_with_background(&mut output, frame, false),
+        engine.refresh_precognition_after_visible_input_with_background(
+            &mut EngineOutput::atomic(&mut offer),
+            Some(frame),
+            false,
+        ),
     )
-    .expect("atomic synchronous refresh");
-
+    .unwrap();
+    let initial = TypingCpu::last_live_completion_timing();
+    assert!(initial.recorded && !initial.cache_hit, "{initial:?}");
+    let readout = TypingCpu::live_completion_readout_for_scene(request, input.scene);
+    assert!(readout.timing.cache_hit, "missing original readout");
+    let first = readout
+        .candidates
+        .first()
+        .expect("positive completion control");
+    assert!(!first.replacement && !first.suffix.is_empty());
+    assert!(first.suffix.chars().count() <= input.max_suffix_chars);
+    assert_eq!(first.surface, format!("{prefix}{}", first.suffix));
+    assert!(lay::russian_lexicon::is_known_russian_word_or_form(
+        &first.surface
+    ));
+    assert_eq!(engine.committed_tail.buffer, prefix);
+    assert!(engine.composition.buffer.is_empty());
+    assert!(engine.composition.preedit_visible);
+    assert_eq!(engine.composition.preedit_candidate_index, 0);
     assert_eq!(
-        engine.selected_precognition_suffix().as_deref(),
-        Some("ерка")
+        engine.selected_precognition_suffix().as_ref(),
+        Some(&first.suffix)
     );
-    assert_eq!(builder.pending_preedit_update(), Some(("ерка", 0, 0)));
-    assert_eq!(builder.finish(false).0, PROPOSAL_FRAME_READY);
+    let published = offer.finish(false);
+    assert_eq!(published.0, PROPOSAL_FRAME_READY);
+    let [(3, payload)] = published.1.as_slice() else {
+        panic!("expected only UpdatePreeditText, got {published:?}");
+    };
+    let Value::Structure(update) = &**payload else {
+        panic!("invalid preedit structure");
+    };
+    let [Value::Str(shown), Value::U32(0), Value::U32(0), Value::U32(PREEDIT_MODE_CLEAR)] =
+        update.fields()
+    else {
+        panic!("invalid preedit fields: {update:?}");
+    };
+    assert_eq!(shown.as_str(), first.suffix);
+
+    let mut tab = AtomicEffectBuilder::default();
+    let handled = zbus::block_on(engine.process_pressed_key(
+        &mut EngineOutput::atomic(&mut tab),
+        KEY_TAB,
+        0,
+        0,
+    ))
+    .unwrap();
+    assert!(handled);
+    let accepted = tab.finish(handled);
+    assert_eq!(accepted.0, PROPOSAL_FRAME_READY);
+    let [(1, text), (4, _)] = accepted.1.as_slice() else {
+        panic!("expected CommitText and HidePreeditText, got {accepted:?}");
+    };
+    let committed = String::try_from(text.clone()).unwrap();
+    assert_eq!(committed, format!("{} ", shown.as_str()));
+    assert_eq!(engine.committed_tail.buffer, format!("{} ", first.surface));
+    assert!(!engine.composition.preedit_visible);
+    assert!(engine.selected_precognition_suffix().is_none());
 }
 
 #[test]
@@ -3481,6 +4263,120 @@ fn pending_candidate_arrows_refresh_the_current_list_before_cycling() {
         assert_ne!(engine.composition.preedit_candidate_index, 0);
         assert_eq!(builder.preedit_calls(), ["update-visible"]);
     }
+}
+
+#[test]
+fn prediction_owns_no_extension_after_the_caret_moves_into_the_prefix() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::protocol::{KEY_LEFT, KEY_TAB};
+    use lay::typing_cpu::TypingCpu;
+
+    // Real model and ordinary key handler for two editable owned prefixes.
+    assert!(TypingCpu::warm_l2_for_ime());
+    for prefix in ["дел", "про"] {
+        let config = LayConfig {
+            text_backend: "ime".into(),
+            nanda_precognition: true,
+            ..LayConfig::default()
+        };
+        TypingCpu::warm_word_prediction(&config);
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            config,
+        );
+        for letter in prefix.chars() {
+            engine.push_tail_char(letter);
+        }
+        engine.composition.buffer = prefix.into();
+        engine.composition.cursor = prefix.chars().count();
+        let initial = engine.precognition_input().unwrap();
+        let request = word_completion_request(&initial).unwrap();
+        let until = Instant::now() + std::time::Duration::from_secs(30);
+        while !request.prediction_ready() {
+            assert!(Instant::now() < until, "prediction initialization timeout");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let mut effects = TestEngineOutput::default();
+        let mut output = EngineOutput::test(&mut effects);
+        zbus::block_on(engine.update_composition_preedit(&mut output)).unwrap();
+        assert!(engine.context_word_is_known());
+        assert!(
+            !engine.composition.preedit_suffix.is_empty(),
+            "positive control {prefix:?}"
+        );
+        assert!(zbus::block_on(engine.process_pressed_key(&mut output, KEY_LEFT, 0, 0)).unwrap());
+        assert_eq!(engine.composition.cursor, prefix.chars().count() - 1);
+        assert!(engine.composition.preedit_suffix.is_empty());
+        let _ = zbus::block_on(engine.process_pressed_key(&mut output, KEY_TAB, 0, 0)).unwrap();
+        assert!(
+            effects.committed_texts.iter().all(|word| word == prefix),
+            "invisible suffix entered the field in {prefix:?}: {:?}",
+            effects.committed_texts
+        );
+        assert!(effects.surrounding_deletes.is_empty());
+    }
+}
+
+fn changed_prediction_policy(saved: &LayConfig) -> LayConfig {
+    let mut previous = saved.clone();
+    previous.correction_safety =
+        if saved.active_correction_safety() == lay::config::CorrectionSafety::Experimental {
+            "normal".into()
+        } else {
+            "experimental".into()
+        };
+    previous
+}
+
+#[test]
+fn prediction_profile_change_retires_selection_on_repeated_focus() {
+    use crate::window_interaction::WindowInteraction;
+    // The clean profile and the repeated focus have the very same owner.
+    let mut engine = LayIbusEngine::new(
+        "/test".into(),
+        Arc::new(Mutex::new(Default::default())),
+        true,
+        true,
+        LayConfig::default(),
+    );
+    let saved = LayConfig::load();
+    let other = changed_prediction_policy(&saved);
+    engine.composition.buffer = "дел".into();
+    engine.committed_tail.buffer = "дел".into();
+    engine.composition.cursor = 3;
+    engine.composition.preedit_candidates = vec!["ать".into(), "аем".into()];
+    engine.composition.preedit_candidate_index = 1;
+    engine.composition.preedit_suffix = "аем".into();
+    engine.composition.preedit_visible = true;
+    engine.config = saved.clone();
+    assert!(!WindowInteraction::finish_focus_in(&mut engine, false));
+    assert_eq!(
+        engine.selected_precognition_suffix().as_deref(),
+        Some("аем")
+    );
+    engine.config = other;
+    assert!(WindowInteraction::finish_focus_in(&mut engine, false));
+    assert_eq!(
+        engine.config.active_correction_safety(),
+        saved.active_correction_safety()
+    );
+    assert!(engine.selected_precognition_suffix().is_none());
+    assert!(engine.composition.preedit_suffix.is_empty());
+    assert_eq!(engine.composition.buffer, "дел");
+    assert_eq!(engine.committed_tail.buffer, "дел");
+    assert_eq!(engine.composition.cursor, 3);
+
+    engine.composition.buffer = "hel".into();
+    engine.committed_tail.buffer = "hel".into();
+    engine.composition.preedit_candidates = vec!["lo".into()];
+    engine.composition.preedit_suffix = "lo".into();
+    // No material change to the profile for the ASCII control.
+    engine.config = saved;
+    assert!(!WindowInteraction::finish_focus_in(&mut engine, false));
+    assert_eq!(engine.selected_precognition_suffix().as_deref(), Some("lo"));
 }
 
 #[test]
@@ -3935,5 +4831,360 @@ fn presentation_formats_only_a_live_suffix_and_preserves_literal_brackets() {
             ),
             format!("array[i] [1] при{expected}")
         );
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TerminalReplies {
+    Each,
+    Together,
+    LastPending,
+    LateShorter,
+}
+
+fn try_terminal_span(
+    token: &str,
+    replacement: &str,
+    missing_first: bool,
+    replies: TerminalReplies,
+    automatic: bool,
+) {
+    use crate::output::TestEngineOutput;
+    use crate::state::CommittedTailReplaceRequest;
+    let (mut engine, _adapter) = terminal_shell_view_for_suffix("");
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let n = token.chars().count();
+    let cell = |col: i32| [100 + 10 * col, 40, 10, 22];
+    hint_cursor_event(&mut engine, &mut output, cell(0));
+    for (i, ch) in token.chars().enumerate() {
+        zbus::block_on(
+            engine.observe_terminal_passthrough_char(&mut EngineOutput::test(&mut output), ch),
+        )
+        .unwrap();
+        let ready = match replies {
+            TerminalReplies::LastPending => i + 1 < n,
+            TerminalReplies::Together => i + 1 == n,
+            _ => true,
+        };
+        if (i > 0 || !missing_first) && ready {
+            hint_cursor_event(
+                &mut engine,
+                &mut output,
+                cell((i + 1) as i32 - i32::from(missing_first)),
+            );
+        }
+    }
+    if replies == TerminalReplies::LateShorter {
+        hint_cursor_event(&mut engine, &mut output, cell(n as i32 - 1));
+    }
+    assert_eq!(engine.committed_tail.buffer, token);
+    let epoch = engine.committed_tail.epoch;
+    let layout = engine.layout_gesture.layout_is_ru;
+    let request = if automatic {
+        CommittedTailReplaceRequest::ime_autocorrect(n as u32, replacement.into())
+    } else {
+        CommittedTailReplaceRequest::ime_manual_toggle(n as u32, replacement.into(), true)
+    };
+    let result = zbus::block_on(
+        engine.replace_committed_tail(&mut EngineOutput::test(&mut output), request),
+    )
+    .unwrap();
+    assert_eq!(
+        result, !missing_first,
+        "token={token} commits={:?}",
+        output.committed_texts
+    );
+    if missing_first {
+        assert!(output.committed_texts.is_empty());
+        assert_eq!(engine.committed_tail.epoch, epoch);
+        assert_eq!(engine.layout_gesture.layout_is_ru, layout);
+        assert_eq!(engine.committed_tail.buffer, token);
+        assert_eq!(engine.shared.lock().unwrap().handoff_tail_buffer, token);
+    } else {
+        assert_eq!(
+            output.committed_texts,
+            vec!["\u{7f}".repeat(n) + replacement]
+        );
+        assert_eq!(engine.committed_tail.buffer, replacement);
+    }
+}
+
+#[test]
+fn td397_reject_overlong_terminal_auto_frame_without_any_output() {
+    try_terminal_span("iпривет", "шпривет ", true, TerminalReplies::Each, true);
+}
+
+#[test]
+fn td397_reject_overlong_terminal_manual_frame_without_any_output() {
+    try_terminal_span("aghbdtn", "фпривет", true, TerminalReplies::Each, false);
+}
+
+#[test]
+fn td397_terminal_echo_in_single_update_still_allows_existing_authority() {
+    for coalesced in [TerminalReplies::Each, TerminalReplies::Together] {
+        try_terminal_span("ghbdtn", "привет", false, coalesced, false);
+        try_terminal_span("iпривет", "шпривет ", false, coalesced, true);
+    }
+}
+
+#[test]
+fn td397_space_does_not_restore_overlong_erase_after_command() {
+    for replies in [TerminalReplies::Each, TerminalReplies::LastPending] {
+        try_terminal_span("iпривет ", "ighbdtn ", true, replies, false);
+        try_terminal_span("aghbdtn ", "фпривет ", true, replies, false);
+        try_terminal_span("ighbdtn ", "шпривет ", false, replies, false);
+    }
+}
+
+#[test]
+fn td397_preceding_coordinates_do_not_veto_a_real_last_letter() {
+    try_terminal_span(
+        "привет",
+        "ghbdtn",
+        false,
+        TerminalReplies::LastPending,
+        false,
+    );
+}
+
+#[test]
+fn td397_late_shorter_coordinates_do_not_retract_a_completed_prefix() {
+    try_terminal_span(
+        "ghbdtn",
+        "привет ",
+        false,
+        TerminalReplies::LateShorter,
+        true,
+    );
+}
+
+#[test]
+fn td397_repeated_deficit_still_protects_when_last_reply_is_pending() {
+    try_terminal_span(
+        "aпример",
+        "фпример ",
+        true,
+        TerminalReplies::LastPending,
+        true,
+    );
+}
+
+// A full cursor observation on the receiver must end an inherited deficit.
+// Contradictory samples never rebase or authorize a shorter replacement.
+#[test]
+fn td397_handoff_full_response_retires_deficit_only_in_its_exact_field() {
+    use crate::output::TestEngineOutput;
+    let (mut source, _adapter) = terminal_shell_view_for_suffix("");
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let cell = |col: i32| [100 + 10 * col, 40, 10, 22];
+    hint_cursor_event(&mut source, &mut output, cell(0));
+    for (i, ch) in "aпри".chars().enumerate() {
+        zbus::block_on(
+            source.observe_terminal_passthrough_char(&mut EngineOutput::test(&mut output), ch),
+        )
+        .unwrap();
+        if i > 0 {
+            hint_cursor_event(&mut source, &mut output, cell(i as i32));
+        }
+    }
+    assert!(source.terminal_span_contradicts_erase(4));
+    assert!(!source.terminal_span_contradicts_erase(3));
+    source.publish_active_path_preserve_handoff(Instant::now() + std::time::Duration::from_secs(2));
+    let mut receiver = LayIbusEngine::new(
+        "/test/confirm-span".into(),
+        source.shared.clone(),
+        true,
+        true,
+        source.config.clone(),
+    );
+    assert!(receiver.bind_focus_path());
+    assert_eq!(receiver.committed_tail.buffer, "aпри");
+    receiver.set_client_capabilities(9);
+    receiver.client_context.cursor_cell_width = 10;
+    let target = receiver.client_context.focus_receipt.clone();
+    assert_eq!(target, source.client_context.focus_receipt);
+    receiver.client_context.focus_receipt = Some("separate".into());
+    assert!(receiver.finish_terminal_focus_probe(Some("separate"), true));
+    assert!(!receiver.terminal_span_contradicts_erase(4));
+    receiver.client_context.focus_receipt = target.clone();
+    assert!(receiver.finish_terminal_focus_probe(target.as_deref(), true));
+    assert!(receiver.terminal_span_contradicts_erase(4));
+    hint_cursor_event(&mut receiver, &mut output, cell(4));
+    assert!(!receiver.terminal_span_contradicts_erase(4));
+    assert_eq!(receiver.committed_tail.buffer, "aпри");
+    assert!(output.committed_texts.is_empty());
+}
+
+#[test]
+fn prediction_reload_retires_remembered_target_while_the_next_list_is_pending() {
+    use crate::window_interaction::WindowInteraction;
+    let previous = changed_prediction_policy(&LayConfig::load());
+    let mut engine = LayIbusEngine::new(
+        "/test".into(),
+        Arc::new(Mutex::new(Default::default())),
+        true,
+        true,
+        previous,
+    );
+    engine.composition.buffer = "дел".into();
+    engine.committed_tail.buffer = "дел".into();
+    engine.composition.cursor = 3;
+    engine
+        .composition
+        .preedit_fast
+        .remember_target(Some("делаем".into()));
+    engine.composition.preedit_display_only_pending = true;
+    assert!(engine.composition.preedit_candidates.is_empty());
+    assert!(WindowInteraction::finish_focus_in(&mut engine, false));
+    assert!(engine.composition.preedit_fast.target_surface().is_none());
+    assert_eq!(engine.composition.buffer, "дел");
+    assert_eq!(engine.composition.cursor, 3);
+}
+
+#[test]
+fn prediction_reload_retires_the_offer_when_permission_changes() {
+    use crate::window_interaction::WindowInteraction;
+    use lay::config::CorrectionSafety;
+    let saved = LayConfig::load();
+    let mut previous = saved.clone();
+    previous.correction_safety = if saved.active_correction_safety() == CorrectionSafety::Strict {
+        "normal".into()
+    } else {
+        "strict".into()
+    };
+    for mut config in [previous, saved.clone()] {
+        if saved.active_correction_safety() == config.active_correction_safety() {
+            config.text_backend = "ime".into();
+            config.nanda_precognition = !saved.active_nanda_precognition();
+            assert_ne!(
+                config.active_nanda_precognition(),
+                saved.active_nanda_precognition()
+            );
+        }
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            config,
+        );
+        engine.composition.buffer = "дел".into();
+        engine.committed_tail.buffer = "дел".into();
+        engine.composition.cursor = 3;
+        engine.composition.preedit_candidates = vec!["аем".into()];
+        engine.composition.preedit_suffix = "аем".into();
+        assert!(WindowInteraction::finish_focus_in(&mut engine, false));
+        assert!(engine.selected_precognition_suffix().is_none());
+        assert_eq!(engine.composition.buffer, "дел");
+        assert_eq!(engine.composition.cursor, 3);
+    }
+}
+
+#[test]
+fn prediction_reload_withdraws_only_the_same_native_offer_and_preserves_owned_text() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::window_interaction::{WindowInteraction, WindowLifecycleEvent};
+    let saved = LayConfig::load();
+    #[derive(Copy, Clone, PartialEq, Debug)]
+    enum Frame {
+        Native,
+        Auxiliary,
+        OnlyAuxiliary,
+        OtherField,
+        Private,
+        Atomic,
+        Sealed,
+        LostMirror,
+        Revoked,
+    }
+    use Frame::*;
+    for frame in [
+        Native,
+        Auxiliary,
+        OnlyAuxiliary,
+        OtherField,
+        Private,
+        Atomic,
+        Sealed,
+        LostMirror,
+        Revoked,
+    ] {
+        let field = if frame == OtherField { "/b" } else { "/a" };
+        let auxiliary = matches!(frame, Auxiliary | OnlyAuxiliary);
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            saved.clone(),
+        );
+        assert!(engine.bind_focus_receipt("/a".into(), "gtk3-im:test".into()));
+        engine.bind_focus_path();
+        engine.config = changed_prediction_policy(&saved);
+        engine.composition.buffer = "дел".into();
+        engine.composition.legacy_word_preedit_active = true;
+        engine.committed_tail.buffer = "дел".into();
+        engine.composition.cursor = 3;
+        engine.composition.preedit_candidates = vec!["аем".into()];
+        engine.composition.preedit_suffix = "аем".into();
+        engine.composition.preedit_visible = true;
+        engine.composition.auxiliary_visible = auxiliary;
+        match frame {
+            OnlyAuxiliary => engine.composition.preedit_visible = false,
+            Private => {
+                engine.client_context.content_purpose =
+                    crate::window_interaction::IBUS_INPUT_PURPOSE_PASSWORD
+            }
+            Atomic => engine.atomic.active = true,
+            Sealed => engine.context_handoff_sealed = true,
+            LostMirror => engine.composition.legacy_word_preedit_active = false,
+            Revoked => engine.context_admission_required = true,
+            _ => {}
+        }
+        let msg = zbus::Message::method_call("/test", "FocusInId")
+            .interface("org.freedesktop.IBus.Engine")
+            .build(&())
+            .unwrap();
+        let mut effects = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        let mut output = EngineOutput::test(&mut effects);
+        zbus::block_on(WindowInteraction::observe_lifecycle(
+            &mut engine,
+            WindowLifecycleEvent::FocusInId {
+                header: &msg.header(),
+                object_path: field.into(),
+                client: "gtk3-im:test".into(),
+            },
+            Some(&mut output),
+        ))
+        .unwrap();
+        assert!(effects.committed_texts.is_empty());
+        assert!(effects.surrounding_deletes.is_empty());
+        if matches!(frame, Native | Auxiliary | OnlyAuxiliary) {
+            assert!(engine.selected_precognition_suffix().is_none());
+            assert_eq!(engine.composition.buffer, "дел");
+            assert_eq!(engine.composition.cursor, 3);
+            if auxiliary {
+                assert_eq!(effects.auxiliary_updates, [(String::new(), false)]);
+                if frame == OnlyAuxiliary {
+                    assert!(effects.preedit_updates.is_empty());
+                }
+            } else {
+                assert_eq!(effects.preedit_updates.len(), 1);
+                let (ref text, caret, visible, _) = effects.preedit_updates[0];
+                assert_eq!((text.as_str(), caret, visible), ("дел", 3, true));
+            }
+        } else {
+            assert!(effects.preedit_updates.is_empty());
+            assert!(effects.auxiliary_updates.is_empty());
+        }
     }
 }

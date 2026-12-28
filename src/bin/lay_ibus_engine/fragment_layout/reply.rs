@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 use zbus::object_server::{ResponseDispatchNotifier, SignalEmitter};
-use zbus::zvariant::{Signature, Type};
+use zbus::{Signature, Type};
 
 use super::super::context_admission::{AdmissionToken, EngineOwner};
 use super::super::engine::LayIbusEngine;
@@ -139,27 +139,25 @@ impl LayIbusEngine {
         let connection = emitter.connection().clone();
         let task_connection = connection.clone();
         let (reply, dispatched) = ResponseDispatchNotifier::new(handled);
-        connection
-            .executor()
-            .spawn(
-                async move {
-                    dispatched.await;
-                    let Ok(interface) = task_connection
-                        .object_server()
-                        .interface::<_, LayIbusEngine>(pending.path.as_str())
-                        .await
-                    else {
-                        return;
-                    };
-                    let mut engine = interface.get_mut().await;
-                    let mut output = EngineOutput::legacy(interface.signal_emitter());
-                    engine
-                        .fulfill_fragment_after_reply(&mut output, pending)
-                        .await;
-                },
-                "lay-fragment-letter-reply",
-            )
-            .detach();
+        crate::transport_task::detach(
+            &connection,
+            async move {
+                dispatched.await;
+                let Ok(interface) = task_connection
+                    .object_server()
+                    .interface::<_, LayIbusEngine>(pending.path.as_str())
+                    .await
+                else {
+                    return;
+                };
+                let mut engine = interface.get_mut().await;
+                let mut output = EngineOutput::legacy(interface.signal_emitter());
+                engine
+                    .fulfill_fragment_after_reply(&mut output, pending)
+                    .await;
+            },
+            "lay-fragment-letter-reply",
+        );
         KeyEventReply::Notified(reply)
     }
 

@@ -41,7 +41,7 @@ fn warm_runtime_if_needed(detect_only: bool, cfg: &LayConfig) {
                 lay::typing_assist::warm_up();
             }
             if plan.warm_l2_candidates {
-                lay::typing_cpu::TypingCpu::warm_l2_for_ime();
+                lay::typing_cpu::TypingCpu::warm_ime_corrections();
             }
             if plan.warm_l3_phrase {
                 lay::typing_cpu::TypingCpu::warm_l3_phrase_memory();

@@ -1,0 +1,329 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "4e2e379caf6c2075c146ce4a3f087d9999fa2ff5",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-26-field-receipts-over-remote-desktops.json",
+    "docs/development/active-field-integration-scope.json",
+    "tech_debt/README.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/td121-core-experiments.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "VERSIONING.md",
+    "extension/lay@radislabus-star.github.io/metadata.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/managed.rs",
+    "src/bin/lay_ibus_engine/td125_legacy_preedit_tests.rs",
+    "scripts/lay-kde-tray.py",
+    "scripts/tests/test_inline_hint_projection.py",
+    "tests/test_kde_ime_startup.py",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/remote-input-183.md",
+    "tests/manual/window_checklist.md",
+    "docs/development/native-field-recipes.md",
+    "scripts/lay-diagnose.py",
+    "scripts/native_diagnostics/route.py",
+    "scripts/tests/test_native_diagnostics.py",
+    "docs/development/native-diagnostics-workflow.md",
+    "AGENTS.md",
+    "src/bin/lay_ibus_engine/layout_sync.rs",
+    "src/bin/lay_ibus_engine/layout_sync/tests.rs",
+    "src/bin/lay_ibus_engine/niri/layout_sync.rs",
+    "src/bin/lay_ibus_engine/niri/layout_sync/tests.rs",
+    "src/desktop.rs",
+    "src/desktop/niri.rs",
+    "src/bin/lay_daemon/layout_niri.rs",
+    "src/bin/lay_ibus_engine/gnome/desktop.rs",
+    "src/bin/lay_ibus_engine/window_interaction/desktop.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/gnome/display.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/composition_commit.rs",
+    "extension/lay@radislabus-star.github.io/ime_hint_style.js",
+    "scripts/tests/test_ime_hint_style.mjs",
+    "src/ime_correction.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/bin/lay_ibus_engine/kde/display/mod.rs",
+    "src/bin/lay_daemon/focus_guard.rs",
+    "src/bin/lay_daemon/niri/focus.rs",
+    "src/bin/lay_daemon/text_output/observable_state.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/window_interaction/terminal_extent.rs",
+    "src/bin/lay_ibus_engine/window_interaction/mod.rs",
+    "src/bin/lay_daemon/typing_assist_runtime/output.rs",
+    "src/bin/lay_daemon/niri/grab_focus.rs",
+    "src/bin/lay_daemon/daemon_runtime.rs",
+    "src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus.rs",
+    "docs/development/chrome-search-late-snapshot.md"
+  ],
+  "reason": "The follow-up to 4e2e379c addresses wrong-layout letter keys that look like punctuation in native browser input, and field presentation on Plasma Wayland. GNOME Remote Desktop and Plasma Wayland require separate proof of input ownership.",
+  "decision": "Use existing verified decisions and one owner. Observe the first missing receipt before edits. In the punctuation study first compare leading and internal physical letter keys with real punctuation, then preserve established word/Space contracts. Match exact KDE hint identity and visible caret evidence before presenting an ending. No change to Shift detection, write authority, service, launch environment, default keyboard policy, or GNOME through a KDE route.",
+  "alternatives": [
+    "General acceptance of punctuation in human text can consume a boundary and is not authorized.",
+    "Guessing a global Wayland pixel risks a stale overlay.",
+    "A DBus response, an echo, a setting, or a new observer cannot stand in for the actual client or physical delivery."
+  ],
+  "test_isolation": "Private sessions with synthetic input and existing test drivers. Never process live user events outside the explicit keyboard check. Compare the earlier and actual bytes and keep all timings tied to the same worker.",
+  "verification": "active-word, red and green controls, actual client transitions, only verified release gates, independent review and physical proof for affected input paths. No test impersonates an evdev keyboard.",
+  "not_tested": "A source decision does not establish a working field. See dated raw evidence in the owning handoff before accepting any release. No working installation change.",
+  "evidence": {
+    "directory": "/home/ubu/.cache/lay/development/route179-183-20261225"
+  },
+  "td380Offline": {
+    "reason": "The task card declared the exact diagnostic reader and tests. The aggregate field check additionally classified two offline scripts as shared at integration.",
+    "decision": "Use the existing CLI to compare a supplied pair of private records. Keep inputs immutable. Report ordinals, fixed labels and missing stages. Grant no live capabilities and never promote diagnostic output to a client verdict.",
+    "controls": [
+      "Malformed and incomplete log",
+      "two-stage undo with same endpoint",
+      "private output",
+      "no raw content",
+      "missing intermediate samples"
+    ]
+  },
+  "td380Reuse": {
+    "reason": "Repeated observation work and the explicit request to explain when a recipe helped.",
+    "decision": "Record the reused technique and the avoided error in the user's terminal. Keep every architectural owner and proof requirement unchanged.",
+    "controls": [
+      "receipts must exist for claimed reuse",
+      "no timing estimates as measurement",
+      "fresh client observation for new bytes"
+    ]
+  },
+  "td381Niri": {
+    "reason": "Observed successful text with failed postcondition in native niri. launch auto detected niri with two groups. Existing worker routes all non-KDE desktops to GNOME.",
+    "decision": "Explicitly dispatch only the existing current full-stack Niri intent to its desktop. Reuse typed niri IPC and group names shared with the daemon. Keep daemon compatibility. Do not retry an uncertain effect. Reject stale and ambiguous layouts before switching and reread the actual outcome. No new input owner, transport authority, callback delay, settings, GNOME/KDE activation change or text change.",
+    "controls": [
+      "two directions and following keys",
+      "stale, unavailable backend, changed group and readback failure",
+      "GNOME and KDE isolation",
+      "active composition remains owned",
+      "same daemon name resolution"
+    ]
+  },
+  "td382Wez": {
+    "reason": "TD-382. GNOME Wayland stock WezTerm 20240203 in isolated production shell, 1.0.181. The first wrong observation was a missing terminal classification at a 10px cell of the actual focused WezTerm. Six of six first and second prefixes were in the full-word preedit. The renderer inverted all six letters while both Tabs succeeded. Evidence pix382/382-seat-wzdD.",
+    "decision": "Allow only the observed GNOME Wayland WezTerm client with its exact Shell window, process, application and class to participate in the existing terminal probe. No Kitty editor privilege. Preserve source-specific trace labels, existing focus receipt, normal dispatch on Plasma and compatibility clients, edit authority, correction, time budget, gesture and delivery. Keep this candidate only if actual terminal input agrees with the contract.",
+    "controls": [
+      "Typed prefix visible after each key of first and second words, Tab, focus loss and return, ordinary letters, nonmatching editor, wrong process and backend, stale proof",
+      "Check the existing Kitty terminal path and negative Plasma and Niri dispatch without changing editor resolution."
+    ]
+  },
+  "td383Display": {
+    "reason": "TD-383 after controlled TD-382 in GNOME Wayland, confirmed in two independent visits in the same private session. A native preedit is visible in an inactive window while the new field is empty. The old surface receives the clear near reactivation. Its native renderer also ignores the configured ink and background. Source and frames pix382/382-foc-focus382A, pix382/382-receipt-newWzA. GNOME extension already has a focus-withdrawn InlineHintView accepting HintViewFrame.",
+    "decision": "For the exact current verified GNOME Shell WezTerm observation only, project an unaccepted suffix through the existing InlineHintView over the existing authenticated display bus. Require the current post-key GNOME cursor receipt and activation. No new transport, input or gesture. Preserve direct input, typed characters, Tab, temporary composition, ownership, ordinary GNOME clients, all Plasma paths, focus withdrawals, timing budgets, and atomic contracts. No fallback to a second rendering method on publication failure.",
+    "controls": [
+      "Compare fresh before and after frames at each typed letter, second word, focus leave while offering, retained typed text, no adjacent insertion, typed Space and Tab, two Double Shifts after both, and early/late geometry",
+      "Without a bounded GNOME observation, do not confer terminal presentation or any new edit authority. Keep Kitty and Plasma controls."
+    ]
+  },
+  "td384Cell": {
+    "reason": "Shell draws a 21px label at a confirmed 22px cursor cell and leaves part of the cursor visible.",
+    "decision": "Use the measured monospace cell when sizing and centering the same suffix actor. Position, ownership, keyboard, IPC and KDE remain unchanged.",
+    "controls": [
+      "natural field size",
+      "proportional text",
+      "width zero",
+      "terminal before and after Tab",
+      "compare the visible first cell and baseline"
+    ]
+  },
+  "td385Probe": {
+    "reason": "Two independent observed failures after a complete word containing punctuation-shaped keys.",
+    "decision": "Only paired test observations in the existing IME unit tests so far. No runtime gate change.",
+    "controls": [
+      "current full and exact on leading and internal punctuation",
+      "existing English, protected and unsupported projections"
+    ]
+  },
+  "td387Presentation": {
+    "reason": "C06. Hidden or superseded terminal suffixes must not become selectable or learnable.",
+    "decision": "Defer the display using the pending frame only on the proven direct GNOME Wayland terminal. Retire a nonmatching view at the next letter. No geometry as authority, no change to EditAction, Application, Tab, decoder, focus observation, native GTK or KDE.",
+    "controls": [
+      "hidden early Tab",
+      "delayed geometry and departure",
+      "same target, divergent suffix, empty result",
+      "terminal and nonterminal negative controls"
+    ]
+  },
+  "td388Retained": {
+    "reason": "An inert terminal frame is valid only at its prior position. Replaying a position with unchanged text would move an old ending behind an incompatible letter.",
+    "decision": "Keep the inert display until the current result replaces or hides it in one step. Do not refresh stale text across a moving cursor. If a valid placement is withdrawn, retire the offer. No admission change, no paint-only acceptance.",
+    "controls": [
+      "No per-letter clear/update/show cycle",
+      "old frame cannot migrate to a new cell",
+      "hold without accepting until a current result replaces the inert view",
+      "invalid position and owner change"
+    ]
+  },
+  "td389CellEvents": {
+    "reason": "The actual callback sets a zero cursor width before updating the hint position. Two rapid letters may precede the intermediate cursor update.",
+    "decision": "Test the real callback first. Withhold or withdraw only the current GNOME terminal suffix when the presentation lacks a matching cell. Never change document authority, terminal classification or input delivery using these coordinates. Do not infer the final position from typed text.",
+    "controls": [
+      "zero-width withdrawal before or after recovery",
+      "rapid letters, previous and current cursor positions, merged movement",
+      "other desktops, ordinary geometry, Tab and held Shift"
+    ]
+  },
+  "td385Projection": {
+    "reason": "Evidence probe385L in FieldSnapshotOnly retained a complete exact EN→RU certificate and the intended winner, but protected an incidental two-letter fragment after stripping a leading letter key. The stored English case table and OS dictionary mark that fragment capitals-only.",
+    "decision": "Check the binding between the original, exact certified replacement and the verified active field action. Do not treat a lowercase fragment known only with capitals as a full protected surface. Require one leading layout key, a lower-case capitals-only pair, an unprotected plain core, correct source layout, certificate and verified edit. No new candidate, no changes to the daemon interface, general English decisions, C04 or executor.",
+    "controls": [
+      "one and two words under actual IME policy",
+      "authentic lowercase English, uppercase, protected and CLI, no certificate",
+      "normal and mismatched layout, exact edit proof and terminal, no wait"
+    ]
+  },
+  "td390Unplaced": {
+    "reason": "KWin Wayland. A candidate carrying no global placement is published as actionable although the tray hides the label. Actual Tab accepts it.",
+    "decision": "Check missing online placement in KDE only. Use existing candidate withdrawal for offers that cannot be shown. No invented origin, no adoption of another client or composited state, no edits, detection, layout or delivery change. Preserve XIM and the Firefox projection.",
+    "controls": [
+      "Public offer and loss via CursorGeometry",
+      "Tab before and after fresh visible result, held Shift and handoff A to B",
+      "Verified KWin, unaffected X11 GTK and terminal, GNOME"
+    ]
+  },
+  "td391Focus": {
+    "reason": "Niri evdev omitted all focus checks, so A typing survives in B. I 3/6 and J 5/6 (removed z), with physical input events in an isolated kernel, no IME.",
+    "decision": "Use the existing field-epoch change on Niri only. One read-only focused-window query from the configured Niri compositor. Include valid window id, compositor identity and PID, pause on missing or ambiguous observations. The new observation is for revocation only. Do not grant a replay lease, cache text, change gesture, modify GNOME or KWin or substitute another service.",
+    "controls": [
+      "Connection failure, exact ID, no active window, two windows with same process, A to B to A",
+      "No broad path changes, retain stale state protection, observe typed text before and after Space and the decoder"
+    ]
+  },
+  "td394Veto": {
+    "reason": "Observed Space in A rewriting unrelated B in Qbase (1.0.182), also Q after new key batch observation. Focus moved without input while the result was pending.",
+    "decision": "Check a daemon niri-window identity using the existing deadline-bound focus reader at both existing ready-to-execute lease validations. Missing, ignored, or different evidence vetoes the mutation. Do not query for other contexts. Keep the epoch check last. No new mutation permission, background wait, keyboard route, desktop launch, installation or replay. GNOME and KWin inputs and providers unchanged.",
+    "controls": [
+      "Reproduce actual A to B after Space without a new key and stable A on Niri",
+      "Reject timeout, different focus, missing identity and ignored focus; preserve existing stale epoch, exclusivity and consumption",
+      "GNOME / KDE/ X11 do not call the niri IPC client"
+    ]
+  },
+  "td393TerminalHandoff": {
+    "reason": "Observed terminal command contaminates the next word. Vim i followed by Russian при produces iпри and Tab inserts a tab. Double Shift attempts to replace seven letters for a six-letter word, in both GNOME WezTerm and KDE Konsole. The first divergence is an inherited, unacknowledged raw key.",
+    "decision": "Bound the revocation of a lone native passthrough observation to the same unmodified tail, verified native terminal and conflicting current cell after a handoff. Keep the existing observation and clearing methods. No new mutation authority or evidence derived from geometry. No change to a verifier, text executor, desktop selection, launch, service, binding, Vim configuration, or installer. Do not match the typed command, title or process name.",
+    "controls": [
+      "Actual Vim Insert through two keys, Tab, two flips, Esc, saved file; no language change separately",
+      "Check moved and missing positions, quick typing, literal terminal prefix in Bash, suppression, stale epochs, selection and non-terminal",
+      "Repeat WezTerm and Konsole field controls separately, and inspect cursor and final file"
+    ]
+  },
+  "td393Reply": {
+    "reason": "E passed the unit trace but never revoked the real command. F shows no current geometry at initial command. Bash returns an extra cursor event on the source activation before transfer; Vim does not. Do not equate any geometry or key with document contents.",
+    "decision": "Expire the optional single-key invalidation marker on an intervening terminal callback by the same owner at the same epoch. The new activation by itself supplies no proof of text. Use no geometry as authorization and do not read display caches as document context. Limit to previously uncorroborated standalone native observations and plain script changes with a new owner. Exclude real content evidence, held keys, protected operations and all non-terminal paths.",
+    "controls": [
+      "Preserve observed terminal results, untouched direct Chinese/Latin and mixed ordinary shell input",
+      "Vim startinsert vs ordinary Insert, primary and alternate key, Tab, DS 1 and 2, Esc, saved file",
+      "Same engine held separate, no engine switch fallback, timing control"
+    ]
+  },
+  "td393Strict": {
+    "reason": "Reject G. Missing prior cell matches any later position and wide resets revoke unrelated operations. A real i in Insert followed by ghbdtn must remain ighbdtn while the same keystrokes entering Insert from Normal type only ghbdtn.",
+    "decision": "Check a veto only when both current observations exist and disagree with a single echoed key. Keep the existing local tail append and scope owner without resetting the field, granting a known start or permitting edits from geometry. A missing, delayed or zero reply does not authorize anything. Do not retain an unverified variant.",
+    "controls": [
+      "Record both normal and literal input, with and without setup activation",
+      "Allow no shared policy or text changes on ambiguity",
+      "Test stale owner, producer response, missing geometry and true literal on the same pair of terminals"
+    ]
+  },
+  "td393BeforeCapture": {
+    "reason": "H retracted a stale local letter inside observe_terminal_passthrough_char after the pre-state was captured. The existing observer correctly invalidates the apparent replacement, even when the real editor appended one letter.",
+    "decision": "Try revocation solely before the existing per-key capture in the same native window observer. Preserve the existing scope reducer and exact append check unchanged. No new edit, recognizer, permission, reuse of unscoped coordinates or selection, no transport or client setting.",
+    "controls": [
+      "Admitted, unmodified legacy terminal input only, both geometry preconditions, shared ownership and exact epoch",
+      "Protect held Shift, different cell, absent position, literal i and a, same script and stale epoch",
+      "Reject a candidate lacking sufficient independent evidence even on green app runs"
+    ]
+  },
+  "td393Disposition": {
+    "result": "Rejected experiments E through I, including their experimental marker tests. The conditions changed the observed token without a current text receipt. Both command and literal can have indistinguishable caret positions. Keep the actual client pairs as regression criteria in tests/manual/window_checklist.md. TD-393 and TD-395 remain open.",
+    "production": "No command inference, no terminal_echo module and no extra shared state. Prior files restored byte-for-byte against N and P. Preserve all earlier registered tests.",
+    "receipts": [
+      "remote183/td393/review-g.md",
+      "remote183/td393/review-i.md",
+      "remote183/td393/phase-i.sha256",
+      "pix382/393-wzc-vimB",
+      "pix382/393-koc-vimB"
+    ]
+  },
+  "td397Veto": {
+    "reason": "The editor consumed the first physical key. On Space and on Double Shift the legacy terminal frame would delete seven characters where only six exist. Earlier attempted repairs to observation were rejected.",
+    "decision": "Only veto a destructive TerminalErase frame on contradictory observed progress of a speculative terminal prefix. No grants based on location or timing. Preserve every byte of the mirror, the existing owner, admission and verifier, single gesture, other routes, layout, application and installation. Do not recover a guessed shorter word or retry through another transport.",
+    "controls": [
+      "Red and green for first-word overrun, correct word with coalesced echo, release of inhibition, missing cell, unrelated epoch and controls",
+      "Actual first and second word, switches, Tab, normal and literal control starts, bash and fast input in both desktops",
+      "Only pre-effect refusal. Verify the exact saved file and the next word."
+    ]
+  },
+  "td397BoundaryReview": {
+    "reason": "Release review freeze-183a. On both actual clients v397trailC, normal i, six typed letters, a space, two manual gestures re-enable a full overlong DEL for eight characters. A literal i is the paired control.",
+    "decision": "Use the same negative check for a full first token followed solely by ordinary spaces. No coordinate grants rights, no shortening, no new route. Do not carry this veto into the second word.",
+    "controls": [
+      "Vim commands vs literal letters, before and after Space, received vs pending final cell, next word, exact original receipt and byte-preserving denial."
+    ]
+  },
+  "td398And399NiriGrab": {
+    "reason": "Review freeze-183a, vm-proof/smokeSdelay.log. When preflight requests FocusedWindow during a physical grab, a slow reply and a physical z drop z on timeout. GTK3 kept ghbdtn and one space. QMP delivered the key. No focus switch. A stale Niri mutation refused on seeing B leaves the old A epoch alive. The next batch may see only A after returning, even though B was known.",
+    "decision": "Begin the bounded confirmation on niri before the existing automatic grab. Observe the same connection at both verification points without waiting under the grab. If input is already pending, decline the edit and let the existing loop read it. No forwarding to unverified windows or new key path. Revoke only the matching published epoch on loss or uncertainty. The existing loop sync clears history. A late observation cannot invalidate a newer epoch.",
+    "scope": "Within the existing Niri focus provider ONLY a read-only event connection for a single prepared edit, same 10 ms budget before the physical grab. No independent authority or watcher thread. Drop on completion or denial. No new keyboard interception. Before/consume checks, physical owner, edit contract and executors intact.",
+    "controls": [
+      "Controlled keyboard during late reply in isolated VM, visible A and B, absence of stale eligibility, pending input, paired unsuspended clients. No event link for the GNOME, KWin and X11 providers."
+    ]
+  },
+  "td400EvdevBatchReplan": {
+    "reason": "TD-400. On released 1.0.182 and freeze-183b, evdev passed the full batch to the client and the daemon read it. At a later event in the same vector, a ready AfterSpace plan was consumed with the previous cursor offset. Measured A: ghbdtn z -> gприветz (Ref400, K400, V400), ;ty z -> ;жен (Ref400b, V400b), B unchanged. The punctuation-led full-tail plan also bypasses offset accounting.",
+    "decision": "For already delivered physical key batches, keep the current pre-event poll only once all potentially text-changing presses, including the current event, are accounted for. Shift state, trigger dispatch, backspace cancellation, X11 isolation and idle poll stay intact. Offset the existing punctuation-led plan by the same verified right context used elsewhere. Do not select or authorize edits, infer text, change transport, or alter the IME.",
+    "scope": "Post-review replan for the released shared evdev path. No new event owner or operator. Inspect both desktops with entry, IME on/off, and decoder. Same verifier and executor, no action in unknown context. No runtime install.",
+    "controls": [
+      "Real VM on niri and Plasma with PS/2, in one batch Space up + z, zx, two classes of plans, caret including following text, neighboring field unchanged.",
+      "No following key, busy queue, release only, Backspace, space repeat, manual pairs, X11, GNOME and KDE client controls."
+    ],
+    "verification_result": "W preserved text. X kept the separator outside the edit but changed the X11 replay plan. Y uses only the existing evdev output variant to select the new relative plan and pins the X11 dry-run refusal. See docs/development/remote-input-183.md#td400 for measured scope and limitations."
+  },
+  "td400ReceiverFixture": {
+    "reason": "In the release sandbox of ab8921d1, the selected 'nj transition has lower confidence than with the developer data. The test assumed that selecting the same layout correction implied a fixed confidence. The receiver properly declined the wide edit in the isolated profile.",
+    "decision": "Test-only replan. Preserve every runtime byte of the Rust sources by confining the change in output/minimal.rs to cfg(test). Exercise the actual selected input gate receipt and verify the evidence-dependent verdict. In separate deterministic checks fix just the score at both measured values and the adjacent 749/750 boundary on the same transition. Exercise exact plan, unchanged right context, denied mutations and the X11 refusal. Never count fixture confidence as measured model quality.",
+    "scope": "Only TD-400 tests in src/bin/lay_daemon/typing_assist_runtime/output/minimal.rs and associated evidence. No change to receiver thresholds, word scoring, ownership, runtime branch or release requirements.",
+    "controls": [
+      "Reproduce in the private sandbox, also run the normal development environment. Check all release gates on the new commit."
+    ]
+  },
+  "td408KdeSearch": {
+    "reason": "Plasma XRDP Chrome TAB02. A verified hit still returned the previous complete short prefix with a new end position. The second sample was torn as the length caught up to the caret. The gesture was observed but no coherent sample reached the common verifier. Same failure on 4e2e379c. User requests Double Shift after Tab on KDE, all fields, and adjacent defects fixed in their own adapters.",
+    "decision": "Permit exactly one final full snapshot within the original deadline only for the witnessed stale prefix followed by an interrupted read. Recheck the field, role, privacy and selection. Do not retry two inconsistent samples, a moved caret, different content, unsupported identity or an explicit refusal. Keep the existing observation and output authority.",
+    "review_408a": "Rejected before integration. A generic native_document_changed error loses the second result, caret and selection. A transient selection, different text or a nonmatching end must not enable an additional observation.",
+    "observation_boundary": "Include the private read primitive in kde/native_document/bus.rs, used for Chrome and other KDE native fields. Separate the existing untrusted sample from its unchanged checks. The Chrome-only adapter may discard the exact old prefix with an old to new length jump, intact new caret and explicit no-selection. It can only request a fresh read in that case. No sample is itself a witness. All other readers preserve their exact I/O, error order and verification. Check negative and neighbouring readers before and after the extraction.",
+    "verification": "Active-word. Deterministic peer proof before and after, delayed sibling, changed field, moved caret, selection, stale, privacy and repeated change. Real XRDP Chrome TAB02, DS cycle, decoder, neighbouring field and refreshed focus checks.",
+    "paths": [
+      "src/bin/lay_ibus_engine/kde/native_document/bus/chrome_search.rs",
+      "src/bin/lay_ibus_engine/kde/native_document/bus/tests.rs",
+      "src/bin/lay_ibus_engine/kde/native_document/bus.rs"
+    ],
+    "diagnostic_base": "2a24ca0124044fd9aebdaba72f99bc04bc0d0b6a",
+    "integrated_from": "codex/lay-chrome-search-20261226",
+    "separate_decision": "Short real controls with the same actor passed after a failed original test and a rejected overly broad proposal. The existing display-settings work remains in its own branch."
+  },
+  "batch_183c": {
+    "scope": "Phase C follows a failed TAB02 supplemental gate on 2a24ca01. Only the three reviewed observation and test files, the standalone src/ime_correction.rs release membership, documentation, generated test metadata and generated graph will differ. Preserve release A and B including the failed result. No more runs of the unchanged full matrix. Require the previous full gates and client results on new bytes.",
+    "deferred": "Hold TD-385 in codex/lay-183-before-chrome-search-20261226 including its regression test. The complete file src/ime_correction.rs in this batch stays byte-identical to the stable 4e2e379c. No exception granted in this version. Tests for actual punctuation keys are retained and unsolved words must be reported. TD-408 uses slot ten.",
+    "runtime_authority_changed": false
+  }
+}

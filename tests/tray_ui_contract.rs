@@ -136,6 +136,21 @@ fn one_shared_settings_view_owns_both_entrypoints() {
 }
 
 #[test]
+fn retired_prediction_share_has_no_settings_binding() {
+    for file in ["settings_view.js", "tray_support.js"] {
+        let source = read_extension(file);
+        for retired in [
+            "Прогноз L2.2",
+            "ime_l22_share_percent",
+            "PREDICTION_SHARE_OPTIONS",
+            "_predictionShareRow",
+        ] {
+            assert!(!source.contains(retired), "{file} still exposes {retired}");
+        }
+    }
+}
+
+#[test]
 fn settings_expose_only_user_owned_controls() {
     let settings = read_extension("settings_view.js");
     for label in [
@@ -168,13 +183,39 @@ fn settings_expose_only_user_owned_controls() {
     ] {
         assert!(style.contains(mode), "missing hint style: {mode}");
     }
-    let (preview, apply) = style.split_once("apply.connect('clicked',").unwrap();
+    let (preview, actions) = style.split_once("    const confirmLoad = async").unwrap();
     assert!(preview.contains("word.set_markup(hintPreviewMarkup(style))"));
-    assert!(!preview.contains("saveSettingsChanges(") && !preview.contains("restartDaemon("));
-    let save = "saveSettingsChanges({ime_hint_style: style})";
-    assert_eq!(apply.matches(save).count(), 1);
-    assert_eq!(apply.matches("restartDaemon();").count(), 1);
-    assert!(apply.find(save).unwrap() < apply.find("restartDaemon();").unwrap());
+    assert!(
+        !preview.contains("saveHintAppearance(") && !preview.contains("refreshHintAppearance(")
+    );
+    assert!(!style.contains("saveSettingsChanges(") && !style.contains("restartDaemon("));
+    let save = "saveHintAppearance(style)";
+    let load_saved = "confirmLoad(saved.digest)";
+    assert_eq!(actions.matches(save).count(), 1);
+    assert_eq!(actions.matches(load_saved).count(), 1);
+    assert_eq!(
+        actions.matches("refreshHintAppearance(requested)").count(),
+        1
+    );
+    assert!(actions.find(save).unwrap() < actions.find(load_saved).unwrap());
+
+    let support = read_extension("tray_support.js");
+    let (_, support) = support
+        .split_once("export function saveHintAppearance(style) {")
+        .unwrap();
+    let (save, support) = support
+        .split_once("export function refreshHintAppearance(digest) {")
+        .unwrap();
+    assert_eq!(save.matches("writeConfig(merged, etag)").count(), 1);
+    let (load, _) = support
+        .split_once("export function loadRecentActions")
+        .unwrap();
+    assert_eq!(load.matches("Gio.DBus.session.call(").count(), 1);
+    assert!(
+        load.contains("RefreshHintAppearanceV1")
+            && load.contains("Gio.DBusCallFlags.NO_AUTO_START")
+    );
+    assert!(load.contains("new GLib.Variant('(s)', [digest])"));
 
     for stale in [
         "Показывать хвост в скобках",

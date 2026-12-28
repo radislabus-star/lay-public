@@ -6,6 +6,8 @@ mod native_cursor_edit;
 #[path = "../kde/native_document.rs"]
 mod native_document;
 mod observation;
+mod terminal_extent;
+pub(crate) use terminal_extent::FirstSpan;
 #[cfg(test)]
 mod tests;
 

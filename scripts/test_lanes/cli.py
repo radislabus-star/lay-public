@@ -51,6 +51,7 @@ SOURCE_ROOTS = (
     ".cargo",
     "Cargo.lock",
     "Cargo.toml",
+    "LICENSE",
     "benches",
     "build.rs",
     "data",
@@ -58,6 +59,7 @@ SOURCE_ROOTS = (
     "scripts",
     "src",
     "tests",
+    "vendor",
 )
 SOURCE_EXCLUDES = {
     "scripts/test-lanes/known_failures.json",

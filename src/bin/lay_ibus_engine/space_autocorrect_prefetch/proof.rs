@@ -1257,7 +1257,6 @@ fn prefetch_boundary_peer() -> (zbus::Connection, zbus::Connection) {
     let (server, client) = zbus::block_on(futures_lite::future::zip(
         zbus::connection::Builder::unix_stream(server)
             .server(zbus::Guid::generate())
-            .expect("private server identity")
             .p2p()
             .build(),
         zbus::connection::Builder::unix_stream(client).p2p().build(),

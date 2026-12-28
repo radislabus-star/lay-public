@@ -711,6 +711,25 @@ exec /bin/bash "$@"
         self.assertEqual(len(p.stdout.splitlines()), 1)
         self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
 
+    def test_vendored_dependency_alone_runs_rust_and_release_replay(self):
+        self.add_recent_actions()
+        calls = self.root / ".git/calls"
+        for name, mode in (("vendor/local/src/lib.rs", "--compact"),
+                           ("vendor/local/Cargo.toml", "--release"),
+                           ("LICENSE", "--compact")):
+            with self.subTest(path=name):
+                changed = self.add_path(name)
+                calls.unlink(missing_ok=True)
+                result = self.invoke(mode)
+                changed.unlink()
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                recorded = calls.read_text().splitlines()
+                self.assertEqual(recorded.count("cargo-guard.sh check --lib --bins"), 1)
+                for action in ("--transition-replay", "--unsafe-gate"):
+                    command = "cargo-guard.sh run --quiet --bin lay-debug-actions -- " + action
+                    self.assertEqual(recorded.count(command), 1)
+                self.assertEqual(recorded.count("check-lay-tests.sh all"), 1)
+
     def test_release_checks_stale_xrdp_pair_even_without_installer_changes(self):
         p = self.invoke("--release")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)

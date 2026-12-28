@@ -2721,19 +2721,25 @@ fn kde_firefox_pair_reset_needs_the_same_activation_and_exact_confirmed_result()
                     } else {
                         "Reset"
                     };
-                    let rejected = e.checked_pair_return_origin(&record, |engine, _| {
-                        let token = engine.live_context_token().unwrap();
-                        let admission = engine.context_admission.as_ref().unwrap();
-                        assert!(admission.revalidate_bridge(&token));
-                        zbus::block_on(receive(&mut h, 177006, event));
-                        // FocusOut opens a transfer ticket. The previous token
-                        // survives for handoff, but may no longer authorize edits.
-                        assert_eq!(engine.live_context_token().is_some(), event == "FocusOut");
-                        assert!(!admission.revalidate_bridge(&token));
-                        Ok(None)
-                    });
-                    assert!(rejected.is_err(), "{variant}");
-                    assert_eq!(e.committed_tail.buffer, before);
+                    // Keep the connection executor running while the synchronous
+                    // read waits for a real Reset or FocusOut on that connection.
+                    let mut h = blocking::unblock(move || {
+                        let rejected = e.checked_pair_return_origin(&record, |engine, _| {
+                            let token = engine.live_context_token().unwrap();
+                            let admission = engine.context_admission.as_ref().unwrap();
+                            assert!(admission.revalidate_bridge(&token));
+                            zbus::block_on(receive(&mut h, 177006, event));
+                            // FocusOut opens a transfer ticket. The previous token
+                            // survives for handoff, but may no longer authorize edits.
+                            assert_eq!(engine.live_context_token().is_some(), event == "FocusOut");
+                            assert!(!admission.revalidate_bridge(&token));
+                            Ok(None)
+                        });
+                        assert!(rejected.is_err(), "{variant}");
+                        assert_eq!(e.committed_tail.buffer, before);
+                        h
+                    })
+                    .await;
                     cycle09_assert_no_local_text_effect(&mut h).await;
                     return;
                 }

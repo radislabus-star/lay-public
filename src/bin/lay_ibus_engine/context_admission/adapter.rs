@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use event_listener::Event;
 use ordered_stream::OrderedStream;
 use zbus::message::{Sequence, Type};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream};
+use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 use super::*;
 use crate::trace;
@@ -191,10 +191,13 @@ pub(crate) struct BootstrapIdentity {
     pub(crate) profile: GlobalProfile,
 }
 
+#[path = "adapter/startup.rs"]
+mod startup;
+
 pub(crate) struct PendingContextAdapter {
     connection: Connection,
     config: AdapterConfig,
-    streams: JoinedMessages,
+    startup: startup::Startup,
 }
 
 impl PendingContextAdapter {
@@ -203,88 +206,26 @@ impl PendingContextAdapter {
         connection: Connection,
         config: AdapterConfig,
     ) -> Result<Self, AdapterError> {
-        let mut streams = Vec::new();
-        streams.push(
-            MessageStream::for_match_rule(
-                signal_rule(IBUS_INTERFACE, "GlobalEngineChanged")?,
-                &connection,
-                Some(LIFECYCLE_QUEUE),
-            )
-            .await?,
-        );
-        streams.push(
-            MessageStream::for_match_rule(
-                signal_rule(MARKER_INTERFACE, MARKER_MEMBER)?,
-                &connection,
-                Some(LIFECYCLE_QUEUE),
-            )
-            .await?,
-        );
-        streams.push(
-            MessageStream::for_match_rule(owner_loss_rule()?, &connection, Some(LIFECYCLE_QUEUE))
-                .await?,
-        );
-        streams.push(
-            MessageStream::for_match_rule(
-                method_rule(FACTORY_INTERFACE, "CreateEngine")?,
-                &connection,
-                Some(LIFECYCLE_QUEUE),
-            )
-            .await?,
-        );
-        for member in ENGINE_CALLBACK_MEMBERS {
-            let capacity = if matches!(*member, "ProcessKeyEvent" | "ProcessKeyEventAtomicV1") {
-                KEY_QUEUE
-            } else {
-                LIFECYCLE_QUEUE
-            };
-            streams.push(
-                MessageStream::for_match_rule(
-                    method_rule(ENGINE_INTERFACE, member)?,
-                    &connection,
-                    Some(capacity),
-                )
-                .await?,
-            );
-        }
-        streams.push(
-            MessageStream::for_match_rule(
-                method_rule(PROPERTIES_INTERFACE, "Set")?,
-                &connection,
-                Some(LIFECYCLE_QUEUE),
-            )
-            .await?,
-        );
-        let streams = join_all(streams).ok_or(AdapterError::InvalidConfiguration(
-            "observer requires at least one stream",
-        ))?;
+        let startup = startup::Startup::subscribe(&connection).await?;
         Ok(Self {
             connection,
             config,
-            streams,
+            startup,
         })
     }
 
-    pub(crate) async fn bootstrap(
-        self,
-    ) -> Result<
-        (
-            ContextAdmissionAdapter,
-            ContextAdmissionObserver,
-            BootstrapIdentity,
-        ),
-        AdapterError,
-    > {
-        let own_sender = self
-            .connection
+    async fn read_identity(
+        connection: &Connection,
+        config: &AdapterConfig,
+    ) -> Result<BootstrapIdentity, AdapterError> {
+        let own_sender = connection
             .unique_name()
             .ok_or(AdapterError::MissingUniqueName)?
             .as_str()
             .to_owned();
-        let ibus_owner = get_name_owner(&self.connection, IBUS_NAME).await?;
-        let engine_callback_sender = get_name_owner(&self.connection, DBUS_NAME).await?;
-        let mode_reply = self
-            .connection
+        let ibus_owner = get_name_owner(connection, IBUS_NAME).await?;
+        let engine_callback_sender = get_name_owner(connection, DBUS_NAME).await?;
+        let mode_reply = connection
             .call_method(
                 Some(IBUS_NAME),
                 IBUS_PATH,
@@ -297,8 +238,7 @@ impl PendingContextAdapter {
             .body()
             .deserialize::<bool>()
             .map_err(|_| AdapterError::InvalidBootstrap("GetUseGlobalEngine was not bool"))?;
-        let profile_reply = self
-            .connection
+        let profile_reply = connection
             .call_method(
                 Some(IBUS_NAME),
                 IBUS_PATH,
@@ -315,11 +255,9 @@ impl PendingContextAdapter {
                 let name = crate::observed_ibus_engine::decode(&value).map_err(|_| {
                     AdapterError::InvalidBootstrap("GlobalEngine descriptor was invalid")
                 })?;
-                classify_profile(&self.config.lay_profiles, &name)?
+                classify_profile(&config.lay_profiles, &name)?
             }
-            Err(zbus::Error::MethodError(name, Some(detail), _))
-                if name.as_str() == "org.freedesktop.DBus.Error.Failed"
-                    && detail == "No global engine." =>
+            Err(zbus::Error::FDO(error)) if matches!(error.as_ref(), zbus::fdo::Error::Failed(detail) if detail == "No global engine.") =>
             {
                 trace::record(
                     r#"{"kind":"ibus_context_admission","status":"bootstrap_global_engine_unset"}"#,
@@ -333,17 +271,43 @@ impl PendingContextAdapter {
         } else {
             GlobalEngineMode::UnsupportedOrFalse
         };
-        let identity = BootstrapIdentity {
-            ibus_owner: ibus_owner.clone(),
-            own_sender: own_sender.clone(),
-            engine_callback_sender: engine_callback_sender.clone(),
+        Ok(BootstrapIdentity {
+            ibus_owner,
+            own_sender,
+            engine_callback_sender,
             mode,
-            profile: profile.clone(),
-        };
-        let bindings = SenderBindings::new(ibus_owner, own_sender, engine_callback_sender).ok_or(
-            AdapterError::InvalidBootstrap("sender roles were not distinct"),
-        )?;
-        let reducer = ContextAdmissionReducer::new(self.config.connection, mode, profile);
+            profile,
+        })
+    }
+
+    pub(crate) async fn bootstrap(
+        mut self,
+    ) -> Result<
+        (
+            ContextAdmissionAdapter,
+            ContextAdmissionObserver,
+            BootstrapIdentity,
+        ),
+        AdapterError,
+    > {
+        let identity = self
+            .startup
+            .while_reading(Self::read_identity(&self.connection, &self.config))
+            .await?;
+        let bindings = SenderBindings::new(
+            identity.ibus_owner.clone(),
+            identity.own_sender.clone(),
+            identity.engine_callback_sender.clone(),
+        )
+        .ok_or(AdapterError::InvalidBootstrap(
+            "sender roles were not distinct",
+        ))?;
+        let reducer = ContextAdmissionReducer::new(
+            self.config.connection,
+            identity.mode,
+            identity.profile.clone(),
+        );
+        let (startup_prefix, streams) = self.startup.into_parts();
         let shared = Arc::new(AdapterState {
             connection: self.connection,
             connection_generation: self.config.connection,
@@ -365,7 +329,8 @@ impl PendingContextAdapter {
         };
         let observer = ContextAdmissionObserver {
             shared,
-            streams: Some(self.streams),
+            startup_prefix,
+            streams: Some(streams),
             adjacent_factories: None,
         };
         Ok((adapter, observer, identity))
@@ -602,23 +567,22 @@ impl ContextAdmissionAdapter {
         let (server_socket, peer_socket) =
             std::os::unix::net::UnixStream::pair().expect("context test p2p sockets");
         let guid = zbus::Guid::generate();
-        let server = std::thread::spawn(move || {
-            zbus::block_on(
+        // Some callers are already polling an input callback. Drive both halves
+        // of this test-only handshake together on the existing helper thread.
+        let (connection, peer) = std::thread::spawn(move || {
+            zbus::block_on(futures_lite::future::try_zip(
                 zbus::connection::Builder::unix_stream(server_socket)
                     .server(guid)
-                    .expect("context test server identity")
                     .p2p()
                     .build(),
-            )
-            .expect("context test server connection")
-        });
-        let peer = zbus::block_on(
-            zbus::connection::Builder::unix_stream(peer_socket)
-                .p2p()
-                .build(),
-        )
-        .expect("context test peer connection");
-        let connection = server.join().expect("context test server handshake");
+                zbus::connection::Builder::unix_stream(peer_socket)
+                    .p2p()
+                    .build(),
+            ))
+        })
+        .join()
+        .expect("context test handshake thread")
+        .expect("context test P2P handshake");
 
         let connection_generation = ConnectionGeneration(991);
         let profile = EngineProfile::new("lay-ime-us").expect("context test profile");
@@ -1604,29 +1568,21 @@ impl ContextAdmissionAdapter {
             require_current_focus,
         )?;
         let adapter = self.clone();
-        self.shared
-            .connection
-            .executor()
-            .spawn(
-                async move {
-                    let deadline = deadline.await.unwrap_or(default_deadline);
-                    if let Ok(fence) = adapter
-                        .finish_compatibility_activation(
-                            target_path.clone(),
-                            request,
-                            nonce,
-                            deadline,
-                        )
-                        .await
-                    {
-                        adapter
-                            .deliver_completed_activation(&target_path, request, fence)
-                            .await;
-                    }
-                },
-                "lay-context-compatibility-acquisition",
-            )
-            .detach();
+        crate::transport_task::detach(
+            &self.shared.connection,
+            async move {
+                let deadline = deadline.await.unwrap_or(default_deadline);
+                if let Ok(fence) = adapter
+                    .finish_compatibility_activation(target_path.clone(), request, nonce, deadline)
+                    .await
+                {
+                    adapter
+                        .deliver_completed_activation(&target_path, request, fence)
+                        .await;
+                }
+            },
+            "lay-context-compatibility-acquisition",
+        );
         Ok(())
     }
 
@@ -1789,30 +1745,27 @@ impl ContextAdmissionAdapter {
             Some(&context),
         )?;
         let adapter = self.clone();
-        self.shared
-            .connection
-            .executor()
-            .spawn(
-                async move {
-                    if let Ok(fence) = adapter
-                        .finish_native_activation(
-                            target_path.clone(),
-                            context,
-                            focus_position,
-                            request,
-                            PendingFence { nonce, deadline },
-                            kde_native,
-                        )
-                        .await
-                    {
-                        adapter
-                            .deliver_completed_activation(&target_path, request, fence)
-                            .await;
-                    }
-                },
-                "lay-context-native-acquisition",
-            )
-            .detach();
+        crate::transport_task::detach(
+            &self.shared.connection,
+            async move {
+                if let Ok(fence) = adapter
+                    .finish_native_activation(
+                        target_path.clone(),
+                        context,
+                        focus_position,
+                        request,
+                        PendingFence { nonce, deadline },
+                        kde_native,
+                    )
+                    .await
+                {
+                    adapter
+                        .deliver_completed_activation(&target_path, request, fence)
+                        .await;
+                }
+            },
+            "lay-context-native-acquisition",
+        );
         Ok(())
     }
 
@@ -2095,10 +2048,14 @@ impl ContextAdmissionAdapter {
     pub(crate) async fn begin_bridge_fence(&self) -> Result<PendingFence, AdapterError> {
         let deadline = self.bridge_deadline();
         loop {
+            let cancelled = self.shared.cancellation.listen();
+            if self.shared.cancelled.load(Ordering::Acquire) {
+                return Err(AdapterError::Cancelled);
+            }
             let nonce = self.next_nonce();
             trace::record_admission_timing("bridge_begin", None, nonce.0, Some(deadline));
             let sent = OwnedValue::from(nonce.0);
-            let reply = before_deadline(
+            let ping = before_deadline(
                 self.shared.connection.call_method(
                     Some(IBUS_NAME),
                     IBUS_PATH,
@@ -2107,6 +2064,13 @@ impl ContextAdmissionAdapter {
                     &sent,
                 ),
                 deadline,
+            );
+            let reply = futures_lite::future::or(
+                async {
+                    cancelled.await;
+                    Err(AdapterError::Cancelled)
+                },
+                ping,
             )
             .await?;
             trace::record_admission_timing("bridge_ping_complete", None, nonce.0, Some(deadline));
@@ -2213,6 +2177,22 @@ impl ContextAdmissionAdapter {
             .revalidate(token)
             .then_some(reducer.settled_content_type)
             .flatten()
+    }
+
+    /// Recheck only an existing display. Read the ordered focus history
+    /// under the same lock used by focus ingress, without acquiring a lease.
+    pub(crate) fn revalidate_focus_display(
+        &self,
+        token: &AdmissionToken,
+        position: Sequence,
+    ) -> bool {
+        self.shared.reducer.lock().is_ok_and(|reducer| {
+            reducer.revalidate_bridge(token)
+                && self
+                    .shared
+                    .stamps
+                    .is_current_focus(token.owner_path(), &position)
+        })
     }
 
     pub(crate) fn revalidate_bridge(&self, token: &AdmissionToken) -> bool {
@@ -2841,6 +2821,11 @@ impl ContextAdmissionAdapter {
             .pending
             .lock()
             .map_err(|_| AdapterError::Denied)?;
+        // A reply from the previous owner cannot recreate a slot cleared
+        // by fail_closed, even when it carries the expected nonce.
+        if self.shared.cancelled.load(Ordering::Acquire) {
+            return Err(AdapterError::Cancelled);
+        }
         if slot.is_some() {
             return Err(AdapterError::Busy);
         }
@@ -3404,6 +3389,7 @@ impl ContextAdmissionAdapter {
 pub(crate) struct ContextAdmissionObserver {
     shared: Arc<AdapterState>,
     adjacent_factories: Option<kde_native_activation::AdjacentFactories>,
+    startup_prefix: std::collections::VecDeque<Message>,
     streams: Option<JoinedMessages>,
 }
 
@@ -3420,6 +3406,10 @@ impl ContextAdmissionObserver {
         if self.shared.cancelled.load(Ordering::Acquire) {
             self.fail_closed();
             return Err(AdapterError::Cancelled);
+        }
+        if let Some(message) = self.startup_prefix.pop_front() {
+            self.process_message(message)?;
+            return Ok(true);
         }
         let shared = Arc::clone(&self.shared);
         let message = {
@@ -3641,7 +3631,7 @@ impl ContextAdmissionObserver {
                 .map_err(|_| AdapterError::Denied)?;
             if name == IBUS_NAME
                 && old_owner == self.shared.bindings.ibus_owner
-                && new_owner.is_empty()
+                && new_owner != old_owner
             {
                 self.fail_closed();
             }
@@ -4288,39 +4278,29 @@ impl Drop for ContextAdmissionObserver {
     }
 }
 
-fn join_all(streams: Vec<MessageStream>) -> Option<JoinedMessages> {
-    let mut streams = streams.into_iter();
-    let first = streams.next()?;
-    let mut joined: JoinedMessages = Box::pin(first);
-    for stream in streams {
-        joined = Box::pin(join_ordered_streams(joined, stream));
-    }
-    Some(joined)
-}
-
 fn signal_rule(interface: &'static str, member: &'static str) -> zbus::Result<MatchRule<'static>> {
-    Ok(MatchRule::builder()
+    MatchRule::builder()
         .msg_type(Type::Signal)
-        .interface(interface)?
-        .member(member)?
-        .build())
+        .interface(interface)
+        .member(member)
+        .build()
 }
 
 fn method_rule(interface: &'static str, member: &'static str) -> zbus::Result<MatchRule<'static>> {
-    Ok(MatchRule::builder()
+    MatchRule::builder()
         .msg_type(Type::MethodCall)
-        .interface(interface)?
-        .member(member)?
-        .build())
+        .interface(interface)
+        .member(member)
+        .build()
 }
 
 fn owner_loss_rule() -> zbus::Result<MatchRule<'static>> {
-    Ok(MatchRule::builder()
+    MatchRule::builder()
         .msg_type(Type::Signal)
-        .interface(DBUS_INTERFACE)?
-        .member("NameOwnerChanged")?
-        .arg(0, IBUS_NAME)?
-        .build())
+        .interface(DBUS_INTERFACE)
+        .member("NameOwnerChanged")
+        .arg(0, IBUS_NAME)
+        .build()
 }
 
 async fn get_name_owner(connection: &Connection, name: &str) -> Result<String, AdapterError> {

@@ -293,9 +293,9 @@ class TrayVisuals(unittest.TestCase):
 
     def _exercise_visuals(self, binding):
         if binding == "PyQt5":
-            from PyQt5 import QtCore, QtGui, QtWidgets
+            from PyQt5 import QtCore, QtDBus, QtGui, QtWidgets
         else:
-            from PyQt6 import QtCore, QtGui, QtWidgets
+            from PyQt6 import QtCore, QtDBus, QtGui, QtWidgets
 
         app = QtWidgets.QApplication(["lay-tray-visual"])
         active = [True]
@@ -485,6 +485,21 @@ class TrayVisuals(unittest.TestCase):
                     widget.close()
                 app.quit()
 
+        def release_source_menu():
+            from PyQt6 import sip
+            # close() only hides the source menu. Release its submenus
+            # and actions before QApplication starts tearing down Qt.
+            (icon,) = app.findChildren(QtWidgets.QSystemTrayIcon)
+            menu = icon.contextMenu()
+            self.assertIsInstance(menu, QtWidgets.QMenu)
+            icon.setContextMenu(None)
+            actions = menu.findChildren(QtGui.QAction)
+            menu.deleteLater()
+            QtCore.QCoreApplication.sendPostedEvents(menu, QtCore.QEvent.Type.DeferredDelete)
+            self.assertTrue(sip.isdeleted(menu), "source menu survived visual teardown")
+            self.assertTrue(actions)
+            self.assertTrue(all(sip.isdeleted(action) for action in actions))
+
         no_qt6 = {"PyQt6": None} if binding == "PyQt5" else {}
         with patch.dict(sys.modules, no_qt6), \
                 patch.object(QtWidgets, "QApplication", return_value=app), \
@@ -499,8 +514,14 @@ class TrayVisuals(unittest.TestCase):
                 patch.object(sys, "argv", ["lay-kde-tray"]):
             QtCore.QTimer.singleShot(0, exercise)
             self.assertEqual(tray.main(), 0)
-        if failures:
-            raise failures[0]
+            try:
+                if binding == "PyQt6":
+                    release_source_menu()
+            finally:
+                # Keep the first visual failure visible if cleanup fails too.
+                if failures:
+                    raise failures[0]
+        self.assertIs(sys.modules.get(binding + ".QtDBus"), QtDBus, "QtDBus lost after tray.main")
 
 
 if __name__ == "__main__":

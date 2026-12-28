@@ -49,7 +49,7 @@ class Signals {
     }
 }
 
-function inlineViewFixture({height = 24, monospace = true, paint} = {}) {
+function inlineViewFixture({height = 24, width = 0, monospace = true, paint} = {}) {
     const display = new Signals();
     const overview = Object.assign(new Signals(), {visible: false});
     const sessionMode = Object.assign(new Signals(), {isLocked: false});
@@ -76,7 +76,12 @@ function inlineViewFixture({height = 24, monospace = true, paint} = {}) {
         hide() { this.visible = false; }
         show() { this.visible = true; }
         set_position(x, y) { this.position = [x, y]; }
-        get_preferred_height() { return [16, 16]; }
+        ensure_style() { this.measuredStyle = this.style; }
+        get_preferred_height() {
+            if (!this.visible && this.style?.includes('font-size:') && this.measuredStyle !== this.style)
+                return [22, 22];
+            return [16, 16];
+        }
         set_clip() {}
         destroy() { this.visible = false; }
     }};
@@ -89,7 +94,7 @@ function inlineViewFixture({height = 24, monospace = true, paint} = {}) {
     const view = new InlineHintView({Gio, GLib, St, Main, display});
     appeared(connection, 'service', ':1.8');
     const frame = (revision = '1') => JSON.stringify({version: 1, stream: ':1.8', revision,
-        owner: '/field', text: 'ерка', rect: [10, 20, 0, height], monospace, paint});
+        owner: '/field', text: 'ерка', rect: [10, 20, width, height], monospace, paint});
     return {view, label, display, overview, sessionMode,
         finish: (revision = '1') => {
             assert.ok(pending.length > 0, 'expected a real pending snapshot call');
@@ -110,6 +115,27 @@ test('line-sized cursor retains inline font sizing without dimming', () => {
     assert.match(f.label.style, /font-family: monospace;/);
     assert.doesNotMatch(f.label.style, /opacity/);
     assert.deepEqual(f.label.position, [10, 20]);
+    f.view.destroy();
+});
+
+test('one terminal cell covers the full caret without moving the suffix', () => {
+    const f = inlineViewFixture({width: 10, height: 22});
+    f.finish();
+    assert.match(f.label.style, /font-size: 16px;/);
+    assert.match(f.label.measuredStyle, /font-size: 16px;/);
+    assert.match(f.label.style, /padding-top: 3px; padding-bottom: 3px;/);
+    assert.deepEqual(f.label.position, [10, 20]);
+
+    f.signal('2', {rect: [12, 19, 10, 21]});
+    assert.match(f.label.style, /padding-top: 3px; padding-bottom: 2px;/);
+    assert.deepEqual(f.label.position, [12, 19]);
+    for (const [i, change] of [
+        {monospace: false}, {rect: [10, 20, 0, 22]}, {rect: [10, 20, 90, 22]},
+        {rect: [10, 20, 10, 360]}, {rect: [10, 20, 1, 22]},
+    ].entries()) {
+        f.signal(String(3 + i), change);
+        assert.doesNotMatch(f.label.style, /padding-top|padding-bottom/);
+    }
     f.view.destroy();
 });
 

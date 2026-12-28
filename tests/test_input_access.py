@@ -52,9 +52,11 @@ if command not in ('modprobe','udevadm'):
     sys.exit('forbidden privileged command: '+command)
 """)
         sudo.chmod(0o755)
+        for name in ("RUSTC", "CARGO_BUILD_RUSTC", "LAY_RUST_TOOLCHAIN"):
+            self.env.pop(name, None)
         for name in ("cargo", "rustc"):
             path = self.fake / name
-            path.write_text("#!/bin/sh\necho installer-test-tool\n")
+            path.write_text(f"#!/bin/sh\necho {name} 1.89.0\n")
             path.chmod(0o755)
         # If install.sh ever ignores helper failure, later session/network
         # commands must fail safely, including legacy Ollama service cleanup.
@@ -238,6 +240,17 @@ if command not in ('modprobe','udevadm'):
         self.assertEqual(result.returncode, 17)
         self.assertIn(["udevadm", "settle", "--timeout=10"], self.commands())
         self.assertIn("активация не подтверждена", result.stderr)
+
+    def test_old_selected_rust_stops_before_input_access(self):
+        self.env["LAY_RUST_TOOLCHAIN"] = "old"
+        self.env["LAY_TEST_ACCESS_FAIL"] = "udevadm control --reload-rules"
+        (self.fake / "rustc").write_text(
+            '#!/bin/sh\nif [ "$1" = +old ]; then echo rustc 1.88.0; else echo rustc 1.97.1; fi\n')
+        result = subprocess.run(["bash", str(ROOT / "install.sh")], env=self.env,
+                                text=True, capture_output=True, timeout=10)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("1.88.0", result.stderr)
+        self.assertFalse(self.record.exists())
 
     def test_real_installer_stops_before_cleanup_or_build_on_helper_failure(self):
         self.env["LAY_TEST_ACCESS_FAIL"] = "udevadm control --reload-rules"

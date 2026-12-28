@@ -270,16 +270,14 @@ fn deleted_ranges(proposal: &AtomicProposal) -> Vec<(i32, u32)> {
         .iter()
         .filter(|(tag, _)| *tag == 2)
         .map(|(_, value)| {
-            let zbus::zvariant::Value::Structure(structure) = &**value else {
+            let zbus::Variant::Structure(structure) = &**value else {
                 panic!("DeleteSurroundingText structure");
             };
             let fields = structure.fields();
             match (fields.first(), fields.get(1), fields.get(2)) {
-                (
-                    Some(zbus::zvariant::Value::I32(offset)),
-                    Some(zbus::zvariant::Value::U32(chars)),
-                    None,
-                ) => (*offset, *chars),
+                (Some(zbus::Variant::I32(offset)), Some(zbus::Variant::U32(chars)), None) => {
+                    (*offset, *chars)
+                }
                 _ => panic!("DeleteSurroundingText offset/count fields"),
             }
         })

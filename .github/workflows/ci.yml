@@ -19,7 +19,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Shell syntax
-        run: bash -n install.sh scripts/*.sh
+        run: |
+          for file in install.sh scripts/*.sh; do
+            bash -n "$file"
+          done
 
       - name: Public issue regressions
         run: |
@@ -27,28 +30,28 @@ jobs:
           bash scripts/test-install-release-binaries.sh
 
   msrv:
-    name: Rust 1.88.0 MSRV
+    name: Rust 1.89.0 MSRV
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Rust 1.88.0
-        uses: dtolnay/rust-toolchain@1.88.0
+      - name: Setup Rust 1.89.0
+        uses: dtolnay/rust-toolchain@1.89.0
 
       - name: Verify MSRV identity
         run: scripts/verify-rust-toolchain.sh msrv
 
       - name: Check locked active targets
         env:
-          CARGO_TARGET_DIR: target/msrv-1.88.0
-          LAY_RUST_TOOLCHAIN: 1.88.0
+          CARGO_TARGET_DIR: target/msrv-1.89.0
+          LAY_RUST_TOOLCHAIN: 1.89.0
         run: scripts/cargo-guard.sh check --locked --all-targets
 
       - name: Check lexical compiler feature
         env:
-          CARGO_TARGET_DIR: target/msrv-1.88.0
-          LAY_RUST_TOOLCHAIN: 1.88.0
+          CARGO_TARGET_DIR: target/msrv-1.89.0
+          LAY_RUST_TOOLCHAIN: 1.89.0
         run: scripts/cargo-guard.sh check --locked --all-targets --features lexical-compiler
 
   check:
@@ -111,7 +114,9 @@ jobs:
       - name: KDE tray and shell scripts syntax
         run: |
           python3 -m py_compile scripts/*.py
-          bash -n install.sh update.sh dev-reload.sh scripts/*.sh
+          for file in install.sh update.sh dev-reload.sh scripts/*.sh; do
+            bash -n "$file"
+          done
 
       - name: CLI explain smoke
         run: scripts/cargo-guard.sh run --quiet --bin lay -- --no-llm ghbdtn | grep -F 'привет'

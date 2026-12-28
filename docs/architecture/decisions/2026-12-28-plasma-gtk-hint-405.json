@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-plasma-gtk-hint-405.json",
+    "docs/development/active-field-integration-scope.json",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/bus/gtk_hint.rs",
+    "src/bin/lay_ibus_engine/kde/display/gtk.rs",
+    "src/bin/lay_ibus_engine/kde/display/mod.rs"
+  ],
+  "reason": "TD-405 authorizes Plasma X11 GTK3 presentation integration only. Horizontal cursor publication drops the outstanding paint sample. The live row has spent its only attempt, so a dark field can keep desktop ink until cleared.",
+  "decision": "Keep one bounded observation of an eligible visible GTK row through motion of its caret. Bind a reply to the continuing row, activation and window. Apply only typography to the current frame. The existing display owns text, rect and revision. Never add, revive or select a suggestion. The first different field, row or withdrawal invalidates pending work. Preserve XIM and GNOME paths, focus and delivery, Tab, layout, candidate order, config, TD-406 and the existing per-row attempt limit.",
+  "alternatives": "Retrying on motion breaks TD-337. Accepting any newer frame on the same path can paint a new activation or an unrelated offer. A global dark preference cannot identify a field. Waiting on the key path adds latency.",
+  "consequences": "An invalid surface, stale token, failed read or timeout may leave desktop defaults. The attempt stays consumed. No longer timeout, persistent cache, additional observer or field text read. If stale paint or excess observations appear, revert these changes together and restore per-frame cancellation.",
+  "verification": "Compare the unmodified engine and patch in isolated Plasma with the same GTK3 field fixture. Capture actual pixels, owner, text and cursor at first letter, motion, clear and retype on both light and dark. Check A to B to A, Tab, failed samples and exactly one attempt per visible row per field. Reproduce reordered callbacks and stale replies in focused Rust checks. Run active-word, source scope, graph and independent review. Original isolated source snapshot 69e9853ea66aadddff95d5eca51e2567784aa66f. Combined acceptance is separate.",
+  "not_tested": "No installation, user windows, GNOME physical acceptance, other clients, release qualification or TD-406 theme changes. TD-405/result/REPORT.md records measured limits.",
+  "evidence": {
+    "directory": "TD-405/result"
+  }
+}

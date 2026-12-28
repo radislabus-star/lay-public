@@ -76,18 +76,8 @@ pub(super) fn surface_motif_word_candidates(
         surface_candidates.dedup_by(|left, right| left.word == right.word);
         preserve_typed_damage_frontier(&normalized, &mut surface_candidates, 32);
     }
-    if options.is_enabled(L2_SURFACE_COMPLETION_CELL) && !stable_input {
-        surface_candidates.extend(memory.completion_candidates(&normalized, 24, 144));
-        surface_candidates.sort_by(|left, right| {
-            right
-                .score
-                .cmp(&left.score)
-                .then_with(|| left.rank.cmp(&right.rank))
-                .then_with(|| left.word.cmp(&right.word))
-        });
-        surface_candidates.dedup_by(|left, right| left.word == right.word);
-        preserve_typed_damage_frontier(&normalized, &mut surface_candidates, 32);
-    }
+    // This Russian readout serves a closed token. Keep the edit frontier,
+    // including repairs of a missing final letter, separate from suffixes.
     let phase_deltas = l2_birth_phase_deltas(&normalized, &surface_candidates, options);
     if std::env::var_os("LAY_NANDA_L2_TIMING").is_some() {
         eprintln!(
@@ -124,7 +114,6 @@ pub(super) fn surface_motif_word_candidates(
     }
     let empty_fuzzy_authority = Vec::new();
     for candidate in &surface_candidates {
-        let candidate_len = candidate.word.chars().count();
         let distance = damerau_levenshtein(&normalized, &candidate.word);
         let base_score = surface_attractor_score(candidate.score, &candidate.word).saturating_add(
             typed_damage_score_bonus(&normalized, &candidate.word, distance),
@@ -137,7 +126,6 @@ pub(super) fn surface_motif_word_candidates(
         // geometry. The learned phase field only redistributes energy between
         // already admissible centers in this bounded lattice.
         let ranked_score = add_phase_birth_delta(base_score, phase_delta);
-        let is_completion = candidate.word.starts_with(&normalized) && candidate_len > len;
         let stable_input_allows_typed_damage =
             stable_input_allows_typed_damage_candidate(&normalized, &candidate.word, distance);
 
@@ -180,32 +168,6 @@ pub(super) fn surface_motif_word_candidates(
             if out.len() >= 8 {
                 break;
             }
-            continue;
-        }
-
-        if !stable_input
-            && is_completion
-            && options.is_enabled(L2_SURFACE_COMPLETION_CELL)
-            && len >= 2
-            && candidate_len.saturating_sub(len) <= 10
-        {
-            out.push(surface_motif_candidate(SurfaceMotifCandidateInput {
-                prefix,
-                leading,
-                word,
-                trailing,
-                replacement_lower: &candidate.word,
-                source: L2_SURFACE_COMPLETION_CELL,
-                score: ranked_score,
-                l1_overlap: candidate.l1_overlap,
-                l2_overlap: candidate.l2_overlap,
-                motif_overlap: candidate.motif_overlap,
-                prefix_match: candidate.prefix_match,
-                distance,
-                risk: 0.06,
-                l1,
-                context,
-            }));
         }
     }
     if options.is_enabled(L2_SURFACE_MOTIF_CELL)

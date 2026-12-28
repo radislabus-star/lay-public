@@ -7,10 +7,10 @@ cd "$ROOT"
 profile="${1:-}"
 case "$profile" in
   msrv)
-    toolchain="1.88.0"
-    rustc_release="1.88.0"
-    rustc_commit="6b00bc3880198600130e1cf62b8f8a93494488cc"
-    cargo_version="cargo 1.88.0 (873a06493 2025-05-10)"
+    toolchain="1.89.0"
+    rustc_release="1.89.0"
+    rustc_commit="29483883eed69d5fb4db01964cdf2af4d86e9cb2"
+    cargo_version="cargo 1.89.0 (c24e10642 2025-06-23)"
     ;;
   lint)
     toolchain="1.97.1"

@@ -218,9 +218,7 @@ async fn different_field_can_restart(reply_received: bool) {
     assert!(shared.lock().unwrap().handoff_tail_buffer.is_empty());
 
     let stale_marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&old_fence.nonce.0)
         .unwrap();
     harness.peer.connection.send(&stale_marker).await.unwrap();

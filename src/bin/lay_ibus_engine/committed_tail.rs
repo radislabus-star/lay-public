@@ -1286,6 +1286,18 @@ impl LayIbusEngine {
                     .map_err(|source| {
                         LocalExecutionFailure::new(LocalEffectProgress::CommitDispatched, source)
                     })?;
+                // GNOME may have received UpdateProperty without a registered
+                // list. Only re-offer a completed automatic mode on its live
+                // owner. Manual gestures keep their existing signal sequence.
+                if !origin.is_manual()
+                    && backend == lay::desktop::LayoutBackend::Gnome
+                    && self.live_context_token().is_some()
+                    && self.layout_gesture.layout_is_ru == plan.target_layout_is_ru
+                {
+                    emitter
+                        .register_fragment_properties(self.layout_gesture.layout_is_ru)
+                        .await;
+                }
             }
             if origin.is_manual() {
                 self.trace_key("double_shift_committed_tail", 0, 0, true, None);

@@ -114,7 +114,7 @@ pub(super) fn switch(
 ) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_millis(180);
     bounded(deadline, async {
-        let connection = zbus::Connection::session()
+        let connection = crate::bus_transport::open(zbus::connection::Builder::session())
             .await
             .map_err(|e| e.to_string())?;
         complete(&Session(connection), is_ru, is_live, complete_engine).await
@@ -150,7 +150,7 @@ impl Session {
         ))
     }
 
-    async fn call<B: serde::ser::Serialize + zbus::zvariant::DynamicType>(
+    async fn call<B: serde::ser::Serialize + zbus::DynamicType>(
         &self,
         owner: &str,
         method: &str,

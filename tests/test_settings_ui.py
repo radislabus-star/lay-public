@@ -62,7 +62,9 @@ xdotool search --onlyvisible --all --pid "$child" --name '^Настройки La
                 self.assertRegex(out.read(), r'\A[1-9][0-9]*\n\Z')
 
     def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False,
-                     desktop=None, session_type=None):
+                     desktop=None, session_type=None, hint_bus=False):
+        if hint_bus and not shutil.which('dbus-run-session'):
+            self.skipTest('requires a private session bus')
         with tempfile.TemporaryDirectory(prefix='lay-preferences-') as directory:
             home = Path(directory)
             selected = home / 'profile' / 'config.json'
@@ -146,6 +148,16 @@ function row(title, settings = view) {
 }
 const learn = row('Запоминать ручные правки').activatable_widget;
 function check(condition, message) { if (!condition) throw new Error(message); }
+function timingControls(title, settings = view) {
+    const setting = row(title, settings);
+    const stepButton = symbol => find(setting, widget => widget instanceof Gtk.Button && widget.label === symbol);
+    const decrease = stepButton('−');
+    const increase = stepButton('+');
+    const value = decrease?.get_next_sibling();
+    check(increase && value instanceof Gtk.Label && value.get_next_sibling() === increase,
+        'Missing read-only timing control: ' + title);
+    return {decrease, value, increase};
+}
 function hintWidget(cssClass, settings = view) {
     const widget = find(settings.page, node => node.has_css_class(cssClass));
     check(widget, 'Missing hint widget: ' + cssClass);
@@ -155,6 +167,47 @@ function hintApply(settings = view) {
     const button = find(settings.page, widget => widget instanceof Gtk.Button && widget.label === 'Применить вид');
     check(button, 'Missing style Apply button');
     return button;
+}
+function hintReset(settings = view) {
+    const button = find(settings.page,
+        widget => widget instanceof Gtk.Button && widget.label === 'Вернуть по умолчанию');
+    check(button, 'Missing style Reset button');
+    return button;
+}
+function hintDelivery(settings = view) {
+    return hintWidget('lay-hint-load-status', settings).label;
+}
+function hintRetry(settings = view) {
+    const button = find(settings.page,
+        widget => widget instanceof Gtk.Button && widget.label === 'Повторить загрузку');
+    check(button, 'Missing style load retry button');
+    return button;
+}
+function hintDigest() {
+    return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, readText(file), -1);
+}
+function hintReply(invocation, result) {
+    invocation.return_value(new GLib.Variant('(s)', [result]));
+}
+function hintPeer(respond = invocation => hintReply(invocation, 'applied')) {
+    const name = 'io.github.radislabus_star.LayIme';
+    const connection = Gio.DBusConnection.new_for_address_sync(GLib.getenv('DBUS_SESSION_BUS_ADDRESS'),
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, null, null);
+    const digests = [];
+    const object = Gio.DBusExportedObject.wrapJSObject(`<node><interface name="${name}">
+        <method name="RefreshHintAppearanceV1"><arg type="s" direction="in"/><arg type="s" direction="out"/>
+        </method></interface></node>`, {
+        RefreshHintAppearanceV1Async([digest], invocation) {
+            digests.push(digest);
+            respond(invocation, digests.length);
+        },
+    });
+    object.export(connection, '/io/github/radislabus_star/LayIme');
+    const [ownership] = connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
+        'org.freedesktop.DBus', 'RequestName', new GLib.Variant('(su)', [name, Gio.BusNameOwnerFlags.DO_NOT_QUEUE]),
+        new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 1000, null).deep_unpack();
+    check(ownership === 1, 'The fixture could not own the private LayIme name');
+    return {digests, object};
 }
 function setColor(button, color) {
     const rgba = new Gdk.RGBA();
@@ -198,13 +251,28 @@ function refreshSpinning(button) {
                 env.update(XDG_CURRENT_DESKTOP=desktop, XDG_SESSION_DESKTOP=desktop, DESKTOP_SESSION=desktop)
             if session_type:
                 env['XDG_SESSION_TYPE'] = session_type
+            command = ['gjs', '-m', str(script)]
+            if hint_bus:
+                data = home / 'data'
+                services = data / 'dbus-1/services'
+                services.mkdir(parents=True)
+                activation = fake / 'hint-activation'
+                activation.write_text('#!/bin/sh\ntouch "$HOME/hint-activated"\nexit 1\n')
+                activation.chmod(0o755)
+                (services / 'io.github.radislabus_star.LayIme.service').write_text(
+                    '[D-BUS Service]\nName=io.github.radislabus_star.LayIme\n'
+                    f'Exec={activation}\n')
+                env.update(XDG_RUNTIME_DIR=directory, XDG_DATA_HOME=str(data), GIO_USE_VFS='local')
+                command = ['dbus-run-session', '--', *command]
             try:
-                result = subprocess.run(['gjs', '-m', str(script)], env=env, text=True,
+                result = subprocess.run(command, env=env, text=True,
                                         capture_output=True, timeout=5)
             except subprocess.TimeoutExpired:
                 self.fail('Settings blocked on an unresponsive helper')
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.strip(), "verified")
+            if hint_bus:
+                self.assertFalse((home / 'hint-activated').exists(), 'Refresh tried to auto-start LayIme')
             if linked:
                 self.assertTrue(selected.is_symlink())
                 self.assertEqual(original.read_text(), before)
@@ -345,6 +413,7 @@ check(read().ime_hint_style.light === '<b>unsafe</b>' && read().ime_bracket_cand
 
     def test_hint_style_previews_then_applies_one_compatible_patch(self):
         self.check_widget(r'''
+const peer = hintPeer();
 const apply = hintApply();
 const light = hintWidget('lay-hint-word-light');
 const dark = hintWidget('lay-hint-word-dark');
@@ -384,21 +453,23 @@ check(!warning.visible && light.label === own && dark.label === own, 'Incorrect 
 contrast.active = true;
 custom.active = true;
 check(light.label === own && dark.label === own, 'Mode change discarded custom style');
-check(readText(file) === original && runtimeActions().length === 0, 'Staging modified the runtime or config');
+check(readText(file) === original && peer.digests.length === 0 && runtimeActions().length === 0,
+    'Staging modified the runtime or config');
 
-file.replace_contents(new TextEncoder().encode('{"text_backend":"auto","revision":42,"unknown":{"keep":true}}'),
+file.replace_contents(new TextEncoder().encode('{"text_backend":"auto","revision":42,"unknown":{"keep":"профиль"}}'),
     null, false, Gio.FileCreateFlags.NONE, null);
 apply.emit('clicked');
 apply.emit('clicked');
 const cfg = read();
-check(cfg.revision === 42 && cfg.unknown.keep && cfg.text_backend === 'auto', 'Lost external settings');
+check(cfg.revision === 42 && cfg.unknown.keep === 'профиль' && cfg.text_backend === 'auto', 'Lost external settings');
 check(cfg.ime_bracket_candidates === true && !apply.sensitive, 'Square bracket compatibility was not saved');
 const style = cfg.ime_hint_style;
 check(style.mode === 'custom' && style.brackets === '[]' && style.light === '#132f48' &&
     style.dark === '#dce7ff' && style.background === '#fff1b3' && style.underline === true &&
     style.dark_theme === Adw.StyleManager.get_default().dark, 'Saved profile differs from the preview');
-await waitFor(() => runtimeActions().length >= 1, 'No runtime restart');
-check(runtimeActions().join(',') === 'restart', 'Unexpected runtime commands');
+await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'No applied confirmation');
+check(peer.digests.length === 1 && peer.digests[0] === hintDigest() && /^[a-f0-9]{64}$/.test(peer.digests[0]) &&
+    readText(file).endsWith('\n') && runtimeActions().length === 0, 'Expected one request for the exact saved bytes');
 
 const reopened = new LaySettingsView();
 check(row('Свой стиль', reopened).activatable_widget.active && !hintApply(reopened).sensitive &&
@@ -409,31 +480,381 @@ const saved = read();
 check(saved.ime_hint_style.mode === 'contrast' && saved.ime_bracket_candidates === false &&
     saved.ime_hint_style.dark === style.dark && saved.ime_hint_style.background === style.background,
     'Contrast did not clear the legacy switch or retain customization');
-await waitFor(() => runtimeActions().length >= 2, 'No restart after second Apply');
-check(runtimeActions().join(',') === 'restart,restart', 'Expected one restart per saved style');
-''', before='{"text_backend":"auto","revision":1}', desktop='KDE')
+await waitFor(() => hintDelivery(reopened).includes('загружен для следующей подсказки'), 'No second applied confirmation');
+check(peer.digests.length === 2 && peer.digests[1] === hintDigest() && runtimeActions().length === 0,
+    'Expected one request per saved style');
+
+const etag = file.load_contents(null)[2];
+contrast.active = true;
+check(apply.sensitive, 'The first window did not stage its local change');
+apply.emit('clicked');
+await delay(60);
+check(file.load_contents(null)[2] === etag && peer.digests.length === 2 && !apply.sensitive,
+    'Apply rewrote the identical profile from the other window');
+''', before='{"text_backend":"auto","revision":1}', desktop='KDE', hint_bus=True)
 
     def test_hint_style_can_retry_a_rejected_save(self):
         self.check_widget(r'''
+const peer = hintPeer();
 const apply = hintApply();
 const error = hintWidget('lay-hint-error');
+const status = hintWidget('lay-hint-load-status');
 const viewWord = hintWidget('lay-hint-word-light');
+row('В скобках').activatable_widget.active = true;
+apply.emit('clicked');
+await waitFor(() => status.visible && hintDelivery().includes('загружен для следующей подсказки'),
+    'Missing prior applied confirmation');
+check(peer.digests.length === 1 && peer.digests[0] === hintDigest(), 'Wrong prior saved revision');
+
 row('Выделение').activatable_widget.active = true;
 const staged = viewWord.label;
 file.replace_contents(new TextEncoder().encode('{bad'), null, false, Gio.FileCreateFlags.NONE, null);
 apply.emit('clicked');
 check(error.visible && apply.sensitive && viewWord.label === staged, 'Failure discarded the preview or retry');
-check(readText(file) === '{bad' && runtimeActions().length === 0, 'Rejected Apply wrote settings or restarted');
+check(!status.visible, 'The previous load confirmation remained visible after a failed save');
+check(readText(file) === '{bad' && peer.digests.length === 1 && runtimeActions().length === 0,
+    'Rejected Apply wrote settings or requested a load');
 file.replace_contents(new TextEncoder().encode('{"keep":true}'), null, false, Gio.FileCreateFlags.NONE, null);
 apply.emit('clicked');
 check(read().keep && read().ime_hint_style.mode === 'contrast' && !error.visible && !apply.sensitive,
     'Retry did not commit the staged style');
-await waitFor(() => runtimeActions().length >= 1, 'No restart after recovery');
-check(runtimeActions().join(',') === 'restart', 'Rejected Apply reached the runtime');
-''', desktop='GNOME')
+await waitFor(() => status.visible && hintDelivery().includes('загружен для следующей подсказки'),
+    'No applied confirmation after recovery');
+check(peer.digests.length === 2 && peer.digests[1] === hintDigest() && runtimeActions().length === 0,
+    'Rejected Apply reached the runtime');
+''', desktop='GNOME', hint_bus=True)
+
+    def test_hint_style_reset_reloads_current_profile(self):
+        for desktop, session_type, markup in (
+            ('GNOME', 'wayland', 'при<span foreground="#888888" underline="single">вет</span>'),
+            ('KDE', 'x11', 'при<span foreground="#000000" background="#ffffff">вет</span>'),
+        ):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const peer = hintPeer((invocation, n) => hintReply(invocation, n === 1 ? 'applied' : 'next_focus'));
+const reset = hintReset();
+const apply = hintApply();
+const custom = row('Свой стиль').activatable_widget;
+const brackets = row('Скобки');
+const lightColor = row('Цвет в светлом поле').activatable_widget;
+const darkColor = row('Цвет в тёмном поле').activatable_widget;
+const background = row('Цветной фон');
+const backgroundColor = find(background, widget => widget instanceof Gtk.ColorButton);
+const underline = row('Подчеркнуть окончание').activatable_widget;
+function checkDefault(settings) {
+    for (const title of ['В скобках', 'Выделение', 'Свой стиль'])
+        check(!row(title, settings).activatable_widget.active, 'An explicit style remained selected');
+    for (const tone of ['light', 'dark'])
+        check(hintWidget('lay-hint-word-' + tone, settings).label === MARKUP, 'Wrong desktop default');
+    check(!row('Скобки', settings).visible && !hintApply(settings).sensitive &&
+        !hintWidget('lay-hint-warning', settings).visible, 'Default still shows a staged style');
+}
+check(reset.sensitive && reset.get_parent() === apply.get_parent(), 'Reset must be available next to Apply');
+reset.emit('clicked');
+checkDefault(view);
+check(hintDelivery().includes('уже выбран стандартный вид') && !file.get_parent().query_exists(null),
+    'An empty reset lacks feedback or created the missing profile directory');
+
+const other = new LaySettingsView();
+row('Свой стиль', other).activatable_widget.active = true;
+row('Скобки', other).selected = 0;
+hintApply(other).emit('clicked');
+await waitFor(() => hintDelivery(other).includes('загружен для следующей подсказки'), 'Missing confirmation in the other window');
+check(peer.digests.length === 1 && peer.digests[0] === hintDigest(), 'Wrong appearance revision from the other window');
+const external = {...read(), revision: 42, unknown: {keep: true}, text_backend: 'auto'};
+file.replace_contents(new TextEncoder().encode(JSON.stringify(external)), null,
+    false, Gio.FileCreateFlags.NONE, null);
+check(external.ime_hint_style.mode === 'custom' && external.ime_bracket_candidates === true,
+    'The other window did not save both appearance settings');
+
+// The first window still has a default preview. Reset must read the new disk state.
+checkDefault(view);
+reset.emit('clicked');
+const expected = {...external, ime_bracket_candidates: false};
+delete expected.ime_hint_style;
+check(JSON.stringify(read()) === JSON.stringify(expected), 'Reset lost an unrelated preference or kept a profile');
+checkDefault(view);
+checkDefault(new LaySettingsView());
+await waitFor(() => hintDelivery().includes('при следующем фокусе'), 'Reset did not report next_focus');
+check(peer.digests.length === 2 && peer.digests[1] === hintDigest(), 'Wrong restored appearance revision');
+
+custom.active = true;
+brackets.selected = 2;
+setColor(lightColor, '#102039');
+setColor(darkColor, '#102039');
+background.activatable_widget.active = true;
+setColor(backgroundColor, '#102039');
+underline.active = true;
+check(hintWidget('lay-hint-warning').visible && apply.sensitive, 'Missing staged custom style');
+const snapshot = file.load_contents(null)[2];
+reset.emit('clicked');
+checkDefault(view);
+custom.active = true;
+check(brackets.selected === 1 && !background.activatable_widget.active && !underline.active &&
+    hintWidget('lay-hint-word-light').label === 'при<span foreground="#214fde">‹вет›</span>' &&
+    hintWidget('lay-hint-word-dark').label === 'при<span foreground="#8bfae1">‹вет›</span>',
+    'Reset did not clear the whole custom draft');
+background.activatable_widget.active = true;
+check(hintWidget('lay-hint-word-light').label.includes('background="#fff1b3"'),
+    'Reset retained the inactive background color');
+reset.emit('clicked');
+checkDefault(view);
+await delay(60);
+check(file.load_contents(null)[2] === snapshot && peer.digests.length === 2 && runtimeActions().length === 0,
+    'A repeated or draft-only reset wrote or requested a load');
+'''.replace('MARKUP', json.dumps(markup)), before=None, desktop=desktop, session_type=session_type,
+                                  hint_bus=True)
+
+    def test_hint_style_reset_retries_a_concurrent_write(self):
+        self.check_widget(r'''
+const peer = hintPeer();
+const reset = hintReset();
+const error = hintWidget('lay-hint-error');
+const word = hintWidget('lay-hint-word-light');
+check(word.label === 'при[вет]', 'Missing legacy bracket fixture');
+row('Выделение').activatable_widget.active = true;
+const staged = word.label;
+const originalNewFile = Gio.File.new_for_path;
+const concurrent = '{"ime_bracket_candidates":true,"revision":42}\n';
+let writes = 0;
+Gio.File.new_for_path = path => {
+    const target = originalNewFile(path);
+    if (path === file.get_path()) {
+        const replace = target.replace_contents.bind(target);
+        target.replace_contents = (bytes, etag, ...options) => {
+            writes++;
+            if (writes === 1)
+                file.replace_contents(new TextEncoder().encode(concurrent), null, false, Gio.FileCreateFlags.NONE, null);
+            return replace(bytes, etag, ...options);
+        };
+    }
+    return target;
+};
+try {
+    reset.emit('clicked');
+    check(writes === 1 && error.visible && reset.sensitive && hintApply().sensitive && word.label === staged,
+        'The conflicting write did not retain the draft and report the failure');
+    check(readText(file) === concurrent && peer.digests.length === 0 && runtimeActions().length === 0,
+        'Reset lost the competing edit or requested a load');
+    reset.emit('clicked');
+    check(writes === 2 && !error.visible && !hintApply().sensitive && read().revision === 42 &&
+        read().ime_bracket_candidates === false && !Object.hasOwn(read(), 'ime_hint_style'),
+        'Retry did not reset the legacy profile from the latest file');
+    await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'No confirmation after retry');
+    check(peer.digests.length === 1 && peer.digests[0] === hintDigest() && runtimeActions().length === 0,
+        'Failed reset reached the runtime');
+} finally {
+    Gio.File.new_for_path = originalNewFile;
+}
+''', before='{"ime_bracket_candidates":true,"revision":21}', desktop='GNOME', session_type='wayland', hint_bus=True)
+
+    def test_hint_reset_retries_loading_without_rewriting(self):
+        self.check_widget(r'''
+const reset = hintReset();
+const retry = hintRetry();
+const contrast = row('Выделение').activatable_widget;
+const unconfirmed = () => hintDelivery().includes('сохранён, загрузка не подтверждена');
+reset.emit('clicked');
+await waitFor(() => retry.visible, 'Missing retry after the private bus had no owner');
+check(unconfirmed() && !Object.hasOwn(read(), 'ime_hint_style') && read().ime_bracket_candidates === false,
+    'Unavailable service was reported as having loaded the reset');
+const etag = file.load_contents(null)[2];
+const digest = hintDigest();
+reset.emit('clicked');
+check(unconfirmed() && retry.visible && file.load_contents(null)[2] === etag,
+    'An empty reset hid the refused load or rewrote the profile');
+
+const peer = hintPeer((invocation, n) => {
+    if (n === 1)
+        hintReply(invocation, 'retry');
+    else if (n === 2)
+        invocation.return_dbus_error('io.github.radislabus_star.LayIme.Rejected', 'Fixture exception');
+    else
+        hintReply(invocation, 'applied');
+});
+contrast.active = true;
+for (const n of [1, 2]) {
+    retry.emit('clicked');
+    retry.emit('clicked');
+    await waitFor(() => retry.visible, 'A refused attempt did not offer another retry');
+    check(unconfirmed() && peer.digests.length === n && peer.digests[n - 1] === digest &&
+        file.load_contents(null)[2] === etag, 'Retry changed the saved revision or falsely confirmed it');
+}
+const unrelated = JSON.stringify({...read(), other_panel: true}) + '\n';
+file.replace_contents(new TextEncoder().encode(unrelated), null, false, Gio.FileCreateFlags.NONE, null);
+const latest = hintDigest();
+retry.emit('clicked');
+await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'Retry was not confirmed');
+check(peer.digests.length === 3 && peer.digests[2] === latest && latest !== digest && !retry.visible &&
+    readText(file) === unrelated && contrast.active && hintApply().sensitive && runtimeActions().length === 0,
+    'Retry discarded the staged edit, changed the newer file or restarted');
+''', before='{"ime_hint_style":{"mode":"custom"},"ime_bracket_candidates":true}', desktop='GNOME', hint_bus=True)
+
+    def test_hint_load_rejects_an_obsolete_reply_without_rewriting(self):
+        self.check_widget(r'''
+let delayedReply;
+const peer = hintPeer(invocation => delayedReply = invocation);
+const apply = hintApply();
+const reset = hintReset();
+const retry = hintRetry();
+row('Выделение').activatable_widget.active = true;
+apply.emit('clicked');
+const first = hintDigest();
+const etag = file.load_contents(null)[2];
+row('Свой стиль').activatable_widget.active = true;
+const preview = hintWidget('lay-hint-word-light').label;
+apply.emit('clicked');
+reset.emit('clicked');
+await waitFor(() => delayedReply, 'Missing delayed appearance request');
+check(peer.digests.length === 1 && peer.digests[0] === first && file.load_contents(null)[2] === etag &&
+    !apply.sensitive && !reset.sensitive, 'Click during a load wrote a second appearance');
+
+const external = {...read(), ime_bracket_candidates: false, other_panel: true};
+delete external.ime_hint_style;
+const newer = JSON.stringify(external) + '\n';
+file.replace_contents(new TextEncoder().encode(newer), null, false, Gio.FileCreateFlags.NONE, null);
+const newerEtag = file.load_contents(null)[2];
+hintReply(delayedReply, 'applied');
+await waitFor(() => retry.visible, 'An obsolete confirmation was accepted');
+check(hintDelivery().includes('профиль изменился') && hintWidget('lay-hint-word-light').label === preview &&
+    apply.sensitive, 'A stale reply changed the preview or falsely confirmed the saved style');
+retry.emit('clicked');
+await delay(60);
+check(peer.digests.length === 1 && readText(file) === newer && file.load_contents(null)[2] === newerEtag &&
+    runtimeActions().length === 0,
+    'Retry reached the engine for a newer appearance, overwrote it or restarted');
+
+const newerDigest = hintDigest();
+reset.emit('clicked');
+await delay(60);
+check(peer.digests.length === 1 && retry.visible && hintDelivery().includes('загрузка не подтверждена') &&
+    !row('Свой стиль').activatable_widget.active && !apply.sensitive && file.load_contents(null)[2] === newerEtag,
+    'Empty Reset should adopt the selected standard appearance only for an explicit retry');
+retry.emit('clicked');
+await waitFor(() => peer.digests.length === 2, 'Retry did not request the explicitly selected standard appearance');
+check(peer.digests[1] === newerDigest, 'Retry sent the previously rejected appearance');
+hintReply(delayedReply, 'applied');
+await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'Missing confirmation after retry');
+check(!retry.visible && readText(file) === newer && file.load_contents(null)[2] === newerEtag &&
+    runtimeActions().length === 0, 'Retry rewrote or restarted the standard appearance');
+''', desktop='KDE', hint_bus=True)
+
+    def test_retired_prediction_share_has_no_control_or_default(self):
+        for desktop in ('GNOME', 'KDE'):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const {normalizeConfig} = await import(traySupportUri);
+const key = 'ime_l22_share_percent';
+check(!Object.hasOwn(normalizeConfig({}), key), 'Missing share got a default');
+check(!find(view.page, node => node instanceof Adw.ActionRow && node.title === 'Прогноз L2.2'),
+    'Retired prediction row is still visible');
+check(!find(view.page, node => node instanceof Gtk.ToggleButton &&
+    ['0%', '10%', '50%', '100%'].includes(node.label)), 'Retired percentage buttons are still present');
+check(row('Помощь при наборе') && row('Автозамена'), 'Lost unrelated typing controls');
+check(readText(file) === '{"revision":1}', 'Opening a profile rewrote it');
+learn.active = true;
+check(!Object.hasOwn(read(), key) && read().learning_log, 'A normal save introduced a prediction share');
+''', before='{"revision":1}', desktop=desktop)
+
+    def test_settings_open_with_opaque_retired_prediction_share(self):
+        before = json.dumps({'ime_l22_share_percent': 50, 'learning_log': False, 'text_backend': 'auto',
+                             'nanda_l2_weight_percent': 7, 'nanda_l3_weight_percent': 3,
+                             'ime_hint_style': {'mode': 'brackets'}, 'custom': {'preserve': True}})
+        for desktop in ('GNOME', 'KDE'):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const peer = hintPeer();
+const original = BEFORE;
+check(readText(file) === original && row('В скобках').activatable_widget.active,
+    'Opening the old profile lost its style or changed the file');
+check(!find(view.page, node => node instanceof Adw.ActionRow && node.title === 'Прогноз L2.2'),
+    'Old profile restored the prediction selector');
+await delay(100);
+check(!runtimeActions().length && !peer.digests.length, 'Opening settings changed input or style');
+learn.active = true;
+check(JSON.stringify(read()) === JSON.stringify({...JSON.parse(original), learning_log: true}),
+    'An unrelated edit changed the old profile');
+'''.replace('BEFORE', json.dumps(before)), before=before, desktop=desktop, hint_bus=True)
+
+    def test_timing_buttons_change_only_the_focused_setting_by_25_ms(self):
+        for desktop in ('GNOME', 'KDE'):
+            with self.subTest(desktop=desktop):
+                self.check_widget(r'''
+const tapTitle = 'Длительность одиночной клавиши';
+const windowTitle = 'Интервал двойного нажатия';
+const tap = timingControls(tapTitle);
+const double = timingControls(windowTitle);
+for (const [title, {decrease, value, increase}, initial] of [[tapTitle, tap, '200'], [windowTitle, double, '250']]) {
+    check(value.label === initial && !value.selectable && !value.focusable, 'Timing value is editable: ' + title);
+    check(row(title).activatable_widget === null && decrease.focusable && increase.focusable &&
+        decrease.tooltip_text.includes(title) && increase.tooltip_text.includes(title),
+        'Expected named buttons as the timing actions: ' + title);
+    for (const widget of [decrease, value, increase, value.get_parent()]) {
+        const controllers = widget.observe_controllers();
+        for (let i = 0; i < controllers.get_n_items(); i++)
+            check(!(controllers.get_item(i) instanceof Gtk.EventControllerScroll), 'Timing control captures scrolling');
+    }
+}
+const latest = {revision: 42, text_backend: 'auto', extra: {preserve: true}};
+file.replace_contents(new TextEncoder().encode(JSON.stringify(latest)), null, false, Gio.FileCreateFlags.NONE, null);
+function checkSaved(expected) {
+    check(JSON.stringify(read()) === JSON.stringify({...latest, ...expected}), 'Timing action changed other settings');
+}
+tap.increase.emit('clicked');
+check(tap.value.label === '225' && double.value.label === '250', 'Unexpected increase in tap duration');
+checkSaved({tap_max_ms: 225});
+double.decrease.emit('clicked');
+check(tap.value.label === '225' && double.value.label === '225', 'Unexpected decrease in double-click interval');
+checkSaved({tap_max_ms: 225, shift_window_ms: 225});
+const reopened = new LaySettingsView();
+check(timingControls(tapTitle, reopened).value.label === '225' &&
+    timingControls(windowTitle, reopened).value.label === '225', 'Timing did not survive reopening');
+tap.decrease.emit('clicked');
+double.increase.emit('clicked');
+check(tap.value.label === '200' && double.value.label === '250', 'Opposite buttons did not reverse the steps');
+checkSaved({tap_max_ms: 200, shift_window_ms: 250});
+await waitFor(() => runtimeActions().length >= 4, 'A saved timing action did not restart');
+check(runtimeActions().join(',') === 'restart,restart,restart,restart', 'Unexpected timing runtime commands');
+''', before='{"revision":1}', desktop=desktop)
+
+    def test_timing_buttons_clamp_to_existing_limits(self):
+        for direction, initial, expected in (
+            ('decrease', (103, 151), (100, 150)),
+            ('increase', (798, 991), (800, 1000)),
+        ):
+            with self.subTest(direction=direction):
+                before = json.dumps(dict(zip(('tap_max_ms', 'shift_window_ms'), initial)))
+                self.check_widget(r'''
+const direction = DIRECTION;
+const fields = [
+    ['Длительность одиночной клавиши', 'tap_max_ms'],
+    ['Интервал двойного нажатия', 'shift_window_ms'],
+];
+const expected = EXPECTED;
+for (const [index, [title, key]] of fields.entries()) {
+    const controls = timingControls(title);
+    const button = controls[direction];
+    check(button.sensitive, 'Cannot reach the timing limit: ' + title);
+    button.emit('clicked');
+    check(controls.value.label === String(expected[index]) && read()[key] === expected[index] && !button.sensitive,
+        'Timing did not clamp at the limit: ' + title);
+    const etag = file.load_contents(null)[2];
+    button.emit('clicked');
+    check(file.load_contents(null)[2] === etag, 'Writing continued at the timing limit: ' + title);
+}
+await waitFor(() => runtimeActions().length >= 2, 'A change to the limit did not restart');
+check(runtimeActions().join(',') === 'restart,restart', 'A timing click at the limit restarted');
+'''.replace('DIRECTION', json.dumps(direction)).replace('EXPECTED', json.dumps(expected)), before=before)
 
     def test_bad_profile_is_preserved_and_switch_reverted(self):
         self.check_widget('''
+const tap = timingControls('Длительность одиночной клавиши');
+const double = timingControls('Интервал двойного нажатия');
+tap.increase.emit('clicked');
+check(tap.value.label === '200' && view.cfg.tap_max_ms === 200, 'Rejected tap duration still selected');
+check(row('Параметр не сохранён').visible, 'Missing timing save error');
+double.decrease.emit('clicked');
+check(double.value.label === '250' && view.cfg.shift_window_ms === 250, 'Rejected interval still selected');
 const toggle = row('Автозамена').activatable_widget;
 toggle.active = true;
 check(!toggle.active && !view.cfg.auto_replace, 'False enabled state after failed write');
@@ -441,9 +862,6 @@ const mode = row('Режим ввода');
 const initial = mode.selected;
 mode.selected = 1 - initial;
 check(mode.selected === initial, 'Rejected input mode still selected');
-const spin = row('Длительность одиночной клавиши').activatable_widget;
-spin.value = 300;
-check(spin.value === 200, 'Rejected timing still selected');
 check(row('Параметр не сохранён').visible, 'Missing error message');
 ''', before='{bad')
 
@@ -735,17 +1153,16 @@ const {APP_VERSION} = await import(MODULE.replace('settings_view.js', 'tray_supp
 import {LaySettingsView} from MODULE;
 Adw.init();
 const view = new LaySettingsView();
-function findRow(widget, title) {
-    if (widget instanceof Adw.ActionRow && widget.title === title)
-        return widget;
+function find(widget, matches) {
+    if (matches(widget)) return widget;
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
-        const found = findRow(child, title);
+        const found = find(child, matches);
         if (found) return found;
     }
     return null;
 }
 function row(title) {
-    const found = findRow(view.page, title);
+    const found = find(view.page, widget => widget instanceof Adw.ActionRow && widget.title === title);
     if (!found) throw new Error('Missing setting: ' + title);
     return found;
 }
@@ -800,9 +1217,10 @@ force.active = true;
 if (!ru.sensitive || !en.sensitive) throw new Error('Force keys not enabled');
 force.active = false;
 if (ru.sensitive || en.sensitive) throw new Error('Force keys not disabled');
-const timing = row('Длительность одиночной клавиши').activatable_widget;
-if (!(timing instanceof Gtk.SpinButton)) throw new Error('No timing control');
-timing.value = 275;
+const timing = row('Длительность одиночной клавиши');
+const increase = find(timing, widget => widget instanceof Gtk.Button && widget.label === '+');
+if (!increase) throw new Error('No timing increase button');
+for (let clicks = 0; clicks < 3; clicks++) increase.emit('clicked');
 if (view.cfg.tap_max_ms !== 275) throw new Error('Timing not saved');
 print(JSON.stringify({adwaita: Adw.get_major_version() + '.' + Adw.get_minor_version()}));
 '''.replace('MODULE', json.dumps((ROOT / 'extension/lay@radislabus-star.github.io/settings_view.js').as_uri())))

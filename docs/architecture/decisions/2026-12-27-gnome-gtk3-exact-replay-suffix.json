@@ -1,0 +1,38 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "f6891afba9a0a448803ee728a0bd0b3435cc366a",
+  "invariants": [
+    "C01",
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-27-gnome-gtk3-exact-replay-suffix.json",
+    "docs/development/native-field-recipes.md",
+    "docs/development/hint-style-restore-and-refresh.md"
+  ],
+  "reason": "TD-410 reproduces in isolated GNOME GTK3. After the second native replacement the client reports the exact full word at the caret and the third ManualToggleV3 arrives with a live admission token. Context authority can still be false because the current UnknownStart lineage only tracked part of the word and the Reset receipt is absent or loses its native replay provenance.",
+  "decision": "At the final IBus surrounding receipt of a completed open native replay in GNOME GTK3, pin one bounded manual Reset receipt to its current token. Require existing same-owner Reset provenance, exact paired local/shared native progress, and the full expected document prefix, replay tail and unselected final caret. A strictly partial positive suffix remains UnknownStart until the manual path consumes the receipt. Spend the paired right when pinning the field. Confirm the receipt only at the exact completed tail epoch and after the current admission bridge becomes quiescent, including an already queued release. An invalid snapshot spends the bound replay source even before Reset or completion. A changed field, caret, focus, cancellation, or another Reset cannot renew a consumed right. The existing reducer and edit executor admit and deliver the manual handoff.",
+  "alternatives": "An isolated RPC allowance granted by the final text would bypass source retention and miss the consumed proof. Relaxing the zero-count epoch aligner would affect generic Reset handling and still leave a case without a candidate. Another refresh would leave the completed replay proof and appointment of the current source unresolved. The scoped final receipt uses the existing reducer without changing these paths.",
+  "verification": "The active-word baseline and final candidate each passed 14 checks. The isolated 12-case run reproduced three context-authority failures on this base. The exact final runtime passed all 12 and the adjacent TD-121 control, including a separate closed-word run with the stock GNOME GTK3 client label. The final candidate passed the two TD-410 tests and four existing TD-121 controls with the verified bin inventory. Negative coverage includes an absent observation, selection, moved caret, wrong endpoint/prefix, stale proof, an undelivered release, the early contradiction before Reset, a new owner or replay, the wrong epoch, and other client transports. Independent review confirmed the runtime and final test bytes. Architecture graph checks passed.",
+  "not_tested": "Full development, release and installed-version acceptance are outside this isolated check. The candidate binaries ran in two disposable GNOME GTK3 sessions on Mini.",
+  "evidence": {
+    "directory": "docs/development/hint-style-restore-and-refresh.md",
+    "section": "td-410",
+    "baseline": "style-after183/parallel-183/lab-410/generation-pair/client-trigger/replay-order/mini-red-summary.json",
+    "candidate_runtime_sha256": "6c4bbe55d27f9c14bfb8495303d26300bd0f1cab6a4f616c20437b2378b6b722",
+    "candidate_test_sha256": "25af36aff1e7899e45a493b87ebcfce9fd38499036de0c20947ad9bf852651f1"
+  },
+  "native_evidence": "On the isolated GNOME GTK3 stage, both runs passed OPEN01 and OPEN02 at each field checkpoint. All four third gestures had direct paired ManualToggleV3 reply 3. In the second OPEN01, trace lines 158, 171 and 173 record confirmation, consumption and reply from this change. The primary extractor flagged the second OPEN02 because the measured bridge start was 73 microseconds before the wire observer timestamp. The original qualification is preserved and the causal sequence is recorded separately in the owning development documents."
+}

@@ -253,5 +253,188 @@ class WireTests(unittest.TestCase):
             self.assertEqual(json.loads((path / "report/report.json").read_text())["counts"]["FAIL"], 1)
 
 
+class RouteTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.before = self.root / "private-before.log"
+        self.after = self.root / "private-after.fields"
+        self.output = self.root / "private-output"
+
+    @staticmethod
+    def case(name, steps, status="PASS", **details):
+        return dict(field="private-field", name=name, status=status, steps=steps, **details)
+
+    def command(self):
+        return subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "lay-diagnose.py"), "route", str(self.after),
+             "--compare", str(self.before), "--output", str(self.output)],
+            capture_output=True, text=True, timeout=5,
+        )
+
+    def compare(self, before, after):
+        records = "".join("RESULT " + json.dumps(row) + "\n" for row in before)
+        self.before.write_text(f"RDPSRC 27\n{records}LAY END {len(before)} {len(before)} []\n")
+        self.after.write_text(json.dumps(after))
+        run = self.command()
+        self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+        result = (self.output / "report.json").read_text()
+        for secret in ("private-", str(self.root), "lay-ime-us", "FRAG01"):
+            self.assertNotIn(secret, run.stdout + run.stderr + result)
+        self.assertEqual(json.loads(run.stdout)["report"], "report.json")
+        self.assertEqual(self.output.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.output / "report.json").stat().st_mode & 0o777, 0o600)
+        return json.loads(result)
+
+    def test_compare_private_routes_in_order_and_keep_first_divergence(self):
+        steps = [dict(phase="private-start", text="private-initial"),
+                 dict(phase="private-gesture", text="private-middle", caret=4),
+                 dict(phase="private-done", text="private-final", actual=dict(focus=True))]
+        before = [self.case("private-change", steps), self.case("private-control", copy.deepcopy(steps))]
+        after = copy.deepcopy(before)
+        after[0]["steps"][1].update(text="private-other", caret=5)
+        after[0]["steps"][2]["actual"]["focus"] = False
+        after[1]["steps"][1].update(ms=750, pid=572, instance_id="private-id", geometry=[0, 0, 3, 5], mode=[])
+        data = self.compare(before, after)
+        self.assertEqual(data["scope"], "DIAGNOSTIC_ONLY")
+        self.assertEqual(data["counts"], dict(paired=2, step_changes=1, step_matches=1,
+                                              missing_evidence=0, status_changes=0))
+        self.assertEqual(data["cases"], [
+            dict(row=1, step_comparison="CHANGED", status_changed=False,
+                 first_difference=dict(step=2, dimension="text")),
+            dict(row=2, step_comparison="MATCHED", status_changed=False, first_difference=None),
+        ])
+        original = (self.output / "report.json").read_bytes()
+        repeated = self.command()
+        self.assertEqual(repeated.returncode, 2)
+        self.assertNotIn("private-", repeated.stdout + repeated.stderr)
+        self.assertEqual((self.output / "report.json").read_bytes(), original)
+
+    def test_report_the_observed_dimension_of_each_change(self):
+        dimensions = [
+            ("caret", dict(caret=1), dict(caret=2)),
+            ("selection", dict(selection=[]), dict(selection=[[0, 2]])),
+            ("raw_preedit", dict(actual={"pre": "private-one"}), dict(actual={"pre": "private-two"})),
+            ("focus", dict(actual={"focus": True}), dict(actual={"focus": False})),
+            ("layout_mode", dict(layout=["private-source", "one", "us"]),
+             dict(layout=["private-source", "two", "us"])),
+            ("layout_mode", dict(mode=[["one", "private-engine"], ["two", "private-engine"]]),
+             dict(mode=[["one", "private-engine"], ["one", "private-engine"]])),
+            ("outcome", dict(status="BLOCKED"), dict(status="FAIL")),
+            ("phase", dict(phase="private-first", text="private-fixed"),
+             dict(phase="private-second", text="private-fixed")),
+        ]
+        start = dict(phase="private-start", text="private-control")
+        before = [self.case(f"private-row-{i}", [start, old]) for i, (_, old, _) in enumerate(dimensions)]
+        after = [self.case(f"private-row-{i}", [start, new]) for i, (_, _, new) in enumerate(dimensions)]
+        data = self.compare(before, after)
+        self.assertEqual([case["first_difference"] for case in data["cases"]],
+                         [dict(step=2, dimension=dimension) for dimension, _, _ in dimensions])
+
+    def test_missing_steps_are_distinct_from_observed_outcome_changes(self):
+        steps = [dict(phase=f"private-{name}", text="private-control") for name in ("start", "gesture", "end")]
+        before = [self.case("FRAG01", steps), self.case("private-missing", steps),
+                  self.case("private-outcome", steps), self.case("private-no-observations", [dict(ms=1)]),
+                  self.case("private-unknown-error", [], "FAIL"), self.case("private-generic", [], "FAIL")]
+        after = [self.case("FRAG01", [], "FAIL", error="['lay-ime-us', 'lay-ime-us', 'us']"),
+                 self.case("private-missing", [steps[0], steps[2]]),
+                 self.case("private-outcome", steps, "BLOCKED"),
+                 self.case("private-no-observations", [dict(ms=2)]),
+                 self.case("private-unknown-error", [], "FAIL", error="['lay-ime-us','lay-ime-us','us'] extra"),
+                 self.case("private-generic", [], "FAIL", error='["xkb:us::eng", "lay-ime-us", "ru"]')]
+        data = self.compare(before, after)
+        self.assertEqual(data["counts"], dict(paired=6, step_changes=1, step_matches=1,
+                                              missing_evidence=4, status_changes=2))
+        self.assertEqual(data["cases"], [
+            dict(row=1, step_comparison="MISSING_EVIDENCE", status_changed=True,
+                 first_difference=dict(step=1, dimension="missing_step"), mode_observed_without_step=["after"]),
+            dict(row=2, step_comparison="CHANGED", status_changed=False,
+                 first_difference=dict(step=2, dimension="missing_step")),
+            dict(row=3, step_comparison="MATCHED", status_changed=True,
+                 first_difference=dict(step=None, dimension="outcome")),
+            dict(row=4, step_comparison="MISSING_EVIDENCE", status_changed=False, first_difference=None,
+                 first_missing_evidence_step=1),
+            dict(row=5, step_comparison="MISSING_EVIDENCE", status_changed=False, first_difference=None),
+            dict(row=6, step_comparison="MISSING_EVIDENCE", status_changed=False, first_difference=None,
+                 mode_observed_without_step=["after"]),
+        ])
+
+    def test_compare_actor_logs_with_gtk_and_terminal_completion_records(self):
+        record = "RESULT " + json.dumps(self.case("private-example", [dict(text="private-text")])) + "\n"
+        self.before.write_text("[INFO] private-header\n" + record + "LAY-GTK-END 1 1 []\n")
+        self.after = self.root / "private-after.log"
+        terminal = record + "FINISHED wezterm 1\n"
+        browser = "PRIVATE EVDEV 25\n" + record + "FINISHED firefox normal 1\n"
+        for i, contents in enumerate((terminal, browser), 1):
+            with self.subTest(format=i):
+                self.output = self.root / f"private-output-{i}"
+                self.after.write_text(contents)
+                run = self.command()
+                self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+                self.assertEqual(json.loads(run.stdout)["counts"]["step_matches"], 1)
+
+    def test_partial_step_evidence_preserves_the_observed_change(self):
+        steps = [dict(phase="private-start", text="private-initial"),
+                 dict(phase="private-empty"),
+                 dict(phase="private-end", text="private-final")]
+        before = [self.case("private-case-one", steps), self.case("private-case-two", steps)]
+        after = [copy.deepcopy(row) for row in before]
+        after[1].update(status="FAIL")
+        after[1]["steps"][2]["text"] = "private-different"
+        data = self.compare(before, after)
+        self.assertEqual(data["counts"], dict(paired=2, step_changes=1, step_matches=0,
+                                              missing_evidence=2, status_changes=1))
+        self.assertEqual(data["cases"], [
+            dict(row=1, step_comparison="MISSING_EVIDENCE", status_changed=False, first_difference=None,
+                 first_missing_evidence_step=2),
+            dict(row=2, step_comparison="CHANGED", status_changed=True,
+                 first_difference=dict(step=3, dimension="text"), first_missing_evidence_step=2),
+        ])
+
+    def test_refuse_ambiguous_pairs_and_invalid_evidence_without_output(self):
+        first = self.case("private-first", [dict(text="private-text")])
+        second = self.case("private-second", [])
+        self.before.write_text(json.dumps([first, second]))
+        self.after = self.root / "private-after.log"
+        first_record = "RESULT " + json.dumps(first) + "\n"
+        second_record = "RESULT " + json.dumps(second) + "\n"
+        examples = [
+            (json.dumps([second, first]), 3),
+            (json.dumps([first]), 3),
+            (json.dumps([first, first]), 3),
+            (first_record + "FINISHED wezterm 1\n" + second_record, 3),
+            ("RDPSRC 21\n" + first_record + "RDPSRC 22\n" + second_record, 3),
+            ("RDPSRC 21\n" + first_record + second_record + "LAY END 2 3 []\n", 3),
+            (first_record + second_record + "LAY-GTK-END 2 1 []\n", 3),
+            (first_record + second_record + "FINISHED wezterm 3\n", 3),
+            (first_record + second_record + "FINISHED firefox\n", 3),
+            (first_record + second_record, 3),
+            ("RDPSRC 21\n" + first_record + second_record + "FINISHED wezterm 2\n", 3),
+            ("PRIVATE EVDEV 21\n" + first_record + second_record + "LAY END 2 2 []\n", 3),
+            ("RDPSRC 21\n" + first_record + second_record + "LAY END 2 2 [42]\n", 2),
+            (json.dumps([dict(first, status="private-unknown"), second]), 2),
+            (json.dumps([dict(first, steps=[None]), second]), 2),
+            ("RESULT " + json.dumps(first).replace('"field":', '"field": "private-copy", "field":') + "\n", 2),
+            ("RESULT private-malformed\n", 2),
+            ("[]", 2),
+        ]
+        for number, (contents, code) in enumerate(examples, 1):
+            with self.subTest(example=number):
+                self.after.write_text(contents)
+                run = self.command()
+                self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+                status = "INCOMPLETE_PAIRING" if code == 3 else "INVALID_EVIDENCE_OR_OUTPUT"
+                self.assertEqual(json.loads(run.stdout)["status"], status)
+                self.assertNotIn("private-", run.stdout + run.stderr)
+                self.assertFalse(self.output.exists())
+        with self.after.open("wb") as stream:
+            stream.truncate(receipts.MAX_BYTES + 1)
+        too_large = self.command()
+        self.assertEqual(too_large.returncode, 2)
+        self.assertIn("32 MiB", too_large.stdout)
+        self.assertFalse(self.output.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ use std::time::Instant;
 
 #[derive(Debug)]
 pub(super) struct Subscription {
-    _task: zbus::Task<()>,
+    _task: crate::transport_task::Task,
     live: Arc<AtomicBool>,
 }
 
@@ -24,14 +24,15 @@ impl Drop for Completion {
 
 impl Subscription {
     fn spawn(
-        executor: &zbus::Executor<'_>,
+        connection: &zbus::Connection,
         work: impl std::future::Future<Output = ()> + Send + 'static,
     ) -> Self {
         let live = Arc::new(AtomicBool::new(true));
         // Capture before spawning: cancellation before the first poll must
         // retire the subscription too. This is resource state, not authority.
         let completion = Completion(live.clone());
-        let task = executor.spawn(
+        let task = crate::transport_task::retain(
+            connection,
             async move {
                 let _completion = completion;
                 work.await;
@@ -46,44 +47,71 @@ impl Subscription {
     }
 }
 
-pub(super) async fn watch_changes<F, Fut>(mut events: zbus::MessageStream, mut refresh: F)
+#[derive(Default)]
+struct PendingChange {
+    dirty: AtomicBool,
+    changed: event_listener::Event,
+}
+
+pub(super) struct Changes {
+    pending: Arc<PendingChange>,
+    reader: crate::transport_task::Task,
+}
+
+impl Changes {
+    pub(super) fn listen(mut events: zbus::MessageStream) -> Self {
+        // A full signal stream stalls method replies on the same socket.
+        // Drain it on the field connection, even during registration or a
+        // synchronous IBus callback. Only a wakeup crosses to the engine.
+        let connection = zbus::Connection::from(&events);
+        let pending = Arc::new(PendingChange::default());
+        let signal = Arc::clone(&pending);
+        let reader = crate::transport_task::retain(
+            &connection,
+            async move {
+                loop {
+                    let next = crate::context_admission::next_ordered_message(std::pin::Pin::new(
+                        &mut events,
+                    ))
+                    .await;
+                    match next {
+                        Some(Ok(_event)) => {}
+                        Some(Err(_)) => {
+                            crate::trace::record(
+                                r#"{"kind":"ibus_native_document","stage":"observer_stream_end","reason":"stream_error"}"#,
+                            );
+                            return;
+                        }
+                        None => {
+                            crate::trace::record(
+                                r#"{"kind":"ibus_native_document","stage":"observer_stream_end","reason":"stream_closed"}"#,
+                            );
+                            return;
+                        }
+                    }
+                    signal.dirty.store(true, Ordering::Release);
+                    signal.changed.notify(1);
+                }
+            },
+            "lay-field-signals",
+        );
+        Self { pending, reader }
+    }
+}
+
+pub(super) async fn watch_changes<F, Fut>(changes: Changes, mut refresh: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let dirty = AtomicBool::new(false);
-    let changed = event_listener::Event::new();
-    // A full zbus signal stream blocks the shared socket reader, including
-    // method replies. Keep draining while refresh waits for the engine lock
-    // or reads the actual document. Signal payloads never authorize an edit.
-    let notifications = async {
-        loop {
-            let next =
-                crate::context_admission::next_ordered_message(std::pin::Pin::new(&mut events))
-                    .await;
-            match next {
-                Some(Ok(_event)) => {}
-                Some(Err(_)) => {
-                    crate::trace::record(
-                        r#"{"kind":"ibus_native_document","stage":"observer_stream_end","reason":"stream_error"}"#,
-                    );
-                    return;
-                }
-                None => {
-                    crate::trace::record(
-                        r#"{"kind":"ibus_native_document","stage":"observer_stream_end","reason":"stream_closed"}"#,
-                    );
-                    return;
-                }
-            }
-            dirty.store(true, Ordering::Release);
-            changed.notify(1);
-        }
-    };
+    let Changes {
+        pending,
+        mut reader,
+    } = changes;
     let observations = async {
         loop {
-            let listener = changed.listen();
-            if !dirty.swap(false, Ordering::AcqRel) {
+            let listener = pending.changed.listen();
+            if !pending.dirty.swap(false, Ordering::AcqRel) {
                 listener.await;
                 continue;
             }
@@ -93,8 +121,12 @@ where
             }
         }
     };
-    // Stream end, stale ownership or cancellation retires both futures.
-    futures_lite::future::race(notifications, observations).await;
+    // Stream end retires the observer. On cancellation or stale ownership,
+    // releasing the retained reader cancels the subscription as well.
+    let stream_end = async {
+        let _ = reader.wait().await;
+    };
+    futures_lite::future::or(stream_end, observations).await;
 }
 
 pub(super) fn current(engine: &LayIbusEngine, expected: &NativeDocumentBinding) -> bool {
@@ -178,8 +210,8 @@ pub(super) fn arm<'a>(
         );
         let Ok(events) = events else { return };
         let path = engine.path.clone();
-        let executor = connection.executor().clone();
-        let task = Subscription::spawn(&executor, async move {
+        let transport = connection.clone();
+        let task = Subscription::spawn(&transport, async move {
             watch_changes(events, move || {
                 let connection = connection.clone();
                 let path = path.clone();
@@ -243,11 +275,11 @@ mod tests {
             WordCompleteness::UnknownStart,
             17,
         );
-        let mut finished = Subscription::spawn(peer.executor(), async {});
-        zbus::block_on(&mut finished._task).unwrap();
+        let mut finished = Subscription::spawn(&peer, async {});
+        zbus::block_on(finished._task.wait()).unwrap();
         assert!(!finished.is_live());
         // Keeping the completed handle must not make a replacement live.
-        let replacement = Subscription::spawn(peer.executor(), std::future::pending());
+        let replacement = Subscription::spawn(&peer, std::future::pending());
         assert!(replacement.is_live());
         assert!(!finished.is_live());
     }

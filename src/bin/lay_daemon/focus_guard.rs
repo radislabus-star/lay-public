@@ -1,8 +1,11 @@
 #[path = "kde/focus_policy.rs"]
 mod kde;
+#[path = "niri/focus.rs"]
+mod niri;
 pub(super) use kde::{exact_kde_window_identity, kde_focus_poll_state};
 #[cfg(test)]
 use kde::{kde_window_state, unavailable_kde_focus};
+pub(super) use niri::{observed_window_still_focused, GrabFocus};
 
 use crate::trigger_fsm::MultiTapPending;
 use lay::desktop::LayoutBackend;
@@ -38,39 +41,35 @@ pub(super) struct FocusedWindowState {
 }
 
 pub(super) fn poll_focused_window_state(last_poll: &mut Instant) -> Option<FocusedWindowState> {
-    poll_focused_window_state_after(
-        last_poll,
-        Duration::from_millis(FOCUS_IGNORE_POLL_INTERVAL_MS),
-    )
+    poll_focused_window_state_after(last_poll, false)
 }
 
 pub(super) fn poll_focused_window_state_for_key_event(
     last_poll: &mut Instant,
 ) -> Option<FocusedWindowState> {
-    poll_focused_window_state_after(
-        last_poll,
-        Duration::from_millis(FOCUS_KEY_EVENT_POLL_INTERVAL_MS),
-    )
+    poll_focused_window_state_after(last_poll, true)
 }
 
 fn poll_focused_window_state_after(
     last_poll: &mut Instant,
-    min_interval: Duration,
+    key_batch: bool,
 ) -> Option<FocusedWindowState> {
     let backend = active_layout_backend();
-    let min_interval = if backend == LayoutBackend::Kde && kde::provider_unavailable() {
-        min_interval.max(Duration::from_millis(FOCUS_IGNORE_POLL_INTERVAL_MS))
-    } else {
-        min_interval
+    let min_interval_ms = match backend {
+        LayoutBackend::Niri if key_batch => 0,
+        LayoutBackend::Kde if kde::provider_unavailable() => FOCUS_IGNORE_POLL_INTERVAL_MS,
+        _ if key_batch => FOCUS_KEY_EVENT_POLL_INTERVAL_MS,
+        _ => FOCUS_IGNORE_POLL_INTERVAL_MS,
     };
-    if last_poll.elapsed() < min_interval {
+    if last_poll.elapsed() < Duration::from_millis(min_interval_ms) {
         return None;
     }
     *last_poll = Instant::now();
-    if !matches!(backend, LayoutBackend::Gnome | LayoutBackend::Kde) {
-        return None;
+    match backend {
+        LayoutBackend::Niri => Some(niri::poll_state()),
+        LayoutBackend::Gnome | LayoutBackend::Kde => focused_window_state(),
+        LayoutBackend::X11 => None,
     }
-    focused_window_state()
 }
 
 pub(super) fn wait_for_keyboard_event_or_timeout(
@@ -260,7 +259,10 @@ fn is_tabbable_app(object: &serde_json::Map<String, serde_json::Value>) -> bool 
 }
 
 pub(super) fn focused_window_json_is_ignored(json: &str) -> bool {
-    let haystack = focused_window_haystack(json);
+    focused_window_haystack_is_ignored(&focused_window_haystack(json))
+}
+
+fn focused_window_haystack_is_ignored(haystack: &str) -> bool {
     HOST_FOCUS_IGNORE_HINTS
         .iter()
         .any(|hint| haystack.contains(&hint.to_ascii_lowercase()))

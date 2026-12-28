@@ -195,6 +195,8 @@ mod native_input;
 mod focus_guard;
 use focus_guard::*;
 
+#[path = "lay_bus/transport.rs"]
+mod bus_transport;
 #[cfg(test)]
 #[path = "../../tests/support/isolated_bus.rs"]
 mod isolated_bus;

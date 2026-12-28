@@ -33,6 +33,8 @@ pub(crate) struct LiveCompletionProposal {
     pub(crate) scene: LiveCompletionScene,
     /// Inventory membership only; effective after existing admission checks.
     pub(crate) terminal_command: bool,
+    /// An uncontested personal choice may order already admitted suffixes only.
+    pub(crate) standalone_ime: bool,
     pub(crate) surface: String,
     pub(crate) suffix: String,
     /// True when explicit Tab replaces the active token instead of appending.
@@ -204,8 +206,18 @@ impl TransitionDecisionCore {
                 proposal.source,
                 ImeCandidateSource::L2Completion | ImeCandidateSource::L2Replacement
             ) && first_l2_order == Some(order);
+            // The producer has already admitted and ordered these endings.
+            // A one-letter extension can occur anywhere in that list.
+            let mut suffix = proposal.suffix.chars();
+            let ordered_ending = proposal.source == ImeCandidateSource::L2Completion
+                && proposal.authority_order.is_some()
+                && suffix
+                    .next()
+                    .is_some_and(crate::keyboard::is_cyrillic_letter)
+                && suffix.next().is_none();
             if !proposal.is_replacement()
                 && !source_already_admitted
+                && !ordered_ending
                 && !crate::typing_cpu::is_allowed_visible_completion_suffix(&proposal.suffix)
             {
                 continue;
@@ -250,9 +262,13 @@ fn live_completion_order(
     left: &LiveCompletionProposal,
     right: &LiveCompletionProposal,
 ) -> std::cmp::Ordering {
+    let personal = |p: &LiveCompletionProposal| {
+        p.scene == LiveCompletionScene::General
+            && p.standalone_ime
+            && p.lane == LiveCandidateLane::ExactCompletion
+            && !p.replacement
+    };
     // A confirmed choice for this exact transition outranks the terminal default.
-    // Ordinary scene keeps the original score ordering. No calibrated probability
-    // or new evidence is invented from inventory membership.
     let confirmed = |p: &LiveCompletionProposal| {
         p.scene == LiveCompletionScene::Terminal
             && p.l4_transition_state_specific
@@ -267,6 +283,7 @@ fn live_completion_order(
     confirmed(right)
         .cmp(&confirmed(left))
         .then_with(|| command(right).cmp(&command(left)))
+        .then_with(|| personal(right).cmp(&personal(left)))
         .then_with(|| right.rank_score.total_cmp(&left.rank_score))
         .then_with(|| right.field_strength.cmp(&left.field_strength))
         .then_with(|| left.suffix_len.cmp(&right.suffix_len))
@@ -371,6 +388,7 @@ mod tests {
         LiveCompletionProposal {
             state_before: crate::nanda_wave::phase_field::hash_text("test-state"),
             scene: LiveCompletionScene::General,
+            standalone_ime: false,
             terminal_command: false,
             surface: surface.to_string(),
             suffix: suffix.to_string(),
@@ -407,6 +425,30 @@ mod tests {
             l4_transition_attract_count: 0,
             l4_transition_repel_count: 0,
         }
+    }
+
+    #[test]
+    fn td530_preference_changes_only_the_order_of_visible_general_suffixes() {
+        let leader = completion("обычный", "ный", 0.9);
+        let mut chosen = completion("обычай", "ай", 0.1);
+        chosen.standalone_ime = true;
+        chosen.accepted = 5;
+        let select = |item: LiveCompletionProposal| {
+            let mut first = leader.clone();
+            first.scene = item.scene;
+            TransitionDecisionCore::select_live_completions(vec![first, item], 1)
+        };
+        let result = select(chosen.clone());
+        assert_eq!(result[0].surface, "обычай");
+        assert_eq!(result[0].score, chosen.score);
+        assert_eq!(result[0].rank_score, chosen.rank_score);
+        let mut terminal = chosen.clone();
+        terminal.scene = LiveCompletionScene::Terminal;
+        assert_eq!(select(terminal)[0].surface, "обычный");
+        let mut denied = chosen;
+        denied.active_composition = false;
+        denied.partial_state_known = true;
+        assert_eq!(select(denied)[0].surface, "обычный");
     }
 
     #[test]
@@ -606,6 +648,34 @@ mod tests {
 
         let selected = TransitionDecisionCore::select_ime_readout(&proposals, 8);
         assert_eq!(selected[0].display_text(), "ь");
+
+        let completion =
+            |suffix: &str| ImeCandidateProposal::new(suffix, 0.4, ImeCandidateSource::L2Completion);
+        let ordered = ["ель", "ь", "а", "ё", "е", "м", "ю", "в", "т", "я", "у", "Ё"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, suffix)| completion(suffix).with_authority_order(index))
+            .collect::<Vec<_>>();
+        let mut mixed = ordered.clone();
+        mixed.push(completion("ь").with_authority_order(12));
+        mixed.extend(
+            ["", "x", "!", " ", " ф", "ф ", "1"].map(|s| completion(s).with_authority_order(13)),
+        );
+        mixed.push(completion("ф"));
+        mixed.push(
+            ImeCandidateProposal::new("ф", 1., ImeCandidateSource::L3Context)
+                .with_authority_order(14),
+        );
+        assert_eq!(
+            TransitionDecisionCore::select_ime_readout(&mixed, 24),
+            ordered
+        );
+        for limit in 0..=ordered.len() {
+            assert_eq!(
+                TransitionDecisionCore::select_ime_readout(&mixed, limit),
+                ordered[..limit]
+            );
+        }
     }
 
     #[test]

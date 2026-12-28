@@ -8,6 +8,8 @@ mod atomic;
 mod bridge;
 #[path = "lay_ibus_engine/bridge_policy.rs"]
 mod bridge_policy;
+#[path = "lay_bus/transport.rs"]
+mod bus_transport;
 #[path = "lay_ibus_engine/committed_tail.rs"]
 mod committed_tail;
 #[path = "lay_ibus_engine/composition_commit.rs"]
@@ -89,6 +91,8 @@ mod td125_terminal_edit_tests;
 mod text;
 #[path = "lay_ibus_engine/trace.rs"]
 mod trace;
+#[path = "lay_ibus_engine/transport_task.rs"]
+mod transport_task;
 #[path = "lay_ibus_engine/xml.rs"]
 mod xml;
 

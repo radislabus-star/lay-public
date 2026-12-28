@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/radislabus-star/lay-public/main/scr
 
 This **builds from source** and needs internet access, `sudo` privileges and build time.
 The [installer](scripts/install-remote.sh) installs system dependencies, installs Rust
-if missing and downloads Lay's language data. An existing Rust toolchain must be **1.88 or newer**.
+if missing and downloads Lay's language data. An existing Rust toolchain must be **1.89 or newer**.
 
 On KDE, the installer adds the dependencies for Lay's system tray icon.
 Ubuntu 22.04 uses Qt5; Qt6 is preferred when available in the package repository.

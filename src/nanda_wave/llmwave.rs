@@ -1397,6 +1397,19 @@ pub fn score_candidates(
     }
 }
 
+/// Live phrase material can continue a phrase after a separator, but
+/// only the Russian word predictor may extend a Cyrillic token in progress.
+/// Check the boundary on the original input before reading phrase memory.
+pub(crate) fn assistant_phrase_forecast_candidates(original: &str) -> Vec<WordCandidate> {
+    if crate::word_reader::split_last_ws_token(original)
+        .is_some_and(|(_, token)| token.chars().all(crate::keyboard::is_cyrillic_letter))
+    {
+        return Vec::new();
+    }
+    with_default_memory(|memory| phrase_forecast_candidates(original, memory))
+}
+
+/// Low-level projection from a supplied memory, without admission authority.
 pub fn phrase_forecast_candidates(original: &str, memory: &LlmWaveMemory) -> Vec<WordCandidate> {
     if memory.is_empty() {
         return Vec::new();

@@ -167,6 +167,26 @@ For repeated gestures record the step number and verify every intermediate
 text, caret and layout. Keep a combined retype trial separate from the two
 independent DS04 trials in the [window checklist](../../tests/manual/window_checklist.md).
 
+<a id="route-diff"></a>
+### Compare saved field steps before repeating input
+
+Use two saved runs of one scenario with the same ordered, unique field and
+case identities. Supply `.fields` arrays or complete single-actor logs.
+
+```sh
+python3 -B scripts/lay-diagnose.py route "$AFTER" --compare "$BEFORE" --output "$NEW_DIRECTORY"
+```
+
+Read `report.json`. Count steps from one. A `text` difference at step two
+can expose a missing first undo between two identical final words. Follow
+that ordinal back to the original frames. If a row lacks a comparable
+observation, inspect `first_missing_evidence_step` and the source. Never
+infer a cause from a missing step. A change in the verdict alone has no
+observed step. Keep the original application, focus, layout, timing and
+input evidence. This command checks neither launch identity nor client
+acceptance. A successful comparison can report different observations.
+For limits and two examples see [TD-380](remote-input-183.md#td380).
+
 ### Reading the XRDP timing report
 
 Use the actor log for phase timing. `summary.json` can verify counts but

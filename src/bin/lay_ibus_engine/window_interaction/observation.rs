@@ -94,14 +94,17 @@ struct OwnedClosedWordErasureEcho {
     layout_generation: u64,
 }
 
-/// One Reset echo of an independently confirmed, fully completed native replay.
-/// The existing receipt owns token, epoch, revision and text. A spent replay
-/// scope alone is insufficient: rejection can also consume its source token.
+/// A finished replay still needs an independent client receipt. A spent
+/// replay scope alone is insufficient because rejection also spends the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ConfirmedNativeReplayResetAck {
-    focus_serial: u64,
-    runtime_owner_lease_identity: u64,
-    layout_generation: u64,
+enum ConfirmedNativeReplayResetAck {
+    ResetEcho {
+        focus_serial: u64,
+        runtime_owner_lease_identity: u64,
+        layout_generation: u64,
+    },
+    // This receipt is valid for one manual handoff on the unchanged field.
+    GnomeGtk3Field(SurroundingTextSnapshot),
 }
 
 /// A native deletion is inert until the first whole actual shortened receipt.
@@ -2083,15 +2086,18 @@ impl LayIbusEngine {
         admission.current_layout_intent_token_for(owner)
     }
 
+    #[cfg(test)]
     pub(crate) async fn activate_context_from_header(
         &mut self,
         header: &zbus::message::Header<'_>,
         callback_entered: Instant,
         native_context: Option<&str>,
     ) -> bool {
-        self.observe_context_activation_from_header(header, callback_entered, native_context)
-            .await
-            == ContextActivationObservation::Activated
+        matches!(
+            self.observe_context_activation_from_header(header, callback_entered, native_context)
+                .await,
+            ContextActivationObservation::Activated | ContextActivationObservation::Enriched(_)
+        )
     }
 
     async fn observe_context_activation_from_header(
@@ -2142,7 +2148,7 @@ impl LayIbusEngine {
             {
                 return if enriched {
                     self.context_token = admission.current_token();
-                    ContextActivationObservation::Activated
+                    ContextActivationObservation::Enriched(observed.position)
                 } else {
                     self.fail_context_activation();
                     ContextActivationObservation::Refused
@@ -3149,6 +3155,20 @@ impl LayIbusEngine {
             self.rebind_native_cursor_after_key(keyval, keycode, state, handled, tail_before);
             return;
         }
+        if self.has_gnome_replay_field() {
+            if (is_key_press(state) && !is_shift_key(keyval))
+                || tail_before != self.committed_tail.buffer
+            {
+                self.discard_context_reset_rereceipt();
+            } else if !handled
+                && !is_key_press(state)
+                && !has_command_modifier(state)
+                && self.passthrough_visible_char(keyval, keycode) == tail_before.chars().last()
+            {
+                self.confirm_gnome_replay_field_if_quiescent();
+            }
+            return;
+        }
         let (boundary_candidate, native_space_eligible, native_backspace_source) = boundary;
         let owned_append_actual_before = boundary_candidate
             .as_ref()
@@ -3881,9 +3901,17 @@ impl LayIbusEngine {
         &self,
         ack: &ConfirmedNativeReplayResetAck,
     ) -> bool {
-        ack.focus_serial == self.client_context.focus_serial
-            && ack.runtime_owner_lease_identity == self.client_context.runtime_owner_lease_identity
-            && ack.layout_generation == self.layout_gesture.layout_generation
+        let ConfirmedNativeReplayResetAck::ResetEcho {
+            focus_serial,
+            runtime_owner_lease_identity,
+            layout_generation,
+        } = ack
+        else {
+            return false;
+        };
+        *focus_serial == self.client_context.focus_serial
+            && *runtime_owner_lease_identity == self.client_context.runtime_owner_lease_identity
+            && *layout_generation == self.layout_gesture.layout_generation
             && self.spent_completed_exact_replay_scope_is_current()
     }
 
@@ -4144,7 +4172,8 @@ impl LayIbusEngine {
     fn capture_owned_context_reset_rereceipt_candidate(
         &self,
     ) -> Option<ContextResetRereceiptCandidate> {
-        if self.context_handoff_sealed
+        if self.has_gnome_replay_field()
+            || self.context_handoff_sealed
             || self.atomic.active
             || !self.composition.buffer.is_empty()
             || self.content_is_sensitive()
@@ -4405,10 +4434,11 @@ impl LayIbusEngine {
 
     fn discard_exact_replay_reset_seed(&mut self) {
         self.client_context.native_replay_progress = None;
-        if self
-            .context_reset_rereceipt
-            .as_ref()
-            .is_some_and(|pending| pending.completed_replay.is_some())
+        if self.has_gnome_replay_field()
+            || self
+                .context_reset_rereceipt
+                .as_ref()
+                .is_some_and(|pending| pending.completed_replay.is_some())
         {
             self.context_reset_rereceipt = None;
         }
@@ -5341,7 +5371,7 @@ impl LayIbusEngine {
             pending.confirmed_native_replay_reset_ack =
                 completed_replay
                     .as_ref()
-                    .map(|_| ConfirmedNativeReplayResetAck {
+                    .map(|_| ConfirmedNativeReplayResetAck::ResetEcho {
                         focus_serial: self.client_context.focus_serial,
                         runtime_owner_lease_identity: self
                             .client_context
@@ -5693,7 +5723,10 @@ impl LayIbusEngine {
     }
 
     fn context_reset_rereceipt_identity_is_current(&self) -> bool {
-        if self.native_cursor_edit_receipt().is_some() {
+        if self.native_cursor_edit_receipt().is_some()
+            || (self.has_gnome_replay_field()
+                && !self.spent_completed_exact_replay_scope_is_current())
+        {
             return false;
         }
         let Some(pending) = self.context_reset_rereceipt.as_ref() else {
@@ -5821,6 +5854,13 @@ impl LayIbusEngine {
         let Some(snapshot) = self.client_context.surrounding_text_snapshot.as_ref() else {
             return false;
         };
+        if let Some(ConfirmedNativeReplayResetAck::GnomeGtk3Field(field)) =
+            pending.confirmed_native_replay_reset_ack.as_ref()
+        {
+            if field != snapshot {
+                return false;
+            }
+        }
         snapshot_exactly_bounds_token(
             snapshot,
             &pending.token_text,
@@ -5939,6 +5979,8 @@ impl LayIbusEngine {
         if self.finish_terminal_focus_probe(focus_receipt.as_deref(), is_terminal) {
             let source = if backend == lay::desktop::LayoutBackend::Kde {
                 "canonical_kwin_terminal_window"
+            } else if self.client_context.gnome_wezterm_serial == Some(focus_serial) {
+                "gnome_wayland_wezterm_window"
             } else {
                 "gnome_exact_kitty_window"
             };
@@ -6279,6 +6321,7 @@ impl LayIbusEngine {
         snapshot: Option<SurroundingTextSnapshot>,
         erasure_client: bool,
     ) {
+        let unbound_ibus_snapshot = self.client_context.native_document_binding.is_none();
         self.client_context.native_document_binding = None;
         // The inherited receiver receipt is current until this callback. Save
         // it before publishing the callback fact that retires its inheritance.
@@ -6286,14 +6329,167 @@ impl LayIbusEngine {
         self.kde_note_surrounding_context();
         self.client_context.surrounding_text_callback_observed = true;
         self.client_context.surrounding_text_supported = true;
-        self.observe_document_snapshot_with_receipt(snapshot, manual_snapshot, erasure_client);
+        self.observe_document_snapshot_with_receipt(
+            snapshot,
+            manual_snapshot,
+            erasure_client,
+            unbound_ibus_snapshot,
+        );
     }
 
     /// Applies actual document data from an explicitly identified transport.
     /// Native callers do not set either IBus capability/callback flag.
     pub(crate) fn observe_document_snapshot(&mut self, snapshot: Option<SurroundingTextSnapshot>) {
         let manual_snapshot = self.current_exact_manual_source_snapshot();
-        self.observe_document_snapshot_with_receipt(snapshot, manual_snapshot, false);
+        self.observe_document_snapshot_with_receipt(snapshot, manual_snapshot, false, false);
+    }
+
+    fn has_gnome_replay_field(&self) -> bool {
+        self.context_reset_rereceipt
+            .as_ref()
+            .is_some_and(|receipt| {
+                matches!(
+                    receipt.confirmed_native_replay_reset_ack,
+                    Some(ConfirmedNativeReplayResetAck::GnomeGtk3Field(_))
+                )
+            })
+    }
+
+    // Reset may retire some press receipts while the native replay continues.
+    // Its exact final field can confirm the existing manual Reset handoff.
+    fn confirm_gnome_gtk3_replay_suffix(&mut self) {
+        let Some(AutocorrectSuppression::ExactReplay(local)) =
+            self.committed_tail.autocorrect_suppression.as_ref()
+        else {
+            return;
+        };
+        if local.source_token.is_none()
+            || local.observed_external_prefix.is_none()
+            || local.replacement.ends_with(char::is_whitespace)
+            || !self.stock_gtk3_input_method()
+            || self.config.active_layout_backend() != lay::desktop::LayoutBackend::Gnome
+            || self.context_handoff_sealed
+            || self.atomic.active
+            || self.content_is_sensitive()
+            || self.uses_native_terminal_input()
+            || !self.composition.buffer.is_empty()
+            || self.native_cursor_edit_receipt().is_some()
+            || self.layout_gesture.pending_manual_toggle
+            || self.layout_gesture.pending_manual_refresh_at.is_some()
+            || self
+                .context_reset_rereceipt
+                .as_ref()
+                .is_some_and(|receipt| receipt.confirmed)
+        {
+            return;
+        }
+        // A stock GTK3 replay may report a delayed surface with its caret
+        // at the end. Any contradictory observation spends the bound replay
+        // source, including snapshots before Reset or the last native press.
+        let snapshot = self.client_context.surrounding_text_snapshot.as_ref();
+        let Some(snapshot) = snapshot.filter(|snapshot| {
+            snapshot.unselected_end() && self.exact_replay_contains_prior_snapshot(snapshot)
+        }) else {
+            self.discard_context_reset_rereceipt();
+            return;
+        };
+        let Some(word_scope) = self.context_word_scope.as_ref() else {
+            return;
+        };
+        let observed_chars = word_scope.lineage().observed_suffix_chars;
+        let Ok(target_chars) = u32::try_from(local.replacement.chars().count()) else {
+            return;
+        };
+        if word_scope.lineage().completeness != WordCompleteness::UnknownStart
+            || observed_chars == 0
+            || observed_chars >= target_chars
+            || local.replacement != self.last_tail_token_text()
+        {
+            return;
+        }
+        let Some(replay) = self.exact_replay_reset_provenance(true) else {
+            return;
+        };
+        if !self.native_replay_processed(replay.epoch, &replay.path, replay.target_layout_is_ru) {
+            return;
+        }
+        let (Some(current), Some(source)) =
+            (self.live_context_token(), replay.source_token.as_deref())
+        else {
+            return;
+        };
+        let epoch = self.committed_tail.epoch;
+        if !current.matches_word_scope(word_scope) {
+            return;
+        }
+        let Some(prefix) = replay.observed_external_prefix.as_deref() else {
+            return;
+        };
+        let tail = format!("{}{}", replay.unchanged_prefix, replay.replacement);
+        let text = format!("{prefix}{tail}");
+        if self.committed_tail.buffer != tail || snapshot.text != text {
+            return;
+        }
+        if !snapshot_exactly_bounds_token(snapshot, &replay.replacement, target_chars as usize) {
+            self.discard_context_reset_rereceipt();
+            return;
+        }
+        // Spend both mirrored proofs before pinning this exact field to the
+        // current token. A queued release keeps the receipt inert.
+        let field = snapshot.clone();
+        if !self.consume_exact_replay_reset_provenance(&replay) {
+            return;
+        }
+        self.context_reset_rereceipt = Some(PendingContextResetRereceipt {
+            delivered_space: None,
+            completed_replay: None,
+            confirmed_native_replay_reset_ack: Some(ConfirmedNativeReplayResetAck::GnomeGtk3Field(
+                field,
+            )),
+            native_mutation_reset_evidence: None,
+            token: current,
+            predecessor_token: source.clone(),
+            tail_epoch: epoch,
+            token_text: replay.replacement,
+            observed_suffix_chars: target_chars,
+            armed_revision: self.client_context.surrounding_observation_revision,
+            confirmed: false,
+            awaiting_owned_append_receipt: false,
+            strict_prefix_echo_revision: None,
+            published_preedit: None,
+            owned_append_actual_before: None,
+            owned_preedit_return_echo: None,
+            closing_space_code: None,
+            stock_whole_field: false,
+        });
+        self.confirm_gnome_replay_field_if_quiescent();
+    }
+
+    fn confirm_gnome_replay_field_if_quiescent(&mut self) {
+        if !self.context_reset_rereceipt_identity_is_current()
+            || !self.context_reset_rereceipt_matches_current_snapshot()
+        {
+            return;
+        }
+        let (Some(pending), Some(admission)) = (
+            self.context_reset_rereceipt.as_mut(),
+            self.context_admission.as_ref(),
+        ) else {
+            return;
+        };
+        if pending.confirmed
+            || self.context_token.as_ref() != Some(&pending.token)
+            || admission
+                .exact_replay_source_token(&pending.token, pending.tail_epoch)
+                .is_none()
+        {
+            return;
+        }
+        pending.confirmed = true;
+        trace::record(format!(
+            r#"{{"kind":"ibus_context_reset_rereceipt","stage":"completed_replay_suffix","tail_epoch":{},"suffix_chars":{}}}"#,
+            pending.tail_epoch, pending.observed_suffix_chars,
+        ));
     }
 
     fn observe_document_snapshot_with_receipt(
@@ -6301,6 +6497,7 @@ impl LayIbusEngine {
         snapshot: Option<SurroundingTextSnapshot>,
         manual_snapshot: Option<super::super::context_admission::ExactManualSourceSnapshotReceipt>,
         erasure_client: bool,
+        unbound_ibus_snapshot: bool,
     ) {
         let owned_erasure_observation =
             self.prepare_owned_preedit_erasure_observation(snapshot.as_ref(), erasure_client);
@@ -6455,15 +6652,25 @@ impl LayIbusEngine {
                     .as_ref()
                     == Some(&receipt.scope)
         });
+        if self.has_gnome_replay_field()
+            && (!unbound_ibus_snapshot || !self.context_reset_rereceipt_matches_current_snapshot())
+        {
+            self.discard_context_reset_rereceipt();
+        }
+        if unbound_ibus_snapshot {
+            self.confirm_gnome_gtk3_replay_suffix();
+        }
         self.bind_exact_replay_external_prefix_from_snapshot();
         self.reconcile_managed_word_start_after_surrounding_observation();
-        self.observe_context_reset_rereceipt_surrounding_text(
-            previous_snapshot.as_ref(),
-            previous_revision,
-            retained_progress.as_ref().map(|receipt| &receipt.snapshot),
-            erasure_client,
-            firefox_erasure_progress,
-        );
+        if !self.has_gnome_replay_field() {
+            self.observe_context_reset_rereceipt_surrounding_text(
+                previous_snapshot.as_ref(),
+                previous_revision,
+                retained_progress.as_ref().map(|receipt| &receipt.snapshot),
+                erasure_client,
+                firefox_erasure_progress,
+            );
+        }
         self.observe_restoration_field();
         self.confirm_manual_autocorrection_restoration();
     }
@@ -6551,7 +6758,15 @@ pub(crate) struct ClientContextState {
     pub(crate) focus_serial: u64,
     pub(crate) runtime_owner_lease_identity: u64,
     pub(crate) cursor_cell_width: i32,
+    pub(super) terminal_extent_cell: Option<super::terminal_extent::Cell>,
+    pub(super) terminal_extent_settled: bool,
     pub(super) kde_terminal_display: Option<super::desktop::kde::TerminalDisplay>,
+    // Presentation only. Never used to infer a terminal or grant an edit.
+    pub(crate) gnome_wezterm_serial: Option<u64>,
+    // Presentation only, kept separate from the current input configuration.
+    pub(crate) appearance_generation: u64,
+    pub(crate) saved_appearance: Option<Box<crate::display::SavedAppearance>>,
+    pub(crate) gnome_pending_cells: Option<crate::gnome::display::PendingCells>,
     // Scoped to the current manual bridge output. Never changes ordinary input mode.
     pub(super) manual_terminal_line: Option<Box<super::native_document::ManualLine>>,
     pub(crate) hint_cursor_geometry: Option<std::sync::Arc<crate::hint_view::HintCursorGeometry>>,
@@ -6601,7 +6816,13 @@ impl ClientContextState {
             focus_serial: crate::engine::next_input_identity(),
             runtime_owner_lease_identity: crate::engine::next_input_identity(),
             cursor_cell_width: 0,
+            terminal_extent_cell: None,
+            terminal_extent_settled: false,
             kde_terminal_display: None,
+            gnome_wezterm_serial: None,
+            appearance_generation: 0,
+            saved_appearance: None,
+            gnome_pending_cells: None,
             manual_terminal_line: None,
             hint_cursor_geometry: None,
             direct_editor_focus: None,
@@ -6664,8 +6885,41 @@ pub(crate) enum ContextRevocationReceipt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ContextActivationObservation {
     Activated,
+    Enriched(zbus::message::Sequence),
     Refused,
     Ignored,
+}
+
+/// Local to one FocusInId callback. This is a snapshot, never a new grant.
+struct RepeatedWordFocus {
+    token: Box<AdmissionToken>,
+    position: zbus::message::Sequence,
+}
+
+impl RepeatedWordFocus {
+    fn matches_word(engine: &LayIbusEngine, token: &AdmissionToken) -> bool {
+        let Some(owner) = engine.context_owner.as_ref() else {
+            return false;
+        };
+        owner.path.as_str() == engine.path
+            && token.matches_owner(owner)
+            && engine.context_token.as_ref() == Some(token)
+            && engine
+                .context_word_scope
+                .as_ref()
+                .is_some_and(|s| token.matches_word_scope(s))
+            && engine.shared.lock().is_ok_and(|shared| {
+                shared.active_path.as_deref() == Some(engine.path.as_str())
+                    && shared.context_owner_generation == Some(owner.generation.0)
+            })
+    }
+
+    fn is_current(&self, engine: &LayIbusEngine) -> bool {
+        Self::matches_word(engine, &self.token)
+            && engine.context_admission.as_ref().is_some_and(|admission| {
+                admission.revalidate_focus_display(&self.token, self.position)
+            })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7236,7 +7490,8 @@ impl WindowInteraction {
                         .observe_context_activation_from_header(header, Instant::now(), None)
                         .await
                     {
-                        ContextActivationObservation::Activated => true,
+                        ContextActivationObservation::Activated
+                        | ContextActivationObservation::Enriched(_) => true,
                         ContextActivationObservation::Refused => false,
                         ContextActivationObservation::Ignored => {
                             return Ok(LifecycleReceipt::Focused { changed: false });
@@ -7245,10 +7500,12 @@ impl WindowInteraction {
                 } else {
                     engine.bind_focus_path()
                 };
-                Self::finish_focus_in(engine, changed);
-                if changed {
-                    engine.withdraw_departed_inline_offer(departing).await?;
-                }
+                // A path-only callback never proves a repeated field for an
+                // admission-managed client. Its native receipt owns that proof.
+                Box::pin(Self::reload_focused_prediction(
+                    engine, changed, None, departing, output,
+                ))
+                .await?;
                 Ok(LifecycleReceipt::Focused { changed })
             }
             WindowLifecycleEvent::FocusInId {
@@ -7256,36 +7513,66 @@ impl WindowInteraction {
                 object_path,
                 client,
             } => {
+                let had_focus = engine.client_context.focus_receipt.is_some();
                 let changed = engine.bind_focus_receipt(object_path, client);
+                if changed && had_focus {
+                    engine.client_context.terminal_extent_cell = None;
+                    engine.client_context.terminal_extent_settled = false;
+                }
                 trace::record(if changed {
                     r#"{"kind":"ibus_focus","stage":"focus_in_id","receipt":"new"}"#
                 } else {
                     r#"{"kind":"ibus_focus","stage":"focus_in_id","receipt":"same"}"#
                 });
-                let activated = if engine.context_admission_required {
+                let (activated, repeated) = if engine.context_admission_required {
+                    // Capture the original word before callback settlement can
+                    // install a pending activation on this engine.
+                    let previous = if !changed
+                        && (departing.is_some()
+                            || engine.composition.preedit_visible
+                            || engine.composition.auxiliary_visible)
+                    {
+                        engine
+                            .context_token
+                            .as_ref()
+                            .filter(|token| RepeatedWordFocus::matches_word(engine, token))
+                            .cloned()
+                            .map(Box::new)
+                    } else {
+                        None
+                    };
                     let native_path = engine
                         .client_context
                         .focus_receipt
                         .as_deref()
                         .and_then(|receipt| receipt.split('\u{1f}').next())
                         .map(str::to_owned);
-                    engine
-                        .activate_context_from_header(
+                    match engine
+                        .observe_context_activation_from_header(
                             header,
                             Instant::now(),
                             native_path.as_deref(),
                         )
                         .await
+                    {
+                        ContextActivationObservation::Enriched(position) => (
+                            true,
+                            previous.map(|token| RepeatedWordFocus { token, position }),
+                        ),
+                        ContextActivationObservation::Activated => (true, None),
+                        ContextActivationObservation::Refused
+                        | ContextActivationObservation::Ignored => (false, None),
+                    }
                 } else {
-                    engine.bind_focus_path()
+                    (engine.bind_focus_path(), None)
                 };
                 let changed = changed || activated;
-                Self::finish_focus_in(engine, changed);
-                if changed {
-                    engine.withdraw_departed_inline_offer(departing).await?;
-                    if engine.is_writer_gtk_client() {
-                        Box::pin(engine.prime_writer_focus()).await;
-                    }
+                Box::pin(Self::reload_focused_prediction(
+                    engine, changed, repeated, departing, output,
+                ))
+                .await?;
+                if changed && engine.is_writer_gtk_client() {
+                    Box::pin(engine.prime_writer_focus()).await;
                 }
                 Ok(LifecycleReceipt::Focused { changed })
             }
@@ -7601,6 +7888,9 @@ impl WindowInteraction {
                 engine.client_context.cursor_cell_width = width;
                 trace::record_cursor_location(x, y, width, height);
                 engine.refresh_terminal_focus_if_ready().await;
+                engine.observe_terminal_extent(super::terminal_extent::Cell::observed(
+                    x, y, width, height,
+                ));
                 engine.observe_direct_terminal_editor().await;
                 engine.remember_hint_geometry(x, y, width, height);
                 if !engine.atomic.active {
@@ -7767,7 +8057,73 @@ impl WindowInteraction {
         }
     }
 
-    pub(crate) fn finish_focus_in(engine: &mut LayIbusEngine, changed: bool) {
+    async fn reload_focused_prediction(
+        engine: &mut LayIbusEngine,
+        changed: bool,
+        repeated: Option<RepeatedWordFocus>,
+        departing: Option<u64>,
+        output: Option<&mut EngineOutput<'_, '_>>,
+    ) -> fdo::Result<()> {
+        let current = |engine: &LayIbusEngine| {
+            if engine.context_admission_required {
+                repeated
+                    .as_ref()
+                    .is_some_and(|focus| focus.is_current(engine))
+            } else {
+                !changed
+                    && engine.shared.lock().is_ok_and(|shared| {
+                        shared.active_path.as_deref() == Some(engine.path.as_str())
+                    })
+            }
+        };
+        // Capture the old display permission before the reload drops the
+        // suffix, observation and frame protocol. Never promote UnknownStart.
+        // finish_focus_in clears the transport flag. A retry belongs to
+        // the transport at entry and cannot escape an atomic frame.
+        let entered_atomic = engine.atomic.active;
+        let native_offer = departing.is_none()
+            && !entered_atomic
+            && (engine.composition.auxiliary_visible
+                || !engine.composition.preedit_suffix.is_empty())
+            && (current(engine)
+                || repeated
+                    .as_ref()
+                    .is_some_and(|r| RepeatedWordFocus::matches_word(engine, &r.token)))
+            && (engine.context_word_is_known()
+                || engine.context_owns_active_preedit_append_completion()
+                || engine.context_observed_suffix_readout_is_current());
+        let retired = Self::finish_focus_in(engine, changed);
+        // A live repeat preserves both the helper and its selection. A
+        // departing helper must never leave a hidden Tab choice behind.
+        if departing.is_some() && (retired || changed && !current(engine)) {
+            if !retired {
+                engine.clear_preedit_completion_state();
+            }
+            engine.withdraw_departed_inline_offer(departing).await?;
+        }
+        // Configuration is consumed once, even if a newer ingress stamp
+        // forbids drawing. Retain only the identity of the retired display
+        // until its cleanup succeeds. Every send requires fresh validation.
+        let token = repeated.as_ref().map(|r| r.token.as_ref());
+        let pending = engine.composition.preedit_fast.retired_offer.take();
+        let retry = pending
+            .as_ref()
+            .zip(token)
+            .is_some_and(|(offer, token)| offer.matches(engine, token));
+        if departing.is_none() && !entered_atomic && (retired && native_offer || retry) {
+            engine.composition.preedit_fast.retired_offer = if retry {
+                pending
+            } else {
+                token.map(|t| crate::preedit::RetiredOffer::for_word(engine, t))
+            };
+            if let Some(output) = output {
+                engine.withdraw_retired_prediction(output, current).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_focus_in(engine: &mut LayIbusEngine, changed: bool) -> bool {
         engine.discard_atomic_pending();
         engine.atomic.active = false;
         engine.invalidate_input_frame_background_work();
@@ -7776,12 +8132,16 @@ impl WindowInteraction {
         } else {
             r#"{"kind":"ibus_focus","stage":"focus_in","receipt":"same_path"}"#
         });
-        engine.config = lay::config::LayConfig::load();
+        engine.begin_appearance_reload();
+        let previous = std::mem::replace(&mut engine.config, lay::config::LayConfig::load());
+        let retired = engine.retire_changed_prediction(&previous);
+        lay::typing_cpu::TypingCpu::warm_word_prediction(&engine.config);
         engine.context_reset_rereceipt = None;
         engine.client_context.surrounding_text_snapshot = None;
         if !changed && !engine.context_admission_required {
             engine.refresh_empty_tail_from_handoff();
         }
+        retired
     }
 
     pub(crate) fn finish_focus_out(engine: &mut LayIbusEngine) {
@@ -7793,6 +8153,10 @@ impl WindowInteraction {
         engine.client_context.terminal_editor_sample = None;
         engine.client_context.terminal_focus_probe_serial = None;
         engine.client_context.kde_terminal_display = None;
+        engine.client_context.gnome_wezterm_serial = None;
+        engine.client_context.terminal_extent_cell = None;
+        engine.client_context.terminal_extent_settled = false;
+        engine.client_context.gnome_pending_cells = None;
         engine.client_context.terminal_focus_receipt = None;
         let preserve_active_path = engine.context_handoff_sealed
             || !engine.context_admission_required

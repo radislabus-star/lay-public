@@ -229,14 +229,10 @@ fn next_factory_keeps_ready_predecessor_until_delayed_source_installation() {
         assert!(source.context_owner.is_none());
         let next_path = "/io/github/radislabus_star/LayIme/engine/next";
         let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(4_100).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -430,14 +426,10 @@ fn legacy_key_message_at(
     state: u32,
 ) -> Message {
     Message::method_call(path, "ProcessKeyEvent")
-        .unwrap()
         .interface(ENGINE_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(std::num::NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&(keyval, keycode, state))
         .unwrap()
 }
@@ -510,20 +502,20 @@ pub(super) fn assert_input_mode_update(
     assert_eq!(shared.active_path.as_deref(), Some(engine.path.as_str()));
     assert_eq!(shared.context_owner_generation, Some(owner.generation.0));
     let body = message.body();
-    let (value,): (zbus::zvariant::Value<'_>,) = body.deserialize().unwrap();
-    let zbus::zvariant::Value::Structure(property) = value else {
+    let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
+    let zbus::Variant::Structure(property) = value else {
         panic!("UpdateProperty must carry a single IBusProperty");
     };
     let fields = property.fields();
     assert_eq!(fields.len(), 12);
-    assert!(matches!(&fields[0], zbus::zvariant::Value::Str(v) if v.as_str() == "IBusProperty"));
-    assert!(matches!(&fields[2], zbus::zvariant::Value::Str(v) if v.as_str() == "InputMode"));
-    assert!(matches!(&fields[3], zbus::zvariant::Value::U32(0)));
-    assert!(matches!(&fields[7], zbus::zvariant::Value::Bool(true)));
-    assert!(matches!(&fields[8], zbus::zvariant::Value::Bool(false)));
-    assert!(matches!(&fields[9], zbus::zvariant::Value::U32(0)));
+    assert!(matches!(&fields[0], zbus::Variant::Str(v) if v.as_str() == "IBusProperty"));
+    assert!(matches!(&fields[2], zbus::Variant::Str(v) if v.as_str() == "InputMode"));
+    assert!(matches!(&fields[3], zbus::Variant::U32(0)));
+    assert!(matches!(&fields[7], zbus::Variant::Bool(true)));
+    assert!(matches!(&fields[8], zbus::Variant::Bool(false)));
+    assert!(matches!(&fields[9], zbus::Variant::U32(0)));
     for index in [4, 11] {
-        let zbus::zvariant::Value::Value(text) = &fields[index] else {
+        let zbus::Variant::Variant(text) = &fields[index] else {
             panic!("InputMode label and symbol must be IBusText variants");
         };
         assert_eq!(
@@ -627,7 +619,7 @@ pub(super) async fn expect_legacy_native_space(
     );
     let body = text_effects[0].body();
     let (text, cursor, visible, mode) = body
-        .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+        .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
         .unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&text),
@@ -710,9 +702,7 @@ async fn expect_legacy_managed_space_display(
     }
     if auxiliary_was_visible {
         let body = text_effects[0].body();
-        let (text, visible) = body
-            .deserialize::<(zbus::zvariant::Value<'_>, bool)>()
-            .unwrap();
+        let (text, visible) = body.deserialize::<(zbus::Variant<'_>, bool)>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&text),
             Some(String::new())
@@ -723,7 +713,7 @@ async fn expect_legacy_managed_space_display(
         let start = usize::from(auxiliary_was_visible);
         let body = text_effects[start].body();
         let (text, cursor, visible, mode) = body
-            .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+            .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
             .unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&text),
@@ -733,7 +723,7 @@ async fn expect_legacy_managed_space_display(
         assert!(text_effects[start + 1].body().deserialize::<()>().is_ok());
     }
     let body = text_effects.last().unwrap().body();
-    let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+    let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
     assert_eq!(
         crate::ibus_interface::ibus_text_value_to_string(&value),
         Some(" ".into())

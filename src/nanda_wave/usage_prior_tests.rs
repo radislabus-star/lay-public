@@ -1397,3 +1397,177 @@ fn worker_refresh_force_cannot_bypass_pending_or_local_reset_disk_age() {
     cache.unpersisted_local_events = 0;
     assert!(usage_refresh_baseline(&cache, false).is_some());
 }
+
+#[test]
+fn td530_context_free_address_matches_incremental_and_compiled_memory() {
+    super::super::prefix_crystal::test_model();
+    let mut counts = UsageCounts::default();
+    let mut hot = UsageHotState::default();
+    for (word, expected) in [
+        ("проверка", Some("проверка")),
+        ("проверка", Some("проверка")),
+        ("проверить", None),
+    ] {
+        let event =
+            UsageEvent::from_typing_memory_event(&TypingMemoryEvent::accepted_ime("", word)[0]);
+        add_usage_event_count(&mut counts, &event);
+        hot.apply_event(&event);
+        let cold = UsageHotState::from_counts(&counts);
+        for snapshot in [&cold, &hot] {
+            assert_eq!(snapshot.standalone_ime_extension("про"), expected);
+            assert_eq!(snapshot.standalone_ime_extension("проверка"), None);
+            assert_eq!(snapshot.standalone_ime_extension(""), None);
+            assert_eq!(snapshot.standalone_ime_extension("дру"), None);
+        }
+    }
+    assert_eq!(hot.standalone_ime_extension("проверк"), Some("проверка"));
+    assert_eq!(hot.accepted_word_count("проверка"), 10);
+}
+
+#[test]
+fn td530_counts_without_an_exact_completion_receipt_cannot_open_an_address() {
+    super::super::prefix_crystal::test_model();
+    let event = r#"{"ts":1,"kind":"accepted_ime","word":"дождь","context":[],"to":"дождь","source":"ime","operation":"completion"}"#;
+    let mut counts = UsageCounts::default();
+    add_usage_event_counts(&mut counts, event);
+    assert_eq!(
+        UsageHotState::from_counts(&counts).standalone_ime_extension("дож"),
+        Some("дождь")
+    );
+    for row in [
+        event.replace("accepted_ime", "typed"),
+        event.replace("\"to\":\"дождь\"", "\"to\":\"идёт дождь\""),
+        event.replace("[]", "[\"идёт\"]"),
+        event.replace("\"ime\"", "\"autocorrect\""),
+        event.replace("\"completion\"", "\"replacement\""),
+    ] {
+        assert_eq!(
+            snapshot_from_usage_events_for_tests(&row).standalone_ime_extension("дож"),
+            None
+        );
+    }
+    let mut missing = counts.clone();
+    missing.transition_attract.clear();
+    assert_eq!(
+        UsageHotState::from_counts(&missing).standalone_ime_extension("дож"),
+        None
+    );
+    counts.accepted_words.insert("дождь".to_owned(), 0);
+    assert_eq!(
+        UsageHotState::from_counts(&counts).standalone_ime_extension("дож"),
+        None
+    );
+}
+
+#[test]
+fn td533_equal_length_rotation_keeps_the_later_refusal_on_every_reload() {
+    let dir = std::env::temp_dir().join(format!("lay-usage-rotation-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("events");
+    let cache = dir.join("counts");
+    let padded = |kind: &str, word: &str, bytes: usize| {
+        let line = format!(
+            r#"{{"ts":1,"kind":"{kind}","word":"{word}","context":[],"to":"{word}","source":"ime","operation":"completion"}}"#
+        );
+        format!("{line}{}\n", " ".repeat(bytes - 1 - line.len()))
+    };
+    let mut text = padded("typed", "дом", 220);
+    text.push_str(&padded("accepted_ime", "дождь", 220));
+    text.push_str(&padded("typed", "дом", 250).repeat(2045));
+    text.push_str(&padded("typed", "дом", 210));
+    assert_eq!(text.len(), 511900);
+    std::fs::write(&journal, &text).unwrap();
+    let read = || {
+        usage_snapshot_from_counts(load_usage_event_counts_from(&journal, Some(&cache)).unwrap())
+    };
+    let before = read();
+    assert!(cache.is_file());
+    assert_eq!(before.hot.accepted_word_count("дождь"), 5);
+    assert_eq!(before.rejected_word_prior("дождь"), 0.);
+    text.push_str(&padded("rejected_candidate", "дождь", 220));
+    assert_eq!(text.len(), 512120);
+    std::fs::write(&journal, &text).unwrap();
+    compact_usage_events_if_needed(&journal);
+    assert_eq!(std::fs::read_to_string(&journal).unwrap(), &text[220..]);
+    for _ in 0..2 {
+        let after = read();
+        assert_eq!(after.hot.accepted_word_count("дождь"), 5);
+        assert!(after.rejected_word_prior("дождь") > 0.);
+        assert_eq!(after.hot.rejected_word_count_for_tests("дождь"), 8);
+    }
+    let current = journal_generation(&journal).unwrap();
+    assert!(load_persisted_usage_counts(&cache, Some(current)).is_some());
+    // A legacy or portable snapshot cannot attest a local journal generation.
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&cache).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("journal").unwrap();
+    std::fs::write(&cache, serde_json::to_vec(&old).unwrap()).unwrap();
+    assert!(load_persisted_usage_counts(&cache, Some(current)).is_none());
+    assert!(load_persisted_usage_counts(&cache, None).is_some());
+    assert!(read().rejected_word_prior("дождь") > 0.);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td533_changed_generation_retries_once_without_installing_an_unstable_result() {
+    let dir = std::env::temp_dir().join(format!("lay-usage-retry-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("events");
+    let cache = dir.join("counts");
+    let before = r#"{"ts":1,"kind":"accepted_ime","word":"дождь","context":[],"to":"дождь","source":"ime","operation":"completion"}"#;
+    let after = before.replace("дождь", "ветер");
+    assert_eq!(before.len(), after.len());
+    for rotate_twice in [true, false] {
+        std::fs::write(&journal, before).unwrap();
+        let mut reads = 0;
+        let result = read_journal_generation(&journal, Some(&cache), |_| {
+            let text = read_full_text_lossy(&journal);
+            reads += 1;
+            if reads == 1 || rotate_twice {
+                let next = if reads == 1 { &after } else { before };
+                crate::private_file::write_private_bytes_atomic(&journal, next.as_bytes()).unwrap();
+            }
+            text
+        });
+        assert_eq!(reads, 2);
+        if rotate_twice {
+            assert!(result.is_none());
+            assert!(!cache.exists());
+        } else {
+            let counts = result.unwrap();
+            assert!(!counts.accepted_words.contains_key("дождь"));
+            assert_eq!(counts.accepted_words.get("ветер"), Some(&5));
+            assert!(
+                load_persisted_usage_counts(&cache, journal_generation(&journal).ok()).is_some()
+            );
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td533_unreadable_cold_journal_cannot_make_a_local_choice_unique() {
+    super::super::prefix_crystal::test_model();
+    let dir = std::env::temp_dir().join(format!("lay-usage-cold-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("journal");
+    assert!(load_usage_event_counts_from(&path, None).is_some());
+    std::fs::write(&path, "").unwrap();
+    assert!(load_usage_event_counts_from(&path.join("not-a-directory"), None).is_none());
+    let event =
+        UsageEvent::from_typing_memory_event(&TypingMemoryEvent::accepted_ime("", "дождь")[0]);
+    let mut cache = UsageCache::default();
+    apply_usage_event_to_cache(&mut cache, &event, || UsageCounts {
+        journal_unavailable: true,
+        ..UsageCounts::default()
+    });
+    assert_eq!(cache.hot.accepted_word_count("дождь"), 5);
+    assert_eq!(cache.hot.standalone_ime_extension("дож"), None);
+    let mut stable = UsageCounts::default();
+    add_usage_event_count(&mut stable, &event);
+    let baseline = cache.hot.clone();
+    let complete = Arc::new(UsageHotState::from_counts(&stable));
+    publish_usage_refresh(&mut cache, &baseline, complete).unwrap();
+    assert_eq!(cache.hot.standalone_ime_extension("дож"), Some("дождь"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

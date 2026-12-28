@@ -2,13 +2,12 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::os::unix::net::UnixStream;
 use std::pin::Pin;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use futures_lite::future;
 use zbus::connection;
 use zbus::message::Type;
-use zbus::zvariant::{ObjectPath, OwnedValue, StructureBuilder};
+use zbus::{wire::StructureBuilder, ObjectPath, OwnedVariant as OwnedValue};
 
 use super::*;
 use crate::atomic::td120_test_atomic_capability;
@@ -93,36 +92,32 @@ struct Harness {
     identity: BootstrapIdentity,
 }
 
-fn controlled_pair() -> (Connection, ControlledPeer) {
+// This private peer stands in for the bus, including assignment of both
+// sender names. Production connections never assign a peer's name.
+#[expect(
+    deprecated,
+    reason = "zbus 6 bus-impl fixture for a named peer-to-peer bus"
+)]
+async fn controlled_pair() -> (Connection, ControlledPeer) {
     let (adapter_socket, peer_socket) = UnixStream::pair().unwrap();
-    let guid = zbus::Guid::generate();
-    let server_guid = guid.clone();
-    let adapter_thread = thread::spawn(move || {
-        zbus::block_on(async move {
-            connection::Builder::unix_stream(adapter_socket)
-                .server(server_guid)
-                .unwrap()
-                .p2p()
-                .unique_name(ADAPTER_SENDER)
-                .unwrap()
-                // No engine exists under this standard ObjectManager leaf.
-                // Its subtree is disjoint from all controlled engine paths.
-                .serve_at("/org/lay/TestDispatcherReady", zbus::fdo::ObjectManager)
-                .unwrap()
-                .build()
-                .await
-                .unwrap()
-        })
-    });
-    let peer_connection = zbus::block_on(async move {
+    // Callers can already be running an async callback. Drive both halves
+    // of the handshake concurrently without nesting a blocking executor.
+    let (adapter, peer) = futures_lite::future::zip(
+        connection::Builder::unix_stream(adapter_socket)
+            .server(zbus::Guid::generate())
+            .p2p()
+            .unique_name(ADAPTER_SENDER)
+            // This dispatcher leaf is disjoint from all engine paths.
+            .serve_at("/org/lay/TestDispatcherReady", zbus::fdo::ObjectManager)
+            .build(),
         connection::Builder::unix_stream(peer_socket)
             .p2p()
-            .build()
-            .await
-            .unwrap()
-    });
-    peer_connection.set_unique_name(IBUS_SENDER).unwrap();
-    let adapter_connection = adapter_thread.join().unwrap();
+            .unique_name(IBUS_SENDER)
+            .build(),
+    )
+    .await;
+    let adapter_connection = adapter.unwrap();
+    let peer_connection = peer.unwrap();
     let incoming = MessageStream::from(&peer_connection);
     (
         adapter_connection,
@@ -181,7 +176,7 @@ fn declare_manually_dispatched_callback(
     assert!(message
         .primary_header()
         .flags()
-        .contains(zbus::message::Flags::NoReplyExpected));
+        .contains(zbus::message::Flags::NO_REPLY_EXPECTED));
     assert!(matches!(
         expected_interface,
         ENGINE_INTERFACE | FACTORY_INTERFACE | PROPERTIES_INTERFACE
@@ -227,13 +222,9 @@ fn global_engine_value(name: &str) -> OwnedValue {
 // exact Ping reply then fences all prior absent-path manual callback errors.
 fn standard_dispatcher_ping() -> Message {
     Message::method_call("/org/lay/TestDispatcherReady", "Ping")
-        .unwrap()
         .interface("org.freedesktop.DBus.Peer")
-        .unwrap()
         .destination(ADAPTER_SENDER)
-        .unwrap()
         .sender(IBUS_SENDER)
-        .unwrap()
         .build(&())
         .unwrap()
 }
@@ -279,10 +270,22 @@ async fn serve_bootstrap_with_mode(
     profile_name: Option<&str>,
     use_global_engine: bool,
 ) {
+    serve_bootstrap_with_changes(peer, profile_name, use_global_engine, None).await;
+}
+
+async fn serve_bootstrap_with_changes(
+    peer: &mut ControlledPeer,
+    profile_name: Option<&str>,
+    use_global_engine: bool,
+    burst: Option<(usize, usize)>,
+) {
     for step in 0..4 {
         let call = next_peer_message(peer).await;
         assert_eq!(call.header().message_type(), Type::MethodCall);
         let member = call.header().member().unwrap().as_str().to_owned();
+        if let Some((_, count)) = burst.filter(|(before, _)| *before == step) {
+            startup_tests::send_changes(peer, count).await;
+        }
         match (step, member.as_str()) {
             (0, "GetNameOwner") | (1, "GetNameOwner") => {
                 let name = call.body().deserialize::<String>().unwrap();
@@ -327,7 +330,7 @@ async fn serve_bootstrap_with_mode(
 #[test]
 fn td121_false_global_mode_refuses_authority_and_literal_delivery_is_exact() {
     zbus::block_on(async {
-        let (connection, mut peer) = controlled_pair();
+        let (connection, mut peer) = controlled_pair().await;
         let config = AdapterConfig::new(ConnectionGeneration(60), vec![profile("lay-us")]).unwrap();
         let pending = PendingContextAdapter::subscribe(connection.clone(), config)
             .await
@@ -378,7 +381,7 @@ fn td121_false_global_mode_refuses_authority_and_literal_delivery_is_exact() {
 #[test]
 fn no_global_engine_bootstrap_keeps_observer_for_later_verified_lay_profile() {
     zbus::block_on(async {
-        let (connection, mut peer) = controlled_pair();
+        let (connection, mut peer) = controlled_pair().await;
         let config = AdapterConfig::new(ConnectionGeneration(60), vec![profile("lay-us")]).unwrap();
         let pending = PendingContextAdapter::subscribe(connection.clone(), config)
             .await
@@ -393,14 +396,10 @@ fn no_global_engine_bootstrap_keeps_observer_for_later_verified_lay_profile() {
         assert!(adapter.current_token().is_none());
 
         let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(5_900).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -419,9 +418,7 @@ fn no_global_engine_bootstrap_keeps_observer_for_later_verified_lay_profile() {
         assert!(adapter.current_token().is_none());
 
         let changed = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-            .unwrap()
             .sender(IBUS_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(5_901).unwrap())
             .build(&"lay-us")
             .unwrap();
@@ -501,7 +498,7 @@ fn unset_global_engine_is_confirmed_in_current_compatibility_activation_without_
 }
 
 async fn unset_global_engine_factory_harness() -> (Harness, Sequence) {
-    let (connection, mut peer) = controlled_pair();
+    let (connection, mut peer) = controlled_pair().await;
     complete_absent_manual_dispatch(&mut peer).await;
     let config = AdapterConfig::new(
         ConnectionGeneration(60),
@@ -520,14 +517,10 @@ async fn unset_global_engine_factory_harness() -> (Harness, Sequence) {
     let (adapter, mut observer, identity) = result.unwrap();
     assert_eq!(identity.profile, GlobalProfile::Unset);
     let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-        .unwrap()
         .interface(FACTORY_INTERFACE)
-        .unwrap()
         .sender(DISPATCH_SENDER)
-        .unwrap()
         .serial(NonZeroU32::new(6_100).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap()
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
         .build(&"lay-us")
         .unwrap();
     send_manually_dispatched_callback(
@@ -625,7 +618,7 @@ fn unset_global_engine_confirmation_rejects_foreign_other_lay_and_invalid_descri
         for value in [
             global_engine_value("xkb:us::eng"),
             global_engine_value("lay-ru"),
-            OwnedValue::from(zbus::zvariant::Str::from("lay-us")),
+            OwnedValue::from(zbus::Str::from("lay-us")),
         ] {
             let (mut harness, position) = unset_global_engine_factory_harness().await;
             let begin = harness.adapter.begin_native_activation(
@@ -669,9 +662,7 @@ fn unset_global_engine_confirmation_cannot_revive_revoked_acquisition() {
         let serve = async {
             let call = next_global_engine_confirmation(&mut harness.peer).await;
             let changed = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-                .unwrap()
                 .sender(IBUS_SENDER)
-                .unwrap()
                 .build(&"xkb:us::eng")
                 .unwrap();
             harness.peer.connection.send(&changed).await.unwrap();
@@ -735,7 +726,7 @@ fn unset_global_engine_confirmation_uses_original_deadline_and_cancellation() {
 #[test]
 fn td121_unverified_bootstrap_failure_is_bounded_and_fresh_literal_has_no_transfer_authority() {
     zbus::block_on(async {
-        let (connection, mut peer) = controlled_pair();
+        let (connection, mut peer) = controlled_pair().await;
         let config = AdapterConfig::new(ConnectionGeneration(59), vec![profile("lay-us")]).unwrap();
         let pending = PendingContextAdapter::subscribe(connection, config)
             .await
@@ -856,7 +847,7 @@ async fn bootstrap_harness_with_profiles_and_budget(
 }
 
 async fn bootstrap_harness_with_config(profile_name: &str, config: AdapterConfig) -> Harness {
-    let (connection, mut peer) = controlled_pair();
+    let (connection, mut peer) = controlled_pair().await;
     complete_absent_manual_dispatch(&mut peer).await;
     let pending = PendingContextAdapter::subscribe(connection.clone(), config)
         .await
@@ -911,9 +902,7 @@ async fn forward_marker(peer: &mut ControlledPeer) {
     assert_eq!(marker.header().member().unwrap().as_str(), MARKER_MEMBER);
     let nonce = marker.body().deserialize::<u64>().unwrap();
     let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-        .unwrap()
         .sender(ADAPTER_SENDER)
-        .unwrap()
         .build(&nonce)
         .unwrap();
     peer.connection.send(&forwarded).await.unwrap();
@@ -947,7 +936,7 @@ async fn literal_effects(
                     "UpdatePreeditText" => {
                         let body = message.body();
                         let (text, cursor, visible, mode) = body
-                            .deserialize::<(zbus::zvariant::Value<'_>, u32, bool, u32)>()
+                            .deserialize::<(zbus::Variant<'_>, u32, bool, u32)>()
                             .unwrap();
                         assert_eq!(
                             crate::ibus_interface::ibus_text_value_to_string(&text).as_deref(),
@@ -987,7 +976,7 @@ async fn assert_exact_literal_delivery(
         );
         assert_eq!(effects[0].header().member().unwrap().as_str(), "CommitText");
         let body = effects[0].body();
-        let value = body.deserialize::<zbus::zvariant::Value<'_>>().unwrap();
+        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
         assert_eq!(
             crate::ibus_interface::ibus_text_value_to_string(&value).as_deref(),
             Some(expected)
@@ -1042,14 +1031,10 @@ async fn complete_native_activation(harness: &mut Harness) -> ActivationGrant {
 
 fn method_message(sender: &str, serial: u32, path: &str, interface: &str, member: &str) -> Message {
     let builder = Message::method_call(path, member)
-        .unwrap()
         .interface(interface)
-        .unwrap()
         .sender(sender)
-        .unwrap()
         .serial(NonZeroU32::new(serial).unwrap())
-        .with_flags(zbus::message::Flags::NoReplyExpected)
-        .unwrap();
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED);
     if interface == ENGINE_INTERFACE && member == "ProcessKeyEvent" {
         // Header-only admission fixtures still need a valid wire signature.
         // Semantic key fixtures send their actual tuple through typed helpers.
@@ -1362,9 +1347,7 @@ fn bridge_fence_waits_for_activation_then_observes_a_fresh_ping() {
                 future::yield_now().await;
             }
             let marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-                .unwrap()
                 .sender(ADAPTER_SENDER)
-                .unwrap()
                 .build(&nonce)
                 .unwrap();
             harness.peer.connection.send(&marker).await.unwrap();
@@ -1427,9 +1410,7 @@ fn bridge_fence_activation_timeout_keeps_the_activation_fence() {
             assert_eq!(pending.as_ref().unwrap().nonce.0, activation_nonce);
         }
         let forwarded = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&activation_nonce)
             .unwrap();
         harness.peer.connection.send(&forwarded).await.unwrap();
@@ -2167,14 +2148,10 @@ fn td121_marker_before_final_source_settlement_promotes_after_deadline() {
         let source = complete_native_activation(&mut harness).await;
 
         let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(620).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -2329,19 +2306,15 @@ fn controlled_p2p_callback_rendezvous_stamps_factory_before_path_binding() {
         let mut capture = MessageStream::for_match_rule(
             method_rule(FACTORY_INTERFACE, "CreateEngine").unwrap(),
             &harness.connection,
-            Some(4),
+            std::num::NonZeroUsize::new(4),
         )
         .await
         .unwrap();
         let call = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(700).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -2404,14 +2377,10 @@ fn foreign_bootstrap_factory_focus_waits_for_ordered_matching_lay_evidence() {
             GlobalProfile::Foreign(profile("foreign-ime"))
         );
         let call = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(705).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -2469,9 +2438,7 @@ fn foreign_bootstrap_factory_focus_waits_for_ordered_matching_lay_evidence() {
             .is_none());
 
         let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-            .unwrap()
             .sender(IBUS_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(707).unwrap())
             .build(&"lay-us")
             .unwrap();
@@ -2502,14 +2469,10 @@ fn foreign_bootstrap_factory_focus_final_foreign_profile_is_hard_negative() {
             bootstrap_harness_with_profile_and_budget("foreign-ime", Duration::from_millis(250))
                 .await;
         let call = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(708).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -2557,9 +2520,7 @@ fn foreign_bootstrap_factory_focus_final_foreign_profile_is_hard_negative() {
         assert!(harness.observer.process_next().await.unwrap());
 
         let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-            .unwrap()
             .sender(IBUS_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(710).unwrap())
             .build(&"foreign-final")
             .unwrap();
@@ -2591,9 +2552,7 @@ fn matching_lay_signal_does_not_discard_received_unsettled_key() {
         assert!(harness.observer.process_next().await.unwrap());
 
         let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
-            .unwrap()
             .sender(IBUS_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(707).unwrap())
             .build(&"lay-us")
             .unwrap();
@@ -2620,14 +2579,10 @@ fn receive_order_key_blocks_focus_out_seal_until_handler_settlement() {
         let owner = grant.target_owner;
 
         let factory = Message::method_call("/org/freedesktop/IBus/Factory", "CreateEngine")
-            .unwrap()
             .interface(FACTORY_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(710).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"lay-us")
             .unwrap();
         send_manually_dispatched_callback(
@@ -2696,14 +2651,10 @@ fn delayed_focus_out_id_for_old_context_does_not_touch_current_owner() {
         let grant = complete_native_activation(&mut harness).await;
         let token = harness.adapter.current_token().unwrap();
         let stale = Message::method_call(SOURCE_PATH, "FocusOutId")
-            .unwrap()
             .interface(ENGINE_INTERFACE)
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .serial(NonZeroU32::new(720).unwrap())
-            .with_flags(zbus::message::Flags::NoReplyExpected)
-            .unwrap()
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
             .build(&"/org/freedesktop/IBus/InputContext_old")
             .unwrap();
         send_manually_dispatched_callback(&mut harness.peer, &stale, SOURCE_PATH, ENGINE_INTERFACE)
@@ -2827,9 +2778,7 @@ fn td121_pending_acquisition_owner_loss_rejects_late_completion_and_fresh_litera
             old_nonce
         );
         let owner_loss = Message::signal(DBUS_PATH, DBUS_INTERFACE, "NameOwnerChanged")
-            .unwrap()
             .sender(DISPATCH_SENDER)
-            .unwrap()
             .build(&(IBUS_NAME, IBUS_SENDER, ""))
             .unwrap();
         old.peer.connection.send(&owner_loss).await.unwrap();
@@ -2844,9 +2793,7 @@ fn td121_pending_acquisition_owner_loss_rejects_late_completion_and_fresh_litera
             .is_none());
 
         let late_marker = Message::signal(MARKER_PATH, MARKER_INTERFACE, MARKER_MEMBER)
-            .unwrap()
             .sender(ADAPTER_SENDER)
-            .unwrap()
             .build(&old_nonce.0)
             .unwrap();
         old.peer.connection.send(&late_marker).await.unwrap();
@@ -2862,7 +2809,7 @@ fn td121_pending_acquisition_owner_loss_rejects_late_completion_and_fresh_litera
         assert!(old.adapter.current_owner().is_none());
         assert!(old.adapter.current_token().is_none());
 
-        let (connection, mut peer) = controlled_pair();
+        let (connection, mut peer) = controlled_pair().await;
         let config = AdapterConfig::new(ConnectionGeneration(61), vec![profile("lay-us")]).unwrap();
         let pending = PendingContextAdapter::subscribe(connection.clone(), config)
             .await
@@ -2964,3 +2911,6 @@ fn controlled_p2p_bounded_callback_burst_is_drained_without_loss() {
         }
     });
 }
+
+#[path = "tests/startup.rs"]
+mod startup_tests;

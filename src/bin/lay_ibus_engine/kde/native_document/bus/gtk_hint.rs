@@ -7,7 +7,7 @@ use super::{
     call, character_end_rect, focused_field, property, read_focused_identity, selections,
     state_for, FieldQuery, NativeFieldIdentity, NativeResult, OwnedValue, TEXT,
 };
-use crate::context_admission::AdmissionToken;
+use crate::context_admission::{AdmissionToken, ContextAdmissionAdapter};
 use crate::engine::LayIbusEngine;
 use crate::hint_view::GtkHintWindow;
 use crate::kde::display::{stock_fixed_editor, GtkHintStyle};
@@ -57,7 +57,7 @@ fn confirmed_gtk_surface(
 }
 
 async fn sample(
-    rect: [i32; 4],
+    anchor: impl FnOnce() -> Option<[i32; 4]>,
     window: FocusedWindow,
     expected: (u32, u32),
     deadline: Instant,
@@ -111,6 +111,10 @@ async fn sample(
         .deserialize()
         .map_err(|_| "gtk_hint_character")?;
     let line = character_end_rect([x, y, w, h]).ok_or("gtk_hint_bounds")?;
+    // The first IBus rectangle can still precede the just-typed glyph.
+    // Validate its measured end against the live anchor, with the original
+    // alignment bounds and without another read from the application.
+    let rect = anchor().ok_or("gtk_hint_changed")?;
     let style = GtkHintStyle::for_entry(rect, line, attrs).ok_or("gtk_hint_metrics")?;
     if start < 0 || start > offset || end <= start {
         return Err("gtk_hint_run");
@@ -197,8 +201,12 @@ impl LayIbusEngine {
         &self,
         rect: [i32; 4],
         witness: GtkHintWindow,
+        revision: u64,
     ) -> Option<
-        impl std::future::Future<Output = Option<(AdmissionToken, GtkHintStyle)>> + Send + 'static,
+        impl std::future::Future<
+                Output = Option<(AdmissionToken, GtkHintStyle, ContextAdmissionAdapter)>,
+            > + Send
+            + 'static,
     > {
         let expected = witness.surface?;
         let origin = witness.activation;
@@ -207,16 +215,25 @@ impl LayIbusEngine {
             identity: witness.identity,
         };
         let admission = self.context_admission.clone()?;
+        let state = std::sync::Arc::downgrade(&self.shared);
         let deadline = Instant::now() + OBSERVATION_BUDGET;
         // Run alongside the projection. No call is awaited by the key event.
         Some(async move {
             if !admission.revalidate(&origin) {
                 return None;
             }
-            let style = bounded(deadline, sample(rect, window, expected, deadline))
+            let anchor = || {
+                let shared = state.upgrade()?;
+                let state = shared.lock().ok()?;
+                state
+                    .hint_view
+                    .as_ref()?
+                    .gtk_sample_anchor(rect, &origin, revision)
+            };
+            let style = bounded(deadline, sample(anchor, window, expected, deadline))
                 .await
                 .ok()?;
-            admission.revalidate(&origin).then_some((origin, style))
+            Some((origin, style, admission))
         })
     }
 }

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use zbus::fdo;
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::Value;
+use zbus::Variant as Value;
 
 use super::atomic::{AtomicCapability, AtomicEnvelope, AtomicPriorReceipt};
 use super::engine::{LayIbusEngine, SurroundingTextSnapshot};
@@ -80,7 +80,8 @@ impl LayIbusEngine {
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) {
-        self.focus_in_callback(header).await;
+        let mut output = EngineOutput::legacy(&emitter);
+        self.observe_focus_in(header, Some(&mut output)).await;
         let _ = Self::register_properties(
             &emitter,
             super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
@@ -96,7 +97,9 @@ impl LayIbusEngine {
         object_path: String,
         client: String,
     ) {
-        self.focus_in_id(header, object_path, client).await;
+        let mut output = EngineOutput::legacy(&emitter);
+        self.observe_focus_in_id(header, object_path, client, Some(&mut output))
+            .await;
         let _ = Self::register_properties(
             &emitter,
             super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
@@ -362,20 +365,41 @@ impl LayIbusEngine {
 }
 
 impl LayIbusEngine {
+    #[cfg(test)]
     pub(crate) async fn focus_in_callback(&mut self, header: zbus::message::Header<'_>) {
+        self.observe_focus_in(header, None).await;
+    }
+
+    async fn observe_focus_in(
+        &mut self,
+        header: zbus::message::Header<'_>,
+        output: Option<&mut EngineOutput<'_, '_>>,
+    ) {
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusIn { header: &header },
-            None,
+            output,
         )
         .await;
     }
 
+    #[cfg(test)]
     pub(crate) async fn focus_in_id(
         &mut self,
         header: zbus::message::Header<'_>,
         object_path: String,
         client: String,
+    ) {
+        self.observe_focus_in_id(header, object_path, client, None)
+            .await;
+    }
+
+    async fn observe_focus_in_id(
+        &mut self,
+        header: zbus::message::Header<'_>,
+        object_path: String,
+        client: String,
+        output: Option<&mut EngineOutput<'_, '_>>,
     ) {
         let _ = WindowInteraction::observe_lifecycle(
             self,
@@ -384,7 +408,7 @@ impl LayIbusEngine {
                 object_path,
                 client,
             },
-            None,
+            output,
         )
         .await;
     }
@@ -484,15 +508,12 @@ mod td121_content_type_tests {
             // A genuine setter/header with no observer stamp: the bounded
             // rendezvous expires, but the property still must protect text.
             let set = zbus::Message::method_call(path, "Set")
-                .unwrap()
                 .interface("org.freedesktop.DBus.Properties")
-                .unwrap()
                 .sender(":1.2")
-                .unwrap()
                 .build(&(
                     "org.freedesktop.IBus.Engine",
                     "ContentType",
-                    zbus::zvariant::Value::from(value),
+                    zbus::Variant::from(value),
                 ))
                 .unwrap();
             zbus::block_on(engine.set_content_type(value, Some(set.header())));
@@ -1193,7 +1214,7 @@ mod tests {
     use super::{configured_atomic_double_shift_key, ibus_text_value_to_string};
     use crate::protocol::{KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT};
     use crate::text::make_ibus_text;
-    use zbus::zvariant::Value;
+    use zbus::Variant as Value;
 
     #[test]
     fn atomic_space_window_is_decided_at_the_second_press() {

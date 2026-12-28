@@ -1,0 +1,31 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "cc6b93943b26b30e64ff96e55f7717576e470ccb",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-527. Projection removed an already admitted single Cyrillic ending at lower ranks. Two test expectations for Atomic still required words outside the frozen forecast. TD-528/529 cover nested test runtimes and an invalid expectation of a Ping after cancellation.",
+  "decision": "Keep the first candidate, grounded fallback rules and all existing authorities. Preserve the order of explicitly ordered L2 completions when a later suffix is exactly one Russian letter. Do not admit identities or create, rerank or modify a candidate. Verify actual submitted material, retained selection when present and omission when absent. In the P2P test helper build both connections concurrently on the one existing helper thread. Prove cancellation emits neither Ping nor marker using an ordered peer witness. For TD-528 run the synchronous read and its nested receive on a blocking worker, leaving the connection executor free. Preserve both token checks, callback timing and cancellation.",
+  "verification": "Negative and neighboring controls on missing acknowledgments, type, character class and status. Reproduce isolated errors first. Replay frozen probes with exact list and order checks, compare accuracy and deadline, negative controls and owner gates. Run both desktops on the resulting bytes. This decision does not certify applications or grant any new authority. Check both manual calls and the visible-tail call after duplicate Reset and cancellation using an ordered delimiter, plus two independent malformed calls.",
+  "not_tested": "Local source decision only. No user-session installation, restart, release or change of authority.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-ordered-ending-evidence.json",
+    "docs/architecture/ibus-transport-compatibility.md",
+    "docs/architecture/predictive-release.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/atomic/proof.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/active_composition_space_receipt.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/terminal_delivery.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/typing_transition/live_candidate.rs",
+    "tech_debt/README.md"
+  ]
+}
