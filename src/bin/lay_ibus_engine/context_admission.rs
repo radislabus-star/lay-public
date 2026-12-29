@@ -500,6 +500,9 @@ struct HandoffTicket<P> {
     focus_out_position: Option<P>,
     disable_position: Option<P>,
     target_focus_position: Option<P>,
+    // For a native transfer registered behind a bridge, distinguish the
+    // original ordering point from a later, confirmed same-field callback.
+    confirmed_bridge_focus: Option<P>,
     source_seal: Option<SourceSeal<P>>,
     status: TicketStatus,
 }
@@ -1079,6 +1082,7 @@ where
             focus_out_position: None,
             disable_position: None,
             target_focus_position: None,
+            confirmed_bridge_focus: None,
             source_seal: None,
             status: TicketStatus::Pending,
         });
@@ -1530,6 +1534,7 @@ where
                 focus_out_position: None,
                 disable_position: None,
                 target_focus_position: None,
+                confirmed_bridge_focus: None,
                 source_seal: None,
                 status: TicketStatus::Pending,
             });

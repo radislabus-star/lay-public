@@ -1,0 +1,51 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C03",
+    "C04",
+    "C07",
+    "C09"
+  ],
+  "runtime_authority_changed": false,
+  "delivery_routes_changed": false,
+  "protected_paths": [
+    "tests/td113_hybrid_source_contract.rs",
+    "tests/typing_transition_authority_contract.rs",
+    "docs/architecture/decisions/2026-12-28-split-inverse-journal-contracts.json"
+  ],
+  "protected_successors": {
+    "text-edit-gate": {
+      "predecessor": {
+        "path": "src/text_edit/gate.rs",
+        "mode": "0664",
+        "sha256": "a78b476a409ced86f1be15c0bc3e0ad2e0ea6b4f0f3cb5fc129118d7cc7c74eb",
+        "record": "docs/architecture/decisions/2026-11-22-manual-editable-selection-contracts.json",
+        "record_sha256": "cb673105ee8de7e3a1c7ad7f2ddcb1f2a065ea339df2577b8ecb77e790f65c43"
+      },
+      "successor": {
+        "path": "src/text_edit/gate.rs",
+        "mode": "0664",
+        "sha256": "6d4cc9f20a5704283d372a7f4bd7293a4e893f9e938c74d6f5f0c275e36900df"
+      }
+    },
+    "text-edit-action": {
+      "predecessor": {
+        "path": "src/text_edit/action.rs",
+        "mode": "0664",
+        "sha256": "e1376f2199d9d71df02f89b7ec8acbd300dc460550835ac682106738677442cc",
+        "commit": "41b0618cc610d7553247a4bdd24dc0293687c148"
+      },
+      "successor": {
+        "path": "src/text_edit/action.rs",
+        "mode": "0664",
+        "sha256": "cc019bf2e727d5378f5774ad449631fef41a848ea1d82eb0dad03b075f59448e"
+      }
+    }
+  },
+  "reason": "The combined run on d925d374 rejected the new split inverse digest and the old append helper assertion. Neither historical receipt may be rewritten.",
+  "decision": "Pin the gate and action successors together. Keep the 2026-11-22 predecessor, the existing safety digest and the executable and special mode mask. Only an authorized, recorded single-token split qualifies. Preserve all prior constraints on memory updates and nonblocking bounded enqueue. Check the single production batch worker, order of locking, descriptor-based append, restoration and compaction, and failed-write handling before acknowledgement.",
+  "alternatives": "No broad hash exception, no old or new helper disjunction, no disk writes in the live sender and no change to the inventory or known failures.",
+  "verification": "Run both contract targets, check failed writes and independent writers, rerun the combined source checks and verify the assembled package in isolated fields.",
+  "not_tested": "These contracts alone cannot certify window acceptance or human input."
+}

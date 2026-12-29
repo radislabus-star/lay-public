@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-usage-journal-serialization.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ],
+  "reason": "TD-538. Each process can append after a peer has prepared a retained tail but before the rename. The appended row can then be missing from the new generation.",
+  "decision": "Serialize the two existing journal writers via one stable private lock before opening the journal through the final rename. Keep hot updates, acknowledgement and count refresh outside that lock. Never block the live sender, alter the learning rules or create another source of truth.",
+  "alternatives": [
+    "An inode lock on the journal itself does not survive replacement for a late writer.",
+    "A second journal or service would introduce an unnecessary migration and ownership change."
+  ],
+  "verification": "Pause before replacement. In two processes keep both last rows exactly once, in both orders. Retain the 500 KiB limit, generation refresh and preference receipts. Validate owner and private mode, invalid entries, symlinks, nonregular files, denial and release. A blocked worker must not block input.",
+  "not_tested": "No authorization to alter a working profile, run on real data, install or release. No claim for nonparticipating writers or a crash before persistence.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/538",
+    "plan": "PREFLIGHT.md",
+    "red": "proof1/red.log",
+    "green": "proof2/usage.log",
+    "queue": "proof2/queue.log",
+    "guard": "proof2/private.log",
+    "active": "proof2/active.log",
+    "artifact": "TD-538.patch",
+    "digest": "e7e046205a09b431ca67439cd199450a7bc30f6daf7b26ef19557046cbffe383",
+    "measured": "Before the fix exactly 220 bytes were lost from a pair already visible in the journal. Two retained rows in both orders after the fix. 56 usage, 3 private, 14 active-word tests passed. The linked asynchronous sender returned during an actual blocked write. Two distinct ordered events were read after unlock.",
+    "limitations": "Only isolated synthetic Linux files. Old binaries do not acquire this advisory lock. No proof of lifetime durability, bounded latency, snapshot ordering or client acceptance.",
+    "formal": "proof2/proof and proof2/formal.log. AnTT 4 admitted, 0 rejected, 0 holes. Opening acquisition before release invalidates exactly peerafterrename (3 admitted, 1 rejected, 0 holes). The Rattle --unproved finite prototype executed with result 0. Both serial orders retain both rows. Four of twenty unconstrained schedules lose a row. 101 core definitions skipped, none in app, 0 uncompiled. This models ordering, not OS lock correctness.",
+    "runtime_harness": "../560/proof1/build.log, ../560/proof1/harness.log. Stock run_harness also passed all three td538 tests with the original library executable."
+  }
+}

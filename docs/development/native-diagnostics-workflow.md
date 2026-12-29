@@ -167,6 +167,26 @@ For repeated gestures record the step number and verify every intermediate
 text, caret and layout. Keep a combined retype trial separate from the two
 independent DS04 trials in the [window checklist](../../tests/manual/window_checklist.md).
 
+For a single Bash DS04 trial on Plasma XRDP, pass the saved terminal JSON
+with one `rows` or `results` entry, `counts` and the log `sha256` to the same
+`report --xrdp` command. Keep the 0/1 and 0/2 profiles separate. The original
+actor count can say PASS after two refusals. Check the DS04 warning and the
+exit code. Exit 3 means the terminal observations do not establish the
+sequence, including when a reply is negative or a frame is missing.
+
+To compare frames, add `ds04_stages` to a private **copy** of the receipt.
+Use the TD-349 record for that log. Its `log` must equal the log SHA-256,
+`visible` lists the actual word before the first gesture and after each
+gesture on that same line, and `gesture` lists the ordered IME replies.
+Both original verdicts are required. Preserve `status` from the stage review
+and `endpoint` from the final line. `DS04_MISSING_VERDICT` identifies missing
+or unknown values. `DS04_ORIGINAL_NONPASS` retains a negative result.
+Use only reviewed frame readings from the isolated test. Never derive them
+from the final line or the event counts. `DS04_STAGES_CONSISTENT` establishes
+agreement with those observations, without verifying the screenshots, caret,
+session or installation. Review those separately. A combined 0/1/2 run
+measures history effects and cannot replace these independent trials.
+
 <a id="route-diff"></a>
 ### Compare saved field steps before repeating input
 

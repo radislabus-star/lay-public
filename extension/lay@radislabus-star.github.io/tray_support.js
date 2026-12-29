@@ -5,8 +5,8 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.183';
-export const APP_RELEASE_DATE = '2026-12-26';
+export const APP_VERSION = '1.0.184';
+export const APP_RELEASE_DATE = '2026-12-29';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
 export const APP_ICON_NAME = 'io.github.radislabus_star.LaySettings';
 export const PANEL_ICON_SIZE = 18;
@@ -281,6 +281,11 @@ export function saveHintAppearance(style) {
         delete merged.ime_hint_style;
         if (Object.hasOwn(data, 'ime_bracket_candidates'))
             merged.ime_bracket_candidates = DEFAULTS.ime_bracket_candidates;
+    } else if (style.themeFor) {
+        // The user requested only the new fallback. Another window may have changed the style.
+        if (hintAppearanceIdentity(data) !== hintAppearanceIdentity(style.themeFor))
+            throw new Error('Вид изменён в другом окне. Откройте настройки заново.');
+        merged.ime_hint_style = {...data.ime_hint_style, dark_theme: style.dark_theme};
     } else {
         setImeHintStyle(merged, style);
     }

@@ -6,6 +6,7 @@ use super::{
     grammar::{float as value, number, QuantizedRows, CONTEXT_WIDTH, LIMIT},
     Hypothesis, Relations,
 };
+use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 
 const WIDTH: usize = 64;
 const HIDDEN: usize = 96;
@@ -187,7 +188,7 @@ impl<'a> Spelling<'a> {
         let [a, b, g] = self.weights;
         if context.is_empty()
             || prefix.is_empty()
-            || prefix.len() > 36
+            || prefix.len() >= 2 * MAX_LETTERS
             || !prefix.chars().all(cyrillic)
             || !(2..=LIMIT).contains(&items.len())
             || (b == 0. && g == 0.)
@@ -198,7 +199,7 @@ impl<'a> Spelling<'a> {
             let s = &item.surface;
             !item.score.is_finite()
                 || item.score <= 0.
-                || s.len() > 64
+                || s.len() > 2 * MAX_LETTERS
                 || s.len() <= prefix.len()
                 || !s.starts_with(prefix)
                 || !s.chars().all(cyrillic)

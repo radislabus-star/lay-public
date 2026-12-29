@@ -25,7 +25,7 @@ pub(crate) fn record(line: impl AsRef<str>) {
         return;
     }
     let path = trace_path();
-    lay::debug_log::append_private_line(path, line.as_ref().to_string());
+    lay::debug_log::append_diagnostic_line(path, line.as_ref().to_string());
 }
 
 pub(crate) fn record_key(
@@ -491,12 +491,13 @@ pub(crate) enum SpaceCorrectionLeaseOutcome {
     Stale,
     Unauthorized,
     Applied,
+    ReadyNoApply,
 }
 
 impl SpaceCorrectionLeaseOutcome {
     fn as_str(self) -> &'static str {
         match self {
-            Self::Ready => "ready",
+            Self::Ready | Self::ReadyNoApply => "ready",
             Self::NotReady => "not_ready",
             Self::Stale => "stale",
             Self::Unauthorized => "unauthorized",
@@ -674,10 +675,21 @@ fn space_lease_line(
     identity: &InputFrameIdentity,
     lookup_wait_us: u128,
 ) -> String {
+    // Only the tracing branch reaches this formatter. A current pending
+    // slot has a nonzero generation. An empty slot may retain one too.
+    let lookup_state = match outcome {
+        SpaceCorrectionLeaseOutcome::ReadyNoApply => "ready_no_apply",
+        SpaceCorrectionLeaseOutcome::Ready => "ready_pair_selected",
+        SpaceCorrectionLeaseOutcome::NotReady if worker_generation == 0 => "no_generation",
+        SpaceCorrectionLeaseOutcome::NotReady => "empty_or_budget",
+        SpaceCorrectionLeaseOutcome::Stale => "stale",
+        SpaceCorrectionLeaseOutcome::Unauthorized => "unauthorized",
+        SpaceCorrectionLeaseOutcome::Applied => "applied",
+    };
     let outcome = json_string(outcome.as_str());
     let path = json_string(&identity.path);
     format!(
-        r#"{{"kind":"ibus_space_correction_lease","outcome":{outcome},"worker_generation":{worker_generation},"tail_epoch":{},"engine_path":{path},"space_lookup_wait_us":{lookup_wait_us}}}"#,
+        r#"{{"kind":"ibus_space_correction_lease","outcome":{outcome},"worker_generation":{worker_generation},"tail_epoch":{},"engine_path":{path},"space_lookup_wait_us":{lookup_wait_us},"lookup_state":"{lookup_state}"}}"#,
         identity.tail_epoch,
     )
 }
@@ -709,7 +721,7 @@ pub(crate) fn diagnostics_enabled_cached() -> bool {
 
 fn write_record(line: impl AsRef<str>) {
     let path = trace_path();
-    lay::debug_log::append_private_line(path, line.as_ref().to_string());
+    lay::debug_log::append_diagnostic_line(path, line.as_ref().to_string());
 }
 
 fn debug_enabled_cached() -> bool {
@@ -967,6 +979,20 @@ mod tests {
             encoded,
             ["ready", "not_ready", "stale", "unauthorized", "applied"]
         );
+
+        use SpaceCorrectionLeaseOutcome as Outcome;
+        for (outcome, generation, label) in [
+            (Outcome::ReadyNoApply, 7, "ready_no_apply"),
+            (Outcome::Ready, 7, "ready_pair_selected"),
+            (Outcome::NotReady, 0, "no_generation"),
+            (Outcome::NotReady, 7, "empty_or_budget"),
+        ] {
+            for wait in [0, 3_500] {
+                let row = parse(&space_lease_line(outcome, generation, &identity(), wait));
+                assert_eq!(row["outcome"], outcome.as_str());
+                assert_eq!(row["lookup_state"], label);
+            }
+        }
     }
 
     #[test]

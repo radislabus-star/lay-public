@@ -1,0 +1,35 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-ime-evidence-origin.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior/projection.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ],
+  "reason": "TD-537. A historical confirmed_ime_prediction row missing operation and operator projects to the exact legacy completion key. Fifteen synthetic profiles gave 15 direct addresses where modern PredictionMatch gave zero.",
+  "decision": "Preserve the explicit accepted_ime projection and all positive frequencies. Select a non-acceptance operation for an identifiable implicit event before aggregation. Refresh only the cache derived from the exact journal generation. Keep the independent v15 import intact.",
+  "alternatives": [
+    "Suppressing old exact keys lost four correct first candidates among 15 controlled explicit records.",
+    "Thresholding the weight cannot distinguish the equal persisted maps built from three direct approvals versus five matches."
+  ],
+  "verification": "Compare stock and fixed projections, persisted feedback and hot addresses for malformed legacy, current typed, explicit, implicit, mixed, denied and rejected records. Use only isolated profiles. Compare an old derived cache with its current generation, rotated and truncated sources, unreadable data, a warm reload and a standalone v15 aggregate without its original stream. Check synthetic aggregate equivalence, negative control, existing active-word contract, adjacent usage and signed-memory tests and compatibility with TD-538.",
+  "not_tested": "No personal profile, installation or physical client. Existing portable v15 data without original events cannot be attributed retroactively. A clipped journal contains only the surviving records.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/537",
+    "plan": "PREFLIGHT.md",
+    "aggregate": "AGGREGATE.md"
+  }
+}

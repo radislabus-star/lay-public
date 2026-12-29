@@ -1359,3 +1359,328 @@ fn superseded_source_free_cannot_publish_its_stale_fence() {
             .is_none());
     }));
 }
+
+// TD-552. Deliver the factory, old bridge Ping, blur and new FocusInId in
+// order. Keep the actual bridge marker at the peer until the focus is bound.
+async fn native_transfer_with_held_bridge() -> (Harness, LayIbusEngine, PendingFence) {
+    let mut harness = bootstrap_harness_with_budget(NATIVE_TRANSFER_BUDGET).await;
+    let shared = Arc::new(Mutex::new(SharedState::default()));
+    let mut source = establish_known_source(&mut harness, shared.clone()).await;
+    let mut target = LayIbusEngine::new_from_component(
+        TARGET_PATH.to_string(),
+        shared,
+        Some(harness.adapter.clone()),
+        "lay-ime-us",
+        true,
+        ime_config(),
+    );
+    target.config.layout_backend = "kde".to_string();
+    open_factory_for(&mut harness, TARGET_PATH, 552_001).await;
+    let (bridge, ()) = future::zip(harness.adapter.begin_bridge_fence(), async {
+        let ping = next_peer_message(&mut harness.peer).await;
+        assert_eq!(ping.header().member().unwrap().as_str(), "Ping");
+        let value = ping.body().deserialize::<OwnedValue>().unwrap();
+        harness
+            .peer
+            .connection
+            .reply(&ping.header(), &value)
+            .await
+            .unwrap();
+    })
+    .await;
+    let blur = focus_out_id_message(552_002);
+    send_manually_observed_callback(&mut harness, &blur, SOURCE_PATH, ENGINE_INTERFACE).await;
+    assert!(
+        source
+            .observe_context_focus_out(&blur.header(), Instant::now())
+            .await
+    );
+    let disable = method_message(
+        DISPATCH_SENDER,
+        552_003,
+        SOURCE_PATH,
+        ENGINE_INTERFACE,
+        "Disable",
+    );
+    send_manually_observed_callback(&mut harness, &disable, SOURCE_PATH, ENGINE_INTERFACE).await;
+    assert!(
+        source
+            .observe_context_disable(&disable.header(), Instant::now())
+            .await
+    );
+    (harness, target, bridge.unwrap())
+}
+
+#[test]
+fn td552_kde_native_transfer_starts_behind_the_original_bridge() {
+    zbus::block_on(bounded(async {
+        let (mut harness, mut target, bridge) = native_transfer_with_held_bridge().await;
+        let next = start_native_focus_before_marker(
+            &mut harness,
+            &mut target,
+            TARGET_PATH,
+            CONTEXT_PATH,
+            552_004,
+        )
+        .await;
+        assert_ne!(bridge.nonce, next);
+        assert_eq!(
+            harness
+                .adapter
+                .shared
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .nonce,
+            bridge.nonce
+        );
+        assert!(!target.context_word_is_known());
+        forward_exact_marker(&mut harness.peer, bridge.nonce).await;
+        assert!(harness.observer.process_next().await.unwrap());
+        assert!(matches!(
+            harness.adapter.finish_bridge_fence(bridge),
+            Err(AdapterError::Denied)
+        ));
+        forward_exact_marker(&mut harness.peer, next).await;
+        // A late cleanup of the read must leave its successor intact.
+        harness.adapter.expire_fence(bridge);
+        assert!(harness.observer.process_next().await.unwrap());
+        target.try_install_pending_context_activation();
+        assert!(target.context_word_is_known());
+        assert_eq!(target.committed_tail.buffer, "l");
+        assert_eq!(
+            harness.adapter.current_owner().unwrap().path,
+            engine_path(TARGET_PATH)
+        );
+        assert!(harness.adapter.shared.pending.lock().unwrap().is_none());
+    }));
+}
+
+#[test]
+fn td552_held_bridge_does_not_authorize_another_focus_or_backend() {
+    zbus::block_on(bounded(async {
+        let (mut harness, _target, bridge) = native_transfer_with_held_bridge().await;
+        let focus = method_message(
+            DISPATCH_SENDER,
+            552_005,
+            TARGET_PATH,
+            ENGINE_INTERFACE,
+            "FocusInId",
+        );
+        send_manually_observed_callback(&mut harness, &focus, TARGET_PATH, ENGINE_INTERFACE).await;
+        let position = harness
+            .adapter
+            .observe_callback(&focus.header(), Instant::now())
+            .await
+            .unwrap()
+            .position;
+        let try_focus = |path, native| {
+            harness.adapter.start_native_activation_for_focus(
+                engine_path(TARGET_PATH),
+                context(path),
+                position,
+                native,
+            )
+        };
+        assert!(matches!(
+            try_focus(CONTEXT_PATH, false),
+            Err(AdapterError::Busy)
+        ));
+        assert!(matches!(
+            try_focus(OTHER_CONTEXT_PATH, true),
+            Err(AdapterError::Busy)
+        ));
+        let newer = method_message(
+            DISPATCH_SENDER,
+            552_006,
+            TARGET_PATH,
+            ENGINE_INTERFACE,
+            "FocusInId",
+        );
+        send_manually_observed_callback(&mut harness, &newer, TARGET_PATH, ENGINE_INTERFACE).await;
+        assert!(matches!(
+            harness.adapter.start_native_activation_for_focus(
+                engine_path(TARGET_PATH),
+                context(CONTEXT_PATH),
+                position,
+                true
+            ),
+            Err(AdapterError::Busy)
+        ));
+        assert!(harness
+            .adapter
+            .shared
+            .reducer
+            .lock()
+            .unwrap()
+            .request
+            .is_none());
+        forward_exact_marker(&mut harness.peer, bridge.nonce).await;
+        assert!(harness.observer.process_next().await.unwrap());
+        assert!(matches!(
+            harness.adapter.finish_bridge_fence(bridge),
+            Err(AdapterError::Denied)
+        ));
+        assert!(harness.adapter.shared.pending.lock().unwrap().is_none());
+    }));
+}
+
+async fn late_native_focus_behind_bridge(path: &str, expire: bool) {
+    let (mut harness, mut target, bridge) = native_transfer_with_held_bridge().await;
+    let before = harness.adapter.current_owner();
+    let next = start_native_focus_before_marker(
+        &mut harness,
+        &mut target,
+        TARGET_PATH,
+        CONTEXT_PATH,
+        552_007,
+    )
+    .await;
+    let original = harness
+        .adapter
+        .shared
+        .reducer
+        .lock()
+        .unwrap()
+        .request
+        .as_ref()
+        .unwrap()
+        .generation;
+    let newer = Message::method_call(TARGET_PATH, "FocusInId")
+        .interface(ENGINE_INTERFACE)
+        .sender(DISPATCH_SENDER)
+        .serial(NonZeroU32::new(552_008).unwrap())
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+        .build(&(path, "other-client"))
+        .unwrap();
+    // The wire has advanced; the new engine callback is still queued.
+    send_manually_observed_callback(&mut harness, &newer, TARGET_PATH, ENGINE_INTERFACE).await;
+    forward_exact_marker(&mut harness.peer, bridge.nonce).await;
+    assert!(harness.observer.process_next().await.unwrap());
+    assert!(matches!(
+        harness.adapter.finish_bridge_fence(bridge),
+        Err(AdapterError::Denied)
+    ));
+    forward_exact_marker(&mut harness.peer, next).await;
+    assert!(harness.observer.process_next().await.unwrap());
+    target.try_install_pending_context_activation();
+    assert!(!target.context_word_is_known());
+    assert!(target.committed_tail.buffer.is_empty());
+    assert_eq!(harness.adapter.current_owner(), before);
+    assert!(harness
+        .adapter
+        .shared
+        .reducer
+        .lock()
+        .unwrap()
+        .bridge_admission_token()
+        .is_none());
+
+    if expire {
+        let pending = harness
+            .adapter
+            .shared
+            .pending
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap();
+        assert_eq!(pending.nonce, next);
+        assert!(pending.marker_observed);
+        let fence = PendingFence {
+            nonce: pending.nonce,
+            deadline: pending.deadline,
+        };
+        // Same timeout cleanup as the worker, without relying on scheduler timing.
+        harness.adapter.expire_fence(fence);
+        assert!(harness.adapter.shared.pending.lock().unwrap().is_none());
+        assert!(harness
+            .adapter
+            .shared
+            .reducer
+            .lock()
+            .unwrap()
+            .request
+            .is_none());
+    }
+    // Only now dispatch what was already observed on the wire.
+    target
+        .focus_in_id(newer.header(), path.to_owned(), "other-client".to_owned())
+        .await;
+    target.try_install_pending_context_activation();
+    if path == CONTEXT_PATH && !expire {
+        assert!(target.context_word_is_known());
+        assert_eq!(target.committed_tail.buffer, "l");
+        assert_eq!(
+            harness.adapter.current_owner().unwrap().path,
+            engine_path(TARGET_PATH)
+        );
+        assert!(harness.adapter.shared.pending.lock().unwrap().is_none());
+    } else {
+        assert!(!target.context_word_is_known());
+        assert!(target.committed_tail.buffer.is_empty());
+        assert!(harness
+            .adapter
+            .shared
+            .ready_activation
+            .lock()
+            .unwrap()
+            .is_none());
+        let successor = {
+            let reducer = harness.adapter.shared.reducer.lock().unwrap();
+            let request = reducer
+                .request
+                .as_ref()
+                .expect("new field needs its own request");
+            assert_eq!(request.target, RequestTarget::SourceFree);
+            assert_ne!(request.generation, original);
+            assert_ne!(request.nonce, next);
+            request.nonce
+        };
+        forward_exact_marker(&mut harness.peer, successor).await;
+        assert!(harness.observer.process_next().await.unwrap());
+        target.try_install_pending_context_activation();
+        assert_eq!(
+            harness.adapter.current_owner().unwrap().path,
+            engine_path(TARGET_PATH)
+        );
+        assert_ne!(harness.adapter.current_owner(), before);
+        assert!(harness.adapter.shared.pending.lock().unwrap().is_none());
+        assert_eq!(
+            harness
+                .adapter
+                .shared
+                .reducer
+                .lock()
+                .unwrap()
+                .lineage()
+                .completeness,
+            WordCompleteness::UnknownStart
+        );
+        assert!(!target.context_word_is_known());
+        assert!(target.committed_tail.buffer.is_empty());
+    }
+}
+
+#[test]
+fn td552_held_bridge_cannot_publish_after_newer_native_focus_ingress() {
+    zbus::block_on(bounded(late_native_focus_behind_bridge(
+        OTHER_CONTEXT_PATH,
+        false,
+    )));
+}
+
+#[test]
+fn td552_held_bridge_accepts_a_confirmed_repeat_of_the_same_context() {
+    zbus::block_on(bounded(late_native_focus_behind_bridge(
+        CONTEXT_PATH,
+        false,
+    )));
+}
+
+#[test]
+fn td552_held_bridge_releases_unconfirmed_focus_at_expiry() {
+    zbus::block_on(bounded(late_native_focus_behind_bridge(CONTEXT_PATH, true)));
+}

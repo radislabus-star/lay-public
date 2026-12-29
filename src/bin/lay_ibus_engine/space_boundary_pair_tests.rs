@@ -1750,3 +1750,312 @@ pub(crate) fn sealed_pair_for_reset() -> lay::text_edit::EditAction {
     let undo = e.shared.lock().unwrap().pending_auto_undo.take().unwrap();
     undo.boundary_forward_action.unwrap()
 }
+
+// TD-559. Feed the original token to the same Space lease and commit owners
+// that supplied the edit. The proof of a split must survive dispatch.
+fn split_after(
+    owned: bool,
+    input: &str,
+    pair: &str,
+    left: &str,
+) -> (LayIbusEngine, TestEngineOutput) {
+    let caps = IBUS_CAP_SURROUNDING_TEXT | IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH;
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    let caps = caps | if owned { IBUS_CAP_PREEDIT_TEXT } else { 0 };
+    let tail = if owned { "" } else { input };
+    let before = format!("{left}{tail}");
+    let at = before.chars().count() as u32;
+    let mut editor = engine_with_snapshot(caps, tail, SurroundingTextSnapshot::new(before, at, at));
+    if owned {
+        for ch in input.chars() {
+            assert!(press(&mut editor, &mut output, 0x0100_0000 | ch as u32).unwrap());
+        }
+        assert_eq!(editor.composition.buffer, input);
+        assert!(editor.composition.legacy_word_preedit_active);
+        assert!(editor.composition.legacy_preedit_start_boundary.is_some());
+    }
+    let frame = editor
+        .capture_space_autocorrect_frame_identity()
+        .expect("frame");
+    install_full_lease(&frame, &editor.config);
+    assert!(press(&mut editor, &mut output, KEY_SPACE).unwrap());
+    assert_eq!(editor.committed_tail.buffer, pair);
+    assert_eq!(output.committed_texts, [pair]);
+    if owned {
+        assert!(output.surrounding_deletes.is_empty());
+    } else {
+        let n = input.chars().count() as u32;
+        assert_eq!(output.surrounding_deletes, [(-(n as i32), n)]);
+    }
+    let state = editor.shared.lock().unwrap();
+    let pending = state
+        .pending_auto_undo
+        .as_ref()
+        .expect("recorded correction");
+    let record = pending.split_forward_action.as_ref().expect("split proof");
+    let debug = format!("{record:?}");
+    assert!(!debug.contains(input) && !debug.contains(pair));
+    drop(state);
+    output.committed_texts.clear();
+    output.surrounding_deletes.clear();
+    output.input_mode_updates.clear();
+    (editor, output)
+}
+
+fn check_split_undo(owned: bool, input: &str, split: &str, english: &str) {
+    for left in ["", split] {
+        assert_split_at(owned, input, split, english, left);
+    }
+    for atomic in [false, true] {
+        check_split_position(owned, input, split, atomic);
+    }
+}
+
+fn assert_split_at(owned: bool, input: &str, split: &str, english: &str, left: &str) {
+    let (mut editor, _) = split_after(owned, input, split, left);
+    for (expected, ru) in [(format!("{input} "), true), (format!("{english} "), false)] {
+        let before = format!("{left}{}", editor.committed_tail.buffer);
+        let cursor = before.chars().count() as u32;
+        editor.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            before, cursor, cursor,
+        )));
+        editor.observe_visible_postcondition();
+        // A legacy client delegates the *next* ordinary toggle to the daemon.
+        // Observe the actual edit here with the existing atomic frame owner.
+        editor.atomic.speculation = true;
+        let mut builder = crate::output::AtomicEffectBuilder::default();
+        let (target, receipt) =
+            zbus::block_on(editor.manual_toggle_active_text_target_with_disposition(
+                &mut EngineOutput::atomic(&mut builder),
+            ))
+            .expect("manual owner");
+        assert_eq!(target, Some(ru), "{receipt:?}, expected {expected}");
+        assert_eq!(
+            receipt,
+            crate::window_interaction::ExecutionReceipt::LocalComplete
+        );
+        let frame = builder.finish(true);
+        assert_eq!(frame.0, crate::output::PROPOSAL_FRAME_READY);
+        assert_eq!(frame.1.iter().filter(|(tag, _)| *tag == 2).count(), 1);
+        let commits: Vec<_> = frame
+            .1
+            .into_iter()
+            .filter(|(tag, _)| *tag == 1)
+            .map(|(_, v)| String::try_from(v).unwrap())
+            .collect();
+        assert_eq!(editor.committed_tail.buffer, expected);
+        assert_eq!(commits, [expected]);
+    }
+}
+
+fn check_split_position(owned: bool, input: &str, pair: &str, atomic: bool) {
+    use crate::window_interaction::{
+        ExecutionReceipt::{LocalCancelled, LocalPending, Rejected},
+        WindowFactEvent, WindowInteraction as Window,
+    };
+    // Only the second occurrence came from Space. The first is user text.
+    let field = pair.repeat(2);
+    let left = pair.chars().count() as u32;
+    let end = 2 * left;
+    let at = |text: &str, cursor, anchor| {
+        Some(SurroundingTextSnapshot::new(text.into(), cursor, anchor))
+    };
+    let changed = format!("я{}", field.chars().skip(1).collect::<String>());
+    for (i, (confirmed, observation)) in [
+        (false, at(&field, left, left)),
+        (true, at(&field, left, left)),
+        (true, at(&field, left, end)),
+        (true, at(&changed, end, end)),
+        (true, at(&format!("{field}я"), end, end)),
+        (true, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut e, mut out) = split_after(owned, input, pair, pair);
+        let publish = |e: &mut LayIbusEngine, o: &mut TestEngineOutput, snapshot| {
+            let event = WindowFactEvent::SurroundingText(snapshot);
+            let mut output = EngineOutput::test(o);
+            zbus::block_on(Window::observe_facts(e, event, Some(&mut output))).unwrap();
+        };
+        if confirmed {
+            publish(&mut e, &mut out, at(&field, end, end));
+            assert!(e.committed_tail.pending_visible_postcondition.is_none());
+        }
+        publish(&mut e, &mut out, observation.clone());
+        // Repeated refusal must not unlock an ordinary tail edit or handoff.
+        for gesture in 1..=2 {
+            e.atomic.speculation = atomic;
+            let mut builder = crate::output::AtomicEffectBuilder::default();
+            let mut emitter = if atomic {
+                EngineOutput::atomic(&mut builder)
+            } else {
+                EngineOutput::test(&mut out)
+            };
+            let (target, receipt) =
+                zbus::block_on(e.manual_toggle_active_text_target_with_disposition(&mut emitter))
+                    .unwrap();
+            assert!(
+                matches!(receipt, LocalPending | LocalCancelled | Rejected),
+                "{receipt:?} gesture={gesture} owned={owned} atomic={atomic} case={i}"
+            );
+            assert_ne!(target, Some(false));
+            assert!(builder.finish(true).1.is_empty());
+            let before_ssi = e.shared.lock().unwrap().exact_manual_toggle_handoff_epoch;
+            assert!(before_ssi.is_none());
+            publish(&mut e, &mut out, observation.clone());
+            assert!(out.committed_texts.is_empty() && out.surrounding_deletes.is_empty());
+            assert!(out.forwarded_keys.is_empty() && out.input_mode_updates.iter().all(|&ru| ru));
+            let state = e.shared.lock().unwrap();
+            assert!(state.exact_manual_toggle_handoff_epoch.is_none());
+            assert!(e.layout_gesture.layout_is_ru);
+            assert_eq!(e.committed_tail.buffer, pair);
+        }
+    }
+}
+
+#[test]
+fn td559_split_undo_retains_single_token_in_composition() {
+    if !isolated_case(
+        "space_boundary_pair_tests::td559_split_undo_retains_single_token_in_composition",
+    ) {
+        return;
+    }
+    check_split_undo(true, "тыего", "ты его ", "nstuj");
+}
+
+#[test]
+fn td559_split_undo_retains_single_token_already_committed() {
+    if !isolated_case(
+        "space_boundary_pair_tests::td559_split_undo_retains_single_token_already_committed",
+    ) {
+        return;
+    }
+    check_split_undo(false, "тожесамое", "тоже самое ", "nj;tcfvjt");
+}
+
+#[test]
+fn td559_split_undo_waits_for_the_observed_pair_and_protects_left_text() {
+    if !isolated_case("space_boundary_pair_tests::td559_split_undo_waits_for_the_observed_pair_and_protects_left_text") {
+        return;
+    }
+    for visible in [
+        "здесь тыего ",
+        "здесь тыего",
+        "здесь ты его",
+        "здесь круты его ",
+        "здесь кру\u{301}ты его ",
+        "здесь а-ты его ",
+        "здесь ты его ",
+    ] {
+        let caps = IBUS_CAP_SURROUNDING_TEXT | IBUS_CAP_LAY_EXACT_SURROUNDING_REFRESH;
+        let mut editor = engine_with_snapshot(
+            caps | IBUS_CAP_PREEDIT_TEXT,
+            "",
+            SurroundingTextSnapshot::new("здесь ".into(), 6, 6),
+        );
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        for ch in "тыего".chars() {
+            assert!(press(&mut editor, &mut output, 0x0100_0000 | ch as u32).unwrap());
+        }
+        let frame = editor
+            .capture_space_autocorrect_frame_identity()
+            .expect("frame");
+        install_full_lease(&frame, &editor.config);
+        assert!(press(&mut editor, &mut output, KEY_SPACE).unwrap());
+        assert_eq!(editor.committed_tail.buffer, "ты его ");
+        let cursor = visible.chars().count() as u32;
+        editor.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+            visible.into(),
+            cursor,
+            cursor,
+        )));
+        editor.observe_visible_postcondition();
+        output.committed_texts.clear();
+        output.surrounding_deletes.clear();
+        let result = zbus::block_on(
+            editor.manual_toggle_active_text_target(&mut EngineOutput::test(&mut output)),
+        );
+        if visible == "здесь ты его " {
+            assert_eq!(result.unwrap(), Some(true));
+            assert_eq!(output.surrounding_deletes, [(-7, 7)]);
+            assert_eq!(output.committed_texts, ["тыего "]);
+            editor.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+                "здесь тыего ".into(),
+                12,
+                12,
+            )));
+            editor.observe_visible_postcondition();
+            let handoff = zbus::block_on(editor.manual_toggle_active_text_target_with_disposition(
+                &mut EngineOutput::test(&mut output),
+            ))
+            .unwrap();
+            assert_eq!(
+                handoff,
+                (
+                    None,
+                    crate::window_interaction::ExecutionReceipt::DelegatedExactImeTail
+                )
+            );
+            assert!(editor.exact_manual_toggle_handoff_is_live());
+            assert_eq!(output.surrounding_deletes, [(-7, 7)]);
+            assert_eq!(output.committed_texts, ["тыего "]);
+        } else {
+            assert!(
+                output.surrounding_deletes.is_empty(),
+                "{visible:?} {:?}",
+                output.surrounding_deletes
+            );
+            assert!(output.committed_texts.is_empty(), "{visible:?}");
+            assert!(output.forwarded_keys.is_empty(), "{visible:?}");
+            assert_eq!(
+                editor.pending_ime_auto_undo_retry_status(),
+                "waiting_exact_snapshot"
+            );
+            editor.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+                "здесь ты его ".into(),
+                13,
+                13,
+            )));
+            assert_eq!(editor.pending_ime_auto_undo_retry_status(), "ready");
+        }
+    }
+}
+
+#[test]
+fn td559_a_manually_typed_pair_only_flips_the_last_word() {
+    if !isolated_case(
+        "space_boundary_pair_tests::td559_a_manually_typed_pair_only_flips_the_last_word",
+    ) {
+        return;
+    }
+    let mut editor = engine(IBUS_CAP_SURROUNDING_TEXT, "здесь вот сап ");
+    editor.atomic.speculation = true;
+    let mut builder = crate::output::AtomicEffectBuilder::default();
+    let (target, receipt) =
+        zbus::block_on(editor.manual_toggle_active_text_target_with_disposition(
+            &mut EngineOutput::atomic(&mut builder),
+        ))
+        .unwrap();
+    assert_eq!(
+        receipt,
+        crate::window_interaction::ExecutionReceipt::LocalComplete
+    );
+    assert_eq!(target, Some(false));
+    assert_eq!(editor.committed_tail.buffer, "здесь вот cfg ");
+    let frame = builder.finish(true);
+    assert_eq!(frame.0, crate::output::PROPOSAL_FRAME_READY);
+    let commits: Vec<_> = frame
+        .1
+        .into_iter()
+        .filter(|(tag, _)| *tag == 1)
+        .map(|(_, v)| String::try_from(v).unwrap())
+        .collect();
+    assert_eq!(commits, ["cfg "]);
+}

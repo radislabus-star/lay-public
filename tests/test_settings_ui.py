@@ -280,6 +280,164 @@ function refreshSpinning(button) {
                 self.assertEqual(selected.read_text(), before)
                 self.assertFalse((home / 'actions').exists())
 
+    def test_explicit_reapply_after_transparent_theme_flip(self):
+        profile = {'ime_hint_style': {
+            'mode': 'custom', 'background': None, 'dark_theme': False, 'brackets': '',
+            'light': '#214fde', 'dark': '#8bfae1', 'underline': False,
+        }, 'ime_bracket_candidates': False, 'other': 123}
+        self.check_widget(r"""
+const peer = hintPeer();
+const manager = Adw.StyleManager.get_for_display(view.page.get_display());
+const original = readText(file);
+const theme = async dark => {
+    manager.color_scheme = dark ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
+    await waitFor(() => manager.dark === dark, 'Could not change the panel theme');
+};
+const window = showPreferences();
+await waitFor(() => view.page.get_mapped(), 'Missing panel');
+await theme(false);
+check(!hintApply().sensitive, 'Already applied theme can be saved again');
+await theme(true);
+const sensitive = hintApply().sensitive;
+await theme(false);
+check(!hintApply().sensitive, 'Back to original theme');
+await theme(true);
+let closed = false;
+view.page.connect('unmap', () => { closed = true; });
+window.close();
+await waitFor(() => closed, 'Panel did not close');
+const reopened = new LaySettingsView();
+const current = showPreferences(reopened);
+await waitFor(() => reopened.page.get_mapped(), 'Missing reopened panel');
+const apply = hintApply(reopened);
+check(readText(file) === original && peer.digests.length === 0 && !runtimeActions().length,
+    'Opening, changing theme or closing applied user settings');
+check(sensitive && apply.sensitive,
+    'Transparent theme refresh unavailable. Mapped=' + sensitive + ' reopened=' + apply.sensitive +
+    ' dark=' + manager.dark + ' saved=' + read().ime_hint_style.dark_theme);
+for (const dark of [true, false]) {
+    await theme(dark);
+    check(apply.sensitive, 'Missing explicit theme action');
+    const before = read();
+    before.ime_hint_style.dark_theme = dark;
+    const count = peer.digests.length;
+    apply.emit('clicked');
+    await waitFor(() => peer.digests.length === count + 1 &&
+        hintDelivery(reopened).includes('загружен для следующей подсказки'), 'Missing saved theme');
+    const after = read();
+    check(after.other === 123 && after.ime_bracket_candidates === false &&
+        Object.keys(after).length === Object.keys(before).length &&
+        Object.keys(after.ime_hint_style).length === Object.keys(before.ime_hint_style).length &&
+        Object.entries(before.ime_hint_style).every(([k, v]) => v === after.ime_hint_style[k]),
+        'Changing the theme changed a custom preference');
+    const digest = hintDigest();
+    check(!apply.sensitive && peer.digests[count] === digest, 'Theme was not loaded exactly once');
+    apply.emit('clicked');
+    await delay(30);
+    check(hintDigest() === digest && peer.digests.length === count + 1 && !runtimeActions().length,
+        'Repeated activation changed saved appearance');
+}
+current.close();
+""", before=json.dumps(profile), hint_bus=True)
+
+    def test_theme_only_apply_preserves_a_newer_profile(self):
+        self.check_widget(r"""
+const peer = hintPeer();
+const manager = Adw.StyleManager.get_for_display(view.page.get_display());
+const original = read();
+manager.color_scheme = Adw.ColorScheme.FORCE_DARK;
+const window = showPreferences();
+await waitFor(() => view.page.get_mapped() && manager.dark, 'No dark panel');
+const apply = hintApply();
+check(apply.sensitive, 'Cannot reapply transparent custom theme');
+const edited = read();
+edited.ime_hint_style.dark = '#cccccc';
+file.replace_contents(new TextEncoder().encode(JSON.stringify(edited)), null, false, Gio.FileCreateFlags.NONE, null);
+const snapshot = readText(file);
+apply.emit('clicked');
+check(hintWidget('lay-hint-error').visible && readText(file) === snapshot &&
+    apply.sensitive && peer.digests.length === 0, 'Stale theme action replaced another choice');
+original.unknown = 42;
+original.ime_hint_style.unknown = 'keep';
+file.replace_contents(new TextEncoder().encode(JSON.stringify(original)), null, false, Gio.FileCreateFlags.NONE, null);
+apply.emit('clicked');
+await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'Missing saved theme');
+const saved = read();
+check(saved.unknown === 42 && saved.ime_hint_style.unknown === 'keep' &&
+    saved.ime_hint_style.dark_theme && !Object.hasOwn(saved, 'ime_bracket_candidates') &&
+    peer.digests.length === 1 && peer.digests[0] === hintDigest() &&
+    !hintWidget('lay-hint-error').visible && !apply.sensitive && !runtimeActions().length,
+    'Lost unrelated settings or sent another action');
+window.close();
+""", before='{"ime_hint_style":{"mode":"custom","dark_theme":false}}', hint_bus=True)
+
+    def test_theme_only_apply_needs_two_distinct_transparent_colors(self):
+        self.check_widget(r"""
+const peer = hintPeer();
+const manager = Adw.StyleManager.get_for_display(view.page.get_display());
+manager.color_scheme = Adw.ColorScheme.FORCE_DARK;
+await waitFor(() => manager.dark, 'No dark panel');
+for (const style of [{mode: 'custom', background: '#202830'},
+    {mode: 'custom', light: '#AABBCC', dark: '#aabbcc'}, {mode: 'brackets'}, {mode: 'contrast'}]) {
+    const bytes = JSON.stringify({ime_hint_style: {...style, dark_theme: false}});
+    file.replace_contents(new TextEncoder().encode(bytes), null, false, Gio.FileCreateFlags.NONE, null);
+    const panel = new LaySettingsView();
+    const apply = hintApply(panel);
+    check(!apply.sensitive, 'Theme offered an irrelevant change');
+    apply.emit('clicked');
+    check(readText(file) === bytes && !peer.digests.length && !runtimeActions().length, 'Unneeded save');
+}
+""", hint_bus=True)
+
+    def test_theme_change_keeps_legacy_draft_and_delayed_load_separate(self):
+        self.check_widget(r"""
+let delayed;
+const peer = hintPeer((invocation, n) => {
+    if (n === 1)
+        delayed = invocation;
+    else
+        hintReply(invocation, 'applied');
+});
+const original = readText(file);
+const manager = Adw.StyleManager.get_for_display(view.page.get_display());
+const theme = async dark => {
+    manager.color_scheme = dark ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
+    await waitFor(() => manager.dark === dark, 'Could not change the panel theme');
+};
+await theme(false);
+const window = showPreferences();
+await waitFor(() => view.page.get_mapped(), 'Missing panel');
+const apply = hintApply();
+const underline = row('Подчеркнуть окончание').activatable_widget;
+check(!apply.sensitive, 'Missing dark_theme already means light');
+underline.active = true;
+for (const dark of [true, false]) {
+    await theme(dark);
+    check(apply.sensitive && underline.active && readText(file) === original && !peer.digests.length,
+        'Theme change discarded or applied the draft');
+}
+underline.active = false;
+check(!apply.sensitive, 'Returning to original light appearance retained a change');
+await theme(true);
+check(apply.sensitive && readText(file) === original, 'Missing explicit legacy theme action');
+apply.emit('clicked');
+await waitFor(() => delayed, 'No request for legacy theme');
+const first = hintDigest();
+check(read().ime_hint_style.dark_theme === true && peer.digests[0] === first, 'Wrong saved theme');
+await theme(false);
+check(!apply.sensitive && hintDigest() === first && peer.digests.length === 1, 'Reentered pending load');
+hintReply(delayed, 'applied');
+await waitFor(() => hintDelivery().includes('загружен для следующей подсказки'), 'Missing reply');
+check(apply.sensitive && hintDigest() === first && peer.digests.length === 1 && !hintRetry().visible,
+    'Reply consumed the newer theme');
+apply.emit('clicked');
+await waitFor(() => peer.digests.length === 2 &&
+    hintDelivery().includes('загружен для следующей подсказки'), 'Missing light theme reply');
+check(!apply.sensitive && peer.digests[1] === hintDigest() && read().ime_hint_style.dark_theme === false &&
+    !runtimeActions().length, 'Final theme was not acknowledged exactly once');
+window.close();
+""", before='{"ime_hint_style":{"mode":"custom"}}', hint_bus=True)
+
     def test_temporary_input_mode_cannot_change_the_selected_profile(self):
         self.check_widget("""
 const mode = row('Режим ввода');

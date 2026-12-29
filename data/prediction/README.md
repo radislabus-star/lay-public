@@ -8,6 +8,10 @@ Lay contributors adapted Russian training data for prefix lookup, word completio
 - [UD Russian Taiga](https://universaldependencies.org/treebanks/ru_taiga/index.html) was developed at the School of Linguistics, National Research University Higher School of Economics, Moscow. Universal Dependencies credits Olga Lyashevskaya, Olga Rudina, Natalia Vlasova and Anna Zhuravleva. The [source notes](https://github.com/UniversalDependencies/UD_Russian-Taiga/blob/master/README.md) also acknowledge Tatiana Shavrina for Taiga and GramEval-2020, Alena Fenogenova for MorphoRuEval-2017, and all contributors to those collections. [CC BY-SA 4.0](https://github.com/UniversalDependencies/UD_Russian-Taiga/blob/master/LICENSE.txt).
 - The **OpenCorpora Russian morphological dictionary**, revision 417150, is credited to OpenCorpora contributors. The [pymorphy3-dicts-ru distribution](https://pypi.org/project/pymorphy3-dicts-ru/2.4.417150.4580142/) by Danylo Halaiko identifies the dictionary data as [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/). Lay read the data using [pymorphy3 2.0.6](https://pypi.org/project/pymorphy3/2.0.6/).
 
+## Package layout in Lay 1.0.184
+
+The Q70 export uses compact indices for the first two suffix tables of the grammatical predictor and its resolver. It preserves the training inputs, the reachable model weights and the remaining three tables in each projection. The spelling section refers to the updated grammar digest. Restore the matching reader and model together.
+
 ## Changes made by Lay
 
 Lay selected Russian words and lemmas from the training partitions, lowercased them and counted observations. It kept the letters е and ё distinct. Dictionary analyses supplied additional lemma candidates and inflection patterns. Lay generated word forms, merged duplicate spellings for prefix lookup, and encoded the forms, grammatical analyses and context statistics in compact tables. The ranking models use features derived from these data. The source documents and complete annotated sentences are outside this distribution.

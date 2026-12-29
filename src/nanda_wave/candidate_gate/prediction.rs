@@ -1,6 +1,7 @@
 //! One source of Russian word extensions. Replacement evidence is requested
 //! separately by the shared gate and can never supply an IME suffix.
 use super::{l2, LiveCompletionRequest, LiveL2Material};
+use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use crate::nanda_wave::prefix_crystal;
 
 /// Operations are chosen by the caller, the alphabet by the observed word.
@@ -14,9 +15,9 @@ pub(super) enum MaterialPlan {
 
 impl MaterialPlan {
     pub(super) fn new(request: &LiveCompletionRequest<'_>, include_edits: bool) -> Self {
-        if !LiveCompletionRequest::uses_russian_dictionary(request.partial) {
+        if !LiveCompletionRequest::russian_prefix(request.partial) {
             Self::Ascii
-        } else if include_edits {
+        } else if include_edits && LiveCompletionRequest::uses_russian_dictionary(request.partial) {
             Self::RussianWithEdits
         } else {
             Self::RussianSuffix
@@ -61,15 +62,21 @@ impl MaterialPlan {
 }
 
 impl LiveCompletionRequest<'_> {
-    pub fn uses_russian_dictionary(prefix: &str) -> bool {
+    /// There must be room for at least one more letter in the V10 word.
+    /// The shorter edit and completed-neighbour window is independent.
+    pub fn russian_prefix(prefix: &str) -> bool {
         !prefix.is_empty()
-            && prefix.len() <= 36
+            && prefix.len() < 2 * MAX_LETTERS
             && prefix.chars().all(crate::keyboard::is_cyrillic_letter)
+    }
+
+    pub fn uses_russian_dictionary(prefix: &str) -> bool {
+        prefix.len() <= 36 && Self::russian_prefix(prefix)
     }
 
     /// Cache/polling observation only. No table loading on the input thread.
     pub fn prediction_ready(&self) -> bool {
-        !Self::uses_russian_dictionary(self.partial) || prefix_crystal::ready().is_some()
+        !Self::russian_prefix(self.partial) || prefix_crystal::ready().is_some()
     }
 }
 
@@ -91,7 +98,7 @@ pub(crate) fn russian_ime_material(
         context,
         prefix,
         limit,
-        prediction.as_ref().map_or(0, Prediction::len),
+        Prediction::edit_extension_count(context, prefix, MAX_LETTERS, prediction.as_ref()),
     );
     if let Some(prediction) = prediction {
         prediction.extend(&mut material);
@@ -186,19 +193,54 @@ impl Prediction {
         self.strengths.len()
     }
 
+    // The edit channel used the size of the 16-letter preview as evidence
+    // before applying display preferences. Changing a hint budget must not
+    // enable typo repair or suppress a boundary probe. Suffix-only reads
+    // never call this method. The ordinary 16-letter result is reused.
+    pub(super) fn edit_extension_count(
+        context: &str,
+        prefix: &str,
+        display_budget: usize,
+        preview: Option<&Self>,
+    ) -> usize {
+        const EDIT_WINDOW: usize = 16;
+        let Some(preview) = preview else { return 0 };
+        if !LiveCompletionRequest::uses_russian_dictionary(prefix) {
+            return 0;
+        }
+        let room = MAX_LETTERS - prefix.len() / 2;
+        if room.min(display_budget) == room.min(EDIT_WINDOW) {
+            return preview.len();
+        }
+        prefix_crystal::ready()
+            .and_then(|model| model.read_bounded(context, prefix, EDIT_WINDOW).ok())
+            .map_or(0, |evidence| evidence.choices.len())
+    }
+
     pub(super) fn read(context: &str, prefix: &str) -> Option<Self> {
         let evidence = prefix_crystal::ready()?.read(context, prefix).ok()?;
+        Some(Self::from_choices(evidence.terminal, evidence.choices))
+    }
+
+    pub(super) fn for_request(request: &LiveCompletionRequest<'_>, prefix: &str) -> Option<Self> {
+        let evidence = prefix_crystal::ready()?
+            .read_bounded(request.context_prefix, prefix, request.max_suffix_chars)
+            .ok()?;
+        Some(Self::from_choices(evidence.terminal, evidence.choices))
+    }
+
+    fn from_choices(terminal: bool, choices: Vec<prefix_crystal::Hypothesis>) -> Self {
         let mut result = Self {
-            terminal: evidence.terminal,
-            strengths: Vec::with_capacity(evidence.choices.len()),
+            terminal,
+            strengths: Vec::with_capacity(choices.len()),
         };
         // Relative support on this prefix is independent of the prior mass
         // of the prefix itself. This is a ranking feature, not a probability.
-        let peak = evidence.choices.iter().map(|h| h.score).fold(0., f32::max);
-        for choice in evidence.choices {
+        let peak = choices.iter().map(|h| h.score).fold(0., f32::max);
+        for choice in choices {
             result.observe(choice.surface, choice.score / peak);
         }
-        Some(result)
+        result
     }
 
     fn observe(&mut self, word: String, strength: f32) {

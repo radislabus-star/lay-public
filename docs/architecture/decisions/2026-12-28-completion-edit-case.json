@@ -1,0 +1,31 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-completion-edit-case.json",
+    "docs/architecture/decisions/2026-12-28-completion-edit-learning.json",
+    "docs/architecture/predictive-release.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/td120_word_lifecycle_tests.rs",
+    "tech_debt/README.md"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-557. The final token after editing an explicit choice is lowercased before comparison with the accepted spelling. An unchanged capitalized token may lose the choice as a zero-distance edit.",
+  "decision": "Test whether an unchanged, explicitly accepted surface can be acknowledged once after removing only a trailing separator. Compare like forms in the feedback owner and preserve the original accepted string. Keep word deletion and genuine edits distinct.",
+  "alternatives": "Global changes to tokenization or stored text would affect unrelated consumers. A trailing separator alone is not evidence that the whole accepted token survived.",
+  "verification": "Use the real completion owner, Backspace and Enter. Read the resulting feedback in synthetic profiles, compare capitalized and lowercase choices, real edits, deletion, focus loss and privacy controls. Preserve the 546 cases.",
+  "not_tested": "No access to personal profiles. Source feedback is not evidence of live client acceptance, archive, or promotion."
+}

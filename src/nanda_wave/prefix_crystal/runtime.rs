@@ -1,6 +1,7 @@
 //! The input worker may start a load or read a completed immutable model.
 //! It must never wait for decompression, validation or index construction.
-use super::{format::Result, package::Package, Hypothesis, Mode, PersonalHistory, Predictor};
+use super::{format::Result, package::Package, Hypothesis, Predictor};
+use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -71,23 +72,54 @@ impl Model {
     }
 
     pub(crate) fn read(&self, context: &str, prefix: &str) -> Result<Evidence> {
+        self.read_bounded(context, prefix, MAX_LETTERS)
+    }
+
+    pub(crate) fn read_bounded(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Result<Evidence> {
         let support = self.package.lexical.lookup(prefix).unwrap_or_default();
         let mut result = Evidence {
             terminal: support.terminal,
             choices: Vec::new(),
         };
-        if support.extensions == 0 {
+        if support.extensions == 0 || max_suffix_chars == 0 {
             return Ok(result);
         }
+        let page = self.read_page(context, prefix, max_suffix_chars)?;
+        // Expanding the visible range must not let a distant alternative
+        // change the competition between two ordinary continuations.
+        // The table contains only two-byte lowercase Russian letters.
+        const STANDARD_SUFFIX: usize = 16;
+        let edge = prefix.len() + 2 * STANDARD_SUFFIX;
+        result.choices = if max_suffix_chars > STANDARD_SUFFIX
+            && page.first().is_some_and(|h| h.surface.len() <= edge)
+            && page.iter().any(|h| h.surface.len() > edge)
+        {
+            let standard = self.read_page(context, prefix, STANDARD_SUFFIX)?;
+            Self::merge_pages(standard, page, edge)
+        } else {
+            page
+        };
+        Ok(result)
+    }
+
+    fn read_page(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Result<Vec<Hypothesis>> {
         // The shared field already applies personal evidence. Feeding the same
         // usage counts to the lexical model would give them a second vote.
-        let mut readout = self.predictor.suggest(
-            Mode::Field,
-            context,
-            prefix,
-            &PersonalHistory::default(),
-            false,
-        )?;
+        // A hidden long continuation must not displace a visible one from
+        // the bounded preview. Keep the final gate's own suffix check too.
+        let mut readout = self
+            .predictor
+            .field_preview(context, prefix, max_suffix_chars)?;
         readout.choices.retain(|candidate| {
             candidate.score.is_finite()
                 && candidate.score > 0.
@@ -113,8 +145,53 @@ impl Model {
             &self.package.relations,
             &mut readout.choices,
         );
-        result.choices = readout.choices;
-        Ok(result)
+        Ok(readout.choices)
+    }
+
+    // The two projections are bounded independently. A shared spelling
+    // keeps its ordinary reading and exact score. The two maxima are
+    // relative to their own lists, so a score alone cannot evict a word.
+    pub(super) fn merge_pages(
+        mut standard: Vec<Hypothesis>,
+        expanded: Vec<Hypothesis>,
+        edge: usize,
+    ) -> Vec<Hypothesis> {
+        use super::grammar::LIMIT;
+        let Some(old_leader) = standard.first() else {
+            return expanded;
+        };
+        let Some(leader) = expanded.first() else {
+            return standard;
+        };
+        // The resolver leaves raw scores for an empty context or a
+        // singleton. Use the same relative support as the common field.
+        let (old_peak, peak) = (old_leader.score, leader.score);
+        let mut missing = [false; LIMIT];
+        for (i, old) in standard.iter().enumerate() {
+            missing[i] = !expanded.iter().any(|new| new.surface == old.surface);
+        }
+        for (rank, mut extra) in expanded.into_iter().enumerate() {
+            if extra.surface.len() <= edge {
+                continue;
+            }
+            extra.score = (extra.score / peak) * old_peak;
+            if !extra.score.is_finite() || extra.score <= 0. {
+                continue;
+            }
+            if standard.len() < LIMIT {
+                standard.push(extra);
+                continue;
+            }
+            let Some(slot) = missing.iter().rposition(|&open| open) else {
+                break;
+            };
+            if rank < slot && extra.score > standard[slot].score {
+                standard[slot] = extra;
+                missing[slot] = false;
+            }
+        }
+        standard.sort_by(|l, r| r.score.total_cmp(&l.score));
+        standard
     }
 }
 

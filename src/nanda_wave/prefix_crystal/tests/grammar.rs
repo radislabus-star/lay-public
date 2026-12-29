@@ -1,6 +1,6 @@
 use super::super::{
     format::Reader,
-    grammar::{QuantizedRows, LIMIT},
+    grammar::{suffix_row, QuantizedRows, LIMIT},
     package::Package,
     Hypothesis,
 };
@@ -61,4 +61,27 @@ fn resolver_preserves_ties_and_never_uses_another_lemma_as_a_negative() {
     assert_eq!(evaluate("сейчас нужна", &group[0..2]), [0.; LIMIT]);
     group[2].meta.1 = package.relations.tags.len();
     assert_eq!(evaluate("сейчас нужна", &group), [0.; LIMIT]);
+}
+
+#[test]
+fn dense_suffix_rows_keep_each_short_key_and_long_hash_range() {
+    // Includes both empty bands and the single-letter reuse in band two.
+    let mut keys = std::collections::BTreeSet::new();
+    for depth in 0..=1 {
+        assert!(keys.insert(suffix_row(depth, 0)));
+        for last in 1..=33 {
+            for before in 0..=33 * depth as u32 {
+                let row = suffix_row(depth, before * 37 + last);
+                assert!(keys.insert(row));
+            }
+        }
+    }
+    assert!(keys.into_iter().eq(0..1157));
+    for (depth, last_code) in [(2, 37_u32.pow(3)), (3, 37_u32.pow(4)), (4, 37_u32.pow(3))] {
+        let start = 1157 + (depth - 2) * 8192;
+        for code in 0..last_code {
+            let hash = code.wrapping_mul(2_654_435_761) >> 19;
+            assert_eq!(suffix_row(depth, code), start + hash as usize);
+        }
+    }
 }

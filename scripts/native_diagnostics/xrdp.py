@@ -11,7 +11,8 @@ import re
 import sys
 import zlib
 
-from .receipts import MAX_BYTES, STATUSES, read_json, require, safe_label, sha
+from .receipts import MAX_BYTES, STATUSES, require, safe_label, sha
+from .route import _json as _strict_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/manual"))
 import browser_ime_kde_layout as observer
@@ -59,13 +60,24 @@ def _log(path):
 
 def _load(path):
     if path.suffix != ".json":
-        return _log(path)
-    data = read_json(path)
+        return (*_log(path), None)
+    require(path.stat().st_size <= MAX_BYTES, "receipt exceeds 32 MiB")
+    data = _strict_json(path.read_bytes())
     require(isinstance(data, dict) and isinstance(data.get("counts"), dict), "missing XRDP counts")
+    # TD-272 private terminal captures used "results" and later "rows".
+    if "results" in data or isinstance(data.get("rows"), list):
+        require(len(data.keys() & {"results", "rows", "cases", "groups"}) == 1,
+                "ambiguous terminal receipt")
+        rows = data.get("results", data.get("rows"))
+        require(sha(data.get("sha256")) and isinstance(rows, list) and len(rows) == 1
+                and isinstance(rows[0], dict) and rows[0].get("name") == "DS04"
+                and "typo" in rows[0], "invalid DS04 terminal receipt")
+        finding = _ds04_pair(rows[0], data["sha256"], data.get("ds04_stages"))
+        return rows, {}, [], data["counts"], [], finding
     if isinstance(data.get("cases"), list):
         require(isinstance(data.get("sha256"), dict) and isinstance(data.get("ends"), list),
                 "missing XRDP proof metadata")
-        return data["cases"], {}, data["ends"], data["counts"], []
+        return data["cases"], {}, data["ends"], data["counts"], [], None
     groups = data.get("groups")
     require(isinstance(groups, dict) and groups, "unsupported XRDP summary")
     rows = []
@@ -73,7 +85,7 @@ def _load(path):
         require(isinstance(group, dict) and sha(group.get("log_sha256"))
                 and isinstance(group.get("rows"), list), "invalid XRDP group")
         rows.extend(group["rows"])
-    return rows, {}, [], data["counts"], []
+    return rows, {}, [], data["counts"], [], None
 
 
 def stage_times(rows, spans):
@@ -264,6 +276,64 @@ def _ds04_line(step, count, status):
                 final_matches=final_matches, ru_mode_preserved=mode_matches if count else None)
 
 
+def _ds04_pair(row, digest, stages):
+    """Match one fresh 0/1 or 0/2 Bash trial. Keep replies and frames independent."""
+    steps = row.get("steps")
+    if not isinstance(steps, list) or len(steps) != 2 or not all(isinstance(s, dict) for s in steps):
+        return ["DS04_INCOMPLETE_TRIAL"]
+    start, last = steps
+    turns = last.get("count")
+    if (type(start.get("count")) is not int or start["count"] != 0
+            or type(turns) is not int or turns not in (1, 2)):
+        return ["DS04_INCOMPLETE_TRIAL"]
+
+    # Compare each line with its own trace scope. Totals alone cannot
+    # identify the turn that failed, even when the last word looks right.
+    issues = []
+    for step in steps:
+        events = step.get("events")
+        if not isinstance(events, dict):
+            issues.append("DS04_MISSING_EVIDENCE")
+            continue
+        rpc = {k: v for k, v in events.items() if k.startswith("ibus_manual_toggle_rpc/")}
+        if any(type(n) is not int or n < 0 for n in rpc.values()):
+            issues.append("DS04_MISSING_EVIDENCE")
+        elif any(n and k != "ibus_manual_toggle_rpc/complete//1" for k, n in rpc.items()):
+            issues.append("DS04_RPC_CONFLICT")
+        elif rpc.get("ibus_manual_toggle_rpc/complete//1", 0) != step["count"]:
+            issues.append("DS04_RPC_COUNT_MISMATCH")
+        line = _ds04_line(step, step["count"], row.get("status"))
+        if line["finding"] != "EVENTS_CONSISTENT":
+            issues.append("DS04_" + line["finding"])
+
+    typo, initial = row.get("typo"), start.get("text")
+    if (not isinstance(typo, str) or not typo.isalpha() or not isinstance(initial, str)
+            or not initial.endswith(" ") or not initial[:-1].isalpha() or typo == initial[:-1]):
+        return issues + ["DS04_INVALID_SEED"]
+    fixed = initial[:-1]
+    if last.get("text") != (fixed if turns == 2 else typo) + " я":
+        issues.append("DS04_ENDPOINT_MISMATCH")
+    if not isinstance(stages, dict) or stages.get("log") != digest:
+        return issues + ["DS04_MISSING_STAGES"]
+    replies = stages.get("gesture")
+    if (not isinstance(replies, list) or len(replies) != turns
+            or any(type(reply) is not int or reply != 1 for reply in replies)):
+        issues.append("DS04_RPC_CONFLICT")
+    visible = stages.get("visible")
+    if not isinstance(visible, list) or len(visible) != turns + 1:
+        issues.append("DS04_MISSING_STAGES")
+    else:
+        for index, word in enumerate(visible):
+            if word != (typo if index == 1 else fixed):
+                issues.append(f"DS04_VISIBLE_MISMATCH_AT_{index}")
+    for verdict in (row.get("status"), stages.get("status"), stages.get("endpoint")):
+        if verdict not in STATUSES:
+            issues.append("DS04_MISSING_VERDICT")
+        elif verdict != "PASS":
+            issues.append("DS04_ORIGINAL_NONPASS")
+    return issues
+
+
 def _ds04_terminal_evidence(row):
     steps = row.get("steps")
     if row.get("name") != "DS04" or not isinstance(steps, list):
@@ -279,7 +349,7 @@ def _ds04_terminal_evidence(row):
 
 
 def report(path):
-    rows, traces, ends, declared, spans = _load(path)
+    rows, traces, ends, declared, spans, trial = _load(path)
     require(rows, "no XRDP rows")
     observed = collections.Counter()
     groups, observations, ds04_evidence = {}, {}, {}
@@ -321,12 +391,16 @@ def report(path):
                 and all(declared.get(k, 0) == v for k, v in counts.items()), "counts disagree with rows")
     if gaps:
         warnings.append("UNKNOWN_TRACE_ROWS=" + str(gaps))
+    pairing = {}
+    if trial is not None:
+        warnings.extend(dict.fromkeys(trial) if trial else ["DS04_STAGES_CONSISTENT"])
+        pairing["pairing"] = "INCOMPLETE" if trial else "COMPLETE"
     if counts["NOT_TESTED"]:
         warnings.append("INCOMPLETE_MATRIX")
     return dict(schema="lay.xrdp.diagnostic.v1", coverage={"rows": len(rows),
                 "expected": sum(counts.values()) if ends else None}, counts=counts, warnings=warnings,
                 causal_evidence="REQUIRES_REVIEW", rapid_timing=None, source=str(path),
-                observations=observations, groups=list(groups.values()),
+                observations=observations, groups=list(groups.values()), **pairing,
                 **({"ds04_terminal_evidence": ds04_evidence} if ds04_evidence else {}),
                 **(stage_times(rows, spans) if path.suffix != ".json" else
                    dict(stages_ms=None, measured_union_ms=None, stage_coverage=None)))

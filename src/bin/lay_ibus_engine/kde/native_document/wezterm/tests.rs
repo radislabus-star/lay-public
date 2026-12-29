@@ -676,3 +676,137 @@ fn xim_hint_point_is_not_a_cursor_cell_or_permission_to_edit() {
     engine.remember_hint_geometry(162, 238, 0, 0);
     assert!(engine.client_context.hint_cursor_geometry.is_none());
 }
+
+type ScriptCalls = std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>;
+
+struct SilentScript(ScriptCalls);
+
+#[zbus::interface(name = "org.kde.kwin.Script")]
+impl SilentScript {
+    #[zbus(name = "run")]
+    fn run(&self) {
+        // The script started, but KWin never supplies the observation.
+        self.0.lock().unwrap().push("run");
+    }
+}
+
+struct ScriptSlot {
+    calls: ScriptCalls,
+    runtime: PathBuf,
+}
+
+#[zbus::interface(name = "org.kde.kwin.Scripting")]
+impl ScriptSlot {
+    #[zbus(name = "loadScript")]
+    fn load_script(
+        &self,
+        path: &str,
+        plugin: &str,
+        #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<i32> {
+        assert_eq!(Path::new(path).parent(), Some(self.runtime.as_path()));
+        assert_eq!(
+            plugin,
+            format!("lay-exact-focus-bus-{}", conn.server_guid())
+        );
+        let mut calls = self.calls.lock().unwrap();
+        calls.push("load");
+        if calls.len() == 1 {
+            Ok(0)
+        } else {
+            Err(zbus::fdo::Error::Failed("controlled load error".into()))
+        }
+    }
+
+    #[zbus(name = "unloadScript")]
+    fn unload_script(&self, plugin: &str, #[zbus(connection)] conn: &zbus::Connection) -> bool {
+        let guid = conn.server_guid();
+        assert_eq!(plugin, format!("lay-exact-focus-bus-{guid}"));
+        let path = self.runtime.join(format!("lay-kwin-focus-{guid}.lock"));
+        let lock = fs::File::open(path).unwrap();
+        assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        self.calls.lock().unwrap().push("unload");
+        true
+    }
+}
+
+#[test]
+fn xim_kwin_deadline_releases_the_same_slot_under_lock() {
+    use crate::isolated_bus::PrivateBus;
+    use std::time::Duration;
+
+    const CHILD: &str = "LAY_TEST_XIM_PRIVATE_BUS";
+    if let Ok(address) = std::env::var(CHILD) {
+        assert_eq!(std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap(), address);
+        let dir = std::env::var("XDG_RUNTIME_DIR").unwrap();
+        let name = Path::new(&dir).file_name().unwrap().to_str().unwrap();
+        let id = name.strip_prefix("lay-bus-").unwrap();
+        assert!(id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(address, format!("unix:path={dir}/bus"));
+
+        // The caller can finish first. Wait for the worker independently so
+        // process exit cannot hide a missing unload on the expired read.
+        let (sent, done) = std::sync::mpsc::channel();
+        let until = Instant::now() + OBSERVATION_BUDGET;
+        let work = blocking::unblock(move || {
+            let result = window(until);
+            sent.send(result.as_ref().err().copied()).unwrap();
+            result
+        });
+        let result = async_io::block_on(super::super::bounded(until, work));
+        assert!(matches!(result, Err("native_deadline" | "desktop")));
+        assert_eq!(
+            done.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Some("desktop")
+        );
+        return;
+    }
+
+    let bus = PrivateBus::start();
+    let runtime = Path::new(bus.address.strip_prefix("unix:path=").unwrap())
+        .parent()
+        .unwrap();
+    let calls = ScriptCalls::default();
+    let slot = ScriptSlot {
+        calls: calls.clone(),
+        runtime: runtime.to_owned(),
+    };
+    let server = async_io::block_on(
+        zbus::connection::Builder::address(bus.address.as_str())
+            .serve_at("/Scripting", slot)
+            .serve_at("/Scripting/Script0", SilentScript(calls.clone()))
+            .name("org.kde.KWin")
+            .build(),
+    )
+    .unwrap();
+    let lock = runtime.join(format!("lay-kwin-focus-{}.lock", server.server_guid()));
+    // Independent clients, one plugin. The second load fails before run.
+    let children: Vec<_> = (0..2)
+        .map(|_| {
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env(CHILD, &bus.address)
+                .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+                .env("XDG_RUNTIME_DIR", runtime)
+                .output()
+                .unwrap()
+        })
+        .collect();
+    fs::remove_file(lock).unwrap();
+    for child in children {
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+    }
+    assert_eq!(
+        *calls.lock().unwrap(),
+        ["load", "run", "unload", "load", "unload"]
+    );
+}

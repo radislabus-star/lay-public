@@ -1,0 +1,45 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C05",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-explicit-hint-theme.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_settings_ui.py"
+  ],
+  "reason": "TD-406. A user with distinct transparent ink colors cannot reapply an unchanged style after the panel theme changes. The mapped and reopened shared panel both disabled Apply even while Adw reported dark=true and the file still held dark_theme=false.",
+  "decision": "Let the shared GTK settings page offer an explicit Apply when a transparent custom profile with distinct colors uses the other saved fallback. Bind the fallback to that page display. Only on the user click, compare the already loaded appearance with the fresh profile and verify the etag. Reuse the existing write, digest and RefreshHintAppearanceV1. Leave input, rendering authority, actual field palette, focus, layout, delivery and release files untouched.",
+  "alternatives": [
+    "Automatically writing a changed theme during a settings preview would bypass explicit consent.",
+    "Inferring an application background from the panel theme fails in the recorded dark GTK field with light panel theme."
+  ],
+  "verification": "The unchanged panel on S826 failed the mapped and reopened refresh after the display went dark. The same test with the two patched JS files passed, followed by all 37 isolated GTK tests including an older profile, edit during theme change, equal colors, opaque background, no action on close, changed-on-disk style and a delayed reply. In the private GNOME Wayland GTK3 field with the S826 engine and the two patched JS files, each of two explicit clicks received an applied response matching the expected profile digest from the same owner. The suffix after three letters kept its text. On the fixed dark entry, 99 pixels close to the light-palette ink became 96 close to the dark-palette ink and then 99 close to the original ink. The other palette count stayed zero. Tab accepted the visible word followed by one space.",
+  "not_tested": "No automatic application-background detection. The GTK3 client used a fixed synthetic palette. Physical keyboards, a real user session, a packaged extension update, an installation, a release, other clients and independent Plasma overlay rendering are outside this result.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/406",
+    "red": "proof2/gn.log",
+    "panel": "proof4/gn.log",
+    "field": "proof5/result.json",
+    "pixels": "colors.json",
+    "panel_run": "guard4.log",
+    "field_run": "guard5.log"
+  },
+  "receipt_sha256": {
+    "proof2/gn.log": "3afcf90a7fae8ef6b60e0f585082a26163d2616d407ce8dffd3d373e3f972a80",
+    "proof4/gn.log": "8498f6ca21d92fc3fbd2fc39d90783b160c8313dbcad828dd426aa6854240c7d",
+    "proof5/result.json": "ef6a7a5b79a9e14dc957354a1958038a628b9bfc09b31c549edbad3027e1d4d1",
+    "colors.json": "b393e04898f28878f4a2ef421b00c312c1b8a948cc9ec17d502e7f1cb4fa80f4",
+    "guard4.log": "2f064d8d963adbf2640a0e330198b1a14e2c8fd4c905078734b6920f07b40a06",
+    "guard5.log": "47fe400d2323fedb95304567408477d0509798708179ed0d228b9cb8098cba61"
+  }
+}

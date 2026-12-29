@@ -4027,6 +4027,12 @@ fn atomic_first_word_publishes_the_first_readout_and_tab_appends_it() {
         let dir =
             std::env::temp_dir().join(format!("lay-first-word-{}-{stamp}", std::process::id()));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        // The first publication can load the on-disk configuration in the child.
+        std::fs::write(
+            dir.join("LAY_CONFIG_PATH"),
+            br#"{"text_backend":"ime","layout_backend":"gnome","nanda_precognition":true}"#,
+        )
+        .unwrap();
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child
             .args([
@@ -4144,6 +4150,11 @@ fn atomic_first_word_publishes_the_first_readout_and_tab_appends_it() {
     };
     assert_eq!(shown.as_str(), first.suffix);
 
+    assert!(lay::config::runtime_usage_learning_enabled());
+    assert!(TypingCpu::learning_target_is_attested(&first.surface));
+    let weight =
+        || lay::nanda_wave::cached_usage_prior_snapshot().accepted_word_count(&first.surface);
+    assert_eq!(weight(), 0);
     let mut tab = AtomicEffectBuilder::default();
     let handled = zbus::block_on(engine.process_pressed_key(
         &mut EngineOutput::atomic(&mut tab),
@@ -4163,6 +4174,24 @@ fn atomic_first_word_publishes_the_first_readout_and_tab_appends_it() {
     assert_eq!(engine.committed_tail.buffer, format!("{} ", first.surface));
     assert!(!engine.composition.preedit_visible);
     assert!(engine.selected_precognition_suffix().is_none());
+
+    // Tab sends the suffix and its separator together. Only the next stable
+    // input may confirm the acceptance, once, for the form actually shown.
+    assert!(engine.committed_tail.pending_completion_learning.is_some());
+    assert_eq!(weight(), 0);
+    let mut next = AtomicEffectBuilder::default();
+    let handled = zbus::block_on(engine.process_pressed_key(
+        &mut EngineOutput::atomic(&mut next),
+        'a' as u32,
+        0,
+        0,
+    ))
+    .unwrap();
+    assert!(handled);
+    assert_eq!(next.finish(handled).0, PROPOSAL_FRAME_READY);
+    assert_eq!(engine.committed_tail.buffer, format!("{} a", first.surface));
+    assert!(engine.committed_tail.pending_completion_learning.is_none());
+    assert_eq!(weight(), 5);
 }
 
 #[test]

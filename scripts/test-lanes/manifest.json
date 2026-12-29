@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4111,
+    "correctness": 4151,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 561,
-    "target": 3643
+    "process": 566,
+    "target": 3678
   },
   "package_fixtures": [
     {
@@ -512,6 +512,41 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::native_transfer::td125_focus_out_refuses_transfer_of_cancelled_owned_preedit",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_transfer::td552_held_bridge_accepts_a_confirmed_repeat_of_the_same_context",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_transfer::td552_held_bridge_cannot_publish_after_newer_native_focus_ingress",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_transfer::td552_held_bridge_does_not_authorize_another_focus_or_backend",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_transfer::td552_held_bridge_releases_unconfirmed_focus_at_expiry",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::native_transfer::td552_kde_native_transfer_starts_behind_the_original_bridge",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -6699,6 +6734,48 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "debug_log::attribution::tests::captured_before_send_does_not_mean_written_first",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "debug_log::attribution::tests::full_and_disconnected_queues_are_best_effort",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "debug_log::attribution::tests::only_complete_unambiguous_program_notes_count",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "debug_log::attribution::tests::ordinary_output_legacy_text_and_reserved_keys_are_not_rewritten",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "debug_log::attribution::tests::permissions_and_short_reads_never_fabricate_an_identity",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "debug_log::attribution::tests::saturated_counter_and_pre_epoch_time_become_unavailable",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "debug_log::tests::tail_boundary_keeps_complete_lines",
       "target": "lib:lay"
     },
@@ -10809,6 +10886,34 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::candidate_gate::prediction::tests::an_extension_has_one_vote_and_no_edit_authority",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::display_budget_cannot_change_edit_evidence",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::long_completion_preserves_script_and_word_boundaries",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::long_russian_completion_respects_display_budget",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::prediction::tests::long_russian_completion_survives_in_both_scenes",
       "target": "lib:lay"
     },
     {
@@ -18641,6 +18746,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::readout::tests::td579_budget_is_applied_before_a_long_suffix_can_fill_the_preview",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::readout::tests::td579_packed_suffix_order_matches_all_russian_letters_and_extensions",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::relations::compact_word_tests::cached_part_mass_encoding_keeps_the_legacy_length_domain",
       "target": "lib:lay"
     },
@@ -18753,6 +18872,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::expanded_page_keeps_contextual_leaders_and_coverage",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::grammar::dense_suffix_rows_keep_each_short_key_and_long_hash_range",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::tests::grammar::resolver_preserves_ties_and_never_uses_another_lemma_as_a_negative",
       "target": "lib:lay"
     },
@@ -18789,6 +18922,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::tests::lemma_offsets_preserve_key_cluster_and_slot_order",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::long_prefix_with_competitors_uses_contextual_spelling",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::mixed_pages_keep_shared_readings_and_require_two_strict_advantages",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::model_read_keeps_long_russian_extensions",
       "target": "lib:lay"
     },
     {
@@ -18873,6 +19027,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::tests::profile_is_not_allowed_to_vote_twice",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::tests::ranked_preview_keeps_all_russian_split_lengths",
       "target": "lib:lay"
     },
     {
@@ -19418,6 +19579,41 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td537_legacy_prediction_retains_mass_without_claiming_an_ime_acceptance",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td537_only_the_journal_can_rebuild_the_ambiguous_snapshot",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td538_refuses_redirected_non_private_or_unwritable_entries",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td538_two_processes_keep_both_sides_of_a_rotation",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td538_waiting_writer_uses_the_new_generation_or_refuses_a_moved_lock",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::transition_signal_attracts_accepted_completion",
       "target": "lib:lay"
     },
@@ -19895,6 +20091,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "preedit::preedit_readout_contract::preedit_rendering_does_not_own_l2_l3_material_acquisition",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "preedit::preedit_readout_contract::td579_only_a_russian_open_word_can_cross_the_edit_limit",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -21882,6 +22085,34 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "space_boundary_pair_tests::td559_a_manually_typed_pair_only_flips_the_last_word",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_boundary_pair_tests::td559_split_undo_retains_single_token_already_committed",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_boundary_pair_tests::td559_split_undo_retains_single_token_in_composition",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "space_boundary_pair_tests::td559_split_undo_waits_for_the_observed_pair_and_protects_left_text",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "stale_service_status_cannot_override_a_new_enablement_choice",
       "target": "test:tray_ui_contract"
     },
@@ -22842,6 +23073,34 @@
       "kind": "test",
       "lane": "correctness",
       "name": "td120_word_lifecycle_tests::td120_uncapped_length_uses_the_same_capped_layout_symbol_classification",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td120_word_lifecycle_tests::td546_deleting_a_repeated_completion_does_not_confirm_its_neighbor",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td120_word_lifecycle_tests::td546_edit_cannot_reach_a_previous_word_or_a_new_focus",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td120_word_lifecycle_tests::td546_separator_only_edit_still_confirms_the_second_word_once",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "td120_word_lifecycle_tests::td557_separator_only_edit_preserves_the_accepted_surface_and_case",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -24760,6 +25019,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "text_edit::gate::tests::gate_blocks_unverified_left_context_transition",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "text_edit::gate::tests::td559_recorded_split_inverse_requires_the_exact_forward_proof",
       "target": "lib:lay"
     },
     {
@@ -28455,6 +28721,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::native_document::wezterm::tests::xim_kwin_deadline_releases_the_same_slot_under_lock",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::native_document::wezterm::tests::xim_manual_bridge_requires_the_same_live_admission_during_desktop_lookup",
       "target": "bin:lay-ibus-engine"
     },
@@ -29107,6 +29380,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "word_recognizer::lexicon::bank_tests::borrowed_bank_preserves_case_punctuation_and_protected_tokens",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "word_recognizer::lexicon::bank_tests::packed_words_preserve_boundaries_misses_and_empty_inventory",
       "target": "lib:lay"
     },
     {

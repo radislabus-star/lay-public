@@ -238,9 +238,7 @@ pub(super) fn ime_l2_word_candidates_impl(
     if token.is_ascii() {
         return l2_word_candidates_impl(context_prefix, token, limit, LexicalReadoutMode::Ascii);
     }
-    if limit == 0
-        || !super::super::candidate_gate::LiveCompletionRequest::uses_russian_dictionary(token)
-    {
+    if limit == 0 || !super::super::candidate_gate::LiveCompletionRequest::russian_prefix(token) {
         return Vec::new();
     }
     let normalized = token.to_lowercase();

@@ -37,6 +37,117 @@ class XrdpTests(unittest.TestCase):
         return dict(count=count, events=events, text=value, expected=value,
                     mode=[["1", "lay-ime-ru"] for _ in range(count)])
 
+    def terminal_trial(self, count=2):
+        def step(n, text):
+            events = {"ibus_space_autocorrect///authorized": 1}
+            if n:
+                events.update({"double_shift_auto_undo": n, "ibus_manual_toggle_rpc/complete//1": n})
+            return dict(self.terminal_step(n, events), text=text, expected=text)
+
+        steps = [step(0, "fixed "), step(count, "fixed я" if count == 2 else "typo я")]
+        row = dict(name="DS04", field="terminal", typo="typo", steps=steps, status="PASS")
+        return dict(rows=[row], counts={"PASS": 1}, sha256="a" * 64, ds04_stages=dict(
+            log="a" * 64, visible=["fixed", "typo", "fixed"][:count + 1], gesture=[1] * count,
+            status="PASS", endpoint="PASS"))
+
+    def trial_report(self, trial):
+        path = self.path.with_suffix(".json")
+        path.write_text(json.dumps(trial))
+        result = xrdp.report(path)
+        self.assertNotIn("typo", json.dumps(result))
+        self.assertNotIn("fixed", json.dumps(result))
+        self.assertEqual(result["counts"]["PASS"], 1)
+        return result
+
+    def test_terminal_trial_rejects_matching_endpoint_on_two_unhandled_replies(self):
+        data = self.terminal_trial()
+        del data["ds04_stages"]
+        events = data["rows"][0]["steps"][1]["events"]
+        del events["ibus_manual_toggle_rpc/complete//1"], events["double_shift_auto_undo"]
+        events["ibus_manual_toggle_rpc/complete//0"] = 2
+        report = self.trial_report(data)
+        self.assertEqual(report["pairing"], "INCOMPLETE")
+        self.assertIn("DS04_RPC_CONFLICT", report["warnings"])
+        self.assertIn("DS04_MISSING_STAGES", report["warnings"])
+        data["ds04_stages"] = dict(log=data["sha256"], visible=["fixed"] * 3, gesture=[0, 0])
+        repeated = self.trial_report(data)["warnings"]
+        self.assertIn("DS04_RPC_CONFLICT", repeated)
+        self.assertIn("DS04_VISIBLE_MISMATCH_AT_1", repeated)
+
+    def test_terminal_trial_checks_each_change_and_keeps_profiles_separate(self):
+        for count in (1, 2):
+            data = self.terminal_trial(count)
+            data["results"] = data.pop("rows")
+            report = self.trial_report(data)
+            self.assertEqual(report["pairing"], "COMPLETE")
+            for index in range(count + 1):
+                stages = self.terminal_trial(count)["ds04_stages"]
+                stages["visible"][index] = "fixed" if index == 1 else "typo"
+                report = self.trial_report(dict(data, ds04_stages=stages))
+                self.assertEqual(report["pairing"], "INCOMPLETE")
+                self.assertIn(f"DS04_VISIBLE_MISMATCH_AT_{index}", report["warnings"])
+            del data["ds04_stages"]
+            self.assertIn("DS04_MISSING_STAGES", self.trial_report(data)["warnings"])
+
+    def test_terminal_trial_requires_each_original_verdict(self):
+        for missing in ("status", "endpoint"):
+            with self.subTest(missing=missing):
+                data = self.terminal_trial()
+                del data["ds04_stages"][missing]
+                report = self.trial_report(data)
+                self.assertEqual(report["pairing"], "INCOMPLETE")
+                self.assertIn("DS04_MISSING_VERDICT", report["warnings"])
+                self.assertNotIn("DS04_ORIGINAL_NONPASS", report["warnings"])
+
+    def test_terminal_trial_never_promotes_a_negative_stage_or_endpoint(self):
+        for name in ("status", "endpoint"):
+            with self.subTest(name=name):
+                data = self.terminal_trial()
+                data["ds04_stages"][name] = "FAIL"
+                report = self.trial_report(data)
+                self.assertEqual(report["pairing"], "INCOMPLETE")
+                self.assertIn("DS04_ORIGINAL_NONPASS", report["warnings"])
+                self.assertNotIn("DS04_MISSING_VERDICT", report["warnings"])
+
+    def test_terminal_trial_rejects_mixed_incomplete_or_unbound_proofs(self):
+        for error in ("stale", "order", "mode", "bool", "missing", "extra", "next", "mask", "reply"):
+            with self.subTest(error=error):
+                data = self.terminal_trial()
+                stages = data["ds04_stages"]
+                steps = data["rows"][0]["steps"]
+                last = steps[-1]
+                if error == "stale":
+                    stages["log"] = "b" * 64
+                if error == "order":
+                    steps.reverse()
+                if error == "mode":
+                    last["mode"][0] = ["0", "lay-ime-us"]
+                if error == "bool":
+                    stages["gesture"][0] = True
+                if error == "missing":
+                    stages["visible"].pop(1)
+                if error == "extra":
+                    last["events"]["ibus_manual_toggle_rpc/complete//0"] = 1
+                if error == "next":
+                    last.update(text="fixed z", expected="fixed z")
+                if error == "mask":
+                    stages["gesture"] = [1, 0]
+                if error == "reply":
+                    del last["events"]["ibus_manual_toggle_rpc/complete//1"]
+                self.assertEqual(self.trial_report(data)["pairing"], "INCOMPLETE")
+
+    def test_terminal_trial_rejects_ambiguous_evidence(self):
+        path = self.path.with_suffix(".json")
+        trial = self.terminal_trial()
+        for value in (dict(trial, results=trial["rows"]), dict(trial, counts={"FAIL": 1}),
+                      dict(trial, rows=trial["rows"] * 2), dict(trial, sha256="not a hash")):
+            path.write_text(json.dumps(value))
+            with self.assertRaises(receipts.EvidenceError):
+                xrdp.report(path)
+        path.write_text('{"counts": {},' + json.dumps(trial)[1:])
+        with self.assertRaises(receipts.EvidenceError):
+            xrdp.report(path)
+
     def test_terminal_ds04_final_only_pass_lacks_intermediate_transition(self):
         authorized = {"ibus_space_autocorrect///authorized": 1}
         steps = [self.terminal_step(0, authorized), self.terminal_step(2, authorized)]
@@ -148,7 +259,7 @@ class XrdpTests(unittest.TestCase):
         stop = dict(kind="ibus_manual_toggle_rpc")
         traces = {1: [field(1), stop, field(7), field(16), stop], 2: [stop, field(16), stop]}
         rows = [self.row, self.row, dict(self.row, status="BLOCKED")]
-        with patch.object(xrdp, "_load", return_value=(rows, traces, ["LAY END 3 4 []"], None, [])):
+        with patch.object(xrdp, "_load", return_value=(rows, traces, ["LAY END 3 4 []"], None, [], None)):
             report = xrdp.report(self.path)
         summary = receipts.compact_groups(report)
         self.assertIn("UNKNOWN_TRACE_ROWS=1", report["warnings"])

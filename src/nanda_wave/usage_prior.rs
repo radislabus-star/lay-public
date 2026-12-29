@@ -20,6 +20,7 @@ use crate::typing_scene::{
 };
 
 mod hot;
+mod journal_write;
 mod projection;
 mod restorations;
 
@@ -42,6 +43,9 @@ const LEGACY_USAGE_PRIOR_PATH: &str = ".local/share/lay/learning_candidates.json
 const USAGE_EVENTS_MAX_BYTES: u64 = 500 * 1024;
 const USAGE_EVENTS_FULL_REBUILD_MAX_BYTES: u64 = 8 * 1024 * 1024;
 const USAGE_COUNTS_SCHEMA_VERSION: u32 = 15;
+// Only journal-backed caches have the original event kinds for a replay.
+// An imported v15 aggregate alone cannot distinguish the two legacy sources.
+const IME_PROJECTION_VERSION: u8 = 1;
 const USAGE_COUNTS_MAX_WORDS: usize = 10_000;
 const USAGE_COUNTS_MAX_ACCEPTED_WORDS: usize = 5_000;
 const USAGE_COUNTS_MAX_CONTEXT_WORDS: usize = 12_000;
@@ -648,6 +652,8 @@ struct PersistedUsageCounts {
     source_len: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     journal: Option<JournalGeneration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ime_projection: Option<u8>,
     counts: UsageCounts,
 }
 
@@ -1886,12 +1892,8 @@ fn enqueue_usage_persist(path: PathBuf, line: String, tracks_local_hot: bool) {
 
 #[cfg(test)]
 fn enqueue_usage_persist(path: PathBuf, line: String, tracks_local_hot: bool) {
-    if crate::private_file::append_private_text(&path, &line).is_ok() {
-        if restorations::persist(&path, &line).is_err() {
-            return;
-        }
+    if journal_write::persist(&path, &line).is_ok() {
         acknowledge_usage_persist(&path, usize::from(tracks_local_hot));
-        compact_usage_events_if_needed(&path);
     }
 }
 
@@ -1939,33 +1941,45 @@ fn spawn_usage_persist_writer() -> SyncSender<UsagePersistLine> {
 #[cfg(not(test))]
 fn flush_usage_persist(pending: &mut HashMap<PathBuf, UsagePersistBatch>) {
     for (path, batch) in std::mem::take(pending) {
-        if crate::private_file::append_private_text(&path, &batch.text).is_err() {
-            // Unsaved local evidence stays hot; never acknowledge a failed write.
-            continue;
-        }
-        if restorations::persist(&path, &batch.text).is_err() {
-            // Keep the existing hot evidence unacknowledged on failed storage.
-            // The append is retained; a later rebuild may recover its episode.
+        if journal_write::persist(&path, &batch.text).is_err() {
+            // A failed append or restoration write leaves local evidence hot.
             continue;
         }
         acknowledge_usage_persist(&path, batch.local_hot_events);
-        compact_usage_events_if_needed(&path);
         let _ = load_usage_event_counts();
     }
 }
 
-fn compact_usage_events_if_needed(path: &Path) {
-    let Ok(meta) = std::fs::metadata(path) else {
+fn compact_usage_events_if_needed(path: &Path, journal: &std::fs::File) {
+    use std::os::unix::fs::{FileExt, MetadataExt};
+
+    let Ok(meta) = journal.metadata() else {
         return;
     };
     if meta.len() <= USAGE_EVENTS_MAX_BYTES {
         return;
     }
-    let Some(text) = read_usage_events_text(path) else {
+    // Same overflow boundary as read_tail_text_lossy, on the just-written
+    // descriptor, without following a replacement path or reading the full log.
+    let mut bytes = vec![0; USAGE_EVENTS_MAX_BYTES as usize];
+    if journal
+        .read_exact_at(&mut bytes, meta.len() - USAGE_EVENTS_MAX_BYTES)
+        .is_err()
+    {
         return;
-    };
-    let compacted = keep_jsonl_tail_bytes(&text, USAGE_EVENTS_MAX_BYTES as usize);
-    let _ = crate::private_file::write_private_bytes_atomic(path, compacted.as_bytes());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let tail = text
+        .split_once('\n')
+        .map_or(text.as_ref(), |(_, rest)| rest);
+    let compacted = keep_jsonl_tail_bytes(tail, USAGE_EVENTS_MAX_BYTES as usize);
+    #[cfg(test)]
+    tests::observe_pending_usage_rotation(path);
+    if path.symlink_metadata().is_ok_and(|current| {
+        current.dev() == meta.dev() && current.ino() == meta.ino() && current.len() == meta.len()
+    }) {
+        let _ = crate::private_file::write_private_bytes_atomic(path, compacted.as_bytes());
+    }
 }
 
 fn read_usage_events_text(path: &Path) -> Option<String> {
@@ -1999,7 +2013,9 @@ fn load_persisted_usage_counts(
     let snapshot = serde_json::from_str::<PersistedUsageCounts>(&text).ok()?;
     (snapshot.schema_version == USAGE_COUNTS_SCHEMA_VERSION
         && source.is_none_or(|(len, generation)| {
-            snapshot.source_len == len && snapshot.journal == Some(generation)
+            snapshot.ime_projection == Some(IME_PROJECTION_VERSION)
+                && snapshot.source_len == len
+                && snapshot.journal == Some(generation)
         }))
     .then_some(snapshot.counts)
 }
@@ -2014,6 +2030,7 @@ fn persist_usage_counts_snapshot_to_path(
         schema_version: USAGE_COUNTS_SCHEMA_VERSION,
         source_len,
         journal,
+        ime_projection: journal.map(|_| IME_PROJECTION_VERSION),
         counts: compact_usage_counts_for_persist(counts),
     };
     let mut text = serde_json::to_string(&snapshot)?;

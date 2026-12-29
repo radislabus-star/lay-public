@@ -98,6 +98,35 @@ pub(crate) fn lock_private_file(path: &Path) -> std::io::Result<std::fs::File> {
     Ok(file)
 }
 
+/// Open the regular, single-link journal owned by the private lock holder.
+/// The caller keeps the separate directory lock through append and rotation.
+#[cfg(unix)]
+pub(crate) fn open_private_journal_for_append(
+    path: &Path,
+    guard: &std::fs::File,
+) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let journal = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)?;
+    let meta = journal.metadata()?;
+    if !meta.is_file() || meta.uid() != guard.metadata()?.uid() || meta.nlink() != 1 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unsafe usage journal entry",
+        ));
+    }
+    if meta.mode() & 0o7777 != 0o600 {
+        journal.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(journal)
+}
+
 pub fn append_private_text(path: &Path, text: &str) -> std::io::Result<()> {
     ensure_parent(path)?;
     let mut options = std::fs::OpenOptions::new();

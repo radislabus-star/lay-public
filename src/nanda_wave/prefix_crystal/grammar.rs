@@ -8,7 +8,23 @@ use super::{
 };
 
 const DIM: usize = 48;
+// Representation 2 stores reachable short suffixes in alphabet order. Zero
+// retains the original empty key. Longer features keep their hashed rows.
+const LETTERS: usize = 33;
+const ONE: usize = 1 + LETTERS;
+const TWO: usize = 1 + ONE * LETTERS;
 const BAND: usize = 8192;
+const SUFFIX_ROWS: usize = ONE + TWO + 3 * BAND;
+
+#[inline]
+pub(super) fn suffix_row(depth: usize, code: u32) -> usize {
+    match depth {
+        0 => code as usize,
+        // The second letter from the end is zero for a one-letter word.
+        1 => ONE + (code / 37) as usize * LETTERS + (code % 37) as usize,
+        _ => ONE + TWO + BAND * (depth - 2) + index(code),
+    }
+}
 const FEATURES: usize = 4 * DIM;
 pub(super) const LEFT: usize = 3;
 pub(super) const CONTEXT_WIDTH: usize = LEFT * FEATURES;
@@ -126,7 +142,7 @@ impl<'a, const WIDTH: usize, const FIRST: usize, const SECOND: usize>
         if rd.take(32)? != relations.snapshot
             || rd.count(500_000)? != words
             || rd.count(ROLE_LIMIT)? != roles
-            || rd.byte()? != 1
+            || rd.byte()? != 2
         {
             return Err("unbound grammar tables");
         }
@@ -138,7 +154,7 @@ impl<'a, const WIDTH: usize, const FIRST: usize, const SECOND: usize>
         {
             return Err("grammar calibration");
         }
-        let embeddings = QuantizedRows::open(&mut rd, words + 2 + 5 * BAND, DIM)?;
+        let embeddings = QuantizedRows::open(&mut rd, words + 2 + SUFFIX_ROWS, DIM)?;
         let mut blank = [0.; DIM];
         embeddings.add(0, &mut blank);
         if blank != [0.; DIM] {
@@ -219,12 +235,12 @@ impl<'a, const WIDTH: usize, const FIRST: usize, const SECOND: usize>
             }
             let j = (1 + d / 2) * DIM;
             self.embeddings
-                .add(base + BAND * d + index(h), &mut x[j..j + DIM]);
+                .add(base + suffix_row(d, h), &mut x[j..j + DIM]);
         }
         let pre = word.chars().take(2).map(number).fold(0, |t, v| t * 37 + v);
         let last = word.chars().next_back().map(number).unwrap_or(0);
         self.embeddings
-            .add(base + 4 * BAND + index(37 * pre + last), &mut x[3 * DIM..]);
+            .add(base + suffix_row(4, 37 * pre + last), &mut x[3 * DIM..]);
     }
 }
 impl Inflection<'_> {

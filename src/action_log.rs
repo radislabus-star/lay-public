@@ -505,7 +505,7 @@ fn record_candidate_before_apply_inner(
         input_gate,
     };
     if let Ok(line) = serde_json::to_string(&record) {
-        crate::debug_log::append_private_line(path, line);
+        crate::debug_log::append_diagnostic_line(path, line);
     }
 }
 
@@ -706,7 +706,7 @@ fn record_dirty_task_if_useful(action: &RecentAction<'_>) {
 
 fn record_action_async_to_path(path: &Path, action: &RecentAction<'_>) {
     if let Ok(line) = serde_json::to_string(action) {
-        crate::debug_log::append_private_line(path.to_path_buf(), line);
+        crate::debug_log::append_diagnostic_line(path.to_path_buf(), line);
     }
 }
 

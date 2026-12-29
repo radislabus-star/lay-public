@@ -11,8 +11,63 @@ use crate::russian_lexicon::{is_known_russian_word_or_form, russian_tiny_diction
 use super::identity::WordScript;
 use super::script::detect_script;
 
+// Keep word boundaries independently of token bytes, including user entries.
+// Native offsets preserve the previous dictionary size and UTF-8 limits.
+struct EnglishWords {
+    text: Box<str>,
+    offsets: Box<[usize]>,
+}
+
+impl EnglishWords {
+    fn pack(sorted: &[&str]) -> Self {
+        let mut text = String::with_capacity(sorted.iter().map(|s| s.len()).sum());
+        let mut offsets = Vec::with_capacity(sorted.len() + 1);
+        offsets.push(0);
+        for word in sorted {
+            text.push_str(word);
+            offsets.push(text.len());
+        }
+        Self {
+            text: text.into_boxed_str(),
+            offsets: offsets.into_boxed_slice(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.offsets.len() - 1
+    }
+
+    fn at(&self, index: usize) -> &str {
+        &self.text[self.offsets[index]..self.offsets[index + 1]]
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &str> {
+        (0..self.len()).map(|i| self.at(i))
+    }
+
+    fn contains(&self, needle: &str) -> bool {
+        let mut start = 0;
+        let mut end = self.len();
+        while start < end {
+            let at = start + (end - start) / 2;
+            match self.at(at).cmp(needle) {
+                std::cmp::Ordering::Less => start = at + 1,
+                std::cmp::Ordering::Greater => end = at,
+                std::cmp::Ordering::Equal => return true,
+            }
+        }
+        false
+    }
+
+    fn resident_bytes(&self) -> usize {
+        self.text
+            .len()
+            .saturating_add(std::mem::size_of_val(&*self.offsets))
+    }
+}
+
 struct EnglishBank {
-    words: Box<[Box<str>]>,
+    words: EnglishWords,
     // Indexed by both letters a..z. Scope is limited to short layout decisions.
     pairs: [[u8; 26]; 26],
 }
@@ -24,7 +79,7 @@ impl EnglishBank {
         if let Some((a, b)) = pair_index(lower) {
             return self.pairs[a][b] != b'.';
         }
-        exact_word_bank_contains(&self.words, lower)
+        self.words.contains(lower)
     }
 }
 
@@ -98,12 +153,12 @@ pub(super) fn warm_up_exact_layout_guard() -> ExactWordGuardReceipt {
     let (protection_fingerprint, protection_entries, protection_bytes) =
         crate::lexicon::warm_up_exact_ascii_protection();
     let bank = english_bank();
-    let words = bank.words.as_ref();
+    let words = &bank.words;
     let english_fingerprint = bank
         .pairs
         .iter()
         .flatten()
-        .fold(fingerprint_words(words), |hash, &row| {
+        .fold(fingerprint_words(words.iter()), |hash, &row| {
             (hash ^ u64::from(row)).wrapping_mul(0x100_0000_01b3)
         });
     ExactWordGuardReceipt {
@@ -112,10 +167,7 @@ pub(super) fn warm_up_exact_layout_guard() -> ExactWordGuardReceipt {
         english_entries: words.len(),
         protection_entries,
         resident_bytes: words
-            .iter()
-            .map(|word| word.len())
-            .sum::<usize>()
-            .saturating_add(words.len().saturating_mul(std::mem::size_of::<Box<str>>()))
+            .resident_bytes()
             .saturating_add(std::mem::size_of_val(&bank.pairs))
             .saturating_add(protection_bytes),
     }
@@ -134,12 +186,7 @@ pub(super) fn known_english_word_if_warm(core: &str) -> Option<bool> {
         .split('-')
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>();
-    Some(
-        parts.len() > 1
-            && parts
-                .iter()
-                .all(|part| exact_word_bank_contains(&bank.words, part)),
-    )
+    Some(parts.len() > 1 && parts.iter().all(|part| bank.words.contains(part)))
 }
 
 pub(super) fn known_russian_word(core: &str) -> bool {
@@ -160,10 +207,7 @@ pub(super) fn known_english_word(core: &str) -> bool {
         return true;
     }
     let parts: Vec<&str> = lower.split('-').filter(|part| !part.is_empty()).collect();
-    parts.len() > 1
-        && parts
-            .iter()
-            .all(|part| exact_word_bank_contains(english_words(), part))
+    parts.len() > 1 && parts.iter().all(|part| english_words().contains(part))
 }
 
 fn is_known_russian_core(word: &str) -> bool {
@@ -174,7 +218,7 @@ fn is_known_russian_core(word: &str) -> bool {
         || is_known_russian_word_or_form(word)
 }
 
-fn english_words() -> &'static [Box<str>] {
+fn english_words() -> &'static EnglishWords {
     &english_bank().words
 }
 
@@ -197,13 +241,7 @@ fn english_bank() -> &'static EnglishBank {
     })
 }
 
-fn exact_word_bank_contains(words: &[Box<str>], needle: &str) -> bool {
-    words
-        .binary_search_by(|word| word.as_ref().cmp(needle))
-        .is_ok()
-}
-
-fn fingerprint_words(words: &[Box<str>]) -> u64 {
+fn fingerprint_words<'a>(words: impl Iterator<Item = &'a str>) -> u64 {
     let mut digest = 0xcbf2_9ce4_8422_2325_u64;
     for word in words {
         for byte in word.bytes().chain(std::iter::once(0)) {
@@ -228,7 +266,7 @@ fn compile_english_words(
     mut hunspell: String,
     mut plain: String,
     protected: &HashSet<String>,
-) -> Box<[Box<str>]> {
+) -> EnglishWords {
     // Both dictionaries overlap heavily. Deduplicate borrowed ASCII tokens
     // before allocating the immutable bank, avoiding retained allocator pages
     // from thousands of duplicate owned strings during startup.
@@ -247,11 +285,7 @@ fn compile_english_words(
     .collect::<Vec<_>>();
     words.sort_unstable();
     words.dedup();
-    words
-        .into_iter()
-        .map(Box::<str>::from)
-        .collect::<Vec<_>>()
-        .into_boxed_slice()
+    EnglishWords::pack(&words)
 }
 
 #[cfg(test)]
@@ -305,7 +339,10 @@ mod bank_tests {
         let hunspell = "7\nRust/AB\nhello/S\nHELLO\na\nutfé\nдва\nfoo-bar\n";
         let plain = "hello\nHELLO\nRust\nworld\nfoo-bar\n";
         assert_eq!(
-            compile_english_words(hunspell.into(), plain.into(), &protected),
+            compile_english_words(hunspell.into(), plain.into(), &protected)
+                .iter()
+                .map(Box::<str>::from)
+                .collect::<Box<[_]>>(),
             previous_bank(hunspell, plain, &protected)
         );
     }
@@ -318,7 +355,34 @@ mod bank_tests {
         extend_user_protected_ascii_words(&mut protected, 1);
         let expected = previous_bank(&hunspell, &plain, &protected);
         let actual = compile_english_words(hunspell, plain, &protected);
-        assert_eq!(actual, expected);
-        assert_eq!(fingerprint_words(&actual), fingerprint_words(&expected));
+        assert_eq!(
+            actual.iter().map(Box::<str>::from).collect::<Box<[_]>>(),
+            expected
+        );
+        assert_eq!(
+            fingerprint_words(actual.iter()),
+            fingerprint_words(expected.iter().map(AsRef::as_ref))
+        );
+        assert!(expected.iter().all(|word| actual.contains(word)));
+    }
+
+    #[test]
+    fn packed_words_preserve_boundaries_misses_and_empty_inventory() {
+        let empty = EnglishWords::pack(&[]);
+        assert_eq!(empty.len(), 0);
+        assert!(!empty.contains(""));
+        let source = ["", "A", "alpha", "alphaz", "café", "one-two", "x", "ёж"];
+        let words = EnglishWords::pack(&source);
+        assert!(words.iter().eq(source));
+        for key in source
+            .into_iter()
+            .chain(["AA", "al", "alphaalpha", "az", "two", "ё", "яя"])
+        {
+            assert_eq!(words.contains(key), source.contains(&key), "{key}");
+        }
+        assert_eq!(
+            words.resident_bytes(),
+            source.concat().len() + (source.len() + 1) * std::mem::size_of::<usize>()
+        );
     }
 }

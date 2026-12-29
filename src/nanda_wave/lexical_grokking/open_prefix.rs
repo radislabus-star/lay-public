@@ -4,7 +4,7 @@ mod automaton;
 use automaton::Automaton;
 /// The only supported alphabet for this index is lowercase Russian.
 /// A different normalisation policy requires another package version.
-const MAX_LETTERS: usize = 32;
+pub(crate) const MAX_LETTERS: usize = 32;
 const ALPHABET: usize = 33;
 
 #[inline]

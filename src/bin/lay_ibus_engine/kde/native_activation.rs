@@ -1,7 +1,8 @@
 //! A bridge read can take the slot between FocusInId and its activation marker.
 use super::{
-    before_deadline, AdapterError, ContextAdmissionAdapter, ContextAdmissionObserver, FenceKind,
-    HeaderKey, IngressDisposition, PendingFenceState, TicketId,
+    before_deadline, AdapterError, ContextAdmissionAdapter, ContextAdmissionObserver,
+    ContextAdmissionReducer, ContextKey, EnginePath, FenceKind, HeaderKey, IngressDisposition,
+    PendingFenceState, Sequence, TicketId, TicketKind, TicketStatus,
 };
 use crate::protocol::IBUS_FACTORY_PATH;
 use lay::desktop::LayoutBackend;
@@ -9,6 +10,64 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 impl ContextAdmissionAdapter {
+    // Called with pending and reducer locked. Only register the same handoff.
+    // The bridge keeps its slot. Its token cannot be issued while a transfer
+    // is pending, and arm_kde_native_fence waits for release before arming.
+    pub(super) fn kde_transfer_behind_bridge(
+        &self,
+        pending: &PendingFenceState,
+        reducer: &ContextAdmissionReducer<Sequence>,
+        target: &EnginePath,
+        context: Option<&ContextKey>,
+        focus: Sequence,
+    ) -> bool {
+        matches!(pending.kind, FenceKind::Bridge { .. })
+            && pending.ready_token.is_none()
+            && !self.shared.cancelled.load(Ordering::Acquire)
+            && reducer.request.is_none()
+            && reducer.ticket.as_ref().is_some_and(|ticket| {
+                ticket.kind == TicketKind::Factory
+                    && ticket.status == TicketStatus::Pending
+                    && ticket.target_path.as_ref() == Some(target)
+                    && ticket.target_focus_position.is_none()
+                    && ticket.focus_out_position.is_some_and(|blur| blur < focus)
+                    && ticket.revocation_at_open == reducer.revocation_generation()
+                    && context == Some(&ticket.source_activation.context)
+            })
+            && self.shared.stamps.is_current_focus(target.as_str(), &focus)
+    }
+
+    // A marker can arrive after another FocusInId was observed but before
+    // its callback can confirm the context. A marker alone is not a grant.
+    pub(super) fn kde_bridge_focus_unconfirmed(
+        &self,
+        reducer: &ContextAdmissionReducer<Sequence>,
+        pending: &PendingFenceState,
+    ) -> bool {
+        let Some(ticket) = reducer.ticket.as_ref() else {
+            return false;
+        };
+        let Some(position) = ticket.confirmed_bridge_focus else {
+            return false;
+        };
+        let FenceKind::Acquisition {
+            ref target_path,
+            request,
+        } = pending.kind
+        else {
+            return false;
+        };
+        reducer.request.as_ref().is_some_and(|current| {
+            current.generation == request
+                && current.nonce == pending.nonce
+                && current.target == super::RequestTarget::Transfer(ticket.id)
+        }) && (Instant::now() >= pending.deadline
+            || !self
+                .shared
+                .stamps
+                .is_current_focus(target_path.as_str(), &position))
+    }
+
     pub(super) async fn arm_kde_native_fence(
         &self,
         pending: PendingFenceState,

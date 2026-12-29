@@ -1,8 +1,12 @@
 use super::super::LiveCompletionScene;
 use super::super::{
-    live_completion_cache_key, live_completion_readout_for_scene, LiveCompletionRequest,
+    is_completion_prefix, live_completion_cache_key, live_completion_readout_for_scene,
+    LiveCompletionRequest,
 };
 use super::*;
+
+const LONG_RUSSIAN_WORD: &str = "аркадакагропроммехмонтажкомплект";
+const OTHER_LONG_RUSSIAN_WORD: &str = "автомотоэлектрооборудование";
 
 fn request<'a>(context: &'a str, partial: &'a str) -> LiveCompletionRequest<'a> {
     LiveCompletionRequest {
@@ -122,6 +126,139 @@ fn ordinary_readout_has_no_completed_word_producer() {
             trio[0], trio[1],
             "the same prefix follows different context"
         );
+    }
+}
+
+#[test]
+fn display_budget_cannot_change_edit_evidence() {
+    prefix_crystal::test_model();
+    for typed in [15, 16, 17] {
+        let at = LONG_RUSSIAN_WORD.char_indices().nth(typed).unwrap().0;
+        let prefix = &LONG_RUSSIAN_WORD[..at];
+        let expected = prefix_crystal::test_model()
+            .read_bounded("", prefix, 16)
+            .unwrap()
+            .choices
+            .len();
+        if typed == 16 {
+            assert_eq!(expected, 1);
+        }
+        for budget in [14, 15, 16, 17, 24] {
+            let req = LiveCompletionRequest {
+                max_suffix_chars: budget,
+                ..request("", prefix)
+            };
+            let preview = Prediction::for_request(&req, prefix).unwrap();
+            if typed == 16 {
+                assert_eq!(preview.len(), usize::from(budget >= 16));
+            }
+            assert_eq!(
+                Prediction::edit_extension_count("", prefix, budget, Some(&preview)),
+                expected,
+                "{prefix} budget={budget}"
+            );
+        }
+    }
+}
+
+#[test]
+fn long_russian_completion_survives_in_both_scenes() {
+    prefix_crystal::test_model();
+    for scene in [LiveCompletionScene::General, LiveCompletionScene::Terminal] {
+        for (word, first_typed) in [(LONG_RUSSIAN_WORD, 16), (OTHER_LONG_RUSSIAN_WORD, 18)] {
+            for (at, _) in word.char_indices().skip(first_typed) {
+                let (prefix, suffix) = word.split_at(at);
+                let req = LiveCompletionRequest {
+                    max_suffix_chars: 16,
+                    ..request("", prefix)
+                };
+                let readout = live_completion_readout_for_scene(req, scene);
+                assert!(
+                    readout.candidates.iter().any(|candidate| {
+                        candidate.surface == word
+                            && candidate.suffix == suffix
+                            && !candidate.replacement
+                    }),
+                    "{scene:?} {prefix} + {suffix}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn long_russian_completion_respects_display_budget() {
+    prefix_crystal::test_model();
+    for scene in [LiveCompletionScene::General, LiveCompletionScene::Terminal] {
+        for (word, typed) in [
+            (OTHER_LONG_RUSSIAN_WORD, 10),
+            (LONG_RUSSIAN_WORD, 16),
+            (LONG_RUSSIAN_WORD, 17),
+            (LONG_RUSSIAN_WORD, 19),
+        ] {
+            let at = word.char_indices().nth(typed).unwrap().0;
+            let (prefix, suffix) = word.split_at(at);
+            let max_suffix_chars = suffix.chars().count();
+            let fits = LiveCompletionRequest {
+                max_suffix_chars,
+                ..request("", prefix)
+            };
+            let clipped = LiveCompletionRequest {
+                max_suffix_chars: max_suffix_chars - 1,
+                ..fits.clone()
+            };
+            for req in [&fits, &clipped] {
+                let key =
+                    live_completion_cache_key(req, scene, MaterialPlan::RussianSuffix).unwrap();
+                assert_eq!(key.partial, prefix);
+                assert_eq!(key.scene, scene);
+                assert_eq!(key.max_suffix_chars, req.max_suffix_chars);
+            }
+
+            let visible = live_completion_readout_for_scene(fits.clone(), scene).candidates;
+            assert!(
+                visible
+                    .iter()
+                    .any(|c| { c.surface == word && c.suffix == suffix && !c.replacement }),
+                "{scene:?} {prefix} + {suffix} at budget {max_suffix_chars}"
+            );
+            let smaller_budget = clipped.max_suffix_chars;
+            let hidden = live_completion_readout_for_scene(clipped, scene).candidates;
+            assert!(
+                hidden.iter().all(|c| {
+                    !c.replacement
+                        && c.surface.strip_prefix(prefix) == Some(c.suffix.as_str())
+                        && (1..=smaller_budget).contains(&c.suffix.chars().count())
+                }),
+                "{scene:?} {prefix} exceeds budget {smaller_budget}"
+            );
+            assert_eq!(
+                live_completion_readout_for_scene(fits, scene).candidates,
+                visible
+            );
+        }
+    }
+}
+
+#[test]
+fn long_completion_preserves_script_and_word_boundaries() {
+    assert!(is_completion_prefix("abcdefghijklmnopqr"));
+    let prefix_at_18 = LONG_RUSSIAN_WORD.char_indices().nth(18).unwrap().0;
+    let mixed = format!("{}a", &LONG_RUSSIAN_WORD[..prefix_at_18]);
+    let too_long = format!("{LONG_RUSSIAN_WORD}а");
+    for scene in [LiveCompletionScene::General, LiveCompletionScene::Terminal] {
+        for prefix in [
+            "abcdefghijklmnopqrs",
+            &mixed,
+            "дe",
+            "",
+            LONG_RUSSIAN_WORD,
+            &too_long,
+        ] {
+            assert!(!is_completion_prefix(prefix), "{prefix:?}");
+            let readout = live_completion_readout_for_scene(request("", prefix), scene);
+            assert!(readout.candidates.is_empty(), "{scene:?} {prefix:?}");
+        }
     }
 }
 

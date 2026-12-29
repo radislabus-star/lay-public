@@ -884,3 +884,105 @@ fn td120_public_atomic_and_physical_double_shift_contracts_are_unchanged() {
     assert!(!legacy_observer.contains("replace_committed_tail"));
     assert!(!legacy_observer.contains("EngineOutput"));
 }
+
+fn press_completion_edit_key(candidate: &mut LayIbusEngine, key: u32) -> bool {
+    let mut builder = AtomicEffectBuilder::default();
+    let mut output = EngineOutput::atomic(&mut builder);
+    zbus::block_on(candidate.process_pressed_key(&mut output, key, 0, 0))
+        .expect("editing an accepted completion")
+}
+
+fn edited_completion_after(left: &str, erase: usize) -> LayIbusEngine {
+    edited_completion_with_prefix(left, "пров", erase)
+}
+
+fn edited_completion_with_prefix(left: &str, prefix: &str, erase: usize) -> LayIbusEngine {
+    assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+    let mut candidate = isolated_engine("/td546/feedback", true);
+    type_tail(&mut candidate, left);
+    for ch in prefix.chars() {
+        candidate.insert_composition_char(ch);
+    }
+    candidate.composition.preedit_suffix = "ерка".to_string();
+    candidate.composition.preedit_candidates = vec!["ерка".to_string()];
+    candidate.composition.preedit_replacement_targets = vec![None];
+    let mut builder = AtomicEffectBuilder::default();
+    {
+        let mut output = EngineOutput::atomic(&mut builder);
+        assert!(zbus::block_on(candidate.accept_completion(&mut output, true)).unwrap());
+    }
+    assert_recorded_effect_counts(&builder.finish(true), 0, 1);
+    assert_eq!(
+        candidate.committed_tail.buffer,
+        format!("{left}{prefix}ерка ")
+    );
+    for _ in 0..=erase {
+        assert!(!press_completion_edit_key(&mut candidate, KEY_BACKSPACE));
+    }
+    assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+    candidate
+}
+
+#[test]
+fn td546_deleting_a_repeated_completion_does_not_confirm_its_neighbor() {
+    for left in ["проверка ", "проверка  ", "Проверка, "] {
+        let mut candidate = edited_completion_after(left, "проверка".chars().count());
+        assert_eq!(candidate.committed_tail.buffer, left);
+        assert!(!press_completion_edit_key(&mut candidate, KEY_ENTER));
+        let events = crate::tail_memory::take_accepted_completion_feedback();
+        assert!(events.is_empty(), "credited the preceding word {events:?}");
+        assert!(candidate
+            .committed_tail
+            .pending_completion_learning
+            .is_none());
+    }
+}
+
+#[test]
+fn td546_separator_only_edit_still_confirms_the_second_word_once() {
+    let mut candidate = edited_completion_after("проверка ", 0);
+    assert_eq!(candidate.committed_tail.buffer, "проверка проверка");
+    assert!(!press_completion_edit_key(&mut candidate, KEY_ENTER));
+    assert_eq!(
+        crate::tail_memory::take_accepted_completion_feedback(),
+        [("проверка".to_string(), "проверка".to_string())]
+    );
+    assert!(!press_completion_edit_key(&mut candidate, KEY_ENTER));
+    assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+}
+
+#[test]
+fn td546_edit_cannot_reach_a_previous_word_or_a_new_focus() {
+    let len = "проверка".chars().count();
+    let mut crossed = edited_completion_after("проверить ", len + 1);
+    assert_eq!(crossed.committed_tail.buffer, "проверить");
+    assert!(crossed.committed_tail.pending_completion_learning.is_none());
+    assert!(!press_completion_edit_key(&mut crossed, KEY_ENTER));
+
+    let mut changed = edited_completion_after("проверка ", 0);
+    changed.reset_for_ibus_focus_change();
+    assert!(changed.committed_tail.pending_completion_learning.is_none());
+    assert!(!press_completion_edit_key(&mut changed, KEY_ENTER));
+    assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+}
+
+#[test]
+fn td557_separator_only_edit_preserves_the_accepted_surface_and_case() {
+    for prefix in ["пров", "Пров"] {
+        let mut candidate = edited_completion_with_prefix("одна ", prefix, 0);
+        let accepted = format!("{prefix}ерка");
+        assert_eq!(candidate.committed_tail.buffer, format!("одна {accepted}"));
+        assert!(!press_completion_edit_key(&mut candidate, KEY_ENTER));
+        assert_eq!(
+            crate::tail_memory::take_accepted_completion_feedback(),
+            [("одна".to_owned(), accepted)]
+        );
+        assert!(!press_completion_edit_key(&mut candidate, KEY_ENTER));
+        assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+    }
+    let mut edited = edited_completion_with_prefix("одна ", "Пров", 2);
+    type_tail(&mut edited, "ить");
+    assert_eq!(edited.committed_tail.buffer, "одна Проверить");
+    assert!(!press_completion_edit_key(&mut edited, KEY_ENTER));
+    assert!(crate::tail_memory::take_accepted_completion_feedback().is_empty());
+}

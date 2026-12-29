@@ -17,15 +17,15 @@
   "license": "CC-BY-SA-4.0",
   "model": "L1.1 V10 + L2.2",
   "payload": {
-    "bytes": 57181870,
+    "bytes": 55598262,
     "sections": {
       "forms.bin": {
         "bytes": 14801315,
         "sha256": "b955b81efda7d504939529e6fc78bd086b5e234fa8a6265d2a955062dbec5345"
       },
       "grammar.bin": {
-        "bytes": 10214524,
-        "sha256": "f2a7e3a475e6fcb031ab793a10e3f92d5cc44058c952a59cc65ddf939ea4146e"
+        "bytes": 9422720,
+        "sha256": "3899d386a5e774922158bd86c67b854e195ae4e7b1c71e0b186a4e1fed1974db"
       },
       "lexical.dawg": {
         "bytes": 2942852,
@@ -40,21 +40,33 @@
         "sha256": "38e20ab858ca159ec884e8d8b95f6c81dc789c1f664c9f20067c33b0aadca616"
       },
       "resolver.bin": {
-        "bytes": 10221516,
-        "sha256": "9ac3c9e8d53b860adc2c80fb9cd6020b42aa3ea796af01561fd14c3467047c4c"
+        "bytes": 9429712,
+        "sha256": "8fefc24e81eab395176a760c47496cc61a861b2d195c16f66d236ab00637f190"
       },
       "spelling.bin": {
         "bytes": 5930799,
-        "sha256": "6c38697932403ed30af70cfbdab61396f0d0987749f46a7c6083f4f1fb98a409"
+        "sha256": "08fa71f4a72936eea6a8a540070c889bec21aa635022fb162eef1c91309cd5dc"
       },
       "weights.bin": {
         "bytes": 5906052,
         "sha256": "2a38cc2cc01b7251b595ac320d1d15f411f475c6391b6651b766c26f4d7a119c"
       }
     },
-    "sha256": "f5c8cbf406e53818ff7ca67c91d7a6c749f4c6acd3181578d25db388ee6eba10"
+    "sha256": "4b4e7f38d28685c51b4a178ce32b7aac5901bc3337dc8fccaddc54e32ef2779c"
   },
   "purpose": "suffix-only",
+  "representation": {
+    "grammar": 2,
+    "parent_sha256": "f5c8cbf406e53818ff7ca67c91d7a6c749f4c6acd3181578d25db388ee6eba10",
+    "resolver": 2,
+    "suffix_rows": [
+      34,
+      1123,
+      8192,
+      8192,
+      8192
+    ]
+  },
   "schema": "LAYPRD02",
   "training": {
     "band_epochs": 16,

@@ -39,6 +39,12 @@ fn is_live_lexical_surface(surface: &str) -> bool {
             || crate::layout_autoswitch::is_ascii_layout_letter_surface(surface))
 }
 
+fn is_completion_prefix(surface: &str) -> bool {
+    LiveCompletionRequest::russian_prefix(surface)
+        || ((1..=18).contains(&surface.len())
+            && crate::layout_autoswitch::is_ascii_layout_letter_surface(surface))
+}
+
 /// Advisory scene evidence; it never authorizes a text edit or proves a shell role.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LiveCompletionScene {
@@ -176,8 +182,7 @@ fn live_completion_cache_key(
     let partial = request.partial.to_lowercase();
     if request.limit == 0
         || request.max_suffix_chars == 0
-        || !(1..=18).contains(&partial.chars().count())
-        || !is_live_lexical_surface(&partial)
+        || !is_completion_prefix(&partial)
         || (plan.needs_edit_evidence() && !l2::ime_word_candidate_memory_is_warm())
     {
         return None;
@@ -266,7 +271,7 @@ fn evaluate_request(
     }
     let partial = request.partial.to_lowercase();
     let partial_len = partial.chars().count();
-    if !(1..=18).contains(&partial_len) || !is_live_lexical_surface(&partial) {
+    if !is_completion_prefix(&partial) {
         record_live_gate_stats(
             started,
             LiveGateRecord {
@@ -314,7 +319,7 @@ fn evaluate_request(
     let l2_started = Instant::now();
     let mut prediction = plan
         .uses_crystal()
-        .then(|| prediction::Prediction::read(request.context_prefix, &partial))
+        .then(|| prediction::Prediction::for_request(&request, &partial))
         .flatten();
     let eligible = plan == MaterialPlan::RussianSuffix
         && scene == LiveCompletionScene::General
@@ -345,7 +350,12 @@ fn evaluate_request(
             request.context_prefix,
             &partial,
             request.limit,
-            prediction.as_ref(),
+            prediction::Prediction::edit_extension_count(
+                request.context_prefix,
+                &partial,
+                request.max_suffix_chars,
+                prediction.as_ref(),
+            ),
         )
     });
     let material_cacheable = plan.cacheable(&material, prediction.as_ref());
@@ -719,14 +729,19 @@ fn live_l2_word_candidates(
     token: &str,
     limit: usize,
 ) -> Vec<l2::L2ImeWordCandidate> {
-    let prediction = LiveCompletionRequest::uses_russian_dictionary(token)
+    let prediction = LiveCompletionRequest::russian_prefix(token)
         .then(|| prediction::Prediction::read(context_prefix, token))
         .flatten();
     let mut material = live_l2_word_candidates_with_availability(
         context_prefix,
         token,
         limit,
-        prediction.as_ref(),
+        prediction::Prediction::edit_extension_count(
+            context_prefix,
+            token,
+            super::lexical_grokking::open_prefix::MAX_LETTERS,
+            prediction.as_ref(),
+        ),
     );
     if let Some(prediction) = prediction {
         prediction.extend(&mut material.candidates);
@@ -744,7 +759,7 @@ fn live_l2_word_candidates_with_availability(
     context_prefix: &str,
     token: &str,
     limit: usize,
-    prediction: Option<&prediction::Prediction>,
+    extensions: usize,
 ) -> LiveL2Material {
     if limit == 0 {
         return LiveL2Material {
@@ -777,7 +792,6 @@ fn live_l2_word_candidates_with_availability(
         || normalized.chars().all(|ch| ch.is_ascii_alphabetic());
     let lexical_started = Instant::now();
     let russian = LiveCompletionRequest::uses_russian_dictionary(&normalized);
-    let extensions = prediction.map_or(0, prediction::Prediction::len);
     let lexical = |count| {
         if russian {
             l2::ime_l2_edit_candidates(context_prefix, &normalized, count, extensions)

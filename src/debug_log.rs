@@ -3,8 +3,9 @@
 #[cfg(not(test))]
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::mpsc::SyncSender;
 #[cfg(not(test))]
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::mpsc::{self, RecvTimeoutError};
 #[cfg(not(test))]
 use std::sync::OnceLock;
 #[cfg(not(test))]
@@ -33,38 +34,66 @@ pub fn ibus_runtime_trace_path() -> PathBuf {
         })
 }
 
-#[cfg(not(test))]
+mod attribution;
+
 struct DebugLogLine {
     path: PathBuf,
     line: String,
+    stamp: Option<attribution::Stamp>,
+}
+
+impl DebugLogLine {
+    fn enqueue(self, sender: &SyncSender<Self>) {
+        // Keep logging best effort. Never wait for a worker or retry a full queue.
+        let _ = sender.try_send(self);
+    }
+
+    fn append_to(self, out: &mut String) {
+        let added = self
+            .stamp
+            .and_then(|stamp| attribution::append(out, &self.line, stamp));
+        if added.is_none() {
+            out.push_str(&self.line);
+        }
+        if !self.line.ends_with('\n') {
+            out.push('\n');
+        }
+    }
 }
 
 #[cfg(not(test))]
 static DEBUG_LOG_SENDER: OnceLock<SyncSender<DebugLogLine>> = OnceLock::new();
 
 pub fn append_private_line(path: PathBuf, line: impl Into<String>) {
-    let line = line.into();
+    append(path, line, false);
+}
+
+/// IME observations and recent actions retain their original event semantics.
+/// A candidate_before_apply record is never an acknowledgement.
+pub fn append_diagnostic_line(path: PathBuf, line: impl Into<String>) {
+    append(path, line, true);
+}
+
+fn append(path: PathBuf, line: impl Into<String>, diagnostic: bool) {
     if !crate::config::runtime_debug_action_log() {
         return;
     }
+    let item = DebugLogLine {
+        path,
+        stamp: diagnostic.then(attribution::Stamp::capture),
+        line: line.into(),
+    };
     #[cfg(test)]
     {
-        let text = if line.ends_with('\n') {
-            line
-        } else {
-            format!("{line}\n")
-        };
+        let mut text = String::new();
+        let path = item.path.clone();
+        item.append_to(&mut text);
         if crate::private_file::append_private_text(&path, &text).is_ok() {
             compact_to_max_bytes(&path);
         }
     }
     #[cfg(not(test))]
-    {
-        let sender = DEBUG_LOG_SENDER.get_or_init(spawn_debug_log_writer);
-        match sender.try_send(DebugLogLine { path, line }) {
-            Ok(()) | Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {}
-        }
-    }
+    item.enqueue(DEBUG_LOG_SENDER.get_or_init(spawn_debug_log_writer));
 }
 
 #[cfg(not(test))]
@@ -122,12 +151,9 @@ fn flush_interval(last_line_at: std::time::Instant) -> Duration {
 }
 
 #[cfg(not(test))]
-fn push_pending(pending: &mut BTreeMap<PathBuf, String>, line: DebugLogLine) {
-    let text = pending.entry(line.path).or_default();
-    text.push_str(&line.line);
-    if !line.line.ends_with('\n') {
-        text.push('\n');
-    }
+fn push_pending(pending: &mut BTreeMap<PathBuf, String>, mut line: DebugLogLine) {
+    let path = std::mem::take(&mut line.path);
+    line.append_to(pending.entry(path).or_default());
 }
 
 #[cfg(not(test))]

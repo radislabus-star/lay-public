@@ -1,0 +1,30 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C02",
+    "C03",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-completion-edit-learning.json",
+    "docs/architecture/predictive-release.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/bin/lay_ibus_engine/td120_word_lifecycle_tests.rs",
+    "tech_debt/README.md"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-546. A committed suffix counts only at its own position. After full deletion of a second word, selecting the last nonempty token of the entire tail can attribute a different position to the same explicit acceptance.",
+  "decision": "Scope the interpretation of an explicit completion edit to its current final segment at the existing boundary. Retire that association before erasing an earlier separator. Preserve the existing admission, stable confirmation, content policy, empty-edit rejection, native restoration, and execution paths.",
+  "alternatives": "Equality of word strings is not identity of positions. Dropping every Backspace loses unchanged or corrected acceptances. Suffix length alone cannot establish ownership after an edit.",
+  "verification": "Begin with the active-word lane and a failing source example. Compare repeated, distinct and absent neighbors, a genuine edit, delimiter-only changes and stale focus. Verify text and one feedback event per eligible completion. Record separately whether GNOME and Plasma have accepted this change in an actual client.",
+  "not_tested": "This decision grants no authority to alter desktop integration, tokenization, ranking, model data or field delivery. It is not a statement of client acceptance or release."
+}

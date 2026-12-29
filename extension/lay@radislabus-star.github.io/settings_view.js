@@ -129,7 +129,7 @@ const HINT_SAMPLE_CSS = HINT_SAMPLE_FIELDS.map(({tone, paper, ink}) => `
 
 // Scope every selector to this preferences page, including in the shared
 // GNOME Extensions preferences process. Remove the provider on unmap.
-function stylePage(page) {
+function stylePage(page, refreshHint) {
     page.add_css_class('lay-settings');
     const provider = new Gtk.CssProvider();
     const manager = Adw.StyleManager.get_for_display(page.get_display());
@@ -140,6 +140,7 @@ function stylePage(page) {
             provider.load_from_data(css, -1);
     };
     const apply = () => {
+        refreshHint();
         if (manager.high_contrast) {
             setCss(REFRESH_MOTION_CSS + HINT_SAMPLE_CSS);
             return;
@@ -430,13 +431,13 @@ export class LaySettingsView {
             title: 'Lay',
             icon_name: APP_ICON_NAME,
         });
-        stylePage(this.page);
         this.page.add(brandHeader());
         this.saved = {...this.cfg};
         this._buildInputGroup();
-        const refreshLegacyHint = this._buildHintStyleGroup();
+        const refreshHint = this._buildHintStyleGroup();
+        stylePage(this.page, refreshHint);
         this._buildShortcutsGroup();
-        this._buildCompatibilityGroup(refreshLegacyHint);
+        this._buildCompatibilityGroup(refreshHint);
         this._buildDiagnosticsGroup();
         this._buildAboutGroup();
     }
@@ -720,9 +721,16 @@ export class LaySettingsView {
             status.label = text;
             status.visible = true;
         };
+        const manager = Adw.StyleManager.get_for_display(this.page.get_display());
+        const edited = () => Object.keys(draft).some(key => draft[key] !== savedDraft[key]);
         const updateActions = () => {
-            apply.sensitive = !loading && draft.mode !== null &&
-                Object.keys(draft).some(key => draft[key] !== savedDraft[key]);
+            const changed = edited();
+            const themeOnly = !changed && draft.mode === 'custom' && draft.background === null &&
+                draft.light.toLowerCase() !== draft.dark.toLowerCase() &&
+                manager.dark !== (savedDraft.dark_theme ?? false);
+            group.description = savedDraft.mode === null ? 'В настройках выбран стандартный вид без скобок.' :
+                themeOnly ? 'Нажмите «Применить вид», чтобы обновить цвет для полей без сведений о фоне.' : '';
+            apply.sensitive = !loading && draft.mode !== null && (changed || themeOnly);
             reset.sensitive = !loading;
             retry.visible = pendingAppearance !== null && !loading;
         };
@@ -730,7 +738,6 @@ export class LaySettingsView {
             const custom = draft.mode === 'custom';
             customRows.forEach(row => row.visible = custom);
             backgroundColor.visible = draft.background !== null;
-            group.description = savedDraft.mode === null ? 'В настройках выбран стандартный вид без скобок.' : '';
             let lowContrast = false;
             for (const {tone, paper, word} of sampleWords) {
                 const style = hintPreviewStyle(draft, tone, layoutBackend);
@@ -818,11 +825,12 @@ export class LaySettingsView {
                 return;
             let saved;
             try {
-                const style = resetRequested ? null : {...draft};
-                if (style) {
-                    const darkTheme = Adw.StyleManager.get_default()?.dark;
-                    if (typeof darkTheme === 'boolean')
-                        style.dark_theme = darkTheme;
+                const style = resetRequested ? null : {...draft, dark_theme: manager.dark};
+                if (style && !edited()) {
+                    style.themeFor = {
+                        ime_hint_style: savedDraft,
+                        ime_bracket_candidates: this.cfg.ime_bracket_candidates,
+                    };
                 }
                 saved = saveHintAppearance(style);
             } catch (e) {
@@ -837,6 +845,7 @@ export class LaySettingsView {
                 restoreDraft();
             } else {
                 this.cfg.ime_hint_style = saved.data.ime_hint_style;
+                draft.dark_theme = saved.data.ime_hint_style.dark_theme;
             }
             this.cfg.ime_bracket_candidates = saved.data.ime_bracket_candidates === true;
             this.saved = {...this.cfg};
@@ -859,6 +868,8 @@ export class LaySettingsView {
         return () => {
             if (draft.mode === null)
                 refresh();
+            else
+                updateActions();
         };
     }
 

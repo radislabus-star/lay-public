@@ -1,0 +1,33 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C05",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-xrdp-discovery-loaded-files.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_menu.py",
+    "tests/test_update_runtime.py",
+    "update.sh"
+  ],
+  "reason": "TD-320. A release notification and a correct local owner can coexist with both daemon and IME still mapped to replaced binaries in multiple XRDP logins. A desktop receipt may belong to a different owner.",
+  "decision": "Report demonstrated replacements separately from release discovery in the existing installed verifier. Limit evidence to exact same-user systemd XRDP units and matching executable paths with stable per-process and per-file identities. Keep missing or ambiguous observations inconclusive. Preserve update status, confirmation, TD-245 ownership, verification and repair. Remove the advisory with its call to revert.",
+  "alternatives": [
+    "Using a pending marker would flag healthy independent owners and miss unrecorded stale processes.",
+    "An active xrdp-check before consent contacts the service manager and IME and covers only one login."
+  ],
+  "verification": "Reproduce with two synthetic dedicated pairs and one current owner. Check current and available release, cancellation, timer, missing and inaccessible units, unrelated services, PID reuse and file replacement. Retain the TD-245 recovery and refusal tests.",
+  "not_tested": "Isolated checks establish no activation in a live session. Physical input, service changes, publishing and installation are outside scope.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/320"
+  }
+}

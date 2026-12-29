@@ -1,0 +1,31 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-kde-transfer-behind-bridge.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/remote-input-183.md",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/native_transfer.rs",
+    "src/bin/lay_ibus_engine/kde/native_activation.rs",
+    "tech_debt/README.md"
+  ],
+  "reason": "TD-552. Plasma XRDP on 41b0618c can observe the native target of an open engine transfer while the previous bridge still owns the pending slot. Rejecting that observation before starting the existing marker worker leaves the lifecycle unresolved after the bridge exits. Kate, gedit and Writer first diverge there.",
+  "decision": "Keep exactly one pending fence. Only an observed current KDE FocusInId for the same context and pending factory handoff may begin the reducer request behind a bridge. Do not remove, consume or weaken the bridge. Arm the usual marker through the existing KDE worker with its original deadline and request validation. All activation, transfer, admission and output checks remain obligatory. Keep the last confirmed focus position for this case in the existing handoff ticket. Recheck it under the reducer lock before consumption and allow an authenticated repeat for the same context to advance it. The original factory and focus ordering, deadlines and revocation rules are unchanged.",
+  "alternatives": "A larger timeout cannot restore a discarded callback. Waiting under the engine lock can strand the first literal key. Replacing an active fence loses cancellation identity. A new task or queue for focus duplicates the bounded worker already used by the opposite ordering.",
+  "verification": "Control both fence orders, different field, newer focus, non-KDE behavior, revocation, cancellation and pending acquire. Use isolated active-word, focused and affected route checks. Record text, caret, layout and following key for editor DS01 separately from DS15 and DS16. Compare GNOME and Plasma with their own receipts. An observed marker with no confirmed current transfer at expiry must release its own slot. A predecessor cannot revoke a newer request.",
+  "not_tested": "No permission for installation or release follows from a source change. No inference of physical acceptance from the private session. Changes of underlying input context, compatibility focus and unrelated source-free activation are out of scope."
+}

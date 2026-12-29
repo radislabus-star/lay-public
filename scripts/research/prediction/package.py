@@ -51,8 +51,15 @@ def validate(parts, inventory):
     for name in ("grammar.bin", "resolver.bin"):
         start = len(PARTS[name])
         data = parts[name]
-        if data[start:start + 32] != relation or data[start + 40:start + 41] != b"\1":
+        if data[start:start + 32] != relation or data[start + 40:start + 41] != b"\2":
             raise ValueError("different grammatical inventory or representation")
+        words, roles = struct.unpack_from("<II", data, start + 32)
+        width, first, second = (576, 320, 192) if name == "grammar.bin" else (768, 288, 144)
+        # Each signed row has an f32 scale. The three affine layers have biases.
+        rows = (words + 2 + 34 + 1123 + 3 * 8192) * 52
+        layers = first * (width + 8) + second * (first + 8) + roles * (second + 8)
+        if not (0 < words <= 500_000 and 0 < roles <= 512) or len(data) != start + 49 + rows + layers + 32:
+            raise ValueError("invalid dense grammatical section length")
     start = len(PARTS["spelling.bin"])
     if parts["spelling.bin"][start:start + 64] != parts["grammar.bin"][-32:] + relation:
         raise ValueError("different spelling context")
