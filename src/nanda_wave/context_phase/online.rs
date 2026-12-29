@@ -1411,7 +1411,9 @@ impl OnlineContextPhaseLearner {
         relation_roles: bool,
     ) -> Vec<PhaseCell> {
         let projected_hashes;
-        let scene_hashes = if relation_roles {
+        let scene_hashes = if relation_roles
+            || self.config.signature_schema < super::SIGNATURE_SCHEMA_RELATION_ROLES
+        {
             context_hashes
         } else {
             projected_hashes = context_hashes
@@ -1820,6 +1822,43 @@ mod tests {
         let mut vector = empty_vector(CELLS);
         add_hashed_atom(&mut vector, identity, identity.rotate_left(13), 1.0);
         phase_center_from_sum(&vector)
+    }
+
+    #[test]
+    fn exact_scene_projection_matches_runtime_in_each_supported_schema() {
+        let tokens = ["они", "обсуждают", "новый", "проект"].map(str::to_owned);
+        for schema in 1..=super::super::SIGNATURE_SCHEMA_RELATION_ROLES {
+            let config = OnlineContextPhaseConfig::production_with_signature_schema(2, schema);
+            let learner = OnlineContextPhaseLearner::new_with_surface_field(
+                config,
+                Arc::new(SurfaceMutationField::default()),
+            );
+            let package = learner.snapshot();
+            for len in 1..=tokens.len() {
+                let left = &tokens[..len];
+                let atoms = super::super::context_atom_hashes(left, schema);
+                for roles in [false, true] {
+                    if roles && schema < super::super::SIGNATURE_SCHEMA_RELATION_ROLES {
+                        continue;
+                    }
+                    let actual = learner.relation_vector(&atoms, hash_text("доклад"), roles);
+                    let expected = package.context_vector_for_relation_roles(
+                        left,
+                        ContextPhaseMode::Full,
+                        roles,
+                    );
+                    let expected = package.candidate_relation_vector_from_scene(
+                        &expected,
+                        "доклад",
+                        ContextPhaseMode::Full,
+                    );
+                    assert!(
+                        actual == expected,
+                        "schema={schema} len={len} roles={roles}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

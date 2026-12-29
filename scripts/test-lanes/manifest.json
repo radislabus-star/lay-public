@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4171,
+    "correctness": 4182,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 566,
-    "target": 3698
+    "target": 3709
   },
   "package_fixtures": [
     {
@@ -6804,6 +6804,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "debug_log::tests::td592_concurrent_diagnostic_batches_survive_tail_rotation",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "decision_thresholds_and_tie_break_have_one_owner",
       "target": "test:typing_transition_authority_contract"
     },
@@ -9401,6 +9408,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "l3_online::journal::tests::td588_same_inode_append_cannot_skip_past_a_repeated_tail",
+      "target": "bin:lay-nanda-wave-train"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "l3_online::proof_chain::tests::compaction_alternates_between_two_inactive_base_slots",
       "target": "bin:lay-nanda-wave-train"
     },
@@ -9479,6 +9493,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "l3_online::tests::proof_pipeline_revision_retries_old_watch_once_without_changing_evidence",
+      "target": "bin:lay-nanda-wave-train"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "l3_online::tests::td590_bad_checkpoint_is_not_replaced_by_an_empty_state",
       "target": "bin:lay-nanda-wave-train"
     },
     {
@@ -11327,6 +11348,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::context_phase::online::tests::delta_projection_base_is_frozen_and_not_reemitted",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::context_phase::online::tests::exact_scene_projection_matches_runtime_in_each_supported_schema",
       "target": "lib:lay"
     },
     {
@@ -18865,6 +18893,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::runtime::td60_independent_runtime::td60_independent_q70_results_and_work",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::spelling::tests::one_step_per_exact_prefix_including_terminal_forks",
       "target": "lib:lay"
     },
@@ -18873,6 +18908,27 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::spelling::tests::spelling_bits_order_residuals_and_rejections_match_independent_paths",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::td60_independent_all_masks",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::td60_independent_guards_precede_reuse",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::td60_independent_reuse_exact_bytes_raw_pairs_and_fresh_competition",
       "target": "lib:lay"
     },
     {
@@ -19579,6 +19635,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::signed_phase_budget_survives_reload_without_clipping_usage",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::state_map_summary_counts_signed_word_states",
       "target": "lib:lay"
     },
@@ -19740,6 +19803,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td589_typed_replay_requires_available_well_formed_rows",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::td593_feedback_compile_keeps_its_source_through_destination_aliases",
       "target": "lib:lay"
     },
@@ -19748,6 +19818,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::td594_derived_cache_cannot_replace_the_profile_inputs_or_locks",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td595_explicit_archive_preserves_tail_boundaries_without_reading_the_prefix",
       "target": "lib:lay"
     },
     {

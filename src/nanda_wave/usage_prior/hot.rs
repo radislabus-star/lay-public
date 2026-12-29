@@ -517,9 +517,10 @@ impl UsageHotState {
                 let surface_id = usage_text_id(surface);
                 self.surface_observed
                     .increment(surface_id, projected.weight);
+                let prior = self.surface_repel.get(surface_id);
                 self.surface_repel.increment(surface_id, projected.weight);
                 self.phase_witness
-                    .observe_negative(surface, projected.weight);
+                    .observe_negative(surface, prior, projected.weight);
             }
             self.add_rejected_word_state(RejectedStateEvidence {
                 context: projected.context,
@@ -553,9 +554,10 @@ impl UsageHotState {
             self.surface_observed
                 .increment(surface_id, projected.weight);
             if projected.is_accepted() {
+                let prior = self.surface_attract.get(surface_id);
                 self.surface_attract.increment(surface_id, projected.weight);
                 self.phase_witness
-                    .observe_positive(surface, projected.weight);
+                    .observe_positive(surface, prior, projected.weight);
             }
         }
 

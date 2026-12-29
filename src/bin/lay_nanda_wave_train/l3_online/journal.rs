@@ -1,4 +1,5 @@
 use super::feedback::OnlineState;
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
@@ -24,27 +25,55 @@ pub(super) struct JournalBatch {
 }
 
 pub(super) struct JournalSnapshot {
-    text: String,
+    bytes: Vec<u8>,
     device: u64,
     inode: u64,
-    complete_bytes: u64,
-    tail_hashes: Vec<u64>,
 }
 
 impl JournalSnapshot {
-    pub(super) fn text(&self) -> &str {
-        &self.text
+    pub(super) fn text(&self) -> Cow<'_, str> {
+        String::from_utf8_lossy(&self.bytes)
     }
 
     pub(super) fn complete_bytes(&self) -> u64 {
-        self.complete_bytes
+        self.bytes.len() as u64
+    }
+
+    fn appended_suffix(&self, state: &OnlineState) -> Option<String> {
+        if (self.device, self.inode) != (state.source_device, state.source_inode)
+            || state.source_tail_hashes.is_empty()
+        {
+            return None;
+        }
+        // The persisted cursor is a byte offset. Decoding the whole journal
+        // first would shift it after a damaged multibyte character.
+        let offset = usize::try_from(state.source_offset).ok()?;
+        let (prefix, suffix) = self.bytes.split_at_checked(offset)?;
+        if !prefix.ends_with(b"\n") {
+            return None;
+        }
+        String::from_utf8_lossy(prefix)
+            .lines()
+            .rev()
+            .take(state.source_tail_hashes.len())
+            .map(line_hash)
+            .eq(state.source_tail_hashes.iter().rev().copied())
+            .then(|| String::from_utf8_lossy(suffix).replace("\r\n", "\n"))
     }
 
     pub(super) fn anchor(self, state: &mut OnlineState) {
         state.source_device = self.device;
         state.source_inode = self.inode;
-        state.source_offset = self.complete_bytes;
-        state.source_tail_hashes = self.tail_hashes;
+        state.source_offset = self.complete_bytes();
+        let mut tail: Vec<_> = self
+            .text()
+            .lines()
+            .rev()
+            .take(TAIL_HASHES)
+            .map(line_hash)
+            .collect();
+        tail.reverse();
+        state.source_tail_hashes = tail;
     }
 }
 
@@ -70,12 +99,20 @@ pub(super) fn read_new_events(path: &Path, state: &mut OnlineState) -> io::Resul
         });
     }
 
-    let previous_tail = state.source_tail_hashes.clone();
-    let current_lines = snapshot.text.lines().collect::<Vec<_>>();
-    let current_hashes = current_lines
-        .iter()
-        .map(|line| line_hash(line))
-        .collect::<Vec<_>>();
+    // A verified append starts at the old cursor. Searching for the last
+    // copy of the previous tail can skip real new rows before a repeated tail.
+    if let Some(text) = snapshot.appended_suffix(state) {
+        let overlap_lines = state.source_tail_hashes.len();
+        snapshot.anchor(state);
+        return Ok(JournalBatch {
+            text,
+            mode: JournalReadMode::Append,
+            overlap_lines,
+        });
+    }
+    let previous_tail = &state.source_tail_hashes;
+    let journal = snapshot.text();
+    let current_lines = journal.lines().collect::<Vec<_>>();
     if previous_tail.is_empty() && state.source_offset == 0 {
         let text = lines_as_jsonl(&current_lines);
         snapshot.anchor(state);
@@ -85,12 +122,16 @@ pub(super) fn read_new_events(path: &Path, state: &mut OnlineState) -> io::Resul
             overlap_lines: 0,
         });
     }
-    let overlap = overlap_end(&previous_tail, &current_hashes);
+    let current_hashes = current_lines
+        .iter()
+        .map(|line| line_hash(line))
+        .collect::<Vec<_>>();
+    let overlap = overlap_end(previous_tail, &current_hashes);
     let (mode, overlap_lines, text) = match overlap {
         Some((end, matched)) => {
             let compacted = state.source_device != snapshot.device
                 || state.source_inode != snapshot.inode
-                || snapshot.complete_bytes < state.source_offset
+                || snapshot.complete_bytes() < state.source_offset
                 || matched < previous_tail.len();
             (
                 if compacted {
@@ -129,7 +170,7 @@ fn read_stable_snapshot(path: &Path) -> io::Result<JournalSnapshot> {
             && same_stamp(&after_read, &settled)
             && bytes.len() as u64 == settled.len()
         {
-            return Ok(snapshot_from_bytes(&settled, &bytes));
+            return Ok(snapshot_from_bytes(&settled, bytes));
         }
     }
     Err(io::Error::new(
@@ -148,24 +189,18 @@ fn same_stamp(left: &std::fs::Metadata, right: &std::fs::Metadata) -> bool {
 
 fn empty_snapshot() -> JournalSnapshot {
     JournalSnapshot {
-        text: String::new(),
+        bytes: Vec::new(),
         device: 0,
         inode: 0,
-        complete_bytes: 0,
-        tail_hashes: Vec::new(),
     }
 }
 
-fn snapshot_from_bytes(metadata: &std::fs::Metadata, bytes: &[u8]) -> JournalSnapshot {
-    let complete = complete_prefix_len(bytes);
-    let text = String::from_utf8_lossy(&bytes[..complete]).into_owned();
-    let hashes = text.lines().map(line_hash).collect::<Vec<_>>();
+fn snapshot_from_bytes(metadata: &std::fs::Metadata, mut bytes: Vec<u8>) -> JournalSnapshot {
+    bytes.truncate(complete_prefix_len(&bytes));
     JournalSnapshot {
-        text,
+        bytes,
         device: metadata.dev(),
         inode: metadata.ino(),
-        complete_bytes: complete as u64,
-        tail_hashes: tail(&hashes),
     }
 }
 
@@ -183,10 +218,6 @@ fn line_hash(line: &str) -> u64 {
         .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
             (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
         })
-}
-
-fn tail(hashes: &[u64]) -> Vec<u64> {
-    hashes[hashes.len().saturating_sub(TAIL_HASHES)..].to_vec()
 }
 
 fn overlap_end(previous_tail: &[u64], current: &[u64]) -> Option<(usize, usize)> {
@@ -247,6 +278,48 @@ mod tests {
         assert_eq!(batch.mode, JournalReadMode::Append);
         assert_eq!(batch.text, "b\n");
         assert_eq!(state.source_offset, 4);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn td588_same_inode_append_cannot_skip_past_a_repeated_tail() {
+        let path = temp_path("duplicate-tail");
+        let first = "{\"ts\":1,\"word\":\"дождь\"}\n";
+        let second = "{\"ts\":2,\"word\":\"снег\"}\n";
+        let earlier = format!("{first}{second}");
+        fs::write(&path, &earlier).unwrap();
+        let mut state = OnlineState::default();
+        initialize_cursor(&path, &mut state).unwrap();
+
+        let new = "{\"ts\":3,\"word\":\"ветер\"}\n";
+        let last = "{\"ts\":4,\"word\":\"град\"}\n";
+        let appended = format!("{new}{earlier}{last}");
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(appended.as_bytes()).unwrap();
+        file.write_all(&[0xd0]).unwrap();
+        let batch = read_new_events(&path, &mut state).unwrap();
+        assert_eq!(batch.mode, JournalReadMode::Append);
+        assert_eq!(batch.text, appended);
+        assert_eq!(state.source_offset as usize, earlier.len() + appended.len());
+        assert!(read_new_events(&path, &mut state).unwrap().text.is_empty());
+
+        file.write_all(&[0xb0, b'\n']).unwrap();
+        assert_eq!(read_new_events(&path, &mut state).unwrap().text, "а\n");
+
+        // A torn old write ends before the repeated 32-row tail. Its lossy
+        // decoded length must not cause the later copy to hide the new rows.
+        let tail = first.repeat(TAIL_HASHES);
+        let earlier = [b"\xd0\n".as_slice(), tail.as_bytes()].concat();
+        fs::write(&path, &earlier).unwrap();
+        let mut state = OnlineState::default();
+        initialize_cursor(&path, &mut state).unwrap();
+        let appended = format!("{new}{tail}{last}");
+        file.write_all(appended.as_bytes()).unwrap();
+        let batch = read_new_events(&path, &mut state).unwrap();
+        assert_eq!(batch.mode, JournalReadMode::Append);
+        assert_eq!(batch.text, appended);
+        assert_eq!(state.source_offset as usize, earlier.len() + appended.len());
+        assert!(read_new_events(&path, &mut state).unwrap().text.is_empty());
         fs::remove_file(path).unwrap();
     }
 

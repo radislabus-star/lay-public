@@ -273,3 +273,166 @@ fn spelling_bits_order_residuals_and_rejections_match_independent_paths() {
         .revise(&delta, "это", "по", &package.relations, &mut items);
     assert_same(&items, &before);
 }
+
+// Visible only through spelling/tests.rs. Compare the miss mask with an
+// independent, unshared left-to-right accumulation, including both EOS sums.
+fn td60_work(items: &[Hypothesis], p: &str, known: &[(String, Sums)]) -> usize {
+    let mut keys = BTreeSet::new();
+    for h in items {
+        if !known.iter().any(|(s, _)| *s == h.surface) {
+            for n in (p.len()..=h.surface.len()).step_by(2) {
+                keys.insert(&h.surface[..n]);
+            }
+        }
+    }
+    keys.len()
+}
+
+#[test]
+fn td60_independent_all_masks() {
+    let p = "по";
+    let items = alternatives(
+        p,
+        &[
+            "е", "ё", "ёл", "ёлк", "ёлка", "ёлки", "ех", "еха", "к", "кот", "ю", "я",
+        ],
+    );
+    assert_eq!(items.len(), LIMIT);
+    let step = |t: Trace| -> Distribution {
+        let r = t.rows()[4] as f32;
+        std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                if i == 1 {
+                    -0.0
+                } else {
+                    -(r + (1 + j) as f32) / (j + 1) as f32
+                }
+            })
+        })
+    };
+    let expected = linear(&items, p, step);
+    for mask in 0u16..(1 << LIMIT) {
+        let mut saved = Vec::new();
+        for (i, h) in items.iter().enumerate().rev() {
+            if mask & (1 << i) != 0 {
+                saved.push((h.surface.clone(), expected[i]));
+            }
+        }
+        let mut calls = 0;
+        let got = resume_tails(&items, trace_of(p), p.len(), &saved, |t| {
+            calls += 1;
+            step(t)
+        });
+        assert_eq!(bits(got), bits(expected), "saved={mask:03x}");
+        assert_eq!(calls, td60_work(&items, p, &saved), "saved={mask:03x}");
+    }
+}
+
+#[test]
+fn td60_independent_reuse_exact_bytes_raw_pairs_and_fresh_competition() {
+    let mut pkg = Package::embedded().unwrap();
+    pkg.spelling.weights = [0.75, 0.5, 0.25];
+    let (s, r, ctx, p) = (&pkg.spelling, &pkg.relations, "мы видели", "по");
+    let left = alternatives(p, &["е", "л", "лёт", "лёта", "лка", "л", "лки"]);
+    let history = s.history(ctx, r).unwrap();
+    let raw = linear(&left, p, |t| s.step(t, &history));
+    let delta = std::array::from_fn(|i| (i as f32 - 4.5) * 0.0625);
+    let long = "ё".repeat(MAX_LETTERS - p.chars().count());
+    let mut reverse = left.clone();
+    reverse.reverse();
+    for mut right in [
+        reverse,
+        alternatives(p, &["лки", "л", "л", "лёт"]),
+        alternatives(p, &["лёт", "ё", "л", "е", "лёт"]),
+        alternatives(p, &["а", "лки", "аб", "л", "абв", "а", "е"]),
+        alternatives(p, &[long.as_str(), "л", long.as_str()]),
+        alternatives(
+            p,
+            &["б", "в", "г", "д", "ж", "з", "и", "й", "к", "м", "н", "я"],
+        ),
+    ] {
+        for (i, h) in right.iter_mut().enumerate() {
+            h.role.push('!');
+            h.lemma.push('!');
+            h.score = 0.0625 * (1 + i) as f32;
+            h.role_tie = !h.role_tie;
+            h.seen_at = std::num::NonZeroU32::new(i as u32 + 1);
+        }
+        let mut a = left.clone();
+        let mut a_ref = a.clone();
+        let mut b_ref = right.clone();
+        let other = delta.map(|d| -d);
+        s.td60_original(&delta, ctx, p, r, &mut a_ref);
+        td60_steps();
+        s.td60_original(&other, ctx, p, r, &mut b_ref);
+        let fresh = td60_steps();
+        let mut pages = s.pages(ctx, p, r);
+        assert!(pages.saved.is_empty());
+        pages.revise(&delta, &mut a, true);
+        assert_eq!(td60_steps(), td60_work(&left, p, &[]));
+        assert_same(&a, &a_ref);
+        assert_eq!(pages.saved.len(), left.len());
+        for (i, (key, pair)) in pages.saved.iter().enumerate() {
+            assert_eq!(key, &left[i].surface);
+            assert_eq!(pair.map(f32::to_bits), raw[i].map(f32::to_bits));
+        }
+        let miss_work = td60_work(&right, p, &pages.saved);
+        pages.revise(&other, &mut right, false);
+        let reused = td60_steps();
+        assert_same(&right, &b_ref);
+        assert_eq!(reused, miss_work);
+        assert!(reused <= fresh);
+        if right.len() == LIMIT {
+            assert_eq!((fresh, reused), (13, 13));
+        }
+        eprintln!("page2: fresh={fresh} resumed={reused}");
+    }
+}
+
+#[test]
+fn td60_independent_guards_precede_reuse() {
+    let mut pkg = Package::embedded().unwrap();
+    pkg.spelling.weights = [0.75, 0.5, 0.25];
+    let (s, r, ctx, p) = (&pkg.spelling, &pkg.relations, "мы видели", "по");
+    let delta = [0.0; LIMIT];
+    let valid = alternatives(p, &["е", "ё"]);
+    let mut denied = vec![
+        Vec::new(),
+        valid[..1].to_vec(),
+        alternatives(p, &["е"; LIMIT + 1]),
+        alternatives(p, &["е", ""]),
+        alternatives(p, &["е", "Latin"]),
+        alternatives(p, &["е", &"ю".repeat(MAX_LETTERS - 1)]),
+        alternatives("па", &["е", "ё"]),
+    ];
+    for bad in [0., -1., f32::INFINITY, f32::NAN] {
+        let mut copy = valid.clone();
+        copy[1].score = bad;
+        denied.push(copy);
+    }
+    for (context, prefix) in [("", p), (ctx, ""), (ctx, "ПО"), (ctx, "po")] {
+        let mut page = s.pages(context, prefix, r);
+        let mut input = alternatives(prefix, &["е", "ё"]);
+        let copy = input.clone();
+        page.revise(&delta, &mut input, true);
+        assert_same(&input, &copy);
+        assert!(page.saved.is_empty());
+    }
+    for original in denied {
+        let mut page = s.pages(ctx, p, r);
+        let mut bad = original.clone();
+        page.revise(&delta, &mut bad, true);
+        assert!(page.saved.is_empty());
+        assert_same(&bad, &original);
+        let mut good = valid.clone();
+        page.revise(&delta, &mut good, true);
+        assert_eq!(page.saved.len(), 2);
+        td60_steps();
+        page.revise(&delta, &mut bad, false);
+        assert_eq!(td60_steps(), 0);
+        assert_same(&bad, &original);
+    }
+    let mut page = s.pages(ctx, p, r);
+    page.revise(&delta, &mut valid.clone(), false);
+    assert_eq!(page.saved.capacity(), 0);
+}

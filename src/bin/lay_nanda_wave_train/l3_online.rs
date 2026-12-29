@@ -66,8 +66,9 @@ pub(super) fn run(args: &[String]) -> io::Result<()> {
     let paths = Paths::discover()?;
     fs::create_dir_all(&paths.root)?;
     ensure_manifest(&paths)?;
-    let state_exists = paths.state.is_file();
-    let (mut state, migrated) = load_state(&paths.state)?;
+    let loaded = load_state(&paths.state)?;
+    let state_exists = loaded.is_some();
+    let (mut state, migrated) = loaded.unwrap_or_default();
 
     if initialize_source_cursor(&paths, &mut state, state_exists)? {
         println!(
@@ -87,6 +88,10 @@ pub(super) fn run(args: &[String]) -> io::Result<()> {
         save_state(&paths.state, &state)?;
     }
 
+    if once {
+        return process_once(&paths, &mut state);
+    }
+
     let mut failed_cycles = 0_u32;
     loop {
         match process_once(&paths, &mut state) {
@@ -95,9 +100,6 @@ pub(super) fn run(args: &[String]) -> io::Result<()> {
                 failed_cycles = failed_cycles.saturating_add(1);
                 eprintln!("lay-l3-online cycle failed: {error}");
             }
-        }
-        if once {
-            return Ok(());
         }
         thread::sleep(Duration::from_millis(cycle_delay_ms(
             poll_ms,
@@ -121,7 +123,9 @@ fn initialize_source_cursor(
     state: &mut OnlineState,
     state_exists: bool,
 ) -> io::Result<bool> {
-    if state_exists && state.source_inode != 0 {
+    // A persisted empty cursor is also initialized. Its first journal may
+    // have been created while the trainer was stopped.
+    if state_exists {
         return Ok(false);
     }
     journal::initialize_cursor(&paths.usage_events, state)?;
@@ -279,11 +283,17 @@ fn ensure_manifest(paths: &Paths) -> io::Result<()> {
     Ok(())
 }
 
-fn load_state(path: &Path) -> io::Result<(OnlineState, bool)> {
-    let Ok(bytes) = fs::read(path) else {
-        return Ok((OnlineState::default(), false));
+fn load_state(path: &Path) -> io::Result<Option<(OnlineState, bool)>> {
+    let file = match lay::private_file::open_regular_file_for_read(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
     };
-    let mut state: OnlineState = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    check_state_metadata(&file.metadata()?)?;
+    let mut state: OnlineState =
+        serde_json::from_reader(io::BufReader::new(file)).map_err(io::Error::other)?;
     if state.format == LEGACY_STATE_FORMAT {
         state.format = STATE_FORMAT.to_string();
         state.proof_pipeline_revision = PROOF_PIPELINE_REVISION;
@@ -295,7 +305,7 @@ fn load_state(path: &Path) -> io::Result<(OnlineState, bool)> {
         state.event_ordinal = 0;
         state.replayed_source_bytes = 0;
         state.feedback = Default::default();
-        return Ok((state, true));
+        return Ok(Some((state, true)));
     }
     if state.format == DIRECT_STATE_FORMAT {
         state.format = STATE_FORMAT.to_string();
@@ -310,7 +320,7 @@ fn load_state(path: &Path) -> io::Result<(OnlineState, bool)> {
                     .collect();
             }
         }
-        return Ok((state, true));
+        return Ok(Some((state, true)));
     }
     if state.format != STATE_FORMAT {
         return Err(io::Error::new(
@@ -323,15 +333,36 @@ fn load_state(path: &Path) -> io::Result<(OnlineState, bool)> {
         for relation in state.pending.values_mut() {
             relation.last_attempted_episodes = 0;
         }
-        return Ok((state, true));
+        return Ok(Some((state, true)));
     }
-    Ok((state, false))
+    Ok(Some((state, false)))
+}
+
+fn check_state_metadata(metadata: &fs::Metadata) -> io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    if !metadata.is_file() || metadata.nlink() != 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular L3 checkpoint",
+        ));
+    }
+    Ok(())
 }
 
 fn save_state(path: &Path, state: &OnlineState) -> io::Result<()> {
+    match path.symlink_metadata() {
+        Ok(metadata) => {
+            check_state_metadata(&metadata)?;
+            if metadata.permissions().readonly() {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
     let mut bytes = serde_json::to_vec_pretty(state).map_err(io::Error::other)?;
     bytes.push(b'\n');
-    lay::private_file::write_private_bytes(path, &bytes)
+    lay::private_file::write_private_bytes_atomic(path, &bytes)
 }
 
 fn arg_u64(args: &[String], flag: &str) -> Option<u64> {
@@ -343,6 +374,62 @@ fn arg_u64(args: &[String], flag: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn td590_bad_checkpoint_is_not_replaced_by_an_empty_state() {
+        use super::{load_state, save_state, OnlineState};
+        use std::fs;
+        use std::os::unix::fs::{symlink, DirBuilderExt, MetadataExt, PermissionsExt};
+
+        let dir = std::env::temp_dir().join(format!("lay-td590-checkpoint-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let path = dir.join("state.json");
+        let missing = load_state(&path).unwrap();
+        assert!(missing.is_none());
+        assert_eq!(missing.unwrap_or_default().0.generation, 0);
+        fs::create_dir(&path).unwrap();
+        assert!(load_state(&path).is_err());
+        fs::remove_dir(&path).unwrap();
+
+        let mut state = OnlineState {
+            generation: 19,
+            source_offset: 467,
+            ..OnlineState::default()
+        };
+        save_state(&path, &state).unwrap();
+        let preserved = fs::read(&path).unwrap();
+        let loaded = load_state(&path).unwrap().unwrap().0;
+        assert_eq!((loaded.generation, loaded.source_offset), (19, 467));
+        let alias = dir.join("alias");
+        for hard in [false, true] {
+            if hard {
+                fs::hard_link(&path, &alias).unwrap();
+            } else {
+                symlink(&path, &alias).unwrap();
+            }
+            assert!(load_state(&alias).is_err());
+            assert!(save_state(&alias, &OnlineState::default()).is_err());
+            assert_eq!(fs::read(&path).unwrap(), preserved);
+            fs::remove_file(&alias).unwrap();
+        }
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o200)).unwrap();
+        if fs::read(&path).is_err() {
+            assert!(load_state(&path).is_err());
+        }
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+        assert!(save_state(&path, &OnlineState::default()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), preserved);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let old_inode = fs::metadata(&path).unwrap().ino();
+        state.generation += 1;
+        save_state(&path, &state).unwrap();
+        let metadata = fs::metadata(&path).unwrap();
+        assert_ne!(metadata.ino(), old_inode);
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        let loaded = load_state(&path).unwrap().unwrap().0;
+        assert_eq!((loaded.generation, loaded.source_offset), (20, 467));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn failed_online_cycles_back_off_without_changing_success_polling() {
         assert_eq!(super::cycle_delay_ms(5_000, 0), 5_000);
@@ -378,15 +465,35 @@ mod tests {
             full_proof_surface: wave.join("surface.jsonl"),
             full_proof_runner: None,
         };
-        fs::write(&paths.usage_events, []).unwrap();
+        let row = b"{\"kind\":\"accepted_fix\"}\n";
+        for initially_empty_file in [false, true] {
+            if initially_empty_file {
+                fs::write(&paths.usage_events, []).unwrap();
+            }
+            let mut state = OnlineState::default();
+            assert!(initialize_source_cursor(&paths, &mut state, false).unwrap());
+            assert_eq!(state.source_offset, 0);
+            fs::write(&paths.usage_events, row).unwrap();
+            let (mut state, migrated) = load_state(&paths.state).unwrap().unwrap();
+            assert!(!migrated);
+            assert!(!initialize_source_cursor(&paths, &mut state, true).unwrap());
+            assert_eq!(state.source_offset, 0);
+            let batch = journal::read_new_events(&paths.usage_events, &mut state).unwrap();
+            assert_eq!(batch.text.as_bytes(), row);
+            assert!(journal::read_new_events(&paths.usage_events, &mut state)
+                .unwrap()
+                .text
+                .is_empty());
+            fs::remove_file(&paths.state).unwrap();
+            fs::remove_file(&paths.usage_events).unwrap();
+        }
+
+        // Truly fresh installation: old history is still skipped.
+        fs::write(&paths.usage_events, row).unwrap();
         let mut state = OnlineState::default();
         assert!(initialize_source_cursor(&paths, &mut state, false).unwrap());
-        assert_eq!(state.source_offset, 0);
-
-        fs::write(&paths.usage_events, b"{\"kind\":\"accepted_fix\"}\n").unwrap();
-        assert!(!initialize_source_cursor(&paths, &mut state, true).unwrap());
-        assert_eq!(state.source_offset, 0);
-        assert!(!journal::read_new_events(&paths.usage_events, &mut state)
+        assert_eq!(state.source_offset, row.len() as u64);
+        assert!(journal::read_new_events(&paths.usage_events, &mut state)
             .unwrap()
             .text
             .is_empty());
@@ -419,7 +526,7 @@ mod tests {
         );
         save_state(&path, &old).unwrap();
 
-        let (migrated, changed) = load_state(&path).unwrap();
+        let (migrated, changed) = load_state(&path).unwrap().unwrap();
 
         assert!(changed);
         assert_eq!(migrated.format, STATE_FORMAT);
@@ -454,7 +561,7 @@ mod tests {
         );
         save_state(&path, &old).unwrap();
 
-        let (migrated, changed) = load_state(&path).unwrap();
+        let (migrated, changed) = load_state(&path).unwrap().unwrap();
 
         assert!(changed);
         assert_eq!(migrated.format, STATE_FORMAT);
@@ -490,7 +597,7 @@ mod tests {
         );
         save_state(&path, &old).unwrap();
 
-        let (mut migrated, changed) = load_state(&path).unwrap();
+        let (mut migrated, changed) = load_state(&path).unwrap().unwrap();
 
         assert!(changed);
         assert_eq!(migrated.proof_pipeline_revision, PROOF_PIPELINE_REVISION);
@@ -504,7 +611,7 @@ mod tests {
 
         relation.last_attempted_episodes = relation.independent_episodes();
         save_state(&path, &migrated).unwrap();
-        let (loaded, changed_again) = load_state(&path).unwrap();
+        let (loaded, changed_again) = load_state(&path).unwrap().unwrap();
         assert!(!changed_again);
         assert!(!loaded
             .pending

@@ -1,0 +1,12 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": ["C02","C05","C07"],
+  "runtime_authority_changed": false,
+  "reason": "TD-573. The offline L3 exact relation learner used the same two-column stride for every signature schema. Earlier schemas provide one exact atom per token.",
+  "decision": "Keep all atoms for single-column input. Select every other atom only for the exact projection of an interleaved exact and role stream. Keep all role-aware vectors, packages, runtime gates, thresholds and writes unchanged.",
+  "verification": "Compare exact_scene_projection_matches_runtime_in_each_supported_schema with the runtime projector for schemas 1 to 4, including odd and even atom counts. Check the online relation proof and verify that the default schema and eligibility gates are unchanged.",
+  "not_tested": "The original experiment did not verify these combined release bytes in live fields or the installed user session.",
+  "protected_paths": ["docs/architecture/decisions/2026-12-29-l3-exact-atoms.json","src/nanda_wave/context_phase/online.rs"],
+  "rollback": "Discard the isolated learner change. Never apply the local scope over another branch's integration scope."
+}

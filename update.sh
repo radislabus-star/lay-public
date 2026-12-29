@@ -185,7 +185,8 @@ if [[ "$MODE" == --source-only ]]; then
     exit 0
 fi
 verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
-if [[ -f "$HOME/.local/lib/lay/bin/.release-sha256" && -f "$verifier" ]]; then
+if [[ -f "$verifier" && ( -f "$HOME/.local/lib/lay/bin/.release-sha256" ||
+                          -f "$HOME/.local/lib/lay/bin/.next-release-sha256" ) ]]; then
     # A missing or misdirected launcher is itself repairable. Never use its
     # version as authority for upgrades or downgrades.
     # Keep identify's argv and stdout usable during mixed-version recovery.

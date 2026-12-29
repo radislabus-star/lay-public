@@ -2,7 +2,13 @@
 
 #[cfg(not(test))]
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs;
+use std::io::{self, Read, Seek, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
 use std::sync::mpsc::SyncSender;
 #[cfg(not(test))]
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -88,9 +94,7 @@ fn append(path: PathBuf, line: impl Into<String>, diagnostic: bool) {
         let mut text = String::new();
         let path = item.path.clone();
         item.append_to(&mut text);
-        if crate::private_file::append_private_text(&path, &text).is_ok() {
-            compact_to_max_bytes(&path);
-        }
+        let _ = persist_log_batch(&path, &text, MAX_LOG_BYTES);
     }
     #[cfg(not(test))]
     item.enqueue(DEBUG_LOG_SENDER.get_or_init(spawn_debug_log_writer));
@@ -163,24 +167,58 @@ fn flush_pending(pending: &mut BTreeMap<PathBuf, String>) {
         return;
     }
     for (path, text) in std::mem::take(pending) {
-        if crate::private_file::append_private_text(&path, &text).is_ok() {
-            compact_to_max_bytes(&path);
-        }
+        let _ = persist_log_batch(&path, &text, MAX_LOG_BYTES);
     }
 }
 
-fn compact_to_max_bytes(path: &PathBuf) {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return;
-    };
-    if metadata.len() <= MAX_LOG_BYTES {
-        return;
+fn debug_log_lock_path(path: &Path) -> io::Result<PathBuf> {
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let key = crate::sha256_hex::encode(Sha256::digest(name.as_bytes()).into());
+    Ok(path.with_file_name(format!(".lay-log-{key}.lock")))
+}
+
+fn persist_log_batch(path: &Path, text: &str, max_bytes: u64) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(dir)?;
+    let lock_path = debug_log_lock_path(path)?;
+    let guard = crate::private_file::open_private_lock_file(&lock_path)?;
+    guard.lock()?;
+    let held = guard.metadata()?;
+    let named = lock_path.symlink_metadata()?;
+    if (held.dev(), held.ino()) != (named.dev(), named.ino()) || held.nlink() != 1 {
+        return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return;
-    };
-    let compacted = tail_with_max_bytes(&text, MAX_LOG_BYTES as usize);
-    let _ = crate::private_file::write_private_text(path, compacted);
+
+    let mut log = crate::private_file::open_private_journal_for_append(path, &guard)?;
+    log.write_all(text.as_bytes())?;
+    let appended = log.metadata()?;
+    if appended.len() <= max_bytes {
+        return Ok(());
+    }
+    log.rewind()?;
+    let mut contents = String::new();
+    (&log).take(appended.len()).read_to_string(&mut contents)?;
+    let current = path.symlink_metadata()?;
+    if (
+        appended.dev(),
+        appended.ino(),
+        appended.len(),
+        appended.ctime(),
+        appended.ctime_nsec(),
+    ) != (
+        current.dev(),
+        current.ino(),
+        current.len(),
+        current.ctime(),
+        current.ctime_nsec(),
+    ) {
+        return Ok(());
+    }
+    let compacted = tail_with_max_bytes(&contents, max_bytes as usize);
+    crate::private_file::write_private_bytes_atomic(path, compacted.as_bytes())
 }
 
 fn tail_with_max_bytes(text: &str, max_bytes: usize) -> &str {
@@ -209,6 +247,50 @@ fn tail_line_boundary(text: &str, max_bytes: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{tail_line_boundary, tail_with_max_bytes};
+
+    #[test]
+    fn td592_concurrent_diagnostic_batches_survive_tail_rotation() {
+        use super::{debug_log_lock_path, persist_log_batch};
+        use std::fs;
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!("lay-td592-debug-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let log = dir.join("debug.jsonl");
+        let old = "old-event-with-extra-bytes\n";
+        let first = "first-diagnostic\n";
+        let second = "second-diagnostic\n";
+        crate::private_file::write_private_text(&log, old).unwrap();
+        let guard =
+            crate::private_file::open_private_lock_file(&debug_log_lock_path(&log).unwrap())
+                .unwrap();
+        guard.lock().unwrap();
+        let limit = (first.len() + second.len()) as u64;
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut writers = Vec::new();
+        for row in [first, second] {
+            let path = log.clone();
+            let send = send.clone();
+            writers.push(std::thread::spawn(move || {
+                persist_log_batch(&path, row, limit).unwrap();
+                send.send(()).unwrap();
+            }));
+        }
+        assert!(receive.recv_timeout(Duration::from_millis(40)).is_err());
+        assert_eq!(fs::read_to_string(&log).unwrap(), old);
+        drop(guard);
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(text == format!("{first}{second}") || text == format!("{second}{first}"));
+        assert_eq!(
+            fs::metadata(&log).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn tail_boundary_keeps_complete_lines() {

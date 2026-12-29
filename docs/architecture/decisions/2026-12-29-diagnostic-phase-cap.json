@@ -1,0 +1,25 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The online L4 phase witness spends up to eight units per event while compilation spends at most eight units per surface and sign. A 5 + 5 edit followed by a similar surface changes the diagnostic reading after reload.",
+  "decision": "Pass only the unused part of each signed surface budget to the incremental diagnostic bank. Preserve full usage counts, journal serialization, candidate gates, phase clustering and all runtime permissions.",
+  "alternatives": "Saturating the main counters would discard confirmed usage. Rebuilding the whole bank per event would require retaining raw surfaces.",
+  "verification": "Compare online and compiled diagnostics in the same insertion order for repeated positive and negative events, a nearby surface and a resumed snapshot. Require unchanged prediction order, scores and refusal on the synthetic client.",
+  "not_tested": "This numerical fix makes no claim of invariance to arbitrary rearrangement of phase centers, native input acceptance or release equivalence.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-diagnostic-phase-cap.json",
+    "docs/development/active-field-integration-scope.json",
+    "src/nanda_wave/l4_phase_witness.rs",
+    "src/nanda_wave/usage_prior/hot.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ]
+}

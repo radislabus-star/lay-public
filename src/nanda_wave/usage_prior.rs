@@ -1280,14 +1280,41 @@ pub fn usage_memory_typed_replay_report_json(path: Option<&Path>) -> serde_json:
         .map(Path::to_path_buf)
         .or_else(usage_events_path)
         .unwrap_or_default();
-    let text = if explicit {
-        // An explicitly supplied diagnostic archive keeps its own import policy.
-        read_tail_text_lossy(&path, USAGE_EVENTS_MAX_BYTES as usize)
+    let limit = USAGE_EVENTS_MAX_BYTES as usize;
+    let bytes = if explicit {
+        read_replay_archive(&path, limit)
     } else {
-        read_usage_events_text(&path)
+        read_stable_journal(
+            &path,
+            || None,
+            |file, (len, _)| read_replay_tail(file, len, limit),
+        )
+    };
+    let available = bytes.is_some();
+    let bytes = bytes.unwrap_or_default();
+    let mut events = Vec::new();
+    let mut invalid_source_rows = 0usize;
+    for row in bytes.split(|&b| b == b'\n') {
+        // Validate even ignored JSON fields before deserialization. Lossy
+        // decoding conceals damaged bytes in an otherwise valid record.
+        match std::str::from_utf8(row) {
+            Ok(line) if line.trim().is_empty() => continue,
+            Ok(line) => match serde_json::from_str::<UsageEvent>(line) {
+                Ok(event) => events.push(event),
+                Err(_) => invalid_source_rows += 1,
+            },
+            Err(_) => invalid_source_rows += 1,
+        }
     }
-    .unwrap_or_default();
-    let events = usage_events_from_jsonl(&text).collect::<Vec<_>>();
+    let source_status = if !available {
+        "unavailable"
+    } else if invalid_source_rows != 0 {
+        "malformed"
+    } else if events.is_empty() {
+        "empty"
+    } else {
+        "ok"
+    };
     let mut baseline = UsageCounts::default();
     for event in &events {
         add_usage_event_count(&mut baseline, event);
@@ -1309,8 +1336,10 @@ pub fn usage_memory_typed_replay_report_json(path: Option<&Path>) -> serde_json:
     serde_json::json!({
         "kind": "l4_typed_event_replay",
         "source": path,
-        "source_bytes": text.len(),
+        "source_bytes": bytes.len(),
         "rows": events.len(),
+        "source_status": source_status,
+        "invalid_source_rows": invalid_source_rows,
         "typed_schema": TYPED_EVENT_SCHEMA_V2,
         "typed_rows": migrated.len(),
         "invalid_typed_rows": invalid_typed_rows,
@@ -1325,7 +1354,11 @@ pub fn usage_memory_typed_replay_report_json(path: Option<&Path>) -> serde_json:
         "replay_parity": replay_parity,
         "false_apply_behavior_changed": false,
         "source_rewritten": false,
-        "verdict": if replay_parity && invalid_typed_rows == 0 { "PASS" } else { "FAIL" },
+        "verdict": if source_status == "ok" && replay_parity && invalid_typed_rows == 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        },
     })
 }
 
@@ -2269,7 +2302,7 @@ fn compact_usage_events_if_needed(path: &Path, journal: &std::fs::File) {
     if meta.len() <= USAGE_EVENTS_MAX_BYTES {
         return;
     }
-    // Same overflow boundary as read_tail_text_lossy, on the just-written
+    // Same overflow boundary as read_usage_events_text, on the just-written
     // descriptor, without following a replacement path or reading the full log.
     let mut bytes = vec![0; USAGE_EVENTS_MAX_BYTES as usize];
     if journal
@@ -2317,10 +2350,68 @@ fn read_journal_window(file: &std::fs::File, len: u64, limit: u64) -> Option<Str
     Some(decode_journal_window(&bytes, start != 0))
 }
 
-fn read_tail_text_lossy(path: &Path, max_bytes: usize) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    let start = bytes.len().saturating_sub(max_bytes);
-    Some(decode_journal_window(&bytes[start..], start != 0))
+/// Read only the bounded tail, plus the byte preceding it. A leading LF
+/// means the entire window is already aligned with a record boundary.
+fn read_replay_tail(file: &std::fs::File, len: u64, limit: usize) -> Option<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let start = len.saturating_sub((limit as u64).saturating_add(1));
+    let mut bytes = vec![0; usize::try_from(len - start).ok()?];
+    file.read_exact_at(&mut bytes, start).ok()?;
+    Some(complete_replay_rows(bytes, limit))
+}
+
+fn complete_replay_rows(mut bytes: Vec<u8>, limit: usize) -> Vec<u8> {
+    if bytes.len() > limit {
+        let cut = bytes
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(bytes.len(), |i| i + 1);
+        bytes.drain(..cut);
+    }
+    bytes
+}
+
+/// Only a caller-supplied diagnostic input may be a stream. The live
+/// journal continues to use its locked regular-file snapshot.
+fn read_replay_archive(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    let file = std::fs::File::open(path).ok()?;
+    let info = file.metadata().ok()?;
+    read_replay_input(file, &info, limit)
+}
+
+fn read_replay_input(
+    mut file: std::fs::File,
+    info: &std::fs::Metadata,
+    limit: usize,
+) -> Option<Vec<u8>> {
+    if info.is_file() && info.len() != 0 {
+        // A short read invalidates this snapshot. Never reinterpret the
+        // shortened archive as a new stream or rescan its entire prefix.
+        read_replay_tail(&file, info.len(), limit)
+    } else {
+        read_stream_tail(&mut file, limit).ok()
+    }
+}
+
+fn read_stream_tail(input: &mut impl std::io::Read, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::collections::VecDeque;
+    use std::io::ErrorKind;
+    let keep = limit.saturating_add(1);
+    let mut tail = VecDeque::new();
+    let mut block = [0; 8192];
+    loop {
+        let n = match input.read(&mut block) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let chunk = &block[n.saturating_sub(keep)..n];
+        let discard = tail.len().saturating_sub(keep - chunk.len());
+        tail.drain(..discard);
+        tail.extend(chunk.iter().copied());
+    }
+    Ok(complete_replay_rows(tail.into(), limit))
 }
 
 fn decode_journal_window(bytes: &[u8], truncated: bool) -> String {
