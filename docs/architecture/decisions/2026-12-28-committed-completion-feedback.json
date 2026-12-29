@@ -1,0 +1,36 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-committed-completion-feedback.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "tech_debt/README.md"
+  ],
+  "reason": "TD-561. After a successful committed-tail Tab the replayed separator consumes the displayed prediction as an implicit match or an edit. The next letter confirms the same acceptance again.",
+  "decision": "End candidate tracking after successful programmatic acceptance and before replaying the suffix in the local mirror. The existing delayed completion outcome remains the single source. Keep every input, display, editing, privacy and delivery check.",
+  "alternatives": [
+    "Suppressing all completion feedback would also remove genuine manual confirmations.",
+    "Filtering equal spellings at persistence cannot catch a real switched-form edit or separate causal origins."
+  ],
+  "verification": "Replay the current red synthetic Tab controls with the same application and isolated profile settings. Verify displayed forms and exact committed suffix, next letter, unchanged packet output, one weighted receipt at a stable boundary, no receipt on a refused commit. Repeat with selection before and after the first display, active composition, private input, failed publication, backspace and manual completion controls. Preserve preedit and ordinary input checks.",
+  "not_tested": "Isolated test receiver only. No installation, personal logs or physical application. Native verification belongs to the integration candidate.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/561",
+    "plan": "PREFLIGHT.md",
+    "stock": "RED.md"
+  }
+}

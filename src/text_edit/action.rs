@@ -259,16 +259,44 @@ impl EditAction {
         self.verification.as_ref()?.pending_source()
     }
 
+    /// One verified Space correction of one token into two. A visible pair
+    /// alone (even an exact spelling match) carries no such receipt.
+    pub fn is_single_token_space_split(&self) -> bool {
+        if self.kind != EditActionKind::SplitToken
+            || self.transition.operator() != Some(TransitionOperator::BoundaryMergeSplit)
+            || self.transition.proof() != Some(TransitionProof::Boundary)
+            || !self.allow_apply()
+        {
+            return false;
+        }
+        let Some((left, right)) = self
+            .to_text
+            .strip_suffix(' ')
+            .and_then(|pair| pair.split_once(' '))
+        else {
+            return false;
+        };
+        [self.from_text.as_str(), left, right]
+            .iter()
+            .all(|word| !word.is_empty() && !word.contains(char::is_whitespace))
+    }
+
     pub(super) fn validate_recorded_boundary_inverse(&mut self, forward: &Self) -> bool {
-        if !forward.allow_apply()
-            || forward.transition.operator() != Some(TransitionOperator::BoundaryShift)
-            || forward.transition.changed_tokens() != Some(2)
-            || !forward
-                .verification
-                .as_ref()
-                .is_some_and(|receipt| receipt.is_pending_boundary_projection())
+        let split = forward.is_single_token_space_split();
+        let same_original = if split {
+            self.to_text.strip_suffix(' ') == Some(forward.from_text.as_str())
+        } else {
+            forward.transition.operator() == Some(TransitionOperator::BoundaryShift)
+                && forward.transition.changed_tokens() == Some(2)
+                && forward
+                    .verification
+                    .as_ref()
+                    .is_some_and(|receipt| receipt.is_pending_boundary_projection())
+                && Some(self.to_text.as_str()) == forward.recorded_boundary_source()
+        };
+        if !same_original
+            || !forward.allow_apply()
             || self.from_text != forward.to_text
-            || Some(self.to_text.as_str()) != forward.recorded_boundary_source()
             || self.transition.operator() != Some(TransitionOperator::Undo)
             || self.transition.proof() != Some(TransitionProof::UndoRecord)
         {
@@ -288,11 +316,21 @@ impl EditAction {
         let Some(safety) = self.safety.as_mut() else {
             return false;
         };
+        if split
+            && (safety.reason != "unsafe_multiword_autocorrect_scope"
+                || safety.would_touch_words != 2)
+        {
+            return false;
+        }
         // The inverse is authorized by the sealed forward boundary and the
-        // existing recorded-undo owner, not by generic multiword UndoRecord.
+        // existing recorded-undo owner, never by generic multiword UndoRecord.
         safety.allow_apply = true;
         safety.reason = "verified_recorded_boundary_inverse";
-        self.kind = classify_planned_replacement(safety);
+        self.kind = if split {
+            EditActionKind::GlueTokens
+        } else {
+            classify_planned_replacement(safety)
+        };
         true
     }
 

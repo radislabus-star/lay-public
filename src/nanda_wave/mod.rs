@@ -1256,7 +1256,7 @@ pub(crate) fn record_ime_runtime_trace(build: impl FnOnce() -> String) {
     if !crate::config::runtime_debug_action_log() {
         return;
     }
-    crate::debug_log::append_private_line(crate::debug_log::ibus_runtime_trace_path(), build());
+    crate::debug_log::append_diagnostic_line(crate::debug_log::ibus_runtime_trace_path(), build());
 }
 #[cfg(test)]
 const SEMANTIC_WORD_SOURCE: &str = "SemanticWordCell32";

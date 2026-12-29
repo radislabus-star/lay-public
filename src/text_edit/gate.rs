@@ -158,8 +158,23 @@ impl VerifiedTransitionReceipt {
 /// An exact inverse of the recorded, sealed Space pair action. No unrelated
 /// multiword undo or a target reconstructed from strings can obtain this proof.
 pub fn plan_recorded_boundary_inverse(forward: &EditAction) -> Option<EditAction> {
-    let from_text = forward.to_text();
     let to_text = forward.recorded_boundary_source()?.to_string();
+    exact_boundary_inverse(forward, to_text)
+}
+
+impl EditAction {
+    /// Recover only the input to this verified split and its pending Space.
+    /// The caller cannot supply a different source, target or delete range.
+    pub fn recorded_split_inverse(&self) -> Option<EditAction> {
+        if !self.is_single_token_space_split() {
+            return None;
+        }
+        exact_boundary_inverse(self, format!("{} ", self.from_text()))
+    }
+}
+
+fn exact_boundary_inverse(forward: &EditAction, to_text: String) -> Option<EditAction> {
+    let from_text = forward.to_text();
     let authority = TransitionAuthority::recorded_undo(from_text, &to_text);
     let mut action = EditAction::planned_replacement(PlannedReplacementInput {
         source: "ime-recorded-boundary-inverse",
@@ -496,6 +511,71 @@ mod tests {
         TextReplacement, TransitionAudit, TransitionOperator, TransitionProof,
     };
     use crate::typing_transition::decision::DecisionTransitionReceipt;
+
+    #[test]
+    fn td559_recorded_split_inverse_requires_the_exact_forward_proof() {
+        // Four changed tokens can be reported when context is present. The
+        // physical range, not this count, delimits the single committed word.
+        let from = "вотсап";
+        let to = "вот сап ";
+        let receipt = DecisionTransitionReceipt::for_visible_tail(
+            from.into(),
+            to.into(),
+            TransitionAudit::proven(
+                TransitionOperator::BoundaryMergeSplit,
+                TransitionProof::Boundary,
+                true,
+                true,
+                4,
+            ),
+        );
+        let make = |target: &str| {
+            super::plan_decision_transition_edit(
+                crate::text_edit::DecisionTransitionEditInput {
+                    source: "test",
+                    confidence_milli: 1000,
+                    from_text: from,
+                    to_text: target,
+                    plan: TextReplacement {
+                        move_left: 0,
+                        backspaces: 6,
+                        insert: target.into(),
+                        move_right: 0,
+                    },
+                    selected_source_id: None,
+                    selected_error_class: None,
+                },
+                &receipt,
+            )
+        };
+        let approved = make(to);
+        assert!(approved.allow_apply(), "{approved:?}");
+        assert!(approved.is_single_token_space_split());
+        assert!(super::plan_recorded_boundary_inverse(&approved).is_none());
+        let undo = approved.recorded_split_inverse().expect("exact split");
+        assert!(undo.allow_apply());
+        assert_eq!(undo.kind(), EditActionKind::GlueTokens);
+        assert_eq!(undo.from_text(), to);
+        assert_eq!(undo.to_text(), "вотсап ");
+        let plan = undo.plan().unwrap();
+        assert_eq!(
+            (plan.move_left, plan.move_right, plan.backspaces),
+            (0, 0, 8)
+        );
+        assert_eq!(plan.insert, "вотсап ");
+        let bare = super::plan_recorded_undo_edit(to, undo.to_text(), plan.clone(), 2);
+        assert!(!bare.allow_apply());
+        assert_eq!(bare.safety_reason(), "unsafe_multiword_autocorrect_scope");
+        assert!(bare.recorded_split_inverse().is_none());
+        assert!(undo.recorded_split_inverse().is_none());
+        assert!(super::exact_boundary_inverse(&approved, "другое ".into()).is_none());
+        for changed in ["вот сап", "вот  сап ", "вот сап  ", "вот сок ", "вот са п "]
+        {
+            assert!(make(changed).recorded_split_inverse().is_none());
+        }
+        let accept = super::plan_ime_candidate_accept_edit("test", 1000, from, to);
+        assert!(accept.recorded_split_inverse().is_none());
+    }
 
     #[test]
     fn boundary_space_presentation_is_exact_sealed_and_preserves_raw_inverse() {

@@ -83,7 +83,7 @@ fn split_last_ascii_layout_token(tail: &str) -> Option<(&str, &str)> {
 
 fn semantic_phrase_readout_applicable(input: &PrecognitionInput) -> bool {
     input.correction_safety == lay::config::CorrectionSafety::Experimental
-        && !LiveCompletionRequest::uses_russian_dictionary(&input.partial)
+        && !LiveCompletionRequest::russian_prefix(&input.partial)
         && input.tail.trim_end().chars().count() >= 6
         && should_query_llmwave_phrase_suffix(&input.tail)
         && TypingCpu::phrase_memory_is_warm()
@@ -105,7 +105,7 @@ fn word_candidate_proposals_for_input(input: &PrecognitionInput) -> Vec<ImeCandi
 
 impl PrecognitionInput {
     fn needs_ime_warmup(&self) -> bool {
-        !LiveCompletionRequest::uses_russian_dictionary(&self.partial)
+        !LiveCompletionRequest::russian_prefix(&self.partial)
             && !TypingCpu::ime_candidate_memory_is_warm()
     }
 }
@@ -136,16 +136,14 @@ fn word_completion_request(input: &PrecognitionInput) -> Option<LiveCompletionRe
         return None;
     }
     let partial_len = input.partial.chars().count();
-    let ru_surface = input
-        .partial
-        .chars()
-        .all(|ch| matches!(ch, 'а'..='я' | 'ё'));
+    let ru_surface = LiveCompletionRequest::russian_prefix(&input.partial)
+        && input.partial.chars().all(char::is_lowercase);
     let ascii_layout_surface = input.partial.chars().any(|ch| ch.is_ascii_alphabetic())
         && input.partial.chars().all(|ch| {
             ch.is_ascii_alphabetic() || lay::typing_cpu::is_ascii_layout_letter_symbol(ch)
         });
-    if !(PREEDIT_RU_PREFIX_MIN_CHARS..=18).contains(&partial_len)
-        || !(ru_surface || ascii_layout_surface)
+    if partial_len < PREEDIT_RU_PREFIX_MIN_CHARS
+        || !(ru_surface || (ascii_layout_surface && partial_len <= 18))
     {
         return None;
     }
@@ -350,6 +348,28 @@ pub(crate) mod preedit_readout_contract {
             active_composition: true,
             correction_safety: lay::config::CorrectionSafety::Normal,
             declined_target_surfaces: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn td579_only_a_russian_open_word_can_cross_the_edit_limit() {
+        for n in [17, 18, 19, 30, 31, 32, 33] {
+            let part = "ё".repeat(n);
+            let mut input = completion_input(&part, "", &part);
+            if n < 32 {
+                let request = word_completion_request(&input).expect("Russian completion");
+                assert_eq!(request.partial, part);
+                assert_eq!(request.max_suffix_chars, 16);
+                assert!(!input.needs_ime_warmup());
+            } else {
+                assert!(word_completion_request(&input).is_none());
+            }
+            input.correction_safety = lay::config::CorrectionSafety::Strict;
+            assert!(word_completion_request(&input).is_none());
+        }
+        for part in ["z".repeat(19), "б".repeat(18) + "a", "Ё".repeat(19)] {
+            let input = completion_input(&part, "", &part);
+            assert!(word_completion_request(&input).is_none());
         }
     }
 

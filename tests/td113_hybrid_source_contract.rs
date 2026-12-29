@@ -70,7 +70,50 @@ fn assert_manual_selection_successor(
     assert_eq!(successor["path"], predecessor["path"]);
     assert_eq!(successor["mode"], predecessor["mode"]);
     let live_path = root.join(path);
-    assert_eq!(successor["sha256"], sha256(&live_path));
+    if artifact == "text-edit-gate" {
+        const SPLIT: &str =
+            "docs/architecture/decisions/2026-12-28-split-inverse-journal-contracts.json";
+        assert_eq!(
+            sha256(&root.join(SPLIT)),
+            "9d17e7a1d1eddc3352f584248fc9a1d00b6b82d08c062997d426bb0148b86b92"
+        );
+        let updated: serde_json::Value =
+            serde_json::from_str(&read(SPLIT)).expect("recorded split inverse successor");
+        assert_eq!(updated["schema"], "lay.architecture-decision.v1");
+        assert_eq!(updated["runtime_authority_changed"], false);
+        assert_eq!(updated["delivery_routes_changed"], false);
+        let gate = &updated["protected_successors"][artifact];
+        let prior = &gate["predecessor"];
+        assert_eq!(prior["record"], DECISION);
+        assert_eq!(prior["record_sha256"], sha256(&root.join(DECISION)));
+        for key in ["path", "mode", "sha256"] {
+            assert_eq!(prior[key], successor[key]);
+        }
+        let action = &updated["protected_successors"]["text-edit-action"];
+        assert_eq!(action["predecessor"]["commit"], updated["base"]);
+        assert_eq!(action["predecessor"]["path"], "src/text_edit/action.rs");
+        assert_eq!(action["predecessor"]["mode"], "0664");
+        assert_eq!(
+            action["predecessor"]["sha256"],
+            "e1376f2199d9d71df02f89b7ec8acbd300dc460550835ac682106738677442cc"
+        );
+        for item in [gate, action] {
+            let from = &item["predecessor"];
+            let to = &item["successor"];
+            assert_eq!(to["path"], from["path"]);
+            assert_eq!(to["mode"], from["mode"]);
+            let file = root.join(to["path"].as_str().expect("protected edit path"));
+            assert_eq!(to["sha256"], sha256(&file));
+            let mode = u32::from_str_radix(from["mode"].as_str().unwrap(), 8).unwrap();
+            assert_eq!(
+                file.metadata().unwrap().permissions().mode() & PROTECTED_MODE_BITS,
+                mode & PROTECTED_MODE_BITS
+            );
+        }
+    } else {
+        assert_eq!(artifact, "text-edit-safety");
+        assert_eq!(successor["sha256"], sha256(&live_path));
+    }
     assert_eq!(
         live_path.metadata().unwrap().permissions().mode() & PROTECTED_MODE_BITS,
         u32::from_str_radix(predecessor_mode, 8).expect("protected successor mode")

@@ -1,5 +1,7 @@
 """Loaded-file verification without contacting the user's D-Bus or IBus."""
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from io import StringIO
 import os
 from pathlib import Path
 import shutil
@@ -41,6 +43,148 @@ class RuntimeTest(unittest.TestCase):
             with manifest.open("a") as out:
                 out.write(hashlib.sha256(binary.read_bytes()).hexdigest() + "  " + name + "\n")
         return manifest
+
+    def xrdp_fixture(self):
+        self.binaries()
+        self.cg, self.proc = self.root / "cg", self.root / "proc"
+        uid = os.getuid()
+        self.manager = self.cg / f"user.slice/user-{uid}.slice/user@{uid}.service"
+        readlink = os.readlink
+
+        def proc_link(path, **kwargs):
+            # A real unlinked fd supplies the inode and the kernel's deleted
+            # path. Model only the absent process's /proc/PID/exe indirection.
+            target = readlink(path, **kwargs)
+            if Path(path).parent.parent == self.proc and str(target).startswith("/proc/self/fd/"):
+                return readlink(target)
+            return target
+
+        for change in (patch.object(runtime, "CGROUP", self.cg, create=True),
+                       patch.object(runtime, "PROC", self.proc),
+                       patch.object(os, "readlink", side_effect=proc_link)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def xrdp_service(self, pid, session, role, *, old=True, service=None, location=None):
+        group = self.manager / "app.slice" / (service or f"lay-xrdp-{session}-{role}.service")
+        group.mkdir(parents=True)
+        (group / "cgroup.procs").write_text(f"{pid}\n")
+        process = self.proc / str(pid)
+        process.mkdir(parents=True)
+        (process / "cgroup").write_text(f"0::/{group.relative_to(self.cg)}\n")
+        binary = (location or self.bin) / ("lay-daemon" if role == "daemon" else runtime.ENGINE)
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        if old:
+            saved = binary.read_bytes() if binary.exists() else b"current"
+            binary.write_bytes(b"old")
+            previous = binary.open("rb")
+            self.addCleanup(previous.close)
+            binary.unlink()
+            binary.write_bytes(saved)
+            binary.chmod(0o755)
+            (process / "exe").symlink_to(f"/proc/self/fd/{previous.fileno()}")
+        else:
+            (process / "exe").symlink_to(binary)
+        return process, group
+
+    def discovery_report(self, mode="--check"):
+        out, err = StringIO(), StringIO()
+        with patch.dict(os.environ, LAY_UPDATE_DISCOVERY_MODE=mode), \
+                redirect_stdout(out), redirect_stderr(err):
+            runtime.main("identify")
+        self.assertEqual(out.getvalue(), "lay 1.0.165\n")
+        return err.getvalue()
+
+    def test_discovery_separates_replaced_xrdp_files_from_available_release(self):
+        self.xrdp_fixture()
+        for i, session in enumerate(("c1", "21255", "third")):
+            for j, role in enumerate(("daemon", "ime")):
+                self.xrdp_service(30 + 2 * i + j, session, role, old=i < 2)
+        for mode in ("--check", "--interactive"):
+            report = self.discovery_report(mode)
+            self.assertIn("XRDP", report)
+            self.assertIn("сеансов — 2, демонов — 2, IME — 2", report)
+            for private in ("c1", "21255", "third", str(self.root), "1.0.165"):
+                self.assertNotIn(private, report)
+        for mode in ("", "--automatic", "--resume"):
+            self.assertEqual(self.discovery_report(mode), "")
+        (self.proc / "30/exe").unlink()
+        (self.proc / "33/exe").unlink()
+        self.assertIn("сеансов — 2, демонов — 1, IME — 1", self.discovery_report())
+        (self.bin / ".next-release-sha256").touch()
+        self.assertEqual(self.discovery_report(), "")
+
+    def test_discovery_ignores_foreign_unavailable_and_current_xrdp_files(self):
+        self.xrdp_fixture()
+        self.xrdp_service(50, "c1", "ime", old=False)
+        self.xrdp_service(51, "c2", "ime", service="other-lay-xrdp-c2-ime.service")
+        self.xrdp_service(52, "c3", "daemon", service="lay-xrdp-c3-daemon-extra.service")
+        self.xrdp_service(53, "c4", "ime", location=self.root / "unrelated")
+        process, _ = self.xrdp_service(54, "c5", "daemon")
+        (process / "cgroup").write_text("0::/other/lay-xrdp-c5-daemon.service\n")
+        process, _ = self.xrdp_service(55, "c6", "ime")
+        (process / "exe").unlink()
+        process, group = self.xrdp_service(56, "c7", "ime")
+        (group / "cgroup.procs").write_text("9876\n")
+        self.assertEqual(self.discovery_report(), "")
+        self.xrdp_service(57, "c8", "ime")
+        self.assertIn("IME — 1", self.discovery_report())
+        with patch.object(Path, "iterdir", side_effect=PermissionError()):
+            self.assertEqual(self.discovery_report(), "")
+
+    def test_discovery_keeps_live_member_after_another_pid_exits(self):
+        self.xrdp_fixture()
+        _, group = self.xrdp_service(82, "c1", "ime")
+        (group / "cgroup.procs").write_text("81\n82\n")
+        self.assertIn("сеансов — 1, демонов — 0, IME — 1", self.discovery_report())
+
+    def test_discovery_rejects_an_in_place_manifest_change(self):
+        self.xrdp_fixture()
+        self.xrdp_service(63, "c1", "daemon")
+        manifest = self.bin / ".release-sha256"
+        before = manifest.stat()
+        content = manifest.read_bytes()
+        observe = runtime.replaced_xrdp_file
+
+        def rewrite(*args):
+            sample = observe(*args)
+            if sample and manifest.read_bytes() == content:
+                manifest.write_bytes((b"1" if content.startswith(b"0") else b"0") + content[1:])
+                os.utime(manifest, ns=(before.st_atime_ns, before.st_mtime_ns))
+            return sample
+
+        with patch.object(runtime, "replaced_xrdp_file", side_effect=rewrite):
+            self.assertEqual(self.discovery_report(), "")
+        self.assertNotEqual(manifest.read_bytes(), content)
+        self.assertTrue(os.path.samestat(before, manifest.stat()))
+
+    def test_discovery_discards_reused_pid_and_racing_file_or_manifest(self):
+        self.xrdp_fixture()
+        process, _ = self.xrdp_service(61, "c1", "daemon")
+        observe = runtime.replaced_xrdp_file
+        for path in (process, self.bin / "lay-daemon", self.bin / ".release-sha256"):
+            with self.subTest(path=path.name):
+                self.assertIn("демонов — 1", self.discovery_report())
+                saved = path.with_name(path.name + ".saved")
+
+                def replace_once(*args):
+                    sample = observe(*args)
+                    if sample and not saved.exists():
+                        path.rename(saved)
+                        if path == process:
+                            # Keep the original /proc/self/fd indirection intact.
+                            # Only the PID directory gets a new identity.
+                            path.mkdir()
+                            for child in saved.iterdir():
+                                child.rename(path / child.name)
+                        else:
+                            shutil.copy2(saved, path)
+                    return sample
+
+                with patch.object(runtime, "replaced_xrdp_file", side_effect=replace_once):
+                    self.assertEqual(self.discovery_report(), "")
+                self.assertTrue(saved.exists())
+                self.assertIn("демонов — 1", self.discovery_report())
 
     def test_complete_installation_and_same_version_tampering(self):
         self.binaries()

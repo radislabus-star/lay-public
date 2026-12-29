@@ -1,0 +1,44 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-diagnostic-attribution.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "src/action_log.rs",
+    "src/bin/lay_ibus_engine/trace.rs",
+    "src/debug_log.rs",
+    "src/debug_log/attribution.rs",
+    "src/debug_log/tests.rs",
+    "src/nanda_wave/mod.rs",
+    "tech_debt/README.md"
+  ],
+  "reason": "TD-551. The shared writer queues only path and line. After restarts or rotation identical records from multiple producers are indistinguishable by build and process.",
+  "decision": "Attach a capture time and a process-local nonwrapping token only when enabled. Derive a random run id and a GNU Build ID from up to 32 KiB of the running executable once in the existing worker. Decorate IME and recent-action JSON objects there. Keep old data, queue policy, event semantics and text handling unchanged. A candidate is never proof of delivery.",
+  "alternatives": [
+    "Version and pid alone collide across rebuilds and restarts.",
+    "A file header disappears during compaction. Reading the full image in the worker lost all 16 events on a 1.33 second process lifetime in the unoptimized profile (proof7)."
+  ],
+  "verification": "Use isolated synthetic HOME. Verify the GNU note against readelf for the exact executable SHA-256. Compare restarts, two writers, rotation, disabled logs, old and malformed data, unavailable identity and saturation. Keep the hot path free of additional IO, locks and random generation. Compare cold and warm costs and legacy parsing.",
+  "not_tested": "The GNU note identifies a linked build, not the hash or authenticity of the entire file. Unsupported or incomplete images produce null. No live logs, installed or physical sessions. Metadata cannot establish completeness, causal delivery or file order.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/551",
+    "plan": "PREFLIGHT.md",
+    "code_patch_sha256": "2f6a390b2de9fec3d820ce781cc984146f90d021fc727bf5405ca20f73c77a5c",
+    "control": "proof3/observation.json. Across four synthetic processes none of 3084 IME and action records carried build and run together. No live logs.",
+    "rejected": "proof5 and proof7/cold.json. Hashing the complete 140347496-byte test image in the writer lost 16 of 16 on exit after 1.33 s. Retired that version.",
+    "measured": "proof8. Four separate run ids, all 3084 events attributed, including parallel writers and forced rotation on restart. GNU note independently compared to readelf. Active-word 14/14, 37 focused checks including the previous reader. Both paths retained 16 of 16 with a 1.33 s lifetime on the 140357072-byte instrumented test image.",
+    "formal": "proof6/formal.log. AnTT 4 admitted, 0 rejected and 0 holes. Weakening the increment guard rejects stampinside. It does not prove the implementation or byte identity.",
+    "limitations": "RESULT.md, ROUTES.md and comparison.json. The short synthetic trace grew from 82 to 227 bytes on average. Early termination can still discard a pending batch. No guarantee for concurrent clipping, missing build notes, user logs, real field actions, installation or release."
+  }
+}

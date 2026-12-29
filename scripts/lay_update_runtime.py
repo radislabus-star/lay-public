@@ -7,6 +7,7 @@ import re
 import select
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -20,6 +21,7 @@ if __name__ != "__main__" or sys.argv[1:] != ["identify"]:
 LOCAL = Path.home() / ".local"
 BIN = LOCAL / "lib/lay/bin"
 PROC = Path("/proc")
+CGROUP = Path("/sys/fs/cgroup")
 ENGINE = "lay-ibus-engine"
 SERVER = "lay-l1.1-serve"
 UNITS = {"lay-daemon": "lay-daemon.service", "lay-nanda-wave-train": "lay-l3-online.service"}
@@ -364,6 +366,82 @@ def verify_runtime(repair):
         print(f"✓ {name} PID {pid} — установленный файл")
 
 
+def replaced_xrdp_file(group, pid, binary):
+    """One passive sample. Only a detached executable of this exact unit qualifies."""
+    process = PROC / pid
+    owner = process.stat()
+    if owner.st_uid != os.getuid():
+        return None
+    expected = f"0::/{group.relative_to(CGROUP)}"
+    if expected not in (process / "cgroup").read_text().splitlines():
+        return None
+    link = process / "exe"
+    if os.readlink(link) != f"{binary} (deleted)":
+        return None
+    loaded, current = link.stat(), binary.lstat()
+    if (loaded.st_nlink or not stat.S_ISREG(current.st_mode)
+            or current.st_uid != os.getuid() or not (current.st_mode & 0o111)
+            or os.path.samestat(loaded, current)):
+        return None
+    return tuple((item.st_dev, item.st_ino, item.st_ctime_ns) for item in (owner, loaded, current))
+
+
+def discovery_receipt():
+    if os.path.lexists(BIN / ".next-release-sha256"):
+        return None
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(BIN / ".release-sha256", flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        # Ten short sha256sum lines. Cap any additional read from a damaged manifest.
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 4096:
+            return None
+        data = stream.read(info.st_size + 1)
+        if len(data) == info.st_size:
+            return info.st_dev, info.st_ino, info.st_ctime_ns, data
+    return None
+
+
+def report_replaced_xrdp_files():
+    # A different desktop may own pending-release. Observe only file identities,
+    # never its environment, bus, activation or readiness. Missing data is unknown.
+    uid = os.getuid()
+    apps = CGROUP / f"user.slice/user-{uid}.slice/user@{uid}.service/app.slice"
+    affected = set()
+    try:
+        before = discovery_receipt()
+        if not before:
+            return
+        for group in apps.iterdir():
+            match = re.fullmatch(r"lay-xrdp-([a-zA-Z0-9_]{1,48})-(daemon|ime)\.service", group.name)
+            if not match:
+                continue
+            session, role = match.groups()
+            binary = BIN / ("lay-daemon" if role == "daemon" else ENGINE)
+            try:
+                pids = (group / "cgroup.procs").read_text().split()
+            except (OSError, UnicodeError):
+                continue
+            for pid in pids:
+                if pid == "1" or not re.fullmatch("[1-9][0-9]{0,8}", pid):
+                    continue
+                try:
+                    sample = replaced_xrdp_file(group, pid, binary)
+                    if sample and sample == replaced_xrdp_file(group, pid, binary):
+                        affected.add((session, role))
+                        break
+                except (OSError, UnicodeError):
+                    continue
+        if not affected or before != discovery_receipt():
+            return
+    except OSError:
+        return
+    sessions = len({session for session, _ in affected})
+    daemons = sum(role == "daemon" for _, role in affected)
+    print("В XRDP ещё используются заменённые файлы Lay. "
+          f"Затронуто сеансов — {sessions}, демонов — {daemons}, IME — {len(affected) - daemons}. "
+          "Проверьте обновление в каждом таком сеансе.", file=sys.stderr)
+
+
 def verify_xrdp():
     # Read-only checks use the same dedicated session owner as activation.
     from compat.lay_xrdp_refresh import ime_ready, inspect_unit, session_units
@@ -378,6 +456,8 @@ def verify_xrdp():
 def main(action, version=None):
     if action == "identify":
         print("lay", identify())
+        if os.environ.get("LAY_UPDATE_DISCOVERY_MODE") in ("--check", "--interactive"):
+            report_replaced_xrdp_files()
         return
     verify_files(version)
     verify_assets()

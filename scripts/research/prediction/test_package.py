@@ -31,6 +31,19 @@ class PredictionPackage(unittest.TestCase):
             with self.subTest(label=label), self.assertRaisesRegex(ValueError, "attribution"):
                 package.encode({**self.parts, "notice.txt": notice.replace(label, b"")}, self.inventory)
 
+    def test_suffixed_or_legacy_short_bands_cannot_claim_current_layout(self):
+        for name in ("grammar.bin", "resolver.bin"):
+            body = self.parts[name][:-32]
+            flag = len(package.PARTS[name]) + 40
+            self.assertEqual(body[flag], 2)
+            legacy = body[:flag] + bytes([1]) + body[flag + 1:]
+            for corrupt, error in ((legacy, "representation"), (body + bytes(52), "length"),
+                                   (body[:-52], "length")):
+                with self.subTest(section=name, difference=len(corrupt) - len(body)):
+                    resealed = corrupt + hashlib.sha256(corrupt).digest()
+                    with self.assertRaisesRegex(ValueError, error):
+                        package.encode({**self.parts, name: resealed}, self.inventory)
+
     def test_substituted_context_models_require_the_same_training_inventory(self):
         for name in ("grammar.bin", "resolver.bin", "spelling.bin"):
             body = bytearray(self.parts[name][:-32])

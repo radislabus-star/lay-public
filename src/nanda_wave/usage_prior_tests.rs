@@ -722,6 +722,134 @@ fn full_rebuild_deduplicates_same_second_same_payload_events() {
 }
 
 #[test]
+fn td537_legacy_prediction_retains_mass_without_claiming_an_ime_acceptance() {
+    super::super::prefix_crystal::test_model();
+    let input = r#"{"ts":1,"kind":"confirmed_ime_prediction","word":"дождь"}"#;
+    let legacy: UsageEvent = serde_json::from_str(input).unwrap();
+    let mut declared = legacy.clone();
+    declared.operation = Some("prediction_match".into());
+    let current = UsageEvent::from_typing_memory_event(
+        &TypingMemoryEvent::confirmed_ime_prediction("", "дождь")[0],
+    );
+    let accepted =
+        UsageEvent::from_typing_memory_event(&TypingMemoryEvent::accepted_ime("", "дождь")[0]);
+    let old_accept: UsageEvent =
+        serde_json::from_str(&input.replace("confirmed_ime_prediction", "accepted_ime")).unwrap();
+    let mut numeric = legacy.clone();
+    numeric.operation_code = current.operation_code;
+    numeric.operator_code = current.operator_code;
+    assert!(numeric.operation_code.is_some() && numeric.operator_code.is_some());
+    let mut no_labels = current.clone();
+    no_labels.operation = None;
+    no_labels.operator = None;
+    let mut foreign = old_accept.clone();
+    foreign.source = Some("candidate".into());
+    let mut blank_source = old_accept.clone();
+    blank_source.source = Some(String::new());
+    let mut blank_operation = old_accept.clone();
+    blank_operation.operation = Some(String::new());
+    let mut blank_operator = old_accept.clone();
+    blank_operator.operation = Some("completion".into());
+    blank_operator.operator = Some(String::new());
+    for (event, mass, address) in [
+        (numeric, 3, None),
+        (no_labels, 0, None),
+        (foreign, 5, None),
+        (blank_source, 5, None),
+        (blank_operation, 5, None),
+        (blank_operator, 5, None),
+        (declared.clone(), 3, None),
+        (current, 3, None),
+        (old_accept.clone(), 5, Some("дождь")),
+        (accepted, 5, Some("дождь")),
+        (legacy.clone(), 3, None),
+    ] {
+        let mut hot = UsageHotState::default();
+        hot.apply_event(&event);
+        let mut counts = UsageCounts::default();
+        add_usage_event_count(&mut counts, &event);
+        assert_eq!(counts.words.get("дождь").copied().unwrap_or_default(), mass);
+        for state in [hot, UsageHotState::from_counts(&counts)] {
+            assert_eq!(state.accepted_word_count("дождь"), mass);
+            assert_eq!(state.standalone_ime_extension("дож"), address);
+        }
+    }
+
+    let mut mixed = UsageCounts::default();
+    let mut known = UsageCounts::default();
+    for counts in [&mut mixed, &mut known] {
+        add_usage_event_count(counts, &old_accept);
+    }
+    add_usage_event_count(&mut mixed, &legacy);
+    add_usage_event_count(&mut known, &declared);
+    assert_eq!(mixed, known);
+    let id = crate::transition_relation::signed_memory_target_id("дождь");
+    let key = |op| transition_key("", "ime", op, TRANSITION_ANY, &id);
+    assert_eq!(mixed.transition_attract[&key("completion")], 5);
+    assert_eq!(mixed.transition_attract[&key("prediction_match")], 3);
+    assert_eq!(mixed.accepted_words["дождь"], 8);
+}
+
+#[test]
+fn td537_only_the_journal_can_rebuild_the_ambiguous_snapshot() {
+    super::super::prefix_crystal::test_model();
+    let dir = std::env::temp_dir().join(format!("lay-origin-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("events");
+    let cache = dir.join("counts");
+    let portable = dir.join("feedback");
+    let retained = concat!(
+        "{\"ts\":1,\"kind\":\"confirmed_ime_prediction\",\"word\":\"дождь\"}\n",
+        "{\"ts\":2,\"kind\":\"accepted_ime\",\"word\":\"проверка\"}\n",
+        "{\"ts\":3,\"kind\":\"rejected_candidate\",\"word\":\"ошибка\"}\n",
+    );
+    let clipped = format!(
+        "{}\n{retained}",
+        " ".repeat(USAGE_EVENTS_MAX_BYTES as usize)
+    );
+    let surviving = keep_jsonl_tail_bytes(&clipped, USAGE_EVENTS_MAX_BYTES as usize);
+    std::fs::write(&journal, surviving).unwrap();
+    assert_eq!(std::fs::read_to_string(&journal).unwrap(), retained);
+
+    let (len, generation) = journal_generation(&journal).unwrap();
+    let mut old = UsageCounts::default();
+    let previous = retained.replace(
+        r#""kind":"confirmed_ime_prediction""#,
+        r#""kind":"confirmed_ime_prediction","operation":"completion""#,
+    );
+    add_usage_event_counts(&mut old, &previous);
+    let mut v15 = serde_json::json!({"schema_version":15,"source_len":len,"counts":old});
+    let bytes = serde_json::to_vec(&v15).unwrap();
+    std::fs::write(&portable, &bytes).unwrap();
+    v15["journal"] = serde_json::to_value(generation).unwrap();
+    std::fs::write(&cache, serde_json::to_vec(&v15).unwrap()).unwrap();
+    assert_eq!(load_persisted_usage_counts(&portable, None).unwrap(), old);
+    let stale = UsageHotState::from_counts(&old);
+    assert_eq!(stale.standalone_ime_extension("дож"), Some("дождь"));
+
+    let rebuilt = load_usage_event_counts_from(&journal, Some(&cache)).unwrap();
+    let live = UsageHotState::from_counts(&rebuilt);
+    assert_eq!(live.standalone_ime_extension("про"), Some("проверка"));
+    assert_eq!(live.standalone_ime_extension("дож"), None);
+    let id = crate::transition_relation::signed_memory_target_id("дождь");
+    let key = |op| transition_key("", "ime", op, TRANSITION_ANY, &id);
+    assert_eq!(old.transition_attract[&key("completion")], 3);
+    assert!(!rebuilt.transition_attract.contains_key(&key("completion")));
+    assert_eq!(rebuilt.transition_attract[&key("prediction_match")], 3);
+    assert_eq!(rebuilt.words, old.words);
+    assert_eq!(rebuilt.accepted_words, old.accepted_words);
+    assert_eq!(rebuilt.rejected_words, old.rejected_words);
+    assert_eq!(rebuilt.transition_repel, old.transition_repel);
+    let reloaded =
+        read_journal_generation(&journal, Some(&cache), |_| panic!("fresh cache missed"));
+    assert_eq!(reloaded.unwrap(), rebuilt);
+    compile_usage_feedback_snapshot(&journal, &cache).unwrap();
+    assert_eq!(load_persisted_usage_counts(&cache, None).unwrap(), rebuilt);
+    assert_eq!(std::fs::read(&portable).unwrap(), bytes);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn historical_unattested_prediction_positive_is_ignored() {
     let text = r#"{"ts":1,"kind":"confirmed_ime_prediction","word":"режимем","context":["в","норм"],"source":"ime","operation":"prediction_match","outcome":"confirmed_positive"}
 "#;
@@ -1487,7 +1615,10 @@ fn td533_equal_length_rotation_keeps_the_later_refusal_on_every_reload() {
     text.push_str(&padded("rejected_candidate", "дождь", 220));
     assert_eq!(text.len(), 512120);
     std::fs::write(&journal, &text).unwrap();
-    compact_usage_events_if_needed(&journal);
+    compact_usage_events_if_needed(
+        &journal,
+        &crate::private_file::open_regular_file_for_read(&journal).unwrap(),
+    );
     assert_eq!(std::fs::read_to_string(&journal).unwrap(), &text[220..]);
     for _ in 0..2 {
         let after = read();
@@ -1570,4 +1701,224 @@ fn td533_unreadable_cold_journal_cannot_make_a_local_choice_unique() {
     publish_usage_refresh(&mut cache, &baseline, complete).unwrap();
     assert_eq!(cache.hot.standalone_ime_extension("дож"), Some("дождь"));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+thread_local! {
+    static PAUSE_USAGE_PRUNE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// Stop one test process after taking a private copy and before publishing it.
+pub(super) fn observe_pending_usage_rotation(journal: &Path) {
+    if PAUSE_USAGE_PRUNE.with(|gate| gate.replace(false)) {
+        let root = journal.parent().unwrap();
+        std::fs::write(root.join("prepared"), []).unwrap();
+        wait_for_usage_peer(|| root.join("resume").exists());
+    }
+}
+
+fn wait_for_usage_peer(mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !ready() {
+        assert!(Instant::now() < deadline, "usage writer missed the barrier");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn td538_two_processes_keep_both_sides_of_a_rotation() {
+    use std::fs;
+    use std::os::unix::fs::DirBuilderExt;
+    use std::process::Command;
+
+    const CHILD: &str = "LAY_TEST_USAGE_PRUNE_CHILD";
+    let row = |kind: &str| {
+        let entry = format!(
+            r#"{{"ts":1,"kind":"{kind}","word":"дождь","context":[],"to":"дождь","source":"ime","operation":"completion"}}"#
+        );
+        format!("{entry}{}\n", " ".repeat(219 - entry.len()))
+    };
+    let accepted = row("accepted_ime");
+    let rejected = row("rejected_candidate");
+    if let Ok(flag) = std::env::var(CHILD) {
+        let dir = std::env::current_dir().unwrap();
+        assert_eq!(dir.parent(), Some(std::env::temp_dir().as_path()));
+        assert!(dir
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("lay-td538-"));
+        let first = match flag.as_str() {
+            "accepted" => accepted,
+            "rejected" => rejected,
+            _ => panic!("unexpected writer role"),
+        };
+        PAUSE_USAGE_PRUNE.with(|gate| gate.set(true));
+        enqueue_usage_persist(dir.join("events.jsonl"), first, false);
+        assert!(dir.join("prepared").exists());
+        return;
+    }
+    for (flag, first, second) in [
+        ("accepted", &accepted, &rejected),
+        ("rejected", &rejected, &accepted),
+    ] {
+        let root = std::env::temp_dir().join(format!("lay-td538-{}-{flag}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        let path = root.join("events.jsonl");
+        let initial = format!("{{}}{}\n", " ".repeat(997))
+            + &format!("{{}}{}\n", " ".repeat(97)).repeat(5109);
+        assert_eq!(initial.len(), 511900);
+        crate::private_file::write_private_text(&path, &initial).unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "nanda_wave::usage_prior::tests::td538_two_processes_keep_both_sides_of_a_rotation",
+            ])
+            .env(CHILD, flag)
+            .current_dir(&root)
+            .spawn()
+            .unwrap();
+        wait_for_usage_peer(|| root.join("prepared").exists());
+        // Probe the stable inode while the peer is stopped. On the old
+        // writer append first, proving the exact loss without timing guesses.
+        let lock =
+            crate::private_file::open_private_lock_file(&root.join(".word_usage_events.lock"))
+                .unwrap();
+        let held = match lock.try_lock() {
+            Ok(()) => false,
+            Err(fs::TryLockError::WouldBlock) => true,
+            Err(fs::TryLockError::Error(e)) => panic!("cannot check writer lock: {e}"),
+        };
+        drop(lock);
+        if held {
+            fs::write(root.join("resume"), []).unwrap();
+        }
+        enqueue_usage_persist(path.clone(), second.clone(), false);
+        if !held {
+            assert!(fs::read_to_string(&path)
+                .unwrap()
+                .ends_with(&format!("{first}{second}")));
+            fs::write(root.join("resume"), []).unwrap();
+        }
+        wait_for_usage_peer(|| child.try_wait().unwrap().is_some());
+        assert!(child.wait().unwrap().success());
+        let final_text = fs::read_to_string(&path).unwrap();
+        let want = format!("{}{first}{second}", &initial[1000..]);
+        fs::remove_dir_all(&root).unwrap();
+        assert!(
+            final_text == want,
+            "rotation lost peer event, phase {flag}, lock held {held}, bytes {} instead of {}",
+            final_text.len(),
+            want.len()
+        );
+        assert!(held, "rotation must hold the stable lock");
+    }
+}
+
+#[test]
+fn td538_refuses_redirected_non_private_or_unwritable_entries() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt, PermissionsExt};
+
+    let root = std::env::temp_dir().join(format!("lay-td538-bad-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    let path = root.join("events.jsonl");
+    let guard = root.join(".word_usage_events.lock");
+    let sentinel = root.join("other");
+    let persist = || journal_write::persist(&path, "{}\n");
+    crate::private_file::write_private_text(&sentinel, "private").unwrap();
+
+    for entry in [&guard, &path] {
+        symlink(&sentinel, entry).unwrap();
+        assert!(persist().is_err());
+        assert!(entry.is_symlink());
+        fs::remove_file(entry).unwrap();
+        fs::hard_link(&sentinel, entry).unwrap();
+        assert!(persist().is_err());
+        fs::remove_file(entry).unwrap();
+        assert!(std::process::Command::new("mkfifo")
+            .arg(entry)
+            .status()
+            .unwrap()
+            .success());
+        assert!(persist().is_err());
+        fs::remove_file(entry).unwrap();
+        assert!(!path.exists());
+        fs::create_dir(entry).unwrap();
+        assert!(persist().is_err());
+        fs::remove_dir(entry).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&sentinel).unwrap(), "private");
+    let alias = root.join("redirect");
+    symlink(&root, &alias).unwrap();
+    assert!(journal_write::persist(&alias.join("events.jsonl"), "{}\n").is_err());
+    assert!(journal_write::persist(&guard, "{}\n").is_err());
+    assert!(!path.exists());
+
+    fs::set_permissions(&guard, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(persist().is_err());
+    assert!(!path.exists());
+    fs::set_permissions(&guard, fs::Permissions::from_mode(0o600)).unwrap();
+    crate::private_file::write_private_text(&path, "initial\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+    if fs::OpenOptions::new().append(true).open(&path).is_err() {
+        assert!(persist().is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "initial\n");
+    }
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    persist().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "initial\n{}\n");
+    assert_eq!(guard.metadata().unwrap().len(), 0);
+    for entry in [&path, &guard] {
+        assert_eq!(
+            entry.metadata().unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn td538_waiting_writer_uses_the_new_generation_or_refuses_a_moved_lock() {
+    use std::fs;
+    use std::os::unix::fs::DirBuilderExt;
+
+    let root = std::env::temp_dir().join(format!("lay-td538-rebind-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    let dir = root.canonicalize().unwrap();
+    let path = dir.join("events.jsonl");
+    let guard = dir.join(".word_usage_events.lock");
+    for swap_lock in [false, true] {
+        let lock = crate::private_file::open_private_lock_file(&guard).unwrap();
+        lock.lock().unwrap();
+        crate::private_file::write_private_text(&path, "original\n").unwrap();
+        let other = path.clone();
+        let writer = std::thread::spawn(move || journal_write::persist(&other, "new\n"));
+        // Only this test process and the synthetic lock's descriptors.
+        wait_for_usage_peer(|| {
+            fs::read_dir("/proc/self/fd")
+                .unwrap()
+                .flatten()
+                .filter_map(|fd| fd.path().read_link().ok())
+                .filter(|target| *target == guard)
+                .count()
+                == 2
+        });
+        assert!(!writer.is_finished());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "original\n");
+        crate::private_file::write_private_bytes_atomic(&path, b"rotated\n").unwrap();
+        if swap_lock {
+            crate::private_file::write_private_bytes_atomic(&guard, b"").unwrap();
+        }
+        drop(lock);
+        wait_for_usage_peer(|| writer.is_finished());
+        assert_eq!(writer.join().unwrap().is_err(), swap_lock);
+        let expected = if swap_lock {
+            "rotated\n"
+        } else {
+            "rotated\nnew\n"
+        };
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    }
+    fs::remove_dir_all(&root).unwrap();
 }

@@ -1,0 +1,37 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-recorded-split-undo.json",
+    "docs/architecture/recorded-word-split-undo.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/protocol/state.rs",
+    "src/bin/lay_ibus_engine/space_boundary_pair_tests.rs",
+    "src/bin/lay_ibus_engine/tail_memory.rs",
+    "src/text_edit/action.rs",
+    "src/text_edit/gate.rs",
+    "tech_debt/README.md",
+    "tests/manual/window_checklist.md"
+  ],
+  "runtime_authority_changed": true,
+  "reason": "The observed single token was automatically split on Space. Undo at 15:55:23 had the right exact strings but only an untyped multiword request. Safety refused it as unsafe_multiword_autocorrect_scope and the existing fallback changed only the second token.",
+  "decision": "Keep the verified Space split proof at both successful IME commit sites. Consume it once in the existing Double Shift undo only, without rearming a spelling repeat. Use the same verifier, recorded undo owner and executor. Do not change generic multiword safety or ordinary typing.",
+  "alternatives": "Two strings, token counts or a literal word cannot authorize touching a previous word. Repeating the split would violate the requested second gesture. Keep the existing safety rules for unrelated multiword edits.",
+  "verification": "Isolated active-word first, failing old test, corrected inputs and negative cases, same source and per-client evidence. Check both desktops and repeated gestures in each affected client. Track unsupported clients explicitly. No live install. Exact original including case and final space, then a different layout on the whole restored token. A second example with left context. Reject unsealed, stale and unrelated multiword requests. Retain ordinary spelling undo-redo, existing pair shift, Backspace, manual words and stale focus.",
+  "not_tested": "This preflight does not certify applications or authorize changes to the selector, delivery, session settings or unrelated undo."
+}

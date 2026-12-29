@@ -5,12 +5,33 @@ use super::morphology::{PrefixDirectory, Projection};
 use super::prior::Productivity;
 use super::relations::Context;
 use super::{Mode, Morphology, Relations};
+use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 const MAX_CACHED_OBSERVED: usize = 150_000;
 
 const VISIBLE: usize = 12;
+
+#[derive(Clone, Copy)]
+struct Search {
+    full: bool,
+    max_suffix_chars: usize,
+}
+
+impl Search {
+    #[cfg(test)]
+    fn unrestricted(full: bool) -> Self {
+        Self {
+            full,
+            max_suffix_chars: MAX_LETTERS,
+        }
+    }
+
+    fn word_limit(self, prefix: &str) -> usize {
+        (prefix.len() / 2 + self.max_suffix_chars.min(MAX_LETTERS)).min(MAX_LETTERS)
+    }
+}
 
 enum Spelling<'a> {
     Borrowed(&'a str),
@@ -428,7 +449,7 @@ impl PreparedContext<'_, '_> {
             self.mode,
             prefix,
             history,
-            false,
+            Search::unrestricted(false),
             Some(rank),
             self.correction.as_ref(),
         ))
@@ -436,11 +457,12 @@ impl PreparedContext<'_, '_> {
 }
 
 // During a bounded ranked scan all surfaces share the same prefix.
-// Each admitted suffix has at most 16 two-byte letters. Its zero padding
-// sorts before all valid bytes, including when one suffix prefixes another.
+// The validated alphabet is U+0430..U+044F and U+0451. The low byte of
+// each code point is nonzero and preserves UTF-8 order, including ё.
+// Zero padding sorts a shorter suffix before its extensions.
 #[derive(Clone, Copy)]
 struct PreviewRow {
-    suffix: [u8; 32],
+    suffix: [u8; MAX_LETTERS],
     score: f32,
     source: u32,
     lemma: u32,
@@ -455,16 +477,24 @@ impl PreviewRow {
     // lemma from an observation with the same spelling.
     const ROOT: u32 = 1 << 31;
 
+    fn pack(bytes: &[u8]) -> [u8; MAX_LETTERS] {
+        let mut codes = [0; MAX_LETTERS];
+        let tail = std::str::from_utf8(bytes).expect("validated preview suffix");
+        for (c, slot) in tail.chars().zip(&mut codes[..bytes.len() / 2]) {
+            debug_assert!(cyrillic(c));
+            *slot = c as u8;
+        }
+        codes
+    }
+
     fn observed(suffix: &[u8], index: usize, lemma: usize, role: usize, score: f32) -> Self {
-        let mut bytes = [0; 32];
-        bytes[..suffix.len()].copy_from_slice(suffix);
         Self {
-            suffix: bytes,
+            suffix: Self::pack(suffix),
             score,
             source: index as u32,
             lemma: lemma as u32,
             role: role as u16,
-            len: suffix.len() as u8,
+            len: (suffix.len() / 2) as u8,
             tie: ReadingTie::None,
         }
     }
@@ -476,22 +506,28 @@ impl PreviewRow {
         role: usize,
         score: f32,
     ) -> Self {
-        let mut suffix = [0; 32];
+        let mut suffix = [0; MAX_LETTERS * 2];
         let len = projection.len() * 2 - skip;
         projection.copy_tail(&mut suffix[..len]);
         Self {
-            suffix,
+            suffix: Self::pack(&suffix[..len]),
             score,
             source: Self::ROOT | projection.root as u32,
             lemma: lemma.map_or(u32::MAX, |l| l as u32),
             role: role as u16,
-            len: len as u8,
+            len: (len / 2) as u8,
             tie: ReadingTie::None,
         }
     }
 
-    fn bytes(&self) -> &[u8] {
+    fn codes(&self) -> &[u8] {
         &self.suffix[..usize::from(self.len)]
+    }
+
+    fn append_suffix(&self, text: &mut String) {
+        for &code in self.codes() {
+            text.push(char::from_u32(0x0400 + u32::from(code)).expect("Russian letter"));
+        }
     }
 
     fn resolve(&self, model: &Predictor<'_>, surface: String) -> Hypothesis {
@@ -511,15 +547,16 @@ impl PreviewRow {
     }
 
     fn finish(&self, model: &Predictor<'_>, prefix: &str) -> Hypothesis {
-        let mut text = String::with_capacity(prefix.len() + usize::from(self.len));
+        let mut text = String::with_capacity(prefix.len() + 2 * usize::from(self.len));
         text.push_str(prefix);
-        text.push_str(std::str::from_utf8(self.bytes()).expect("validated preview suffix"));
+        self.append_suffix(&mut text);
         self.resolve(model, text)
     }
 }
 
 #[derive(Default)]
 struct Pool {
+    max_word_chars: usize,
     preview: Option<Vec<PreviewRow>>,
     choices: Vec<Hypothesis>,
     spare: Option<Hypothesis>,
@@ -623,7 +660,7 @@ impl Pool {
         mut row: PreviewRow,
         model: &Predictor<'_>,
     ) {
-        let (word, bit) = Self::byte_bit(row.bytes());
+        let (word, bit) = Self::byte_bit(row.codes());
         let duplicate = if presence[word] & bit != 0 {
             rows.iter().position(|x| x.suffix == row.suffix)
         } else {
@@ -1131,7 +1168,7 @@ impl<'a> Predictor<'a> {
         if let Some(relations) = self.r.filter(|_| mode != Mode::Forms) {
             relations.validate_mode(mode)?;
         }
-        if prefix.is_empty() || prefix.len() > 36 || !prefix.chars().all(cyrillic) {
+        if prefix.is_empty() || prefix.len() >= 2 * MAX_LETTERS || !prefix.chars().all(cyrillic) {
             return Ok(false);
         }
         if !mode.observed_only() && self.m.is_none() || mode != Mode::Forms && self.r.is_none() {
@@ -1148,6 +1185,7 @@ impl<'a> Predictor<'a> {
         }
     }
 
+    #[cfg(test)]
     pub fn suggest(
         &self,
         mode: Mode,
@@ -1156,7 +1194,33 @@ impl<'a> Predictor<'a> {
         history: &PersonalHistory,
         full: bool,
     ) -> Result<Readout> {
-        self.suggest_fresh(mode, context, prefix, history, full, |_, _| {})
+        self.suggest_fresh(
+            mode,
+            context,
+            prefix,
+            history,
+            Search::unrestricted(full),
+            |_, _| {},
+        )
+    }
+
+    pub(super) fn field_preview(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Result<Readout> {
+        self.suggest_fresh(
+            Mode::Field,
+            context,
+            prefix,
+            &super::PersonalHistory::default(),
+            Search {
+                full: false,
+                max_suffix_chars,
+            },
+            |_, _| {},
+        )
     }
 
     #[cfg(test)]
@@ -1168,14 +1232,21 @@ impl<'a> Predictor<'a> {
         history: &PersonalHistory,
     ) -> Result<(Readout, Option<PreparedContext<'p, 'a>>)> {
         let mut prepared = None;
-        let reply = self.suggest_fresh(mode, context, prefix, history, false, |ctx, signal| {
-            prepared = ctx.take().map(|context| PreparedContext {
-                model: self,
-                mode,
-                context,
-                correction: signal.take(),
-            });
-        })?;
+        let reply = self.suggest_fresh(
+            mode,
+            context,
+            prefix,
+            history,
+            Search::unrestricted(false),
+            |ctx, signal| {
+                prepared = ctx.take().map(|context| PreparedContext {
+                    model: self,
+                    mode,
+                    context,
+                    correction: signal.take(),
+                });
+            },
+        )?;
         Ok((reply, prepared))
     }
 
@@ -1185,7 +1256,7 @@ impl<'a> Predictor<'a> {
         context: &str,
         prefix: &str,
         history: &PersonalHistory,
-        full: bool,
+        search: Search,
         retain: impl FnOnce(&mut Option<Context>, &mut Option<Signal<'p>>),
     ) -> Result<Readout> {
         if !self.validate_request(mode, prefix)? {
@@ -1220,7 +1291,7 @@ impl<'a> Predictor<'a> {
         let mut correction = cond
             .zip(rank.as_ref())
             .map(|(cond, v)| cond.query(v.context.forms, prefix.len() / 2, &self.roots));
-        let reply = self.search(mode, prefix, history, full, rank, correction.as_ref());
+        let reply = self.search(mode, prefix, history, search, rank, correction.as_ref());
         retain(&mut context, &mut correction);
         Ok(reply)
     }
@@ -1230,11 +1301,13 @@ impl<'a> Predictor<'a> {
         mode: Mode,
         prefix: &str,
         history: &PersonalHistory,
-        full: bool,
+        search: Search,
         mut rank: Option<Rank<'_>>,
         correction: Option<&Signal<'_>>,
     ) -> Readout {
+        let full = search.full;
         let mut pool = Pool {
+            max_word_chars: search.word_limit(prefix),
             limit: (!full).then_some(correction.map_or(VISIBLE, Signal::retained_depth)),
             ..Pool::default()
         };
@@ -1376,7 +1449,7 @@ impl<'a> Predictor<'a> {
                             if pool.excludes(cap, weighted * upper) {
                                 return true;
                             }
-                            if w.spelling().len() <= prefix.len() + 32 {
+                            if w.spelling().len() <= pool.max_word_chars * 2 {
                                 let score = rank.finish_learned(Some(l), t, weighted);
                                 pool.ranked_offer(
                                     score,
@@ -1415,7 +1488,7 @@ impl<'a> Predictor<'a> {
             if !spelling.starts_with(prefix) {
                 break;
             }
-            if spelling.len() > prefix.len() + 32 {
+            if spelling.len() > pool.max_word_chars * 2 {
                 if let Some(row) = &mut priors {
                     *row = &row[r.readings(w).count()..]
                 }
@@ -1473,7 +1546,7 @@ impl<'a> Predictor<'a> {
                         if pool.excludes(cap, weighted * upper) {
                             return true;
                         }
-                        if v.len() > len && v.len() <= len + 16 {
+                        if v.len() > len && v.len() <= pool.max_word_chars {
                             let score = rank.finish_learned(l, t, weighted);
                             pool.ranked_offer(
                                 score,
@@ -1493,7 +1566,7 @@ impl<'a> Predictor<'a> {
         }
         for i in window {
             let v = m.at(i);
-            if v.len() <= len || v.len() > len + 16 {
+            if v.len() <= len || v.len() > pool.max_word_chars {
                 continue;
             }
             pool.examined += 1;
@@ -1557,7 +1630,7 @@ impl<'a> Predictor<'a> {
             if !form.starts_with(prefix) {
                 break;
             }
-            if form.len() <= prefix.len() || form.len() > prefix.len() + 32 {
+            if form.len() <= prefix.len() || form.len() > pool.max_word_chars * 2 {
                 continue;
             }
             let word = r.form(form);
@@ -1620,7 +1693,7 @@ mod tests {
         ]
         .map(str::to_owned)
         .to_vec();
-        // This form is too long for "бе", but remains in the reading interval.
+        // A 17-letter tail competes only when the caller can show it.
         words.push(format!("бе{}", "а".repeat(17)));
         let alphabet: Vec<_> = ('а'..='я').chain(['ё']).collect();
         words.extend((0..extra).map(|i| format!("бег{}{}", alphabet[i / 33], alphabet[i % 33])));
@@ -1682,6 +1755,62 @@ mod tests {
     }
 
     #[test]
+    fn td579_budget_is_applied_before_a_long_suffix_can_fill_the_preview() {
+        let forms = super::super::tests::forms();
+        let relations = observed_fixture(535);
+        let m = Morphology::open(&forms).unwrap();
+        let r = Relations::open(&relations).unwrap();
+        for indexed in [false, true] {
+            let model = Predictor::new(Some(&m), Some(&r))
+                .unwrap()
+                .prepare(false, indexed)
+                .unwrap();
+            let all = model
+                .suggest(Mode::Field, "", "бе", &PersonalHistory::default(), true)
+                .unwrap();
+            let expected = leading_spellings(
+                &all.choices
+                    .iter()
+                    .filter(|h| h.surface.len() == "бе".len() + 2)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                VISIBLE,
+            );
+            assert!(expected.len() >= 3);
+            let short = model.field_preview("", "бе", 1).unwrap();
+            assert_eq!(short.choices.len(), expected.len());
+            for (a, b) in short.choices.iter().zip(&expected) {
+                same_preview_row(a, b);
+            }
+            let unlimited = model.field_preview("", "бе", usize::MAX).unwrap();
+            assert_eq!(unlimited.choices.len(), VISIBLE);
+            assert!(
+                unlimited
+                    .choices
+                    .iter()
+                    .filter(|h| h.surface.len() == "бе".len() + 2)
+                    .count()
+                    < expected.len()
+            );
+            assert!(model.field_preview("", "бе", 0).unwrap().choices.is_empty());
+        }
+    }
+
+    #[test]
+    fn td579_packed_suffix_order_matches_all_russian_letters_and_extensions() {
+        let mut keys = ('а'..='я')
+            .chain(['ё'])
+            .flat_map(|ch| [ch.to_string(), format!("{ch}а"), format!("{ch}ё")])
+            .collect::<Vec<_>>();
+        keys.push("ё".repeat(MAX_LETTERS - 1));
+        keys.push("ё".repeat(MAX_LETTERS - 2) + "я");
+        keys.sort();
+        for pair in keys.windows(2) {
+            assert!(PreviewRow::pack(pair[0].as_bytes()) < PreviewRow::pack(pair[1].as_bytes()));
+        }
+    }
+
+    #[test]
     fn bounded_suffixes_match_each_eager_offer_floor_and_history_transition() {
         let forms = super::super::tests::forms();
         let relations = observed_fixture(0);
@@ -1694,7 +1823,12 @@ mod tests {
             "а".to_owned(),
             "аё".to_owned(),
             "ё".repeat(16),
+            "ббббббббабббббббб".to_owned(),
+            "ббббббббябббббббб".to_owned(),
         ];
+        let bucket =
+            |s: &str| Pool::byte_bit(PreviewRow::observed(s.as_bytes(), 0, 0, 0, 1.).codes());
+        assert_eq!(bucket(&tails[5]), bucket(&tails[6]));
         assert_eq!(
             Pool::byte_bit(tails[0].as_bytes()),
             Pool::byte_bit(tails[1].as_bytes())
@@ -1843,7 +1977,7 @@ mod tests {
     #[test]
     fn bounded_suffix_copies_across_all_three_parts_and_full_marker_range() {
         assert_eq!(std::mem::size_of::<PreviewRow>(), 48);
-        let body = "ёяабвгдежзийклмнё";
+        let body = "ёяабвгдежзийклмнёопрстуфхцчшщъыь";
         for first in (0..=body.len()).step_by(2) {
             for second in (first..=body.len()).step_by(2) {
                 let mut p = Projection::split_for_preview([
@@ -1854,7 +1988,9 @@ mod tests {
                 p.root = 499_999;
                 for skip in (2..=body.len()).step_by(2) {
                     let row = PreviewRow::generated(p, skip, Some(399_999), 511, 1.);
-                    assert_eq!(row.bytes(), &body.as_bytes()[skip..]);
+                    let mut raw = String::new();
+                    row.append_suffix(&mut raw);
+                    assert_eq!(raw.as_bytes(), &body.as_bytes()[skip..]);
                     assert_eq!(row.source & !PreviewRow::ROOT, 499_999);
                     assert_eq!((row.lemma, row.role), (399_999, 511));
                     let plain =

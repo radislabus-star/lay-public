@@ -244,7 +244,7 @@ impl LayIbusEngine {
                     total_started.elapsed().as_micros(),
                 );
                 trace::record_space_correction_lease_outcome(
-                    SpaceCorrectionLeaseOutcome::Ready,
+                    SpaceCorrectionLeaseOutcome::ReadyNoApply,
                     worker_generation,
                     identity,
                     lookup_wait_us,
@@ -450,6 +450,17 @@ impl LayIbusEngine {
                     .space_autocorrect_managed_start_identity
                     .and_then(|_| self.managed_word_start_projected_snapshot())
             });
+        let split = if layout_transition {
+            None
+        } else {
+            super::tail_memory::RecordedSplit::capture(
+                &decision.action,
+                proved_managed_external_snapshot
+                    .as_ref()
+                    .or(self.client_context.surrounding_text_snapshot.as_ref()),
+                &original,
+            )
+        };
         let expected_tail = VisibleTailSnapshot::new(
             VisibleTailSource::ImeCommittedTail,
             original.clone(),
@@ -506,7 +517,7 @@ impl LayIbusEngine {
             if let Some(forward) = boundary_forward {
                 self.remember_pending_ime_boundary_undo(forward);
             } else {
-                self.remember_pending_ime_auto_undo(boundary_text, replacement, transition);
+                self.remember_space_correction(boundary_text, replacement, transition, split);
             }
         }
         Ok(handled)
@@ -907,6 +918,16 @@ impl LayIbusEngine {
             lay::action_log::MutationLogRoute::IME_ACTIVE_COMPOSITION,
             decision.input_gate,
         );
+        let split = if layout_transition {
+            None
+        } else {
+            // The composed token has never been committed to the client's text.
+            super::tail_memory::RecordedSplit::capture(
+                &decision.action,
+                self.client_context.surrounding_text_snapshot.as_ref(),
+                "",
+            )
+        };
         let replacement = decision.replacement;
         let backend_action = lay::text_edit::authorize_backend_edit(
             lay::text_edit::TextEditBackend::Ime,
@@ -980,7 +1001,7 @@ impl LayIbusEngine {
         } else {
             lay::typing_cpu::ObservedSystemTransition::Correction
         };
-        self.remember_pending_ime_auto_undo(boundary_text, replacement, transition);
+        self.remember_space_correction(boundary_text, replacement, transition, split);
         Ok(true)
     }
 
@@ -1072,6 +1093,11 @@ impl LayIbusEngine {
                 accepted_text.trim().to_string(),
                 with_space,
             );
+        }
+        if with_space {
+            // The committed separator belongs to the accepted suffix. Retire
+            // the visible offer before replay so it cannot also count as typed.
+            self.composition.preedit_fast.clear_candidate_tracking();
         }
         self.sync_tail_after_stuck_completion(&committed_suffix);
         self.arm_current_word_autocorrect_suppression();
@@ -1561,6 +1587,27 @@ impl LayIbusEngine {
         {
             request = request.with_ime_projection_return();
         }
+        let split = pending.split_forward_action.as_deref();
+        if let Some(forward) = split {
+            // Only a Double Shift can use this one-shot inverse. After a
+            // successful restore the usual manual toggle owns the next gesture.
+            if complete_manual_layout
+                || fragment_word_mode
+                || boundary_elided_snapshot
+                || causal_precondition_snapshot
+                || pending.transition != lay::typing_cpu::ObservedSystemTransition::Correction
+                || pending.boundary_forward_action.is_some()
+            {
+                return Ok(None);
+            }
+            let Some(action) = forward.action.recorded_split_inverse() else {
+                return Ok(None);
+            };
+            if action.from_text() != pending.replacement || action.to_text() != pending.original {
+                return Ok(None);
+            }
+            request = request.with_winner_action(action);
+        }
         let mut pair_origin = None;
         if let Some(forward) = pending.boundary_forward_action.as_ref() {
             let action = if pending.gnome_repeat.is_some() {
@@ -1609,6 +1656,7 @@ impl LayIbusEngine {
             request = request.with_causal_precondition_external_snapshot(pending.original.clone());
         }
         let gnome_origin = if !complete_manual_layout
+            && split.is_none()
             && !fragment_word_mode
             && self.config.active_layout_backend() == lay::desktop::LayoutBackend::Gnome
         {
@@ -1625,7 +1673,7 @@ impl LayIbusEngine {
         {
             Ok(handled) => handled,
             Err(error) => {
-                if pending.boundary_forward_action.is_some()
+                if (pending.boundary_forward_action.is_some() || split.is_some())
                     && error.receipt() == ExecutionReceipt::LocalIndeterminatePartial
                 {
                     self.clear_pending_ime_auto_undo("paired_undo_indeterminate_partial");
@@ -1663,7 +1711,7 @@ impl LayIbusEngine {
             if let Some(pin) = gnome_origin {
                 self.stage_gnome_spelling(pending, pin);
                 Box::pin(self.observe_gnome_result()).await;
-            } else if !complete_manual_layout && !fragment_word_mode {
+            } else if !complete_manual_layout && !fragment_word_mode && split.is_none() {
                 self.stage_kde_correction_return(pending, pair_origin);
             }
             trace::record(r#"{"kind":"ibus_auto_undo","status":"restored_exact_original"}"#);

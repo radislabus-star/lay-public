@@ -1804,6 +1804,43 @@ exec /usr/bin/git "$@"''')
                     'touch "$LAY_UPDATE_TRAY_READY_DIR/ready"')
         return owner, pending, receipt, self.publish_next_release()
 
+    def test_discovery_requests_passive_xrdp_report_without_touching_pending(self):
+        _, pending, receipt = self.pending_desktop_in_another_login()
+        before = pending.read_bytes(), receipt.read_bytes()
+        lib = self.home / ".local/lib/lay"
+        (lib / "bin").mkdir(exist_ok=True)
+        (lib / "bin/.release-sha256").touch()
+        helper = lib / "verify/lay_update_runtime.py"
+        with helper.open("a") as out:
+            out.write(textwrap.dedent("""\
+                if action == "identify":
+                    import os
+                    assert sys.argv[1:] == ["identify"]
+                    print("lay 0.0.2")
+                    mode = os.environ.get("LAY_UPDATE_DISCOVERY_MODE")
+                    if mode in ("--check", "--interactive"):
+                        print("XRDP-observation", mode, file=sys.stderr)
+                if action == "xrdp-check":
+                    (home / "pair-check").touch()
+            """))
+        current = self.update("--check")
+        self.assertIn("XRDP-observation --check", current.stderr)
+        self.assertIn("В сеансе XRDP работают", current.stdout)
+        self.assertTrue((self.home / "pair-check").exists())
+        (self.home / "pair-check").unlink()
+        (self.bin / "git").unlink()
+        self.publish_next_release()
+        for mode in ("--check", "--interactive"):
+            result = self.update(mode, input="n\n")
+            self.assertIn("XRDP-observation " + mode, result.stderr)
+            self.assertIn("0.0.2 → 0.0.3", result.stdout)
+            self.assertFalse((self.home / "pair-check").exists())
+        automatic = self.update("--automatic", expected=75)
+        self.assertNotIn("XRDP-observation", automatic.stderr)
+        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), before)
+        for marker in ("pair-check", "runtime-calls", "installed", "extension-log"):
+            self.assertFalse((self.home / marker).exists())
+
     def test_xrdp_new_tag_keeps_original_desktop_until_its_own_activation(self):
         owner, pending, receipt, new = self.xrdp_upgrade_while_locked()
         before, previous = pending.read_bytes(), receipt.read_bytes()

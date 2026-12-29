@@ -50,8 +50,8 @@
     {
       "evidence": [
         "src/text_edit/executor.rs:L151",
-        "src/text_edit/gate.rs:L483",
-        "src/text_edit/gate.rs:L485",
+        "src/text_edit/gate.rs:L498",
+        "src/text_edit/gate.rs:L500",
         "src/text_edit/structural_verifier.rs:L133"
       ],
       "id": "typed-transition-capability",
@@ -99,7 +99,7 @@
     {
       "evidence": [
         "src/nanda_wave/l4_signed_memory.rs:L4:L4SignedMemorySignal",
-        "src/nanda_wave/usage_prior.rs:L476:UsagePriorSnapshot",
+        "src/nanda_wave/usage_prior.rs:L480:UsagePriorSnapshot",
         "src/typing_memory.rs:L401:TypingMemoryEvent"
       ],
       "id": "l3-l4-learning",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:85805",
-        "graph_nodes:34436"
+        "graph_links:86300",
+        "graph_nodes:34657"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "16cc797dd9b388fe2c72b7ba91904af6fa68985f8067bc7315bb9949cd183ae9",
-  "graph_fingerprint": "688e48cbc7df1bd7a600d73a46e7a199a9ee962f3c9def395abba94b4cc01cda",
-  "graph_links": 85805,
-  "graph_nodes": 34436,
+  "graph_binding_fingerprint": "822c7f49bf64bf64fd1690034ed255aa75185384778f940791ee8e06e8a825d4",
+  "graph_fingerprint": "3c55c71258908066fc3901987b38263afba4209e7b5a712fe1332ffd471e686d",
+  "graph_links": 86300,
+  "graph_nodes": 34657,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "c1c54fb7b1ad7c32f617185315dbd3c5951f2f09409e312ede2e93960bbcc82a",
+  "source_fingerprint": "76b2b2d1bc15f6e1b579f2c64e0ebd1840b245dcbbdd4b0bf1b5848fea73cdb6",
   "verdict": "PASS"
 }

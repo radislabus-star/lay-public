@@ -204,10 +204,12 @@ fn event_operation(event: &UsageEvent) -> &str {
     event.operation.as_deref().unwrap_or(match event.kind {
         UsageEventKind::Typed => "typed",
         UsageEventKind::AcceptedFix => "replacement",
-        UsageEventKind::AcceptedIme
-        | UsageEventKind::EditedIme
-        | UsageEventKind::ConfirmedImePrediction
-        | UsageEventKind::RejectedIme => "completion",
+        // Legacy rows without either operation field still identify a manual match.
+        // Its frequency is positive, but it does not attest a Tab acceptance.
+        UsageEventKind::ConfirmedImePrediction => "prediction_match",
+        UsageEventKind::AcceptedIme | UsageEventKind::EditedIme | UsageEventKind::RejectedIme => {
+            "completion"
+        }
         UsageEventKind::RejectedCandidate => "candidate",
     })
 }

@@ -19,6 +19,10 @@ pub(super) fn forms() -> Vec<u8> {
 }
 
 fn forms_encoded(narrow: bool) -> Vec<u8> {
+    forms_with_roots(narrow, ["бег", "дум"])
+}
+
+fn forms_with_roots(narrow: bool, roots: [&str; 2]) -> Vec<u8> {
     let mut b = if narrow { b"LAYFORM2" } else { b"LAYFORM1" }.to_vec();
     string(&mut b, "ru-slot-v1");
     b.extend(2u32.to_le_bytes());
@@ -37,7 +41,7 @@ fn forms_encoded(narrow: bool) -> Vec<u8> {
         b.extend(n.to_le_bytes());
     }
     b.extend(2u32.to_le_bytes());
-    for root in ["бег", "дум"] {
+    for root in roots {
         string(&mut b, root);
         b.extend(0u16.to_le_bytes());
     }
@@ -55,6 +59,84 @@ fn forms_encoded(narrow: bool) -> Vec<u8> {
     }
     seal(&mut b);
     b
+}
+
+#[test]
+fn model_read_keeps_long_russian_extensions() {
+    let model = test_model();
+    let edge = "аркадакагропроммехмонтажкомплект";
+    for (word, lengths) in [
+        (edge, [16, 18, 19, 31]),
+        ("автомотоэлектрооборудование", [10, 18, 19, 26]),
+    ] {
+        for typed in lengths {
+            let at = word.char_indices().nth(typed).unwrap().0;
+            let prefix = &word[..at];
+            let readout = model.read("", prefix).unwrap();
+            assert!(
+                readout.choices.iter().any(|choice| choice.surface == word),
+                "{prefix} should retain {word}"
+            );
+        }
+    }
+
+    let complete = model.read("", edge).unwrap();
+    assert!(complete.terminal);
+    assert!(complete.choices.is_empty());
+    let beyond = model.read("", &format!("{edge}а")).unwrap();
+    assert!(!beyond.terminal);
+    assert!(beyond.choices.is_empty());
+}
+
+#[test]
+fn long_prefix_with_competitors_uses_contextual_spelling() {
+    let prefix = "абаканэнергопромстр";
+    assert_eq!(prefix.chars().count(), 19);
+    let result = test_model().read("новый ", prefix).unwrap();
+    assert!(result.choices.len() >= 2);
+    assert_eq!(result.choices[0].score.to_bits(), 1f32.to_bits());
+    assert!(result.choices.iter().all(|c| c.surface.starts_with(prefix)));
+}
+
+#[test]
+fn ranked_preview_keeps_all_russian_split_lengths() {
+    let root = format!("шаг{}ё", "а".repeat(25));
+    let word = format!("{root}ать");
+    assert_eq!(word.chars().count(), 32);
+    let forms = forms_with_roots(false, ["бег", &root]);
+    let relations = relations_encoded(17, "", b"LAYRELA6");
+    let m = Morphology::open(&forms).unwrap();
+    let r = Relations::open(&relations).unwrap();
+    let predictor = Predictor::new(Some(&m), Some(&r)).unwrap();
+    let indexed = Predictor::new(Some(&m), Some(&r))
+        .unwrap()
+        .prepare(false, true)
+        .unwrap();
+    let history = PersonalHistory::default();
+    for (at, _) in word.char_indices().skip(1) {
+        let (prefix, suffix) = word.split_at(at);
+        let full = predictor
+            .suggest(Mode::Field, "", prefix, &history, true)
+            .unwrap();
+        let preview = indexed
+            .field_preview("", prefix, suffix.chars().count())
+            .unwrap();
+        let expected = full
+            .choices
+            .iter()
+            .find(|choice| choice.surface == word)
+            .unwrap();
+        let actual = preview
+            .choices
+            .iter()
+            .find(|choice| choice.surface == word)
+            .unwrap_or_else(|| panic!("missing {prefix} + {suffix} in ranked preview"));
+        assert_eq!(
+            (&actual.lemma, &actual.role, actual.score.to_bits()),
+            (&expected.lemma, &expected.role, expected.score.to_bits()),
+            "{prefix} + {suffix}"
+        );
+    }
 }
 
 fn forms_with_indexed_prefix(narrow: bool) -> Vec<u8> {

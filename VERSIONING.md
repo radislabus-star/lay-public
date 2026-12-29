@@ -17,7 +17,9 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.183`
+- `1.0.184`
+
+1.0.184 compacts both grammatical projections, improves suggestion handling on long Russian prefixes, checks the active Lay binaries in XRDP, and restores the original word when undoing an automatic split. It fixes completion feedback after Tab and repairs overlapping updates to the personal history. It also clears expired KWin requests and refreshes the GNOME hint colour after a theme change.
 
 1.0.183 separates the typed prefix from the offered suffix in WezTerm on GNOME Wayland, protects terminal text against an overlong erase, avoids accepting unplaced suggestions on KWin, improves layout handling for punctuation keys and niri, and rechecks the same Chrome search box if text catches up with the caret during a post-Tab Double Shift on Plasma.
 

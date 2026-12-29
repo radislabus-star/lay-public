@@ -359,6 +359,13 @@ struct AdapterState {
     cancelled: AtomicBool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FocusCheck {
+    Standard,
+    CurrentCompatibility,
+    KdeNative,
+}
+
 #[derive(Debug, Clone)]
 enum FenceKind {
     Acquisition {
@@ -1565,7 +1572,11 @@ impl ContextAdmissionAdapter {
             ReceiptOrigin::CompatibilityProperty,
             focus_position,
             None,
-            require_current_focus,
+            if require_current_focus {
+                FocusCheck::CurrentCompatibility
+            } else {
+                FocusCheck::Standard
+            },
         )?;
         let adapter = self.clone();
         crate::transport_task::detach(
@@ -1737,12 +1748,17 @@ impl ContextAdmissionAdapter {
     ) -> Result<(), AdapterError> {
         let deadline = self.activation_deadline();
         let nonce = self.next_nonce();
-        let request = self.begin_activation_request(
+        let request = self.begin_activation_request_for_focus(
             target_path.clone(),
             nonce,
             ReceiptOrigin::Native,
             focus_position,
             Some(&context),
+            if kde_native {
+                FocusCheck::KdeNative
+            } else {
+                FocusCheck::Standard
+            },
         )?;
         let adapter = self.clone();
         crate::transport_task::detach(
@@ -2518,9 +2534,26 @@ impl ContextAdmissionAdapter {
         {
             return false;
         }
+        let mut advanced = false;
         let enriched = self.shared.reducer.lock().is_ok_and(|mut reducer| {
-            reducer.enrich_pending_native_activation(target_path, context, observed.position)
+            if !reducer.enrich_pending_native_activation(target_path, context, observed.position) {
+                return false;
+            }
+            // Only the reducer can confirm that this is the same context.
+            if let Some(position) = reducer
+                .ticket
+                .as_mut()
+                .and_then(|ticket| ticket.confirmed_bridge_focus.as_mut())
+                .filter(|position| observed.position > **position)
+            {
+                *position = observed.position;
+                advanced = true;
+            }
+            true
         });
+        if advanced {
+            self.refresh_acquisition_fence_ready();
+        }
         if enriched {
             self.shared.changed.notify(usize::MAX);
         }
@@ -2534,6 +2567,7 @@ impl ContextAdmissionAdapter {
         self.shared.changed.notify(usize::MAX);
     }
 
+    #[cfg(test)]
     fn begin_activation_request(
         &self,
         target_path: EnginePath,
@@ -2548,7 +2582,7 @@ impl ContextAdmissionAdapter {
             origin,
             focus_position,
             native_context_hint,
-            false,
+            FocusCheck::Standard,
         )
     }
 
@@ -2559,7 +2593,7 @@ impl ContextAdmissionAdapter {
         origin: ReceiptOrigin,
         focus_position: Sequence,
         native_context_hint: Option<&ContextKey>,
-        require_current_focus: bool,
+        check: FocusCheck,
     ) -> Result<RequestGeneration, AdapterError> {
         // Different-context native enrichment can revoke its request before
         // the old marker arrives. Retire only that stale acquisition through
@@ -2612,7 +2646,7 @@ impl ContextAdmissionAdapter {
                 return Err(AdapterError::Denied);
             }
         };
-        if require_current_focus
+        if check == FocusCheck::CurrentCompatibility
             && !self
                 .shared
                 .stamps
@@ -2623,7 +2657,17 @@ impl ContextAdmissionAdapter {
             );
             return Err(AdapterError::SupersededFocus);
         }
-        if publication.is_some() {
+        if publication.as_ref().is_some_and(|pending| {
+            check != FocusCheck::KdeNative
+                || origin != ReceiptOrigin::Native
+                || !self.kde_transfer_behind_bridge(
+                    pending,
+                    &reducer,
+                    &target_path,
+                    native_context_hint,
+                    focus_position,
+                )
+        }) {
             drop(publication);
             if let Some(target) = trace_target.as_deref() {
                 trace::record_native_activation(trace::NativeActivationTrace {
@@ -2668,6 +2712,11 @@ impl ContextAdmissionAdapter {
                 if !reducer.bind_pending_native_context(generation, nonce, context.clone()) {
                     return Err(AdapterError::Denied);
                 }
+            }
+            if publication.is_some() {
+                // Only the checked KDE handoff can register in an occupied slot.
+                let ticket = reducer.ticket.as_mut().ok_or(AdapterError::Denied)?;
+                ticket.confirmed_bridge_focus = Some(focus_position);
             }
             Ok(generation)
         });
@@ -2907,7 +2956,13 @@ impl ContextAdmissionAdapter {
                     .flatten();
                 // Bridge has no ready-activation consumer after its wait
                 // returns an error. Only Acquisition retains observed work.
-                let observed_acquisition = marker_observed && matching_request.is_some();
+                let observed_acquisition = marker_observed
+                    && matching_request.is_some()
+                    && !slot.as_ref().is_some_and(|pending| {
+                        self.shared.reducer.lock().is_ok_and(|reducer| {
+                            self.kde_bridge_focus_unconfirmed(&reducer, pending)
+                        })
+                    });
                 let removed = if matches && !observed_acquisition {
                     slot.take()
                 } else {
@@ -3048,6 +3103,11 @@ impl ContextAdmissionAdapter {
                     .as_ref()
                     .is_none_or(|current| current.generation != request)
             {
+                return None;
+            }
+            // The input stream may lead the callback queue. Keep the existing
+            // deadline and wait for confirmation or revocation before consume.
+            if self.kde_bridge_focus_unconfirmed(&reducer, &pending) {
                 return None;
             }
             let outcome = reducer

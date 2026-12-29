@@ -1,0 +1,27 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-wezterm-deadline-cleanup.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm.rs",
+    "src/bin/lay_ibus_engine/kde/native_document/wezterm/tests.rs"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-217 S826 R832 WZ X11. A foreground read expires after load and run. The same bus plugin remains occupied when the daemon calls load, yielding -1 three times. In the 20 gestures there were 18 manual replies including five refusals. A late KWin cleanup cannot restore the first missed gesture.",
+  "decision": "The WezTerm window worker uses the existing extra 25 ms for best-effort KWin cleanup on read error, under the same bus lock and unique owner after invalidating the mailbox. All seven window calls in manual, pair and presentation paths remain inside blocking workers with the original absolute deadline. An expired result cannot reach a writer or qualify a frame. Keep the provider, script name, lock, owner, token, lifetime, row evidence and output unchanged.",
+  "alternatives": "An extra observation would change the admission contract. Do not prolong the 80 ms read, unlock before cleanup, retry an expired gesture, add a second cleanup task or allocate another plugin name.",
+  "verification": "Private D-Bus on the real window reader. Require rejected reads after a silent run and a failed load, unload of the same plugin under the same lock and a clean successor. Check stale owners and unload failure in the provider suite. Run active-word, focused checks, actual Bash DS04 split series, TAB01/02, DS05 in both positions and directions, DS08, presentation and focus controls. Retain refusals, text, frame and mode evidence separately.",
+  "not_tested": "No claim of restored first-gesture latency, guaranteed cleanup on a broken bus, another display backend, physical field acceptance, installation or release."
+}

@@ -6,6 +6,87 @@ use super::protocol::{
 use lay::manual_toggle::{plan_manual_toggle, ManualToggleRequest, VisibleTail};
 use std::time::{Duration, Instant};
 
+/// A verified split is reversible only at the insertion site of this edit.
+/// Keep scalar coordinates and a bounded neighbourhood on each side.
+#[derive(Clone)]
+pub(crate) struct RecordedSplit {
+    pub(super) action: lay::text_edit::EditAction,
+    site: SplitSite,
+}
+
+impl std::fmt::Debug for RecordedSplit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RecordedSplit").finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum SplitSite {
+    Observed {
+        start: usize,
+        left: String,
+        right: String,
+        remaining: usize,
+    },
+    WithoutSnapshot,
+    Unproven,
+}
+
+impl SplitSite {
+    // Remove the affected range on each side of the edit, then compare the
+    // unchanged neighbours. The old token and new pair have different lengths.
+    fn around(snapshot: Option<&super::engine::SurroundingTextSnapshot>, range: &str) -> Self {
+        use super::preedit::PREEDIT_TAIL_LIMIT;
+        let Some(snapshot) = snapshot else {
+            return Self::WithoutSnapshot;
+        };
+        let cursor = snapshot.cursor_pos as usize;
+        let mut rest = snapshot.text.chars();
+        if snapshot.has_selection() || (cursor > 0 && rest.nth(cursor - 1).is_none()) {
+            return Self::Unproven;
+        }
+        let left = &snapshot.text[..snapshot.text.len() - rest.as_str().len()];
+        let Some(prefix) = left.strip_suffix(range) else {
+            return Self::Unproven;
+        };
+        let start = cursor - range.chars().count();
+        let remaining = rest.clone().count();
+        Self::Observed {
+            start,
+            left: prefix
+                .chars()
+                .skip(start.saturating_sub(PREEDIT_TAIL_LIMIT))
+                .collect(),
+            right: rest.take(PREEDIT_TAIL_LIMIT).collect(),
+            remaining,
+        }
+    }
+
+    fn admits(&self, actual: &super::engine::SurroundingTextSnapshot, replacement: &str) -> bool {
+        match self {
+            Self::Observed { .. } => Self::around(Some(actual), replacement) == *self,
+            // With no starting snapshot, no suffix can prove an arbitrary offset.
+            Self::WithoutSnapshot => actual.unselected_end() && actual.text == replacement,
+            Self::Unproven => false,
+        }
+    }
+}
+
+impl RecordedSplit {
+    pub(super) fn capture(
+        action: &lay::text_edit::EditAction,
+        before: Option<&super::engine::SurroundingTextSnapshot>,
+        removed: &str,
+    ) -> Option<Box<Self>> {
+        action.is_single_token_space_split().then(|| {
+            Box::new(Self {
+                action: action.clone(),
+                site: SplitSite::around(before, removed),
+            })
+        })
+    }
+}
+
 #[path = "tail_memory/held_replay_boundary.rs"]
 mod held_replay_boundary;
 
@@ -74,18 +155,41 @@ impl LayIbusEngine {
                 }
     }
 
+    #[cfg(test)]
     pub(super) fn remember_pending_ime_auto_undo(
         &self,
         original: String,
         replacement: String,
         transition: lay::typing_cpu::ObservedSystemTransition,
     ) {
+        self.remember_space_correction(original, replacement, transition, None);
+    }
+
+    pub(super) fn remember_space_correction(
+        &self,
+        original: String,
+        replacement: String,
+        transition: lay::typing_cpu::ObservedSystemTransition,
+        mut split: Option<Box<RecordedSplit>>,
+    ) {
+        if let Some(record) = split.as_mut() {
+            // Exact dispatch already projected the result using its verified range.
+            if let Some(expected) = self
+                .committed_tail
+                .pending_visible_postcondition
+                .as_ref()
+                .and_then(|pending| pending.expected_external_snapshot.as_ref())
+            {
+                record.site = SplitSite::around(Some(expected), &replacement);
+            }
+        }
         self.remember_pending_ime_auto_undo_with_action(
             original,
             replacement,
             transition,
             None,
             None,
+            split,
         );
     }
 
@@ -98,6 +202,7 @@ impl LayIbusEngine {
             forward.to_text().to_string(),
             lay::typing_cpu::ObservedSystemTransition::Correction,
             Some(forward),
+            None,
             None,
         );
     }
@@ -125,6 +230,7 @@ impl LayIbusEngine {
             Some(crate::kde::correction_return::FieldReceipt::for_xim(
                 self, pin,
             )),
+            None,
         );
     }
 
@@ -135,6 +241,7 @@ impl LayIbusEngine {
         transition: lay::typing_cpu::ObservedSystemTransition,
         boundary_forward_action: Option<lay::text_edit::EditAction>,
         kde_repeat: Option<crate::kde::correction_return::FieldReceipt>,
+        split_forward_action: Option<Box<RecordedSplit>>,
     ) {
         let kde_pair = boundary_forward_action.as_ref().and_then(|_| {
             crate::kde::correction_return::boundary_return::PairReceipt::capture(
@@ -170,6 +277,7 @@ impl LayIbusEngine {
             recorded_at: Instant::now(),
             atomic_submission_proven: false,
             boundary_forward_action,
+            split_forward_action,
             recorded_boundary_precondition: None,
         });
         if super::trace::enabled()
@@ -985,6 +1093,14 @@ impl LayIbusEngine {
             return;
         };
         if pending.editing {
+            // The first Backspace removes the space inserted by Tab. A later
+            // one on a separator moves past the start of this word. Automatic
+            // restoration has its own validated trajectory.
+            if pending.autocorrection.is_none()
+                && self.committed_tail.buffer.ends_with(char::is_whitespace)
+            {
+                self.committed_tail.pending_completion_learning = None;
+            }
             return;
         }
         let accepted_tail = format!("{} ", pending.accepted_word);
@@ -1087,11 +1203,21 @@ impl LayIbusEngine {
             }
             return true;
         }
-        let final_word = lay::nanda_wave::llmwave::tokenize(tail_before_boundary)
+        // Preserve the empty final segment. Tokenizing the whole tail would
+        // skip it and credit a preceding word, even an identical one.
+        let current = tail_before_boundary
+            .rsplit(char::is_whitespace)
+            .next()
+            .unwrap_or_default();
+        let final_word = lay::nanda_wave::llmwave::tokenize(current)
             .into_iter()
-            .next_back();
+            .next();
         match final_word {
-            Some(final_word) if final_word == pending.accepted_word => {
+            // Tokenization lowercases its input. Removing just the separator
+            // also preserves an exact, case-sensitive acceptance.
+            Some(final_word)
+                if current == pending.accepted_word || final_word == pending.accepted_word =>
+            {
                 publish_accepted_completion_feedback(&pending.context_tail, &pending.accepted_word);
                 super::trace::record(
                     r#"{"kind":"ibus_completion_edit","status":"accepted_unchanged"}"#,
@@ -3232,6 +3358,36 @@ fn pending_ime_auto_undo_snapshot_match(
     snapshot: Option<&super::engine::SurroundingTextSnapshot>,
     pending: &PendingImeAutoUndo,
 ) -> SurroundingSnapshotMatch {
+    // A split has inserted one more character than its source. Its stale
+    // precondition cannot locate the start of the resulting pair. Keep the
+    // existing retry until a client reporting surrounding text sees the pair.
+    if let Some(split) = pending.split_forward_action.as_ref() {
+        let Some(actual) = snapshot else {
+            return if matches!(split.site, SplitSite::WithoutSnapshot)
+                && pending.atomic_submission_proven
+            {
+                SurroundingSnapshotMatch::AtomicSubmission
+            } else {
+                SurroundingSnapshotMatch::Missing
+            };
+        };
+        if !split.site.admits(actual, &pending.replacement) {
+            return SurroundingSnapshotMatch::Missing;
+        }
+        // A matching suffix inside an unrelated token is not this pair.
+        // Match the word reader's boundary, including combining characters.
+        let start = actual.cursor_pos as usize - pending.replacement.chars().count();
+        if start > 0
+            && !actual
+                .text
+                .chars()
+                .nth(start - 1)
+                .is_some_and(char::is_whitespace)
+        {
+            return SurroundingSnapshotMatch::Missing;
+        }
+        return SurroundingSnapshotMatch::Exact;
+    }
     if pending.atomic_submission_proven {
         return SurroundingSnapshotMatch::AtomicSubmission;
     }

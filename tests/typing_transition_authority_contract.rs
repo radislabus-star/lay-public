@@ -465,6 +465,26 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
         .expect("usage cache refresh owner");
     let append_body = &usage[append_start..append_end];
 
+    let enqueue = usage
+        .split_once("#[cfg(not(test))]\nfn enqueue_usage_persist(")
+        .and_then(|(_, tail)| tail.split_once("#[cfg(test)]"))
+        .map(|(body, _)| body)
+        .expect("production sender separate from the synchronous test fixture");
+    for body in [append_body, enqueue] {
+        for disk in [
+            "append_private_text",
+            "journal_write::",
+            "open_private_journal",
+            "lock_writer(",
+            "write_all(",
+            "std::fs::",
+        ] {
+            assert!(
+                !body.contains(disk),
+                "disk operation {disk} on the typing path"
+            );
+        }
+    }
     assert!(
         append_body.contains("refresh_usage_cache_after_write(&event);")
             && append_body.contains("enqueue_usage_persist(path, line, tracks_local_hot);")
@@ -478,8 +498,11 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
             && usage.contains("fn flush_usage_persist(")
             && usage
                 .contains("mpsc::sync_channel::<UsagePersistLine>(USAGE_PERSIST_CHANNEL_CAPACITY)")
-            && usage.contains("sender.try_send")
-            && usage.contains("append_private_text(&path, &batch.text)"),
+            && enqueue.contains("sender.try_send")
+            && usage
+                .matches("journal_write::persist(&path, &batch.text)")
+                .count()
+                == 1,
         "one named bounded persistence worker must own batched disk writes"
     );
     let flush = usage
@@ -488,12 +511,31 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
         .map(|(body, _)| body)
         .expect("the existing persistence owner must retain its flush boundary");
     assert!(
-        flush.contains("append_private_text(&path, &batch.text).is_err()")
+        flush.contains("if journal_write::persist(&path, &batch.text).is_err() {")
+            && flush.find("journal_write::persist(") < flush.find("continue;")
             && flush.contains("continue;")
             && flush.contains("acknowledge_usage_persist(&path, batch.local_hot_events);")
             && flush.find("continue;") < flush.find("acknowledge_usage_persist("),
         "a failed append must skip acknowledgement of local hot evidence"
     );
+    let writer = read("src/nanda_wave/usage_prior/journal_write.rs");
+    let (lock, mut persist) = writer
+        .split_once("pub(super) fn persist(")
+        .expect("the background journal transaction");
+    assert!(lock.contains("guard.lock()?;"));
+    for step in [
+        "let guard = lock_writer(path)?;",
+        "open_private_journal_for_append(path, &guard)?;",
+        "journal.write_all(text.as_bytes())?;",
+        "super::restorations::persist(path, text)?;",
+        "super::compact_usage_events_if_needed(path, &journal);",
+        "Ok(())",
+    ] {
+        persist = persist
+            .split_once(step)
+            .unwrap_or_else(|| panic!("missing or out-of-order persistence step {step}"))
+            .1;
+    }
 }
 
 #[test]

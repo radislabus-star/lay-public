@@ -1,6 +1,7 @@
 //! The input worker may start a load or read a completed immutable model.
 //! It must never wait for decompression, validation or index construction.
-use super::{format::Result, package::Package, Hypothesis, Mode, PersonalHistory, Predictor};
+use super::{format::Result, package::Package, Hypothesis, Predictor};
+use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -71,23 +72,30 @@ impl Model {
     }
 
     pub(crate) fn read(&self, context: &str, prefix: &str) -> Result<Evidence> {
+        self.read_bounded(context, prefix, MAX_LETTERS)
+    }
+
+    pub(crate) fn read_bounded(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Result<Evidence> {
         let support = self.package.lexical.lookup(prefix).unwrap_or_default();
         let mut result = Evidence {
             terminal: support.terminal,
             choices: Vec::new(),
         };
-        if support.extensions == 0 {
+        if support.extensions == 0 || max_suffix_chars == 0 {
             return Ok(result);
         }
         // The shared field already applies personal evidence. Feeding the same
         // usage counts to the lexical model would give them a second vote.
-        let mut readout = self.predictor.suggest(
-            Mode::Field,
-            context,
-            prefix,
-            &PersonalHistory::default(),
-            false,
-        )?;
+        // A hidden long continuation must not displace a visible one from
+        // the bounded preview. Keep the final gate's own suffix check too.
+        let mut readout = self
+            .predictor
+            .field_preview(context, prefix, max_suffix_chars)?;
         readout.choices.retain(|candidate| {
             candidate.score.is_finite()
                 && candidate.score > 0.

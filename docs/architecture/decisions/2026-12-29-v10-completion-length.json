@@ -1,0 +1,41 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-579. V10 accepts 32 Russian letters. An otherwise eligible word disappears before prediction at 19 typed letters or 17 missing letters.",
+  "decision": "Use the existing V10 whole-word bound for Russian open-word requests and a sorted one-byte encoding inside the fixed-size ranked preview. Respect the caller's display budget, existing field ownership, correction limits and the chosen desktop adapter. Design and consequences are recorded in docs/architecture/predictive-release.md.",
+  "verification": "Compare actual short and long reads with R705, exhaustive length counts, packed suffix order and spelling, indexed and full search, active-word and affected field tests. Preserve the prior limits for ASCII, correction and usage context. See TD-579 for receipts.",
+  "not_tested": "No installation, external publication or acceptance of untested desktop clients.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-v10-completion-length.json",
+    "docs/architecture/predictive-release.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "docs/development/native-field-recipes.md",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/preedit_readout.rs",
+    "src/generated/architecture_graph_receipt.json",
+    "src/nanda_wave/candidate_gate.rs",
+    "src/nanda_wave/candidate_gate/prediction.rs",
+    "src/nanda_wave/candidate_gate/prediction/tests.rs",
+    "src/nanda_wave/l2/ime_readout.rs",
+    "src/nanda_wave/lexical_grokking/open_prefix.rs",
+    "src/nanda_wave/prefix_crystal/readout.rs",
+    "src/nanda_wave/prefix_crystal/runtime.rs",
+    "src/nanda_wave/prefix_crystal/spelling.rs",
+    "src/nanda_wave/prefix_crystal/tests.rs",
+    "tech_debt/README.md"
+  ]
+}

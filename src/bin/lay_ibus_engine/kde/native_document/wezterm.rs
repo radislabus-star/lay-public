@@ -363,7 +363,10 @@ fn read_row(gui: u32, old: &str, until: Instant, pinned: Option<&Line>) -> Optio
 // None is reserved for a different client. Once identified, a failed
 // check consumes this gesture without ever delegating the old word.
 fn window(until: Instant) -> super::NativeResult<Option<FocusedWindow>> {
-    let current = crate::kde_focus::read_with_deadline(until, false).map_err(|_| "desktop")?;
+    // Every caller bounds this blocking worker by `until`. On failure only,
+    // let the provider unload its KWin script under the same bus lock after
+    // expiring the mailbox. The read and its caller keep the original deadline.
+    let current = crate::kde_focus::read_with_deadline(until, true).map_err(|_| "desktop")?;
     let info: serde_json::Value = serde_json::from_str(&current.info).map_err(|_| "identity")?;
     if info["wmClass"] != "org.wezfurlong.wezterm" {
         return Ok(None);

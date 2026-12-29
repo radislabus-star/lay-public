@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-private-usage-journal-open.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-28-private-undo-verification.json",
+    "src/private_file.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs"
+  ],
+  "reason": "TD-538 aggregate graph check rejected direct open and descriptor permission changes in usage_prior/journal_write.rs.",
+  "decision": "Move exactly the checked, nonblocking append open to the existing private file owner. Journal rotation, directory lock and completion acknowledgements stay with usage_prior. Keep existing clients of private_file unchanged.",
+  "alternatives": "A new file owner would duplicate the private descriptor boundary. Opening by name again after permission checks would change which descriptor gets the write.",
+  "verification": "Run open-options, permissions, source and architecture gates. Repeat concurrent write and private file controls. Retain the graph02 failure in the isolated verification log.",
+  "not_tested": "No installation, external publication or acceptance of unmeasured clients. Separate source evidence from real window and physical input. The private candidate still uses the 1.0.183 version label."
+}

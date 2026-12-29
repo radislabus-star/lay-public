@@ -20,6 +20,8 @@ pub(crate) struct PendingImeAutoUndo {
     pub(crate) recorded_at: Instant,
     pub(crate) atomic_submission_proven: bool,
     pub(crate) boundary_forward_action: Option<lay::text_edit::EditAction>,
+    /// Original one-token split. Never a pair-shift or a spelling-repeat pin.
+    pub(crate) split_forward_action: Option<Box<crate::tail_memory::RecordedSplit>>,
     pub(crate) recorded_boundary_precondition: Option<RecordedBoundaryPrecondition>,
 }
 

@@ -188,7 +188,8 @@ verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
 if [[ -f "$HOME/.local/lib/lay/bin/.release-sha256" && -f "$verifier" ]]; then
     # A missing or misdirected launcher is itself repairable. Never use its
     # version as authority for upgrades or downgrades.
-    installed="$(/usr/bin/python3 -B "$verifier" identify)"
+    # Keep identify's argv and stdout usable during mixed-version recovery.
+    installed="$(LAY_UPDATE_DISCOVERY_MODE="$MODE" /usr/bin/python3 -B "$verifier" identify)"
 else
     installed="$("$HOME/.local/bin/lay" --version)"
 fi
