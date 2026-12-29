@@ -62,6 +62,76 @@ fn forms_with_roots(narrow: bool, roots: [&str; 2]) -> Vec<u8> {
 }
 
 #[test]
+fn expanded_page_keeps_contextual_leaders_and_coverage() {
+    let model = test_model();
+    for (context, prefix, previous) in [
+        ("преобразованием в самостоятельный", "выс", "высший"),
+        ("сибири дальнего востока", "поволж", "поволжья"),
+        ("осесть на дону", "нижн", "нижней"),
+    ] {
+        let baseline = model.read_bounded(context, prefix, 16).unwrap();
+        assert!(baseline.choices.iter().any(|h| h.surface == previous));
+        let leader = &baseline.choices[0];
+        for width in [24, 32] {
+            let extended = model.read_bounded(context, prefix, width).unwrap();
+            let top = &extended.choices[0];
+            assert_eq!(top.surface, leader.surface);
+            assert_eq!(top.lemma, leader.lemma);
+            assert_eq!(top.role, leader.role);
+            assert_eq!(top.score.to_bits(), leader.score.to_bits());
+            assert!(extended.choices.iter().any(|h| h.surface == previous));
+            assert!(extended.choices.len() <= super::grammar::LIMIT);
+        }
+    }
+}
+
+#[test]
+fn mixed_pages_keep_shared_readings_and_require_two_strict_advantages() {
+    use super::grammar::LIMIT;
+    fn item(n: usize, score: f32) -> Hypothesis {
+        let value = format!("{n:02}");
+        Hypothesis::new(value.clone(), value, "X", score)
+    }
+    let base = || {
+        (0..LIMIT)
+            .map(|i| item(i, (LIMIT - i) as f32))
+            .collect::<Vec<_>>()
+    };
+    let extra = |score| Hypothesis::new("xtra".into(), "xtra".into(), "X", score);
+    // Drop one competitor from the middle during the wider preview.
+    // No other spelling may be evicted. Equal support in either dimension
+    // must keep the original candidate.
+    for (rank, score, accepted) in [
+        (6, 7., false),
+        (7, 5., false),
+        (5, 6., false),
+        (5, 7., true),
+    ] {
+        let mut wide = base();
+        wide.remove(6);
+        wide.insert(rank, extra(score));
+        let mixed = runtime::Model::merge_pages(base(), wide, 2);
+        assert_eq!(mixed.len(), LIMIT);
+        assert_eq!(mixed.iter().any(|h| h.surface == "xtra"), accepted);
+        assert_eq!(mixed.iter().any(|h| h.surface == "06"), !accepted);
+        for keep in base().iter().filter(|h| h.surface != "06") {
+            assert!(mixed
+                .iter()
+                .any(|h| h.surface == keep.surface && h.score.to_bits() == keep.score.to_bits()));
+        }
+    }
+    let s = runtime::Model::merge_pages(vec![item(1, 1.)], vec![item(1, 0.5), extra(0.25)], 2);
+    assert_eq!(s.len(), 2);
+    assert_eq!(s[0].score, 1.);
+    assert_eq!(s[1].surface, "xtra");
+    assert_eq!(s[1].score, 0.5);
+
+    let s = runtime::Model::merge_pages(vec![item(1, 0.001)], vec![item(1, 0.4), extra(0.2)], 2);
+    assert_eq!(s[0].surface, "01");
+    assert_eq!(s[1].score, 0.0005);
+}
+
+#[test]
 fn model_read_keeps_long_russian_extensions() {
     let model = test_model();
     let edge = "аркадакагропроммехмонтажкомплект";

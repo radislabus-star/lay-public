@@ -32,6 +32,7 @@
     "docs/architecture/decisions/2026-12-28-usage-journal-serialization.json",
     "docs/architecture/decisions/2026-12-28-wezterm-deadline-cleanup.json",
     "docs/architecture/decisions/2026-12-28-xrdp-discovery-loaded-files.json",
+    "docs/architecture/decisions/2026-12-29-bounded-expansion-and-english-bank.json",
     "docs/architecture/decisions/2026-12-29-dense-grammatical-projections.json",
     "docs/architecture/decisions/2026-12-29-v10-completion-length.json",
     "docs/architecture/decisions/2026-12-29-verified-completions-184.json",
@@ -103,6 +104,7 @@
     "src/private_file.rs",
     "src/text_edit/action.rs",
     "src/text_edit/gate.rs",
+    "src/word_recognizer/lexicon.rs",
     "tech_debt/README.md",
     "tests/manual/window_checklist.md",
     "tests/td113_hybrid_source_contract.rs",
@@ -113,5 +115,5 @@
     "tests/typing_transition_authority_contract.rs",
     "update.sh"
   ],
-  "decision": "docs/architecture/decisions/2026-12-29-dense-grammatical-projections.json"
+  "decision": "docs/architecture/decisions/2026-12-29-bounded-expansion-and-english-bank.json"
 }

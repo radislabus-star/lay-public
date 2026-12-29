@@ -2290,8 +2290,8 @@
     "semantic_hash": "7aaa932947009221ac28c45d631a8005"
   },
   "src/word_recognizer/lexicon.rs": {
-    "mtime": 1798508039.7785757,
-    "ast_hash": "d2404f988660b24a670e0fbd26490773",
+    "mtime": 1798512269.0,
+    "ast_hash": "229657b2bec8ad42ef5997e6b6f5b318",
     "semantic_hash": ""
   },
   "src/word_recognizer/risk.rs": {
@@ -3220,8 +3220,8 @@
     "semantic_hash": ""
   },
   "src/generated/architecture_graph_receipt.json": {
-    "mtime": 1798510400.463602,
-    "ast_hash": "f766e041213832cb96ad042d755fb28b",
+    "mtime": 1798510443.3369353,
+    "ast_hash": "0e145a213f86a7df6893d9261222c061",
     "semantic_hash": ""
   },
   "src/russian_lexicon/forms/backed.rs": {
@@ -4915,8 +4915,8 @@
     "semantic_hash": ""
   },
   "tech_debt/README.md": {
-    "mtime": 1798510321.0,
-    "ast_hash": "56cc0d54635e95133635e8dd950bd6ff",
+    "mtime": 1798512972.0,
+    "ast_hash": "d7cd3f48d52a1e5fdceee1204c0a9f8e",
     "semantic_hash": ""
   },
   "scripts/architecture_scope_gate.py": {
@@ -5015,13 +5015,13 @@
     "semantic_hash": ""
   },
   "scripts/test-lanes/known_failures.json": {
-    "mtime": 1798509551.0,
-    "ast_hash": "907d60996b2b0e690acc8912a7292a68",
+    "mtime": 1798512342.0,
+    "ast_hash": "769ec05506e9abf83bbc7815403152b7",
     "semantic_hash": ""
   },
   "scripts/test-lanes/manifest.json": {
-    "mtime": 1798509551.0,
-    "ast_hash": "829d70ad3cb891d0620d5fb2e990d6b7",
+    "mtime": 1798512342.0,
+    "ast_hash": "6301e6b7c2111abfd01c01a7fe4de7c6",
     "semantic_hash": ""
   },
   "scripts/test_lanes/__init__.py": {
@@ -7660,8 +7660,8 @@
     "semantic_hash": ""
   },
   "docs/development/lay2-handoff.md": {
-    "mtime": 1798510321.0,
-    "ast_hash": "7517dceaab6c041792a96f1699bad38f",
+    "mtime": 1798512972.0,
+    "ast_hash": "77a2e2c856ec545467e912bb27d7afb0",
     "semantic_hash": ""
   },
   "docs/architecture/decisions/2026-10-20-kde-explicit-daemon-controls.json": {
@@ -9020,8 +9020,8 @@
     "semantic_hash": ""
   },
   "docs/development/active-field-integration-scope.json": {
-    "mtime": 1798509464.0,
-    "ast_hash": "cc7516e75f87d938bd75b79e97cde105",
+    "mtime": 1798512155.0,
+    "ast_hash": "d084e2cdffb2a675f9d34e6fd37c0557",
     "semantic_hash": ""
   },
   "scripts/check-field-integration-scope.py": {
@@ -12195,8 +12195,8 @@
     "semantic_hash": ""
   },
   "src/nanda_wave/prefix_crystal/runtime.rs": {
-    "mtime": 1798509296.0,
-    "ast_hash": "be71a76ba9c0af1b3233203a90f274e3",
+    "mtime": 1798512526.0,
+    "ast_hash": "e9d67d9235b10edca518de315d97f711",
     "semantic_hash": ""
   },
   "src/nanda_wave/prefix_crystal/spectrum.rs": {
@@ -12210,8 +12210,8 @@
     "semantic_hash": ""
   },
   "src/nanda_wave/prefix_crystal/tests.rs": {
-    "mtime": 1798509296.0,
-    "ast_hash": "c4a050a7ba8cb907a8f0f3e0796f16ab",
+    "mtime": 1798512526.0,
+    "ast_hash": "abeecc356cb0284f09883b5cde7c3f01",
     "semantic_hash": ""
   },
   "src/nanda_wave/prefix_crystal/tests/grammar.rs": {
@@ -12240,8 +12240,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/predictive-release.md": {
-    "mtime": 1798510321.0,
-    "ast_hash": "2f8098e9636badb42d0122773a618932",
+    "mtime": 1798512972.0,
+    "ast_hash": "547b17a6fc313b2b01452628802505fb",
     "semantic_hash": ""
   },
   "scripts/research/prediction/README.md": {
@@ -12592,6 +12592,11 @@
   "docs/development/route-check-183.md": {
     "mtime": 1798509296.0,
     "ast_hash": "fa7ef5d3b06aa2e6ff39409af25da09e",
+    "semantic_hash": ""
+  },
+  "docs/architecture/decisions/2026-12-29-bounded-expansion-and-english-bank.json": {
+    "mtime": 1798512155.0,
+    "ast_hash": "676c5702e8eead8de4149f51cf311964",
     "semantic_hash": ""
   }
 }
