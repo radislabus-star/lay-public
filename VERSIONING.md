@@ -17,6 +17,10 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
+- `1.0.185`
+
+1.0.185 keeps digits and nearby symbols intact during correction, treats competing corrections conservatively and shares spelling work within one suggestion request. It also improves personal history recovery, compatibility with existing online learning profiles and pending updates in separate sessions.
+
 - `1.0.184`
 
 1.0.184 compacts both grammatical projections, improves suggestion handling on long Russian prefixes, checks the active Lay binaries in XRDP, and restores the original word when undoing an automatic split. It fixes completion feedback after Tab and repairs overlapping updates to the personal history. It also clears expired KWin requests and refreshes the GNOME hint colour after a theme change.

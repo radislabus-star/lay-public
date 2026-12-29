@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "a9d3c004e080b0d2a0332999ebc846da7a8fd3ca",
+  "source_tree": "0362ca1d488221848dadbb16e9dc30646fac2955",
+  "invariants": ["C06", "C07", "C09", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-581. A refused journal lock drops a batch that was already applied to the local hot profile. Its pending count indefinitely prevents publication of a newer shared snapshot.",
+  "decision": "Keep one bounded persistence owner and retain unsuccessful batches in memory for the existing periodic retry. Track complete journal records separately from the idempotent restoration update. Retain the existing lock and privacy checks. Reject events that could not enter the bounded channel before changing the local snapshot. Acknowledge only after the journal and restoration stages complete.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-usage-journal-retry.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs",
+    "src/nanda_wave/usage_prior_tests.rs",
+    "tech_debt/README.md",
+    "tests/typing_transition_authority_contract.rs"
+  ],
+  "verification": "Use a synthetic private directory. Verify recovery from an unsafe lock, publication of a foreign event after acknowledgement, restoration retry after append, partial record boundaries, queue rejection, and the existing rotation and privacy checks.",
+  "not_tested": "No Rust execution, window acceptance, installed runtime change or publication was performed during private preparation.",
+  "rollback": "Revert the private persistence and test delta and restore a matching source scope and test-manifest binding."
+}

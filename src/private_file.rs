@@ -153,6 +153,38 @@ pub fn write_private_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)
 }
 
+/// Write an explicit derived file after excluding aliases of its source.
+#[cfg(unix)]
+pub(crate) fn write_private_bytes_distinct_from_input(
+    path: &Path,
+    bytes: &[u8],
+    input_path: &Path,
+    input: &std::fs::File,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    ensure_parent(path)?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK)
+        .open(path)?;
+    let metadata = output.metadata()?;
+    let same_file =
+        |other: std::fs::Metadata| (metadata.dev(), metadata.ino()) == (other.dev(), other.ino());
+    if !metadata.is_file() || same_file(input.metadata()?) || same_file(input_path.metadata()?) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "feedback snapshot needs a regular destination distinct from the source",
+        ));
+    }
+    output.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    output.set_len(0)?;
+    output.write_all(bytes)
+}
+
 pub fn write_private_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     ensure_parent(path)?;
     let sequence = ATOMIC_WRITE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -168,8 +200,16 @@ pub fn write_private_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<
         .mode(0o600)
         .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW);
     let mut file = options.open(&temporary)?;
-    restrict_file_permissions(&temporary);
-    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+    let mut write = || {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        file.write_all(bytes)?;
+        file.sync_all()
+    };
+    if let Err(error) = write() {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
@@ -178,7 +218,6 @@ pub fn write_private_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
-    restrict_file_permissions(path);
     Ok(())
 }
 

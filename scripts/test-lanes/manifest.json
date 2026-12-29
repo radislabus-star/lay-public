@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4151,
+    "correctness": 4171,
     "ignored": 46,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 566,
-    "target": 3678
+    "target": 3698
   },
   "package_fixtures": [
     {
@@ -5636,6 +5636,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "correction_core::candidate_sources_tests::reused_deterministic_material_preserves_the_ordered_lattice",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "correction_core::candidate_sources_tests::split_competes_with_letter_substitution",
       "target": "lib:lay"
     },
     {
@@ -13013,6 +13020,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::l2_field::bridge::tests::correction_rejects_partial_cyrillic_extent_before_ranking",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::l2_field::bridge::tests::l1_geometry_keeps_multiple_single_edit_peaks_tied",
       "target": "lib:lay"
     },
@@ -18851,6 +18865,20 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::one_step_per_exact_prefix_including_terminal_forks",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::spelling_bits_order_residuals_and_rejections_match_independent_paths",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::tests::bad_checksum_bad_reference_and_wrong_kind_fail_closed",
       "target": "lib:lay"
     },
@@ -19313,6 +19341,27 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::journal_write::tests::refuses_restoration_profile_files_as_journals",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::journal_write::tests::td581_partial_records_do_not_duplicate_or_hide_the_following_event",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::journal_write::tests::td581_retry_terminates_the_last_complete_record",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::accepted_fix_creates_negative_trace_for_corrected_away_word_only",
       "target": "lib:lay"
     },
@@ -19454,6 +19503,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::hot_usage_prior_compiles_string_counts_into_packed_payload",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::learned_report_distinguishes_empty_history_from_failed_source",
       "target": "lib:lay"
     },
     {
@@ -19608,6 +19664,90 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::td538_waiting_writer_uses_the_new_generation_or_refuses_a_moved_lock",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td560_a_valid_snapshot_does_not_authorize_an_indirect_journal",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td560_read_descriptor_survives_rename_and_retries_short_reads_once",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td560_rebuild_and_recent_windows_keep_their_byte_boundaries",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td581_queue_rejection_does_not_apply_or_hold_a_local_event",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td581_retries_refused_lock_and_reloads_foreign_events",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td581_retries_restoration_without_reappending_journal",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td581_writer_full_batch_preserves_fifo_during_refusal_and_recovery",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td581_writer_wakes_for_input_between_poll_and_wait_and_for_disconnect",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td585_bad_derived_paths_cannot_block_rebuild_or_replace_their_targets",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td586_unavailable_restorations_do_not_publish_empty_preferences",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td593_feedback_compile_keeps_its_source_through_destination_aliases",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::usage_prior::tests::td594_derived_cache_cannot_replace_the_profile_inputs_or_locks",
       "target": "lib:lay"
     },
     {

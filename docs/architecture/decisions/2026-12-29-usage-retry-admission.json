@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7a29789d4c99a3aaa6fe9c49d841dfb572371be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-581. The first 185 integration used an unowned delay while a failed full journal batch was awaiting retry. The write contract also described the old, partial last-line retry before the delimiter repair.",
+  "decision": "Use the existing single journal writer, one bounded input FIFO and its original periodic deadline for retries. Signal accepted input without blocking. When a full batch is retained, avoid dequeuing a new record before retry. Acknowledge only after the journal and restoration stages have both succeeded. Complete a missing final LF under the writer lock even if all JSON objects were already appended. Enforce that order in the structural contract. Keep the pure reserved-name predicate in the parent shared by the admission check and the background writer. Both reject the same three roles. Keep all disk helpers out of the sender.",
+  "verification": "Check the input race at a pending wait, sender teardown, a refused full batch, queue saturation, release and FIFO order. Reject the old missing-LF sequence and keep the short write tests and architecture delay guard.",
+  "not_tested": "Unit tests cannot certify the release artifact, a live device or operating-system durability after power loss.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-usage-retry-admission.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior_tests.rs",
+    "tests/typing_transition_authority_contract.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs"
+  ]
+}

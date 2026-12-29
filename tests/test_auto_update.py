@@ -426,7 +426,7 @@ esac""")
 
 
 class LoadedExtensionTests(unittest.TestCase):
-    def check(self, mode, reload=False):
+    def check(self, mode, reload=False, probe=False):
         with tempfile.TemporaryDirectory(prefix="lay-loaded-menu-") as directory:
             home = Path(directory)
             extension = ROOT / "extension" / UUID
@@ -451,6 +451,9 @@ class LoadedExtensionTests(unittest.TestCase):
                 "gdbus": (
                     'if [[ "$*" == *"ScreenSaver.GetActive"* ]]; then\n'
                     '  [[ "$TEST_ENDPOINT" == headless* ]] && exit 1\n'
+                    '  if test "$TEST_ENDPOINT" = ambiguous; then echo "(true,)"; exit 1; fi\n'
+                    '  if test "$TEST_ENDPOINT" = malformed; then echo "(true, false)"; exit 0; fi\n'
+                    '  if test "$TEST_ENDPOINT" = pending-off; then echo "(true,)"; exit 0; fi\n'
                     '  if test "$TEST_ENDPOINT" = locked; then echo "(true,)"; else echo "(false,)"; fi\n'
                     '  exit 0\nfi\n'
                     'n=$(cat "$HOME/probes" 2>/dev/null || echo 0); n=$((n+1)); '
@@ -466,13 +469,21 @@ class LoadedExtensionTests(unittest.TestCase):
                 path = commands / name
                 path.write_text("#!/bin/bash\n" + body + "\n")
                 path.chmod(0o755)
+            if mode == "pending-off":
+                marker = home / "state/lay/gnome-reload-pending"
+                marker.parent.mkdir(parents=True)
+                marker.touch()
+            args = ["--check-locked"] if probe else (["--reload"] if reload else [])
             result = subprocess.run(
-                ["bash", str(ROOT / "scripts/check-gnome-extension-runtime.sh")]
-                + (["--reload"] if reload else []),
+                ["bash", str(ROOT / "scripts/check-gnome-extension-runtime.sh"), *args],
                 env=dict(os.environ, HOME=str(home), XDG_STATE_HOME=str(home / "state"), TEST_ENDPOINT=mode, UUID=UUID,
                          TEST_VERSION=version, PATH=str(commands) + os.pathsep + os.environ["PATH"]),
                 text=True, capture_output=True, timeout=15)
-            if mode in ("locked", "disabled", "headless-inactive"):
+            if probe:
+                self.assertFalse((home / "probes").exists())
+                if mode == "pending-off":
+                    self.assertTrue(marker.exists())
+            if probe or mode in ("locked", "disabled", "headless-inactive"):
                 self.assertFalse((home / "toggled").exists())
             if mode == "interrupted":
                 self.assertNotEqual(result.returncode, 0)
@@ -495,6 +506,13 @@ class LoadedExtensionTests(unittest.TestCase):
         result = self.check("delayed", reload=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("runtime: OK", result.stdout)
+
+    def test_lock_probe_needs_unambiguous_lock_and_no_interrupted_reload(self):
+        for mode in ("locked", "ready", "headless-inactive", "ambiguous", "malformed", "pending-off"):
+            with self.subTest(mode=mode):
+                result = self.check(mode, probe=True)
+                self.assertEqual(result.returncode, 0 if mode == "locked" else 1)
+                self.assertEqual(result.stdout.strip(), "locked" if mode == "locked" else "")
 
     def test_locked_gnome_defers_refresh_without_toggling_extension(self):
         result = self.check("locked", reload=True)

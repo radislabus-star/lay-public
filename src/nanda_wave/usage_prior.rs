@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)]
 use std::mem;
 use std::path::{Path, PathBuf};
-#[cfg(not(test))]
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -55,9 +55,7 @@ const USAGE_COUNTS_MAX_TRANSITION_STATES: usize = 24_000;
 const USAGE_REFRESH_INTERVAL: Duration = Duration::from_millis(1000);
 #[cfg(not(test))]
 const USAGE_PERSIST_INTERVAL: Duration = Duration::from_millis(1000);
-#[cfg(not(test))]
 const USAGE_PERSIST_CHANNEL_CAPACITY: usize = 8192;
-#[cfg(not(test))]
 const USAGE_PERSIST_PENDING_MAX_BYTES: usize = 64 * 1024;
 const TYPED_EVENT_SCHEMA_V2: u8 = 2;
 const TYPED_EVENT_SCHEMA_V3: u8 = 3;
@@ -632,8 +630,18 @@ struct JournalGeneration {
 }
 
 fn journal_generation(path: &Path) -> std::io::Result<(u64, JournalGeneration)> {
+    generation_from_metadata(&path.symlink_metadata()?)
+}
+
+fn descriptor_generation(file: &std::fs::File) -> Option<(u64, JournalGeneration)> {
+    generation_from_metadata(&file.metadata().ok()?).ok()
+}
+
+fn generation_from_metadata(meta: &std::fs::Metadata) -> std::io::Result<(u64, JournalGeneration)> {
     use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() || meta.nlink() != 1 {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
     Ok((
         meta.len(),
         JournalGeneration {
@@ -665,22 +673,109 @@ struct UsageCache {
     unpersisted_local_events: usize,
 }
 
-#[cfg(not(test))]
 struct UsagePersistLine {
     path: PathBuf,
     line: String,
     tracks_local_hot: bool,
 }
 
-#[cfg(not(test))]
 #[derive(Default)]
 struct UsagePersistBatch {
     text: String,
     local_hot_events: usize,
+    journal_end: usize,
+}
+
+struct UsagePersistSender {
+    // Drop the FIFO sender before waking the writer about disconnection.
+    records: SyncSender<UsagePersistLine>,
+    notification: UsagePersistNotification,
+}
+
+struct UsagePersistNotification {
+    wake: SyncSender<()>,
+    waiting_for_input: Arc<AtomicBool>,
+}
+
+impl Drop for UsagePersistNotification {
+    fn drop(&mut self) {
+        let _ = self.wake.try_send(());
+    }
+}
+
+impl UsagePersistSender {
+    fn try_send(&self, record: UsagePersistLine) -> bool {
+        if self.records.try_send(record).is_err() {
+            return false;
+        }
+        if self.notification.waiting_for_input.load(Ordering::SeqCst) {
+            let _ = self.notification.wake.try_send(());
+        }
+        true
+    }
+}
+
+struct UsagePersistReceiver {
+    records: Receiver<UsagePersistLine>,
+    wake: Receiver<()>,
+    // Keep timed retries available after the data senders disconnect.
+    // Once there is room again, records reports that disconnection.
+    _wake_sender: SyncSender<()>,
+    waiting_for_input: Arc<AtomicBool>,
+}
+
+impl UsagePersistReceiver {
+    fn try_recv(&self, pending_bytes: usize) -> Result<UsagePersistLine, TryRecvError> {
+        if pending_bytes >= USAGE_PERSIST_PENDING_MAX_BYTES {
+            return Err(TryRecvError::Empty);
+        }
+        match self.records.try_recv() {
+            Err(TryRecvError::Empty) => self.arm_input_notification(),
+            result => result,
+        }
+    }
+
+    fn arm_input_notification(&self) -> Result<UsagePersistLine, TryRecvError> {
+        // Arm input notification before rechecking the FIFO. A record sent
+        // between the two polls is either already in the FIFO or wakes us.
+        self.waiting_for_input.store(true, Ordering::SeqCst);
+        let result = self.records.try_recv();
+        if !matches!(result, Err(TryRecvError::Empty)) {
+            self.waiting_for_input.store(false, Ordering::SeqCst);
+        }
+        result
+    }
+
+    fn wait(&self, timeout: Duration) -> Result<(), RecvTimeoutError> {
+        let result = self.wake.recv_timeout(timeout);
+        self.waiting_for_input.store(false, Ordering::SeqCst);
+        result
+    }
+}
+
+fn usage_persist_channel() -> (UsagePersistSender, UsagePersistReceiver) {
+    let (sender, receiver) = mpsc::sync_channel::<UsagePersistLine>(USAGE_PERSIST_CHANNEL_CAPACITY);
+    let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+    let waiting_for_input = Arc::new(AtomicBool::new(false));
+    (
+        UsagePersistSender {
+            records: sender,
+            notification: UsagePersistNotification {
+                wake: wake_sender.clone(),
+                waiting_for_input: Arc::clone(&waiting_for_input),
+            },
+        },
+        UsagePersistReceiver {
+            records: receiver,
+            wake: wake_receiver,
+            _wake_sender: wake_sender,
+            waiting_for_input,
+        },
+    )
 }
 
 #[cfg(not(test))]
-static USAGE_PERSIST_SENDER: OnceLock<SyncSender<UsagePersistLine>> = OnceLock::new();
+static USAGE_PERSIST_SENDER: OnceLock<UsagePersistSender> = OnceLock::new();
 static LAST_USAGE_EVENT: OnceLock<Mutex<Option<UsageEvent>>> = OnceLock::new();
 
 pub(crate) fn record_typed_tail_if_enabled(tail: &str) {
@@ -1043,12 +1138,16 @@ pub(crate) fn usage_state_map_summary() -> UsageStateMapSummary {
         .and_then(|path| read_usage_events_text(&path))
         .unwrap_or_default();
     let counts = load_usage_counts();
-    let hot = UsageHotState::from_counts(&counts);
+    usage_state_map_summary_from(&text, &counts)
+}
+
+fn usage_state_map_summary_from(text: &str, counts: &UsageCounts) -> UsageStateMapSummary {
+    let hot = UsageHotState::from_counts(counts);
     UsageStateMapSummary {
         source_bytes: text.len() as u64,
-        parsed_events: usage_events_from_jsonl(&text).count(),
+        parsed_events: usage_events_from_jsonl(text).count(),
         hot_logical_payload_bytes: hot.logical_payload_bytes(),
-        cold_dictionary_logical_bytes: usage_counts_cold_dictionary_logical_bytes(&counts),
+        cold_dictionary_logical_bytes: usage_counts_cold_dictionary_logical_bytes(counts),
         word_states: counts.words.len(),
         accepted_word_states: counts.accepted_words.len(),
         context_word_states: counts.context_words.len(),
@@ -1100,16 +1199,35 @@ pub(crate) fn usage_state_map_summary() -> UsageStateMapSummary {
 }
 
 pub fn usage_memory_learned_report_json() -> serde_json::Value {
-    let text = usage_events_path()
-        .and_then(|path| read_usage_events_text(&path))
-        .unwrap_or_default();
-    let counts = load_usage_counts();
-    let summary = usage_state_map_summary();
+    usage_memory_learned_report_from(usage_events_path().as_deref(), &load_usage_counts())
+}
+
+fn usage_memory_learned_report_from(
+    path: Option<&Path>,
+    counts: &UsageCounts,
+) -> serde_json::Value {
+    const SOURCE: &str = "word_usage_events.jsonl + word_usage_counts.json";
+    let text = match path {
+        Some(path) => read_stable_journal(
+            path,
+            || Some(String::new()),
+            |file, (len, _)| read_journal_window(file, len, USAGE_EVENTS_MAX_BYTES),
+        ),
+        None => Some(String::new()),
+    };
+    let Some(text) = text.filter(|_| !counts.journal_unavailable) else {
+        return serde_json::json!({
+            "kind": "typing_memory_learned_report",
+            "status": "unavailable",
+            "source": SOURCE,
+        });
+    };
+    let summary = usage_state_map_summary_from(&text, counts);
     let causal = causal_feedback_summary(&text);
     serde_json::json!({
         "kind": "typing_memory_learned_report",
         "status": "ok",
-        "source": "word_usage_events.jsonl + word_usage_counts.json",
+        "source": SOURCE,
         "summary": {
             "source_bytes": summary.source_bytes,
             "parsed_events": summary.parsed_events,
@@ -1157,11 +1275,18 @@ pub fn usage_memory_learned_report_json() -> serde_json::Value {
 /// in-memory copy of the journal and compares the complete signed usage state;
 /// the source file is never rewritten.
 pub fn usage_memory_typed_replay_report_json(path: Option<&Path>) -> serde_json::Value {
+    let explicit = path.is_some();
     let path = path
         .map(Path::to_path_buf)
         .or_else(usage_events_path)
         .unwrap_or_default();
-    let text = read_usage_events_text(&path).unwrap_or_default();
+    let text = if explicit {
+        // An explicitly supplied diagnostic archive keeps its own import policy.
+        read_tail_text_lossy(&path, USAGE_EVENTS_MAX_BYTES as usize)
+    } else {
+        read_usage_events_text(&path)
+    }
+    .unwrap_or_default();
     let events = usage_events_from_jsonl(&text).collect::<Vec<_>>();
     let mut baseline = UsageCounts::default();
     for event in &events {
@@ -1364,9 +1489,18 @@ fn load_usage_counts() -> UsageCounts {
         counts.journal_unavailable = true;
     }
     if let Some(path) = usage_events_path() {
-        restorations::merge(&mut counts.restored_words, restorations::load(&path));
+        load_usage_restoration_counts(&mut counts, &path);
     }
     counts
+}
+
+fn load_usage_restoration_counts(counts: &mut UsageCounts, events: &Path) {
+    match restorations::load(events) {
+        Ok(restored) => restorations::merge(&mut counts.restored_words, restored),
+        // Refresh must retain the previous hot snapshot when durable
+        // preferences are unknown. Missing preferences are handled by load.
+        Err(_) => counts.journal_unavailable = true,
+    }
 }
 
 fn stable_usage_counts() -> Option<UsageCounts> {
@@ -1378,58 +1512,192 @@ fn load_usage_feedback_counts() -> UsageCounts {
     let Some(path) = usage_feedback_counts_path() else {
         return UsageCounts::default();
     };
-    load_persisted_usage_counts(&path, None).unwrap_or_default()
+    load_portable_usage_counts(&path).unwrap_or_default()
+}
+
+fn load_portable_usage_counts(path: &Path) -> Option<UsageCounts> {
+    // A link may have been redirected at an existing journal cache. Its
+    // counters are already included by the journal reader.
+    let snapshot = read_usage_snapshot(path, None)?;
+    snapshot.journal.is_none().then_some(snapshot.counts)
 }
 
 fn load_usage_event_counts() -> Option<UsageCounts> {
     let Some(path) = usage_events_path() else {
         return Some(UsageCounts::default());
     };
-    load_usage_event_counts_from(&path, usage_counts_path().as_deref())
+    let cache = usage_counts_path();
+    let feedback = usage_feedback_counts_path();
+    let legacy = legacy_usage_prior_path();
+    let cache = cache.as_deref().filter(|cache| {
+        !usage_cache_overlaps_profile(cache, &path, feedback.as_deref(), legacy.as_deref())
+    });
+    load_usage_event_counts_from(&path, cache)
+}
+
+fn usage_cache_overlaps_profile(
+    cache: &Path,
+    journal: &Path,
+    feedback: Option<&Path>,
+    legacy: Option<&Path>,
+) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let writer_lock = journal.with_file_name(journal_write::LOCK);
+    let preferences = restorations::path(journal);
+    let preferences_lock = restorations::lock_path(journal);
+    let inputs = [
+        Some(journal),
+        Some(writer_lock.as_path()),
+        Some(preferences.as_path()),
+        Some(preferences_lock.as_path()),
+        feedback,
+        legacy,
+    ];
+    if inputs
+        .into_iter()
+        .flatten()
+        .any(|input| same_usage_storage_entry(cache, input).unwrap_or(true))
+    {
+        return true;
+    }
+    let destination = cache.metadata().ok();
+    // The import may point to a not-yet-created cache. Resolve a dangling
+    // link relative to its own directory before creating the destination.
+    [feedback, legacy]
+        .into_iter()
+        .flatten()
+        .any(|input| match input.metadata() {
+            Ok(src) => destination
+                .as_ref()
+                .is_some_and(|dst| (src.dev(), src.ino()) == (dst.dev(), dst.ino())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                dangling_import_overlaps(cache, input)
+            }
+            Err(_) => true,
+        })
+}
+
+fn dangling_import_overlaps(cache: &Path, input: &Path) -> bool {
+    let mut link = input.to_path_buf();
+    // Bound a changing or cyclic chain. Ambiguity disables only the cache.
+    for _ in 0..40 {
+        match std::fs::read_link(&link) {
+            Ok(target) => link = link.parent().unwrap_or(Path::new(".")).join(target),
+            Err(error) => return error.kind() != std::io::ErrorKind::NotFound,
+        }
+        if same_usage_storage_entry(cache, &link).unwrap_or(true) {
+            return true;
+        }
+    }
+    true
+}
+
+fn same_usage_storage_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::MetadataExt;
+
+    if left == right {
+        return Ok(true);
+    }
+    if left.file_name() != right.file_name() {
+        return Ok(false);
+    }
+    let parent_identity = |entry: &Path| -> std::io::Result<_> {
+        let parent = entry
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let metadata = parent.metadata()?;
+        Ok((metadata.dev(), metadata.ino()))
+    };
+    let compare =
+        || -> std::io::Result<bool> { Ok(parent_identity(left)? == parent_identity(right)?) };
+    match compare() {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        result => result,
+    }
 }
 
 fn load_usage_event_counts_from(path: &Path, cache: Option<&Path>) -> Option<UsageCounts> {
-    read_journal_generation(path, cache, |bytes| {
-        if bytes <= USAGE_EVENTS_FULL_REBUILD_MAX_BYTES {
-            read_full_text_lossy(path)
-        } else {
-            read_usage_events_text(path)
-        }
-    })
+    read_journal_generation(path, cache, read_rebuild_window)
 }
 
 fn read_journal_generation(
     path: &Path,
     cache: Option<&Path>,
-    mut read: impl FnMut(u64) -> Option<String>,
+    mut read: impl FnMut(&std::fs::File, u64) -> Option<String>,
 ) -> Option<UsageCounts> {
+    let cache = cache.filter(|out| *out != path);
+    let (counts, rebuilt) = read_stable_journal(
+        path,
+        || Some((UsageCounts::default(), None)),
+        |file, source| {
+            if let Some(snapshot) =
+                cache.and_then(|out| load_persisted_usage_counts(out, Some(source)))
+            {
+                return Some((snapshot, None));
+            }
+            let text = read(file, source.0)?;
+            let mut counts = UsageCounts::default();
+            add_usage_event_counts(&mut counts, &text);
+            Some((counts, Some(source)))
+        },
+    )?;
+    if let (Some(out), Some(source)) = (cache, rebuilt) {
+        let _ = persist_rebuilt_usage_counts_snapshot(out, path, &counts, source);
+    }
+    Some(counts)
+}
+
+fn persist_rebuilt_usage_counts_snapshot(
+    cache: &Path,
+    journal: &Path,
+    counts: &UsageCounts,
+    (len, generation): (u64, JournalGeneration),
+) -> std::io::Result<()> {
+    // Recheck the destinations before publishing. The journal and the
+    // configured profile inputs can have changed during the rebuild.
+    if usage_cache_overlaps_profile(
+        cache,
+        journal,
+        usage_feedback_counts_path().as_deref(),
+        legacy_usage_prior_path().as_deref(),
+    ) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    persist_usage_counts_snapshot_to_path(cache, counts, len, generation)
+}
+
+fn read_stable_journal<T>(
+    path: &Path,
+    missing: impl FnOnce() -> Option<T>,
+    mut read: impl FnMut(&std::fs::File, (u64, JournalGeneration)) -> Option<T>,
+) -> Option<T> {
     // A rename during a rebuild must not publish the previous generation
     // either in memory or on disk. Allow one retry, never spin on a writer.
     for attempt in 0..2 {
         let source = match journal_generation(path) {
             Ok(source) => source,
             Err(error) if attempt == 0 && error.kind() == std::io::ErrorKind::NotFound => {
-                return Some(UsageCounts::default());
+                return missing();
             }
             Err(_) => return None,
         };
-        if let Some(snapshot) = cache.and_then(|out| load_persisted_usage_counts(out, Some(source)))
+        // Reject special names before opening, then check the descriptor even
+        // on a cache hit. The path may have changed between lstat and open.
+        let Ok(file) = crate::private_file::open_regular_file_for_read(path) else {
+            continue;
+        };
+        if descriptor_generation(&file) != Some(source) {
+            continue;
+        }
+        let result = read(&file, source);
+        if descriptor_generation(&file) == Some(source)
+            && journal_generation(path).ok() == Some(source)
         {
-            if journal_generation(path).ok() == Some(source) {
-                return Some(snapshot);
-            }
-            continue;
+            return result;
         }
-        let text = read(source.0)?;
-        let mut counts = UsageCounts::default();
-        add_usage_event_counts(&mut counts, &text);
-        if journal_generation(path).ok() != Some(source) {
-            continue;
-        }
-        if let Some(out) = cache {
-            let _ = persist_usage_counts_snapshot_to_path(out, &counts, source.0, Some(source.1));
-        }
-        return Some(counts);
     }
     None
 }
@@ -1764,29 +2032,59 @@ fn add_rejected_word_state(counts: &mut UsageCounts, evidence: RejectedStateEvid
     }
 }
 
+// Compare the final component only. Both admission and persistence reject
+// these roles before touching the journal or applying local evidence.
+fn is_reserved_usage_name(path: &Path) -> bool {
+    let name = path.file_name();
+    name == Some(journal_write::LOCK.as_ref())
+        || name == Some(restorations::FILE_NAME.as_ref())
+        || name == Some(restorations::LOCK_NAME.as_ref())
+}
+
 fn append_usage_event(event: UsageEvent) {
     let Some(path) = usage_events_path() else {
         return;
     };
+    if is_reserved_usage_name(&path) {
+        return;
+    }
     let _ = cached_usage_hot_state();
-    if adjacent_usage_event_is_duplicate(&path, &event) {
+    let last = LAST_USAGE_EVENT.get_or_init(|| Mutex::new(read_last_usage_event(&path)));
+    let mut last = last.lock().ok();
+    if last
+        .as_deref()
+        .and_then(Option::as_ref)
+        .is_some_and(|previous| usage_event_payload_eq(previous, &event))
+    {
         return;
     }
     let Ok(mut line) = serde_json::to_string(&event) else {
         return;
     };
     line.push('\n');
-    let tracks_local_hot = refresh_usage_cache_after_write(&event);
-    enqueue_usage_persist(path, line, tracks_local_hot);
+    if enqueue_usage_persist(path, line, &event) {
+        if let Some(last) = last.as_deref_mut() {
+            *last = Some(event);
+        }
+    }
 }
 
-fn refresh_usage_cache_after_write(event: &UsageEvent) -> bool {
-    let Ok(mut cache) = usage_cache().lock() else {
-        return false;
+fn admit_local_usage_event(
+    cache: &Mutex<UsageCache>,
+    event: &UsageEvent,
+    send: impl FnOnce(bool) -> bool,
+    load: impl FnOnce() -> UsageCounts,
+) -> bool {
+    let Ok(mut cache) = cache.lock() else {
+        return send(false);
     };
-    // Same existing lock as hot apply, before any enqueue can acknowledge it.
+    // Admit the record while holding the hot-state lock. A fast writer
+    // cannot acknowledge it before the local event and counter are visible.
+    if !send(true) {
+        return false;
+    }
     cache.unpersisted_local_events = cache.unpersisted_local_events.saturating_add(1);
-    apply_usage_event_to_cache(&mut cache, event, load_usage_counts);
+    apply_usage_event_to_cache(&mut cache, event, load);
     true
 }
 
@@ -1808,21 +2106,6 @@ fn apply_usage_event_to_cache(
     super::candidate_gate::clear_live_completion_cache();
     Arc::make_mut(&mut cache.hot).apply_event(event);
     // loaded_at tracks the last disk snapshot, not local typing activity.
-}
-
-fn adjacent_usage_event_is_duplicate(path: &Path, event: &UsageEvent) -> bool {
-    let last = LAST_USAGE_EVENT.get_or_init(|| Mutex::new(read_last_usage_event(path)));
-    let Ok(mut last) = last.lock() else {
-        return false;
-    };
-    if last
-        .as_ref()
-        .is_some_and(|previous| usage_event_payload_eq(previous, event))
-    {
-        return true;
-    }
-    *last = Some(event.clone());
-    false
 }
 
 fn read_last_usage_event(path: &Path) -> Option<UsageEvent> {
@@ -1879,36 +2162,60 @@ fn usage_event_payload_eq(left: &UsageEvent, right: &UsageEvent) -> bool {
 }
 
 #[cfg(not(test))]
-fn enqueue_usage_persist(path: PathBuf, line: String, tracks_local_hot: bool) {
+fn enqueue_usage_persist(path: PathBuf, line: String, event: &UsageEvent) -> bool {
     let sender = USAGE_PERSIST_SENDER.get_or_init(spawn_usage_persist_writer);
-    match sender.try_send(UsagePersistLine {
-        path,
-        line,
-        tracks_local_hot,
-    }) {
-        Ok(()) | Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {}
-    }
+    admit_local_usage_event(
+        usage_cache(),
+        event,
+        |tracks_local_hot| {
+            sender.try_send(UsagePersistLine {
+                path,
+                line,
+                tracks_local_hot,
+            })
+        },
+        load_usage_counts,
+    )
 }
 
 #[cfg(test)]
-fn enqueue_usage_persist(path: PathBuf, line: String, tracks_local_hot: bool) {
-    if journal_write::persist(&path, &line).is_ok() {
-        acknowledge_usage_persist(&path, usize::from(tracks_local_hot));
+fn enqueue_usage_persist(path: PathBuf, line: String, event: &UsageEvent) -> bool {
+    if journal_write::persist(&path, &line).is_err() {
+        return false;
     }
+    let mut local_hot_events = 0;
+    let admitted = admit_local_usage_event(
+        usage_cache(),
+        event,
+        |tracks_local_hot| {
+            local_hot_events = usize::from(tracks_local_hot);
+            true
+        },
+        load_usage_counts,
+    );
+    acknowledge_usage_persist(&path, local_hot_events);
+    admitted
 }
 
 #[cfg(not(test))]
-fn spawn_usage_persist_writer() -> SyncSender<UsagePersistLine> {
-    let (sender, receiver) = mpsc::sync_channel::<UsagePersistLine>(USAGE_PERSIST_CHANNEL_CAPACITY);
+fn spawn_usage_persist_writer() -> UsagePersistSender {
+    let (sender, receiver) = usage_persist_channel();
     std::thread::Builder::new()
         .name("lay-usage-persist".to_string())
         .spawn(move || {
             let mut pending = HashMap::<PathBuf, UsagePersistBatch>::new();
             let mut pending_bytes = 0usize;
             let mut next_flush = Instant::now() + USAGE_PERSIST_INTERVAL;
+            let acknowledge = |path: &Path, count| {
+                acknowledge_usage_persist(path, count);
+                let _ = load_usage_event_counts();
+            };
             loop {
-                let timeout = next_flush.saturating_duration_since(Instant::now());
-                match receiver.recv_timeout(timeout) {
+                if Instant::now() >= next_flush {
+                    pending_bytes = flush_usage_persist(&mut pending, acknowledge);
+                    next_flush = Instant::now() + USAGE_PERSIST_INTERVAL;
+                }
+                match receiver.try_recv(pending_bytes) {
                     Ok(record) => {
                         pending_bytes = pending_bytes.saturating_add(record.line.len());
                         let batch = pending.entry(record.path).or_default();
@@ -1917,18 +2224,17 @@ fn spawn_usage_persist_writer() -> SyncSender<UsagePersistLine> {
                             .local_hot_events
                             .saturating_add(usize::from(record.tracks_local_hot));
                         if pending_bytes >= USAGE_PERSIST_PENDING_MAX_BYTES {
-                            flush_usage_persist(&mut pending);
-                            pending_bytes = 0;
+                            pending_bytes = flush_usage_persist(&mut pending, acknowledge);
                             next_flush = Instant::now() + USAGE_PERSIST_INTERVAL;
                         }
                     }
-                    Err(RecvTimeoutError::Timeout) => {
-                        flush_usage_persist(&mut pending);
-                        pending_bytes = 0;
-                        next_flush = Instant::now() + USAGE_PERSIST_INTERVAL;
+                    Err(TryRecvError::Empty) => {
+                        // Waiting can consume only a notification. A failed
+                        // full batch leaves every queued record in the FIFO.
+                        let _ = receiver.wait(next_flush.saturating_duration_since(Instant::now()));
                     }
-                    Err(RecvTimeoutError::Disconnected) => {
-                        flush_usage_persist(&mut pending);
+                    Err(TryRecvError::Disconnected) => {
+                        flush_usage_persist(&mut pending, acknowledge);
                         break;
                     }
                 }
@@ -1938,16 +2244,20 @@ fn spawn_usage_persist_writer() -> SyncSender<UsagePersistLine> {
     sender
 }
 
-#[cfg(not(test))]
-fn flush_usage_persist(pending: &mut HashMap<PathBuf, UsagePersistBatch>) {
-    for (path, batch) in std::mem::take(pending) {
-        if journal_write::persist(&path, &batch.text).is_err() {
-            // A failed append or restoration write leaves local evidence hot.
-            continue;
+fn flush_usage_persist(
+    pending: &mut HashMap<PathBuf, UsagePersistBatch>,
+    mut acknowledge: impl FnMut(&Path, usize),
+) -> usize {
+    let mut pending_bytes = 0usize;
+    pending.retain(|path, batch| {
+        if journal_write::persist_batch(path, &batch.text, &mut batch.journal_end).is_err() {
+            pending_bytes = pending_bytes.saturating_add(batch.text.len());
+            return true;
         }
-        acknowledge_usage_persist(&path, batch.local_hot_events);
-        let _ = load_usage_event_counts();
-    }
+        acknowledge(path, batch.local_hot_events);
+        false
+    });
+    pending_bytes
 }
 
 fn compact_usage_events_if_needed(path: &Path, journal: &std::fs::File) {
@@ -1983,49 +2293,86 @@ fn compact_usage_events_if_needed(path: &Path, journal: &std::fs::File) {
 }
 
 fn read_usage_events_text(path: &Path) -> Option<String> {
-    read_tail_text_lossy(path, USAGE_EVENTS_MAX_BYTES as usize)
+    read_stable_journal(
+        path,
+        || None,
+        |file, (len, _)| read_journal_window(file, len, USAGE_EVENTS_MAX_BYTES),
+    )
 }
 
-fn read_full_text_lossy(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+fn read_rebuild_window(file: &std::fs::File, len: u64) -> Option<String> {
+    let limit = if len <= USAGE_EVENTS_FULL_REBUILD_MAX_BYTES {
+        USAGE_EVENTS_FULL_REBUILD_MAX_BYTES
+    } else {
+        USAGE_EVENTS_MAX_BYTES
+    };
+    read_journal_window(file, len, limit)
+}
+
+fn read_journal_window(file: &std::fs::File, len: u64, limit: u64) -> Option<String> {
+    use std::os::unix::fs::FileExt;
+    let start = len.saturating_sub(limit);
+    let mut bytes = vec![0; usize::try_from(len - start).ok()?];
+    file.read_exact_at(&mut bytes, start).ok()?;
+    Some(decode_journal_window(&bytes, start != 0))
 }
 
 fn read_tail_text_lossy(path: &Path, max_bytes: usize) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     let start = bytes.len().saturating_sub(max_bytes);
-    let text = String::from_utf8_lossy(&bytes[start..]).into_owned();
-    if start == 0 {
-        return Some(text);
+    Some(decode_journal_window(&bytes[start..], start != 0))
+}
+
+fn decode_journal_window(bytes: &[u8], truncated: bool) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    if truncated {
+        if let Some((_, rest)) = text.split_once('\n') {
+            return rest.to_owned();
+        }
     }
-    Some(
-        text.find('\n')
-            .map(|index| text[index + 1..].to_string())
-            .unwrap_or(text),
-    )
+    text.into_owned()
 }
 
 fn load_persisted_usage_counts(
     path: &Path,
     source: Option<(u64, JournalGeneration)>,
 ) -> Option<UsageCounts> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let snapshot = serde_json::from_str::<PersistedUsageCounts>(&text).ok()?;
+    read_usage_snapshot(path, source).map(|snapshot| snapshot.counts)
+}
+
+fn read_usage_snapshot(
+    path: &Path,
+    source: Option<(u64, JournalGeneration)>,
+) -> Option<PersistedUsageCounts> {
+    let snapshot: PersistedUsageCounts = if source.is_some() {
+        read_stable_journal(
+            path,
+            || None,
+            |file, (len, _)| {
+                use std::io::Read;
+                let mut text = String::new();
+                file.take(len).read_to_string(&mut text).ok()?;
+                serde_json::from_str(&text).ok()
+            },
+        )?
+    } else {
+        let text = std::fs::read_to_string(path).ok()?;
+        serde_json::from_str(&text).ok()?
+    };
     (snapshot.schema_version == USAGE_COUNTS_SCHEMA_VERSION
         && source.is_none_or(|(len, generation)| {
             snapshot.ime_projection == Some(IME_PROJECTION_VERSION)
                 && snapshot.source_len == len
                 && snapshot.journal == Some(generation)
         }))
-    .then_some(snapshot.counts)
+    .then_some(snapshot)
 }
 
-fn persist_usage_counts_snapshot_to_path(
-    path: &Path,
+fn encode_usage_counts_snapshot(
     counts: &UsageCounts,
     source_len: u64,
     journal: Option<JournalGeneration>,
-) -> std::io::Result<()> {
+) -> serde_json::Result<String> {
     let snapshot = PersistedUsageCounts {
         schema_version: USAGE_COUNTS_SCHEMA_VERSION,
         source_len,
@@ -2035,14 +2382,37 @@ fn persist_usage_counts_snapshot_to_path(
     };
     let mut text = serde_json::to_string(&snapshot)?;
     text.push('\n');
-    crate::private_file::write_private_text(path, &text)
+    Ok(text)
+}
+
+fn persist_usage_counts_snapshot_to_path(
+    path: &Path,
+    counts: &UsageCounts,
+    source_len: u64,
+    source: JournalGeneration,
+) -> std::io::Result<()> {
+    let text = encode_usage_counts_snapshot(counts, source_len, Some(source))?;
+    // The local snapshot is disposable. Avoid opening a special path, and
+    // never replace the journal if the two names resolve to the same file.
+    match journal_generation(path) {
+        Ok((_, current)) if (current.device, current.inode) == (source.device, source.inode) => {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    crate::private_file::write_private_bytes_atomic(path, text.as_bytes())
 }
 
 pub fn compile_usage_feedback_snapshot(
     input: &Path,
     output: &Path,
 ) -> std::io::Result<serde_json::Value> {
-    let text = std::fs::read_to_string(input)?;
+    use std::io::Read;
+    let mut source = std::fs::File::open(input)?;
+    let mut text = String::new();
+    source.read_to_string(&mut text)?;
     let mut counts = UsageCounts::default();
     add_usage_event_counts(&mut counts, &text);
     let correction_events = correction_feedback_events_from_jsonl(&text);
@@ -2051,7 +2421,13 @@ pub fn compile_usage_feedback_snapshot(
     }
     let usage_event_count = usage_events_from_jsonl(&text).count();
     let correction_receipt_count = correction_feedback_receipts_from_jsonl(&text).count();
-    persist_usage_counts_snapshot_to_path(output, &counts, text.len() as u64, None)?;
+    let snapshot = encode_usage_counts_snapshot(&counts, text.len() as u64, None)?;
+    crate::private_file::write_private_bytes_distinct_from_input(
+        output,
+        snapshot.as_bytes(),
+        input,
+        &source,
+    )?;
     let hot = UsageHotState::from_counts(&counts);
     Ok(serde_json::json!({
         "kind": "typing_feedback_snapshot_compile",

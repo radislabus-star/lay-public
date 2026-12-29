@@ -8,13 +8,15 @@ DST="$HOME/.local/share/gnome-shell/extensions/$UUID"
 CACHE="$HOME/.cache/lay"
 FIX=0
 RELOAD=0
+CHECK_LOCKED=0
 
 for arg in "$@"; do
   case "$arg" in
     --fix) FIX=1 ;;
     --reload) RELOAD=1 ;;
+    --check-locked) [[ $# == 1 ]] || exit 2; CHECK_LOCKED=1 ;;
     *)
-      echo "usage: $0 [--fix] [--reload]" >&2
+      echo "usage: $0 [--fix] [--reload] | --check-locked" >&2
       exit 2
       ;;
   esac
@@ -88,13 +90,19 @@ if [[ "$missing" == "0" ]]; then
 fi
 
 reload_marker="${XDG_STATE_HOME:-$HOME/.local/state}/lay/gnome-reload-pending"
-if [[ "$RELOAD" == 1 && "$FIX" == 0 ]]; then
+if (( CHECK_LOCKED || (RELOAD && ! FIX) )); then
   # A release refresh is not permission to change the user's extension choice.
   if (( missing || drift )); then exit 1; fi
   # Some headless GNOME sessions have no ScreenShield. In that case only
   # an already responding Lay extension can confirm a live reload target.
   locked="$(gdbus call --session --timeout 3 --dest org.gnome.ScreenSaver \
     --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive 2>/dev/null)" || locked=unknown
+  if (( CHECK_LOCKED )); then
+    # An interrupted disable/enable pair is a repair, not an idle wait.
+    [[ "$locked" == "(true,)" && ! -e "$reload_marker" && ! -L "$reload_marker" ]] || exit 1
+    echo locked
+    exit 0
+  fi
   if [[ "$locked" != "(false,)" && "$locked" != unknown ]]; then
     echo "Обновление расширения Lay отложено. Разблокируйте GNOME и повторите обновление." >&2
     exit 75

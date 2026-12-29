@@ -1,0 +1,12 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7a29789d4c99a3aaa6fe9c49d841dfb572371be7",
+  "invariants": ["C01", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "The configured event journal can name its own restoration preferences or the restoration lock. A normal typed event is appended before the restoration step, leaving the preference JSON invalid or writing events into a lock file.",
+  "decision": "Use the existing profile filenames to reject journal destinations reserved for restoration preferences and both locks. Refuse these names before queueing local changes and again at the existing writer before opening a file.",
+  "alternatives": "Guarding the derived cache prevents replacement in the opposite direction. Waiting for the restoration step to reject data cannot restore the preceding append.",
+  "verification": "Use existing private files for the preferences and locks. Check a refuse result and exact retained bytes, then write the same event to an ordinary journal and compare it. Verify the journal writer and TD-581 regressions together.",
+  "not_tested": "The test is prepared for the accepting build. Explicit destinations for unrelated portable feedback and legacy imports retain their own policies.",
+  "protected_paths": ["docs/architecture/decisions/2026-12-29-usage-journal-reserved-paths.json", "src/nanda_wave/usage_prior.rs", "src/nanda_wave/usage_prior/journal_write.rs", "src/nanda_wave/usage_prior/restorations.rs"]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": ["C02","C03","C05","C06","C07","C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-571. A missing space and a single substitution in the following word may explain the same observed Russian token. The earliest boundary pass can return no split even when both parts are known.",
+  "decision": "Keep lossless alternatives at suggestion level beside conflicting deterministic substitutions before lattice merging. Preserve stricter gates. No broadening of the authority of any operator, field adapter or executor.",
+  "verification": "Run split_competes_with_letter_substitution. Compare deterministic one-letter conflicts with safe splits, unchanged controls, prior suggestions and abstentions. Check actual retained text after Space and the independent L3 veto.",
+  "not_tested": "The original experiment did not verify these combined release bytes in live fields or the installed user session.",
+  "protected_paths": ["docs/architecture/decisions/2026-12-29-substitution-boundary.json","src/correction_core/candidate_sources.rs", "scripts/test-lanes/manifest.json"],
+  "rollback": "Discard the isolated correction change and its tests. Reconcile this task-local scope with the receiving branch before any integration."
+}

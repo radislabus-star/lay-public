@@ -42,6 +42,21 @@ pub(crate) fn canonical_text_readout_observed_with_frame(
     original: &str,
     lexical_frame: Option<&crate::lexical_authority_frame::LexicalAuthorityFrameV1>,
 ) -> ObservedCanonicalL2FieldReadout {
+    // Both correction lanes read a Cyrillic run but replace the alphanumeric
+    // extent of the final whitespace token. A partial read owns neither edge.
+    if split_last_alphabetic_token(original).is_some_and(|(_, read)| {
+        read.chars().all(crate::keyboard::is_cyrillic_letter)
+            && !split_last_trimmed_ws_token(original)
+                .is_some_and(|(_, last)| std::ptr::eq(read, split_word_punctuation(last).1))
+    }) {
+        return observed_field_readout(
+            CanonicalL2FieldReadout::abstain(L2FieldAvailability::UnsupportedInput),
+            std::time::Instant::now(),
+            0,
+            CanonicalFieldCacheDisposition::NotRequested,
+            0,
+        );
+    }
     let (mut observed, boundary_candidates) = rayon::join(
         || canonical_owned_text_candidates_observed(original, lexical_frame),
         || boundary_text_candidates(original),

@@ -168,6 +168,7 @@ fn deterministic_text_candidates(req: &CorrectionRequest<'_>) -> Vec<UnifiedCorr
     let composite_started = std::time::Instant::now();
     let composite_candidates = deterministic_composite_text_candidates(req, &pipeline, &candidates);
     candidates.extend(composite_candidates);
+    retain_substitution_boundaries(req.text, &mut candidates);
     let composite_us = composite_started.elapsed().as_micros();
     if timing_enabled {
         eprintln!(
@@ -181,6 +182,106 @@ fn deterministic_text_candidates(req: &CorrectionRequest<'_>) -> Vec<UnifiedCorr
         );
     }
     candidates
+}
+
+// A missing space can leave a function word intact while a proposed typo
+// changes the following, already known word. Keep both readings on the
+// ordinary lattice. Neither the split itself nor its absence in the fast
+// boundary scan proves which spelling the user meant.
+fn retain_substitution_boundaries(text: &str, candidates: &mut Vec<UnifiedCorrectionCandidate>) {
+    let eligible = |c: &UnifiedCorrectionCandidate| {
+        c.origin == CandidateOrigin::DeterministicTypo
+            && c.error_class == TypingErrorClass::LetterSubstitution
+            && c.gate.action == CandidateGateAction::Eligible
+    };
+    if !candidates.iter().any(eligible) {
+        return;
+    }
+    let Some((_, token)) = split_last_trimmed_ws_token(text) else {
+        return;
+    };
+    let (_, word, _) = split_word_punctuation(token);
+    if !is_cyrillic_letters_only(word) {
+        return;
+    }
+    let lower = word.to_lowercase();
+    if crate::russian_lexicon::is_known_russian_word_or_form(&lower) {
+        return;
+    }
+    let mut alternatives = Vec::new();
+    let mut competing = Vec::new();
+    for (offset, _) in word
+        .char_indices()
+        .skip(1)
+        .take(crate::word_reader::MAX_RU_FUNCTION_GLUE_LEFT_LEN)
+    {
+        // The Russian alphabet above has equal-width uppercase and lowercase.
+        let (left, right) = lower.split_at(offset);
+        if !(crate::lexicon::is_ru_short_preposition(left)
+            || crate::lexicon::is_ru_one_letter_function_word(left))
+            || !crate::phrase_lexicon::is_known_russian_phrase_part(right)
+        {
+            continue;
+        }
+        let mut spaced = word.to_owned();
+        spaced.insert(offset, ' ');
+        let Some(target) = replace_last_text_word(text, &spaced) else {
+            continue;
+        };
+        if !syntax_allows_candidate(text, &target) {
+            continue;
+        }
+        let mut gate = TransitionDecisionCore::admit_candidate_proposal(
+            text,
+            &target,
+            TypingErrorClass::GluedWords,
+            CandidateOrigin::Boundary,
+        );
+        match gate.action {
+            CandidateGateAction::Eligible => {
+                gate.action = CandidateGateAction::SuggestOnly;
+                gate.reason = "boundary_competes_with_substitution";
+            }
+            CandidateGateAction::SuggestOnly => {}
+            _ => continue,
+        }
+        let mut competes = false;
+        for (i, c) in candidates.iter().enumerate().filter(|(_, c)| eligible(c)) {
+            let Some(changed) = crate::word_reader::last_text_word_slice(&c.replacement) else {
+                continue;
+            };
+            if !changed.starts_with(&word[..offset])
+                || replace_last_text_word(text, changed).as_ref() != Some(&c.replacement)
+            {
+                continue;
+            }
+            competes = true;
+            competing.push(i);
+        }
+        if competes && !candidates.iter().any(|c| c.replacement == target) {
+            alternatives.push(UnifiedCorrectionCandidate::new(
+                target,
+                CorrectionDecisionSource::Deterministic,
+                CandidateOrigin::Boundary,
+                ids::GLUED_PHRASE,
+                TypingErrorClass::GluedWords,
+                gate,
+            ));
+        }
+    }
+    // Defer the cap so an earlier split never hides another possible boundary.
+    for i in competing {
+        let c = &mut candidates[i];
+        c.gate.action = CandidateGateAction::SuggestOnly;
+        c.gate.reason = "substitution_competes_with_boundary";
+        // Producer evidence is still separate here, before merge_evidence.
+        for evidence in &mut c.evidence {
+            if evidence.gate.action == CandidateGateAction::Eligible {
+                evidence.gate = c.gate.clone();
+            }
+        }
+    }
+    candidates.extend(alternatives);
 }
 
 fn boundary_shift_transition_candidate(
@@ -939,6 +1040,47 @@ mod candidate_sources_tests {
 
         assert_eq!(candidate.replacement, "я думаю допустим набираю ");
         assert_eq!(candidate.gate.action, CandidateGateAction::Eligible);
+    }
+
+    #[test]
+    fn split_competes_with_letter_substitution() {
+        for (original, substitution, split) in [
+            ("книга проморе ", "книга промере ", "книга про море "),
+            (
+                "беседуем сдругом ",
+                "беседуем стругом ",
+                "беседуем с другом ",
+            ),
+        ] {
+            // The producer has already found a substitution. Isolate the
+            // collision rule from the availability of the fuzzy index.
+            let origin = CandidateOrigin::DeterministicTypo;
+            let class = TypingErrorClass::LetterSubstitution;
+            let gate = TransitionDecisionCore::admit_candidate_proposal(
+                original,
+                substitution,
+                class,
+                origin,
+            );
+            assert_eq!(gate.action, CandidateGateAction::Eligible);
+            let mut items = vec![UnifiedCorrectionCandidate::new(
+                substitution,
+                CorrectionDecisionSource::Deterministic,
+                origin,
+                "composite_ru_typo",
+                class,
+                gate,
+            )];
+            retain_substitution_boundaries(original, &mut items);
+            for target in [substitution, split] {
+                let found = items
+                    .iter()
+                    .find(|c| c.replacement == target)
+                    .expect(target);
+                assert_eq!(found.gate.action, CandidateGateAction::SuggestOnly);
+                assert!(found.evidence.iter().all(|e| e.gate == found.gate));
+            }
+        }
     }
 
     #[test]

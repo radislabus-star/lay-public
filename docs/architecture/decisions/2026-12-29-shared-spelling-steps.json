@@ -1,0 +1,32 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "63246edf4ab60ee031439915b13cbdafb7d3b271",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-582. The spelling head recomputes identical distributions after a shared continuation, including an end of word at a fork.",
+  "decision": "Within a single validated request, evaluate each exact continuation prefix once. Keep both f32 accumulations in character order through EOS. Apply the original scores and residuals by original slot before stable ranking. Do not retain context or alter any candidate, model, limit, field authority or delivery path. See docs/architecture/predictive-release.md.",
+  "verification": "Compare the two sums and final ordered scores bit for bit with independent traversal. Count actual calls against the set of exact prefixes. Exercise duplicates, disparate tails, EOS at a fork, permutations, lengths up to 32 and early exits. Check hot and shared paths separately on the release worker.",
+  "not_tested": "Source proposal only. Rust execution, performance, merged graph, physical input and release acceptance require separate receipts.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-shared-spelling-steps.json",
+    "docs/architecture/predictive-release.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/generated/architecture_graph_receipt.json",
+    "src/nanda_wave/prefix_crystal/spelling.rs",
+    "src/nanda_wave/prefix_crystal/spelling/tests.rs",
+    "tech_debt/README.md"
+  ]
+}

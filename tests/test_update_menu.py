@@ -62,6 +62,10 @@ class UpdateMenuTests(unittest.TestCase):
         for helper in (ROOT / 'scripts/compat').glob('lay_xrdp_*.py'):
             shutil.copy2(helper, seed / 'scripts/compat')
         (seed / 'scripts/check-gnome-extension-runtime.sh').write_text(
+            'if [[ "$1" == --check-locked ]]; then\n'
+            '  test -f "$HOME/positive-lock" || exit 1\n'
+            '  echo locked; test ! -f "$HOME/failed-probe"; exit $?\n'
+            'fi\n'
             'test -f "$HOME/unlocked" || exit 75\n'
             'echo refreshed >> "$HOME/extension-log"\n')
         (seed / 'Cargo.toml').write_text('[package]\nname = "lay"\nversion = "0.0.2"\n')
@@ -873,6 +877,79 @@ class UpdateMenuTests(unittest.TestCase):
         self.assertEqual(args[-1], str(self.bin / 'lay-kde-tray'))
         self.assertFalse((self.home / '.state/lay/installed-release').exists())
 
+    def test_owner_timer_retains_verified_locked_desktop_until_unlock(self):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0", DISPLAY=":0")
+        (self.home / "positive-lock").touch()
+        self.update("--automatic", expected=75)  # The first activation still failed.
+        pending = self.home / ".state/lay/pending-release"
+        receipt = pending.with_name("installed-release")
+        receipt.write_text("v0.0.1 " + self.git("rev-parse", "HEAD") + "\n")
+        saved = [(p.read_bytes(), p.stat().st_ino) for p in (pending, receipt)]
+        (self.home / "installed").unlink()
+        (self.home / "runtime-calls").unlink()
+        verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
+        with verifier.open("a") as out:
+            out.write('with (home / "inspect").open("a") as log: print(action, file=log)\n')
+        for _ in range(2):
+            result = self.update("--automatic")
+            self.assertIn("GNOME заблокирован", result.stdout)
+            self.assertNotIn("не завершено", result.stderr)
+            self.assertNotIn("Повторный запуск", result.stderr)
+            self.assertNotIn("установлен стабильный", result.stdout)
+            self.assertNotIn("обновлений нет", result.stdout)
+            self.assertEqual(saved, [(p.read_bytes(), p.stat().st_ino) for p in (pending, receipt)])
+            self.assertFalse((self.home / "installed").exists())
+            self.assertFalse((self.home / "runtime-calls").exists())
+            self.assertFalse((self.home / "extension-log").exists())
+        self.assertEqual((self.home / "inspect").read_text().splitlines(), ["files", "check"] * 2)
+        (self.home / "positive-lock").unlink()
+        (self.home / "unlocked").touch()
+        self.update("--automatic")
+        self.assertFalse(pending.exists())
+        self.assertEqual(receipt.read_text().split(), saved[0][0].decode().split()[1:3])
+        self.assertEqual((self.home / "extension-log").read_text(), "refreshed\n")
+
+    def test_timer_does_not_quietly_wait_with_ambiguous_activation_records(self):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0", DISPLAY=":0")
+        self.update("--automatic", expected=75)
+        (self.home / "positive-lock").touch()
+        pending = self.home / ".state/lay/pending-release"
+        receipt = pending.with_name("installed-release")
+        deferred = pending.with_name("xrdp-deferred-desktop")
+        saved = pending.read_text()
+        for bad in ("", "damaged"):
+            receipt.write_text(bad)
+            self.update("--automatic", expected=75)
+            self.assertEqual(receipt.read_text(), bad)
+            self.assertEqual(pending.read_text(), saved)
+        receipt.unlink()
+        stage, tag, commit, owner = saved.split()
+        claimant = "a" * 64
+        self.assertNotEqual(owner, claimant)
+        held = f"{stage} {tag} {commit} {owner} | refresh {tag} {commit} {claimant}\n"
+        deferred.write_text(held)
+        self.update("--automatic", expected=75)
+        self.assertEqual(deferred.read_text(), held)
+        self.assertEqual(pending.read_text(), saved)
+        self.assertFalse(receipt.exists())
+
+    def test_timer_lock_does_not_hide_unconfirmed_probe_or_stale_process(self):
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0", DISPLAY=":0")
+        self.update("--automatic", expected=75)
+        (self.home / "positive-lock").touch()
+        pending = self.home / ".state/lay/pending-release"
+        before = pending.read_bytes()
+        (self.home / "failed-probe").touch()
+        self.update("--automatic", expected=75)
+        (self.home / "failed-probe").unlink()
+        (self.home / "stale").touch()
+        (self.home / "stuck").touch()
+        self.update("--automatic", expected=75)
+        self.assertEqual(pending.read_bytes(), before)
+        self.assertFalse(pending.with_name("installed-release").exists())
+        self.assertFalse((self.home / "extension-log").exists())
+        self.assertTrue((self.home / "stale").exists())
+
     def test_locked_desktop_cannot_be_acknowledged_from_another_session(self):
         self.env.update(XDG_CURRENT_DESKTOP='ubuntu:GNOME', DISPLAY=':602', WAYLAND_DISPLAY='')
         self.update('--automatic', expected=75)
@@ -926,6 +1003,8 @@ class UpdateMenuTests(unittest.TestCase):
             result = self.update(mode, input="y\n")
             self.assertIn("XRDP", result.stdout)
             self.assertIn("другом сеансе", result.stdout + result.stderr)
+            self.assertIn("Для этого сеанса XRDP обновлений нет", result.stdout)
+            self.assertIn("Повторять установку здесь не нужно", result.stdout)
             self.assertNotIn("установлен стабильный", result.stdout)
             self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
             self.assertFalse((self.home / "installed").exists())
@@ -949,6 +1028,7 @@ class UpdateMenuTests(unittest.TestCase):
         self.script("systemctl", 'echo "$*" >> "$HOME/runtime-calls"; echo LoadState=not-found')
         result = self.update("--interactive", input="y\n", expected=75)
         self.assertIn("неполная пара", result.stderr)
+        self.assertNotIn("Повторять установку здесь не нужно", result.stdout)
         self.assertIn("lay-xrdp-c123-daemon.service", calls.read_text())
         self.assertNotIn("try-restart lay-daemon", calls.read_text())
         self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)

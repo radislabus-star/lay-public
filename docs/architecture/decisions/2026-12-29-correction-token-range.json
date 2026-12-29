@@ -1,0 +1,16 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": ["C02", "C03", "C05", "C06", "C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-572. The alphabetic Cyrillic fragment of a correction request may occupy only part of the final alphanumeric token that a replacement would consume. The signed edge3 control shows 39 such proposals.",
+  "decision": "At the text correction bridge reject a Cyrillic read whose borrowed slice differs in start or length from the replacement extent. Abstain before productive and boundary materialization. Preserve intact alphabetic reads, the dedicated completion lane, layout handling, verifier and all delivery paths.",
+  "verification": "Run correction_rejects_partial_cyrillic_extent_before_ranking and compare whole-token and guarded partial-token corrections. Include digits on each side and a clean whole-word control. Check every proposed span, resulting text, caret and separator before promotion.",
+  "not_tested": "The original experiment did not verify these combined release bytes in live fields or the installed user session.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-correction-token-range.json",
+    "src/nanda_wave/l2_field/bridge.rs",
+    "src/nanda_wave/l2_field/bridge/tests.rs"
+  ],
+  "rollback": "Revert the two-source delta and regenerate the graph. The isolated field declaration must be reconciled with the integration base."
+}
