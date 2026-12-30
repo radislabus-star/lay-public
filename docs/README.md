@@ -7,6 +7,7 @@
 | Установить Lay или узнать о совместимости | [Руководство](../README.md) · [English](../README.en.md) |
 | Понять, как устроена программа | [Принцип работы](../HOW_IT_WORKS.md) · [Архитектурный контракт](../ARCHITECTURE.md) |
 | Продолжить работу | [Реестр TD](../tech_debt/README.md) · [Последняя рабочая запись](development/lay2-handoff.md) |
+| Найти прежний опыт | [Поиск и воспроизведение](history/README.md) · [Закрытые задачи](../tech_debt/closed.md) |
 | Найти причину сбоя в окне | [Памятка по симптомам](development/native-field-recipes.md) · [Сценарии проверки полей](../tests/manual/window_checklist.md) |
 | Подготовить изменение | [Правила проекта](../AGENTS.md) · [Порядок разработки](../DEVELOPMENT.md) · [Назначение скриптов](../scripts/README.md) |
 | Разобрать старую сборку | [Версии](../VERSIONING.md) · [Архив и восстановление](../ARCHIVE.md) |

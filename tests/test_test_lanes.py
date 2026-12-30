@@ -1048,6 +1048,24 @@ class ReuseTests(unittest.TestCase):
         self.put("docs/development/td121-core-experiments-copy.md", "unknown")
         self.assertEqual(len(self.execute()), 3)
 
+    def test_archived_notes_follow_the_same_compiler_dependency_boundary(self):
+        notes = ("tech_debt/closed.md", "tech_debt/history-2026-10-17.md",
+                 "docs/history/lay2-handoff.md", "docs/history/td121-core-experiments.md")
+        self.execute()
+        for note in notes:
+            self.put(note, "moved")
+        self.assertEqual(self.execute(), set())
+        dep = self.args.target_dir / "other.d"
+        dep.write_text("".join(line + " " + " ".join(notes) + "\n"
+                               for line in dep.read_text().splitlines()))
+        self.assertEqual(self.execute(), {"bin:other"})
+        for note in notes:
+            with self.subTest(path=note):
+                self.put(note, "updated")
+                self.assertEqual(self.execute(), {"bin:other"})
+        self.put("docs/history/other.md", "unknown")
+        self.assertEqual(len(self.execute()), 3)
+
     def test_selects_all_consumers_and_keeps_integration_fresh(self):
         self.assertEqual(len(self.execute()), 3)
         self.put("docs/development/lay2-handoff.md", "new notes")
