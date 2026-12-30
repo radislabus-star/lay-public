@@ -2,12 +2,15 @@
 //! Keep their three episode identities outside the rotating activity journal.
 
 use std::collections::BTreeMap;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use super::{UsageEvent, UsageEventKind, TYPED_EVENT_SCHEMA_V3};
 use crate::typing_memory::normalized_words;
 
 pub(super) const THRESHOLD: usize = 3;
+pub(super) const FILE_NAME: &str = "user_word_restorations.json";
+pub(super) const LOCK_NAME: &str = ".user_word_restorations.lock";
 pub(super) type Episodes = BTreeMap<String, Vec<String>>;
 
 pub(super) fn restored_word(event: &UsageEvent) -> Option<String> {
@@ -90,21 +93,33 @@ pub(super) fn merge(target: &mut Episodes, source: Episodes) {
     }
 }
 
-fn path(events: &Path) -> PathBuf {
-    events.with_file_name("user_word_restorations.json")
+pub(super) fn path(events: &Path) -> PathBuf {
+    events.with_file_name(FILE_NAME)
 }
 
-pub(super) fn load(events: &Path) -> Episodes {
-    read(events).unwrap_or_default()
+pub(super) fn lock_path(events: &Path) -> PathBuf {
+    events.with_file_name(LOCK_NAME)
 }
 
-fn read(events: &Path) -> std::io::Result<Episodes> {
-    let text = match std::fs::read_to_string(path(events)) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Episodes::new()),
-        Err(error) => return Err(error),
-    };
-    let source: Episodes = serde_json::from_str(&text)?;
+pub(super) fn load(events: &Path) -> io::Result<Episodes> {
+    let source: Episodes = super::read_stable_journal(
+        &path(events),
+        || Some(Ok(Episodes::new())),
+        |file, (len, _)| {
+            let mut text = String::new();
+            Some(
+                file.take(len)
+                    .read_to_string(&mut text)
+                    .and_then(|_| serde_json::from_str(&text).map_err(io::Error::from)),
+            )
+        },
+    )
+    .ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unavailable restoration preferences",
+        )
+    })??;
     let mut result = Episodes::new();
     // Canonicalize persisted episode sets before constructing numeric hot state.
     for (word, episodes) in source {
@@ -133,7 +148,7 @@ pub(super) fn persist(events: &Path, text: &str) -> std::io::Result<()> {
         return Ok(());
     }
     let _lock = lock_preferences(events)?;
-    let mut votes = read(events)?;
+    let mut votes = load(events)?;
     let mut changed = false;
     for event in &observations {
         changed |= observe(&mut votes, event);
@@ -146,5 +161,5 @@ pub(super) fn persist(events: &Path, text: &str) -> std::io::Result<()> {
 }
 
 pub(super) fn lock_preferences(events: &Path) -> std::io::Result<std::fs::File> {
-    crate::private_file::lock_private_file(&events.with_file_name(".user_word_restorations.lock"))
+    crate::private_file::lock_private_file(&lock_path(events))
 }

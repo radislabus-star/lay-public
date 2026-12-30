@@ -99,7 +99,7 @@
     {
       "evidence": [
         "src/nanda_wave/l4_signed_memory.rs:L4:L4SignedMemorySignal",
-        "src/nanda_wave/usage_prior.rs:L480:UsagePriorSnapshot",
+        "src/nanda_wave/usage_prior.rs:L478:UsagePriorSnapshot",
         "src/typing_memory.rs:L401:TypingMemoryEvent"
       ],
       "id": "l3-l4-learning",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:86332",
-        "graph_nodes:34671"
+        "graph_links:86725",
+        "graph_nodes:34771"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "7ba8aa997555790e25304d0bf037bd0b0655177d296aeb93161c2e4d6d628ca1",
-  "graph_fingerprint": "6a75f9d077346b54a1140d311bf4095e3328ab5fc4ac9734bab5d325b4639606",
-  "graph_links": 86332,
-  "graph_nodes": 34671,
+  "graph_binding_fingerprint": "d5430b1d26a469f1cb879a41c515d88bcadab1784fa30326a1a7527f0d754348",
+  "graph_fingerprint": "cb88a4199d759442d02e08d2641ec9074c494e95fc0a6dd5bac03311eb842c32",
+  "graph_links": 86725,
+  "graph_nodes": 34771,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "5cd2c3e035a8c1b76d9960c7f96b8a43d0035a61d9d8494d811daa1c9a0e196e",
+  "source_fingerprint": "152d5d940e607cb574a524efb708c806d7680c4f5fe7c969ad9ac660078e0f58",
   "verdict": "PASS"
 }

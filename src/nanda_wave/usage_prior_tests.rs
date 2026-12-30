@@ -122,11 +122,118 @@ fn restoration_preferences_survive_journal_rotation_and_reload() {
     restorations::persist(&journal, &text).unwrap();
     std::fs::write(&journal, "").unwrap();
     let mut counts = UsageCounts::default();
-    restorations::merge(&mut counts.restored_words, restorations::load(&journal));
+    restorations::merge(
+        &mut counts.restored_words,
+        restorations::load(&journal).unwrap(),
+    );
     let reloaded = usage_snapshot_from_counts(compact_usage_counts_for_persist(&counts));
     assert_eq!(reloaded.hot.restoration_count("хунлу"), 3);
     assert!(reloaded.changes_protected_word("хунлу ", "хунту "));
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn learned_report_distinguishes_empty_history_from_failed_source() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-usage-report-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let journal = dir.join("events.jsonl");
+    let missing = usage_memory_learned_report_from(Some(&journal), &UsageCounts::default());
+    assert_eq!(missing["status"], "ok");
+    assert_eq!(missing["summary"]["source_bytes"], 0);
+    crate::private_file::write_private_text(&journal, "").unwrap();
+    let empty = usage_memory_learned_report_from(Some(&journal), &UsageCounts::default());
+    assert_eq!(empty["status"], "ok");
+    assert_eq!(empty["summary"]["source_bytes"], 0);
+
+    let row = "{\"ts\":1,\"kind\":\"typed\",\"word\":\"дождь\",\"context\":[]}\n";
+    crate::private_file::write_private_text(&journal, row).unwrap();
+    let mut counts = load_usage_event_counts_from(&journal, None).unwrap();
+    let populated = usage_memory_learned_report_from(Some(&journal), &counts);
+    assert_eq!(populated["status"], "ok");
+    assert_eq!(populated["summary"]["source_bytes"], row.len() as u64);
+
+    let alias = dir.join("other.jsonl");
+    symlink(&journal, &alias).unwrap();
+    let refused = usage_memory_learned_report_from(Some(&alias), &counts);
+    assert_eq!(refused["status"], "unavailable");
+    assert!(refused.get("summary").is_none());
+    let preferences = restorations::path(&journal);
+    crate::private_file::write_private_text(&preferences, "{").unwrap();
+    load_usage_restoration_counts(&mut counts, &journal);
+    assert!(counts.journal_unavailable);
+    let unknown = usage_memory_learned_report_from(Some(&journal), &counts);
+    assert_eq!(unknown["status"], "unavailable");
+    assert!(unknown.get("summary").is_none());
+    assert_eq!(fs::read_to_string(&journal).unwrap(), row);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td586_unavailable_restorations_do_not_publish_empty_preferences() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt, FileTypeExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td586-prefs-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let events = dir.join("events.jsonl");
+    let preferences = dir.join("user_word_restorations.json");
+    let mut counts = UsageCounts::default();
+    load_usage_restoration_counts(&mut counts, &events);
+    assert!(!counts.journal_unavailable);
+    assert!(counts.restored_words.is_empty());
+
+    let rows = (0..3)
+        .map(|_| serde_json::to_string(&restoration_event("Хунлу", "Хунту")).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    restorations::persist(&events, &rows).unwrap();
+    load_usage_restoration_counts(&mut counts, &events);
+    assert!(usage_snapshot_from_counts(counts.clone()).changes_protected_word("хунлу ", "хунту "));
+    let saved = fs::read(&preferences).unwrap();
+    let target = dir.join("reserved");
+    fs::rename(&preferences, &target).unwrap();
+    symlink(&target, &preferences).unwrap();
+    load_usage_restoration_counts(&mut counts, &events);
+    assert!(counts.journal_unavailable);
+    assert!(usage_snapshot_from_counts(counts.clone()).changes_protected_word("хунлу ", "хунту "));
+    assert!(restorations::persist(&events, &rows).is_err());
+    assert_eq!(fs::read(&target).unwrap(), saved);
+
+    fs::remove_file(&preferences).unwrap();
+    assert!(std::process::Command::new("mkfifo")
+        .args(["-m", "600"])
+        .arg(&preferences)
+        .status()
+        .unwrap()
+        .success());
+    let (send, receive) = std::sync::mpsc::channel();
+    let source = events.clone();
+    let worker = std::thread::spawn(move || {
+        let mut counts = UsageCounts::default();
+        load_usage_restoration_counts(&mut counts, &source);
+        assert!(counts.journal_unavailable);
+        assert!(restorations::persist(&source, &rows).is_err());
+        send.send(()).unwrap();
+    });
+    receive
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    worker.join().unwrap();
+    assert!(fs::symlink_metadata(&preferences)
+        .unwrap()
+        .file_type()
+        .is_fifo());
+
+    fs::remove_file(&preferences).unwrap();
+    fs::rename(&target, &preferences).unwrap();
+    let mut restored = UsageCounts::default();
+    load_usage_restoration_counts(&mut restored, &events);
+    assert!(!restored.journal_unavailable);
+    assert_eq!(restored.restored_words["хунлу"].len(), 3);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -210,7 +317,7 @@ fn restoration_preferences_serialize_concurrent_processes() {
     for child in &mut children.0 {
         assert!(child.wait().unwrap().success());
     }
-    let votes = restorations::load(&journal);
+    let votes = restorations::load(&journal).unwrap();
     assert_eq!(votes["хунлу"].len(), 3);
     for word in ["вербика", "тарвис", "лунвек"] {
         assert_eq!(votes[word].len(), 1);
@@ -841,7 +948,7 @@ fn td537_only_the_journal_can_rebuild_the_ambiguous_snapshot() {
     assert_eq!(rebuilt.rejected_words, old.rejected_words);
     assert_eq!(rebuilt.transition_repel, old.transition_repel);
     let reloaded =
-        read_journal_generation(&journal, Some(&cache), |_| panic!("fresh cache missed"));
+        read_journal_generation(&journal, Some(&cache), |_, _| panic!("fresh cache missed"));
     assert_eq!(reloaded.unwrap(), rebuilt);
     compile_usage_feedback_snapshot(&journal, &cache).unwrap();
     assert_eq!(load_persisted_usage_counts(&cache, None).unwrap(), rebuilt);
@@ -1222,6 +1329,44 @@ fn compiled_feedback_snapshot_restores_exact_negative_transition() {
 }
 
 #[test]
+fn td593_feedback_compile_keeps_its_source_through_destination_aliases() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td593-compile-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let input = dir.join("events.jsonl");
+    let row = "{\"ts\":1,\"kind\":\"typed\",\"word\":\"рубеж\"}\n";
+    fs::write(&input, row).unwrap();
+    let link = dir.join("link");
+    let hard = dir.join("hard");
+    symlink(&input, &link).unwrap();
+    fs::hard_link(&input, &hard).unwrap();
+    for output in [&input, &link, &hard] {
+        let error = compile_usage_feedback_snapshot(&input, output).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(fs::read_to_string(&input).unwrap(), row);
+    }
+    fs::remove_file(&link).unwrap();
+    let destination = dir.join("counts.json");
+    symlink(&destination, &link).unwrap();
+    assert_eq!(
+        compile_usage_feedback_snapshot(&input, &link).unwrap()["parsed_events"],
+        1
+    );
+    assert_eq!(
+        load_persisted_usage_counts(&destination, None)
+            .unwrap()
+            .words
+            .get("рубеж"),
+        Some(&1)
+    );
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&input).unwrap(), row);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn compiled_feedback_snapshot_recovers_reverted_auto_undo_receipt() {
     let dir = std::env::temp_dir().join(format!(
         "lay-l4-correction-feedback-snapshot-{}",
@@ -1395,6 +1540,308 @@ fn worker_refresh_initialized_fixture() -> UsageCache {
     ensure_usage_cache_initialized(&mut cache, UsageCounts::default);
     cache.loaded_at = Some(Instant::now() - Duration::from_secs(2));
     cache
+}
+
+struct Td581Directory(PathBuf);
+
+impl Td581Directory {
+    fn new(label: &str) -> Self {
+        use std::os::unix::fs::DirBuilderExt;
+
+        let directory =
+            std::env::temp_dir().join(format!("lay-td581-{label}-{}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        Self(directory)
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.0.join("events.jsonl")
+    }
+}
+
+impl Drop for Td581Directory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn td581_event(word: &str) -> UsageEvent {
+    UsageEvent::from_typing_memory_event(&TypingMemoryEvent::accepted_ime("лес", word)[0])
+}
+
+fn td581_line(event: &UsageEvent) -> String {
+    format!("{}\n", serde_json::to_string(event).unwrap())
+}
+
+fn td581_admit(
+    cache: &Mutex<UsageCache>,
+    pending: &mut HashMap<PathBuf, UsagePersistBatch>,
+    journal: &Path,
+    event: &UsageEvent,
+) {
+    assert!(admit_local_usage_event(
+        cache,
+        event,
+        |tracked| {
+            let batch = pending.entry(journal.to_owned()).or_default();
+            batch.text.push_str(&td581_line(event));
+            batch.local_hot_events += usize::from(tracked);
+            true
+        },
+        || panic!("test cache is initialized"),
+    ));
+}
+
+fn td581_flush(
+    cache: &Mutex<UsageCache>,
+    pending: &mut HashMap<PathBuf, UsagePersistBatch>,
+    journal: &Path,
+) -> usize {
+    flush_usage_persist(pending, |path, count| {
+        assert_eq!(path, journal);
+        let mut cache = cache.lock().unwrap();
+        cache.unpersisted_local_events -= count;
+    })
+}
+
+#[test]
+fn td581_retries_refused_lock_and_reloads_foreign_events() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = Td581Directory::new("lock");
+    let journal = directory.journal();
+    let lock = directory.0.join(".word_usage_events.lock");
+    crate::private_file::create_private_file_new(&lock).unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let cache = Mutex::new(worker_refresh_initialized_fixture());
+    let mut pending = HashMap::new();
+
+    td581_admit(&cache, &mut pending, &journal, &td581_event("дождь"));
+    let local_count = cache.lock().unwrap().hot.accepted_word_count("дождь");
+    assert!(local_count > 0);
+    assert!(td581_flush(&cache, &mut pending, &journal) > 0);
+    assert_eq!(pending[&journal].journal_end, 0);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 1);
+    assert!(!journal.exists());
+
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+    td581_admit(&cache, &mut pending, &journal, &td581_event("ветер"));
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 2);
+    assert_eq!(td581_flush(&cache, &mut pending, &journal), 0);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 0);
+    let peer = journal.clone();
+    std::thread::spawn(move || {
+        journal_write::persist(&peer, &td581_line(&td581_event("снег"))).unwrap();
+    })
+    .join()
+    .unwrap();
+    let parsed = std::fs::read_to_string(&journal).unwrap();
+    assert_eq!(usage_events_from_jsonl(&parsed).count(), 3);
+
+    let disk = load_usage_event_counts_from(&journal, None).unwrap();
+    let mut cache = cache.lock().unwrap();
+    let baseline = usage_refresh_baseline(&cache, true).unwrap();
+    publish_usage_refresh(
+        &mut cache,
+        &baseline,
+        Arc::new(UsageHotState::from_counts(&disk)),
+    )
+    .unwrap();
+    assert_eq!(cache.hot.accepted_word_count("дождь"), local_count);
+    assert_eq!(cache.hot.accepted_word_count("ветер"), local_count);
+    assert_eq!(cache.hot.accepted_word_count("снег"), local_count);
+}
+
+#[test]
+fn td581_retries_restoration_without_reappending_journal() {
+    let directory = Td581Directory::new("restoration");
+    let journal = directory.journal();
+    let broken = directory.0.join("user_word_restorations.json");
+    std::fs::create_dir(&broken).unwrap();
+    let cache = Mutex::new(worker_refresh_initialized_fixture());
+    let mut pending = HashMap::new();
+    let event = restoration_event("Хунлу", "Хунту");
+    td581_admit(&cache, &mut pending, &journal, &event);
+    let batch_bytes = pending[&journal].text.len();
+
+    assert_eq!(td581_flush(&cache, &mut pending, &journal), batch_bytes);
+    assert_eq!(pending[&journal].journal_end, batch_bytes);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 1);
+    assert_eq!(
+        std::fs::read_to_string(&journal).unwrap(),
+        td581_line(&event)
+    );
+
+    let foreign = td581_line(&td581_event("ветер"));
+    journal_write::persist(&journal, &foreign).unwrap();
+    let next = td581_event("снег");
+    td581_admit(&cache, &mut pending, &journal, &next);
+    let next_batch_bytes = batch_bytes + td581_line(&next).len();
+    assert_eq!(
+        td581_flush(&cache, &mut pending, &journal),
+        next_batch_bytes
+    );
+    assert_eq!(pending[&journal].journal_end, next_batch_bytes);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 2);
+    std::fs::remove_dir(&broken).unwrap();
+    assert_eq!(td581_flush(&cache, &mut pending, &journal), 0);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 0);
+    assert_eq!(
+        std::fs::read_to_string(&journal).unwrap(),
+        td581_line(&event) + &foreign + &td581_line(&next)
+    );
+    assert_eq!(restorations::load(&journal).unwrap()["хунлу"].len(), 1);
+}
+
+#[test]
+fn td581_queue_rejection_does_not_apply_or_hold_a_local_event() {
+    let cache = Mutex::new(worker_refresh_initialized_fixture());
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    let attempt = |word| {
+        admit_local_usage_event(
+            &cache,
+            &td581_event(word),
+            |tracked| sender.try_send(tracked).is_ok(),
+            || panic!("test cache is initialized"),
+        )
+    };
+    assert!(attempt("дождь"));
+    let admitted_hot = cache.lock().unwrap().hot.clone();
+    assert!(!attempt("снег"));
+    assert!(receiver.try_recv().unwrap());
+    drop(receiver);
+    assert!(!attempt("ветер"));
+    let cache = cache.lock().unwrap();
+    assert_eq!(cache.unpersisted_local_events, 1);
+    assert!(Arc::ptr_eq(&cache.hot, &admitted_hot));
+    assert_eq!(cache.hot.accepted_word_count("снег"), 0);
+    assert_eq!(cache.hot.accepted_word_count("ветер"), 0);
+}
+
+#[test]
+fn td581_writer_wakes_for_input_between_poll_and_wait_and_for_disconnect() {
+    let (sender, receiver) = usage_persist_channel();
+    let line = td581_line(&td581_event("дождь"));
+    let make_record = || UsagePersistLine {
+        path: PathBuf::from("events.jsonl"),
+        line: line.clone(),
+        tracks_local_hot: true,
+    };
+    assert!(matches!(
+        receiver.records.try_recv(),
+        Err(TryRecvError::Empty)
+    ));
+    assert!(sender.try_send(make_record()));
+    assert!(matches!(receiver.wake.try_recv(), Err(TryRecvError::Empty)));
+    assert_eq!(receiver.arm_input_notification().unwrap().line, line);
+
+    assert!(matches!(receiver.try_recv(0), Err(TryRecvError::Empty)));
+    assert!(sender.try_send(make_record()));
+    assert_eq!(receiver.wait(Duration::ZERO), Ok(()));
+    let record = receiver.try_recv(0).unwrap();
+    assert_eq!(record.line, line);
+    assert!(record.tracks_local_hot);
+
+    assert!(matches!(receiver.try_recv(0), Err(TryRecvError::Empty)));
+    drop(sender);
+    assert_eq!(receiver.wait(Duration::ZERO), Ok(()));
+    assert!(matches!(
+        receiver.try_recv(0),
+        Err(TryRecvError::Disconnected)
+    ));
+}
+
+#[test]
+fn td581_writer_full_batch_preserves_fifo_during_refusal_and_recovery() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = Td581Directory::new("writer-pressure");
+    let journal = directory.journal();
+    let lock = directory.0.join(journal_write::LOCK);
+    crate::private_file::create_private_file_new(&lock).unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let cache = Mutex::new(worker_refresh_initialized_fixture());
+    let (sender, receiver) = usage_persist_channel();
+    let mut pending = HashMap::new();
+    td581_admit(&cache, &mut pending, &journal, &td581_event("дождь"));
+    let first = &mut pending.get_mut(&journal).unwrap().text;
+    let space = USAGE_PERSIST_PENDING_MAX_BYTES - 1 - first.len();
+    first.insert_str(first.len() - 1, &" ".repeat(space));
+    let next = td581_event("ветер");
+    td581_admit(&cache, &mut pending, &journal, &next);
+    let saved = pending[&journal].text.clone();
+    let pending_bytes = saved.len();
+    assert_eq!(
+        pending_bytes,
+        USAGE_PERSIST_PENDING_MAX_BYTES - 1 + td581_line(&next).len()
+    );
+    assert_eq!(td581_flush(&cache, &mut pending, &journal), pending_bytes);
+
+    let queued_line = |index| format!("{{\"sequence\":{index}}}\n");
+    for index in 0..USAGE_PERSIST_CHANNEL_CAPACITY {
+        assert!(sender.try_send(UsagePersistLine {
+            path: journal.clone(),
+            line: queued_line(index),
+            tracks_local_hot: false,
+        }));
+    }
+    let hot_before_rejection = Arc::clone(&cache.lock().unwrap().hot);
+    for _ in 0..3 {
+        assert!(matches!(
+            receiver.try_recv(pending_bytes),
+            Err(TryRecvError::Empty)
+        ));
+        assert_eq!(
+            receiver.wait(Duration::ZERO),
+            Err(RecvTimeoutError::Timeout)
+        );
+        assert_eq!(td581_flush(&cache, &mut pending, &journal), pending_bytes);
+        let rejected = td581_event("снег");
+        assert!(!admit_local_usage_event(
+            &cache,
+            &rejected,
+            |tracked| sender.try_send(UsagePersistLine {
+                path: journal.clone(),
+                line: td581_line(&rejected),
+                tracks_local_hot: tracked,
+            }),
+            || panic!("test cache is initialized"),
+        ));
+    }
+    assert!(!journal.exists());
+    assert_eq!(pending[&journal].journal_end, 0);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 2);
+    assert!(Arc::ptr_eq(
+        &cache.lock().unwrap().hot,
+        &hot_before_rejection
+    ));
+
+    drop(sender);
+    assert_eq!(receiver.wait(Duration::ZERO), Ok(()));
+    assert_eq!(
+        receiver.wait(Duration::ZERO),
+        Err(RecvTimeoutError::Timeout)
+    );
+    assert!(matches!(
+        receiver.try_recv(pending_bytes),
+        Err(TryRecvError::Empty)
+    ));
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(td581_flush(&cache, &mut pending, &journal), 0);
+    assert_eq!(std::fs::read_to_string(&journal).unwrap(), saved);
+    assert_eq!(cache.lock().unwrap().unpersisted_local_events, 0);
+    for index in 0..USAGE_PERSIST_CHANNEL_CAPACITY {
+        let record = receiver.try_recv(0).unwrap();
+        assert_eq!(record.path, journal);
+        assert_eq!(record.line, queued_line(index));
+    }
+    assert!(matches!(
+        receiver.try_recv(0),
+        Err(TryRecvError::Disconnected)
+    ));
 }
 
 #[test]
@@ -1651,8 +2098,8 @@ fn td533_changed_generation_retries_once_without_installing_an_unstable_result()
     for rotate_twice in [true, false] {
         std::fs::write(&journal, before).unwrap();
         let mut reads = 0;
-        let result = read_journal_generation(&journal, Some(&cache), |_| {
-            let text = read_full_text_lossy(&journal);
+        let result = read_journal_generation(&journal, Some(&cache), |file, len| {
+            let text = read_rebuild_window(file, len);
             reads += 1;
             if reads == 1 || rotate_twice {
                 let next = if reads == 1 { &after } else { before };
@@ -1753,7 +2200,7 @@ fn td538_two_processes_keep_both_sides_of_a_rotation() {
             _ => panic!("unexpected writer role"),
         };
         PAUSE_USAGE_PRUNE.with(|gate| gate.set(true));
-        enqueue_usage_persist(dir.join("events.jsonl"), first, false);
+        journal_write::persist(&dir.join("events.jsonl"), &first).unwrap();
         assert!(dir.join("prepared").exists());
         return;
     }
@@ -1792,7 +2239,7 @@ fn td538_two_processes_keep_both_sides_of_a_rotation() {
         if held {
             fs::write(root.join("resume"), []).unwrap();
         }
-        enqueue_usage_persist(path.clone(), second.clone(), false);
+        journal_write::persist(&path, second).unwrap();
         if !held {
             assert!(fs::read_to_string(&path)
                 .unwrap()
@@ -1921,4 +2368,327 @@ fn td538_waiting_writer_uses_the_new_generation_or_refuses_a_moved_lock() {
         assert_eq!(fs::read_to_string(&path).unwrap(), expected);
     }
     fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn td594_derived_cache_cannot_replace_the_profile_inputs_or_locks() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td594-cache-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let journal = dir.join("events.jsonl");
+    let row = "{\"ts\":1,\"kind\":\"typed\",\"word\":\"рубеж\"}\n";
+    fs::write(&journal, row).unwrap();
+    let feedback = dir.join("feedback.json");
+    let legacy = dir.join("legacy.json");
+    let alias = dir.join("alias");
+    symlink(&dir, &alias).unwrap();
+    let other = dir.join("other");
+    fs::create_dir(&other).unwrap();
+    let overlaps = |cache: &Path| {
+        usage_cache_overlaps_profile(cache, &journal, Some(&feedback), Some(&legacy))
+    };
+    for (protected, sentinel) in [
+        (journal.with_file_name(journal_write::LOCK), ""),
+        (restorations::lock_path(&journal), ""),
+        (restorations::path(&journal), "{\"рубеж\":[\"prior\"]}"),
+        (feedback.clone(), "{\"snapshot\":true}"),
+        (legacy.clone(), "{\"legacy\":true}"),
+    ] {
+        fs::write(&protected, sentinel).unwrap();
+        let indirect = alias.join(protected.file_name().unwrap());
+        for destination in [&protected, &indirect] {
+            assert!(overlaps(destination));
+            let cache = (!overlaps(destination)).then_some(destination.as_path());
+            let counts = load_usage_event_counts_from(&journal, cache).unwrap();
+            assert_eq!(counts.words.get("рубеж"), Some(&1));
+            assert_eq!(fs::read_to_string(&protected).unwrap(), sentinel);
+        }
+        assert!(!overlaps(&other.join(protected.file_name().unwrap())));
+    }
+    let portable = other.join("standalone.json");
+    fs::write(&portable, "{\"portable\":true}").unwrap();
+    let import_link = dir.join("portable-link.json");
+    symlink(&portable, &import_link).unwrap();
+    assert!(usage_cache_overlaps_profile(
+        &portable,
+        &journal,
+        Some(&import_link),
+        None
+    ));
+    assert_eq!(
+        fs::read_to_string(&portable).unwrap(),
+        "{\"portable\":true}"
+    );
+    let ordinary = other.join("counts.json");
+    let late = dir.join("late-link");
+    let chain = dir.join("nested-link");
+    symlink("other/counts.json", &late).unwrap();
+    symlink("late-link", &chain).unwrap();
+    for input in [&late, &chain] {
+        assert!(usage_cache_overlaps_profile(
+            &ordinary,
+            &journal,
+            Some(input),
+            None
+        ));
+        assert!(usage_cache_overlaps_profile(
+            &ordinary,
+            &journal,
+            None,
+            Some(input)
+        ));
+        assert!(!usage_cache_overlaps_profile(
+            &other.join("another"),
+            &journal,
+            Some(input),
+            None
+        ));
+    }
+    assert!(!ordinary.exists());
+    assert!(!overlaps(&ordinary));
+    assert_eq!(
+        load_usage_event_counts_from(&journal, Some(&ordinary))
+            .unwrap()
+            .words
+            .get("рубеж"),
+        Some(&1)
+    );
+    assert!(ordinary.is_file());
+    // A formerly absent link can resolve to a cache on the next launch.
+    assert!(load_portable_usage_counts(&chain).is_none());
+    let bound = load_persisted_usage_counts(&ordinary, None).unwrap();
+    assert_eq!(bound.words.get("рубеж"), Some(&1));
+    let feedback_copy = dir.join("independent-feedback");
+    let exported = encode_usage_counts_snapshot(&bound, row.len() as u64, None).unwrap();
+    fs::write(&feedback_copy, exported).unwrap();
+    fs::remove_file(&late).unwrap();
+    symlink("independent-feedback", &late).unwrap();
+    assert_eq!(load_portable_usage_counts(&chain).unwrap(), bound);
+    assert!(!usage_cache_overlaps_profile(
+        &ordinary,
+        &journal,
+        Some(&chain),
+        None
+    ));
+    assert_eq!(fs::read_to_string(&journal).unwrap(), row);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td585_bad_derived_paths_cannot_block_rebuild_or_replace_their_targets() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt, FileTypeExt, PermissionsExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td585-cache-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let journal = dir.join("events");
+    let snapshot = dir.join("valid");
+    let linked = dir.join("linked");
+    let hard_linked = dir.join("hard-linked");
+    let fifo = dir.join("fifo");
+    let fifo_link = dir.join("fifo-link");
+    let row = "{\"ts\":1,\"kind\":\"accepted_ime\",\"word\":\"дождь\",\"to\":\"дождь\",\"source\":\"ime\",\"operation\":\"completion\"}\n";
+    crate::private_file::write_private_text(&journal, row).unwrap();
+    let (len, generation) = journal_generation(&journal).unwrap();
+    let mut cached = UsageCounts::default();
+    cached.accepted_words.insert("ложный".to_owned(), 99);
+    persist_usage_counts_snapshot_to_path(&snapshot, &cached, len, generation).unwrap();
+    let saved = fs::read(&snapshot).unwrap();
+    let load = |path: &Path| load_usage_event_counts_from(&journal, Some(path));
+    assert_eq!(
+        load(&snapshot).unwrap().accepted_words.get("ложный"),
+        Some(&99)
+    );
+    symlink(&snapshot, &linked).unwrap();
+    fs::hard_link(&snapshot, &hard_linked).unwrap();
+    assert!(std::process::Command::new("mkfifo")
+        .args(["-m", "600"])
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
+    symlink(&fifo, &fifo_link).unwrap();
+
+    let (send, receive) = std::sync::mpsc::channel();
+    let source = journal.clone();
+    let paths = [
+        linked.clone(),
+        hard_linked.clone(),
+        fifo.clone(),
+        fifo_link.clone(),
+    ];
+    let worker = std::thread::spawn(move || {
+        for path in paths {
+            let rebuilt = load_usage_event_counts_from(&source, Some(&path)).unwrap();
+            assert_eq!(rebuilt.accepted_words.get("дождь"), Some(&5));
+            assert!(!rebuilt.accepted_words.contains_key("ложный"));
+        }
+        send.send(()).unwrap();
+    });
+    receive
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    worker.join().unwrap();
+
+    assert_eq!(fs::read(&snapshot).unwrap(), saved);
+    assert_eq!(fs::read(&hard_linked).unwrap(), saved);
+    assert!(fs::symlink_metadata(&linked).unwrap().is_symlink());
+    assert!(fs::symlink_metadata(&fifo).unwrap().file_type().is_fifo());
+    assert!(fs::symlink_metadata(&fifo_link).unwrap().is_symlink());
+    fs::remove_file(hard_linked).unwrap();
+    fs::write(&snapshot, "not a snapshot").unwrap();
+    assert_eq!(
+        load(&snapshot).unwrap().accepted_words.get("дождь"),
+        Some(&5)
+    );
+    assert!(load_persisted_usage_counts(&snapshot, Some((len, generation))).is_some());
+    assert_eq!(
+        fs::metadata(&snapshot).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let alias = dir.join("directory-link");
+    symlink(&dir, &alias).unwrap();
+    for path in [journal.clone(), alias.join("events")] {
+        assert_eq!(load(&path).unwrap().accepted_words.get("дождь"), Some(&5));
+        assert_eq!(fs::read_to_string(&journal).unwrap(), row);
+    }
+    let rebuilt = load(&snapshot).unwrap();
+    let other = dir.join("other").join("events");
+    assert_eq!(load(&other).unwrap().accepted_words.get("дождь"), Some(&5));
+    assert!(other.is_file());
+
+    let rotated = row.replace("дождь", "земля");
+    crate::private_file::write_private_bytes_atomic(&journal, rotated.as_bytes()).unwrap();
+    assert_ne!(
+        journal_generation(&journal).unwrap().1.inode,
+        generation.inode
+    );
+    assert_eq!(
+        persist_rebuilt_usage_counts_snapshot(
+            &alias.join("events"),
+            &journal,
+            &rebuilt,
+            (len, generation),
+        )
+        .unwrap_err()
+        .kind(),
+        std::io::ErrorKind::InvalidInput,
+    );
+    assert_eq!(fs::read_to_string(&journal).unwrap(), rotated);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td560_a_valid_snapshot_does_not_authorize_an_indirect_journal() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td560-source-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let source = dir.join("source");
+    let path = dir.join("events");
+    let cache = dir.join("counts");
+    let load = |p: &Path| load_usage_event_counts_from(p, Some(&cache));
+    assert!(load(&path).unwrap().accepted_words.is_empty());
+    assert!(!cache.exists());
+    symlink(&source, &path).unwrap();
+    assert!(load(&path).is_none());
+    let row = r#"{"ts":1,"kind":"accepted_ime","word":"дождь","context":[],"to":"дождь","source":"ime","operation":"completion"}"#;
+    crate::private_file::write_private_text(&source, row).unwrap();
+    assert_eq!(load(&source).unwrap().accepted_words.get("дождь"), Some(&5));
+    let saved = fs::read(&cache).unwrap();
+    let generation = journal_generation(&source).unwrap();
+    assert!(load_persisted_usage_counts(&cache, Some(generation)).is_some());
+    assert!(load(&path).is_none());
+    assert!(read_last_usage_event(&path).is_none());
+    assert_eq!(fs::read(&cache).unwrap(), saved);
+    fs::remove_file(&path).unwrap();
+    fs::hard_link(&source, &path).unwrap();
+    assert!(load(&path).is_none());
+    assert!(read_usage_events_text(&path).is_none());
+    fs::remove_file(&path).unwrap();
+    fs::rename(&source, &path).unwrap();
+    assert_eq!(load(&path).unwrap().accepted_words.get("дождь"), Some(&5));
+    assert!(read_last_usage_event(&path).is_some());
+    assert_eq!(fs::read_to_string(&path).unwrap(), row);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td560_read_descriptor_survives_rename_and_retries_short_reads_once() {
+    use std::fs;
+    use std::os::unix::fs::DirBuilderExt;
+
+    let dir = std::env::temp_dir().join(format!("lay-td560-read-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let path = dir.join("events");
+    for truncate in [false, true] {
+        crate::private_file::write_private_bytes_atomic(&path, b"before").unwrap();
+        let next = if truncate { "new" } else { "second" };
+        let mut calls = 0;
+        let text = read_stable_journal(
+            &path,
+            || panic!("existing journal"),
+            |file, source| {
+                assert_eq!(descriptor_generation(file), Some(source));
+                calls += 1;
+                if calls == 1 {
+                    if truncate {
+                        fs::write(&path, next).unwrap();
+                    } else {
+                        crate::private_file::write_private_bytes_atomic(&path, next.as_bytes())
+                            .unwrap();
+                    }
+                }
+                let text = read_rebuild_window(file, source.0);
+                if calls == 1 {
+                    assert_ne!(descriptor_generation(file), Some(source));
+                    assert_eq!(text.as_deref(), (!truncate).then_some("before"));
+                } else {
+                    assert_eq!(descriptor_generation(file), Some(source));
+                }
+                text
+            },
+        );
+        assert_eq!(text.as_deref(), Some(next));
+        assert_eq!(calls, 2);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td560_rebuild_and_recent_windows_keep_their_byte_boundaries() {
+    use std::fs;
+    use std::os::unix::fs::DirBuilderExt;
+
+    let dir = std::env::temp_dir().join(format!("lay-td560-window-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let path = dir.join("events");
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .unwrap();
+    let tail = USAGE_EVENTS_MAX_BYTES;
+    let full = USAGE_EVENTS_FULL_REBUILD_MAX_BYTES;
+    for len in [0, tail, tail + 1, full, full + 1] {
+        file.set_len(len).unwrap();
+        let want = if len <= full { len } else { tail };
+        assert_eq!(read_rebuild_window(&file, len).unwrap().len() as u64, want);
+        assert_eq!(
+            read_usage_events_text(&path).unwrap().len() as u64,
+            len.min(tail)
+        );
+    }
+    let bytes = b"\xd0\xb4\nx\xff";
+    fs::write(&path, bytes).unwrap();
+    let len = bytes.len() as u64;
+    assert_eq!(read_journal_window(&file, len, len).unwrap(), "д\nx�");
+    assert_eq!(read_journal_window(&file, len, len - 1).unwrap(), "x�");
+    assert_eq!(read_journal_window(&file, len, 2).unwrap(), "x�");
+    assert_eq!(read_journal_window(&file, len, 0).unwrap(), "");
+    fs::remove_dir_all(dir).unwrap();
 }

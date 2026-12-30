@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7a29789d4c99a3aaa6fe9c49d841dfb572371be7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-594. With the verified journal and a misdirected cache path, deriving counts can replace durable restoration preferences, either writer lock, a portable feedback import or a legacy prior. The baseline report successfully parsed an event while changing each of the five protected destinations. Source tree 30f2672016c584341408700f30f9a73c7e8bd4be is staged 185 plus the separate 186 set. The three cold reads in Mini alias185a returned 5, 10, 10 for one accepted event when a feedback link resolved to the cache.",
+  "decision": "Decline a colliding automatic cache before reading or publishing it. Compare same-name entries by parent device and inode, and also exclude an existing destination inode used by a portable or legacy input through an alias. Continue rebuilding observations from the journal. Keep the existing snapshot format and private atomic publication for ordinary destinations. Check unresolved import links before writing the cache. Only unbound portable counts may contribute through the feedback path. The journal reader remains the sole source of a journal-bound snapshot.",
+  "alternatives": "A lexical comparison misses the same entry reached through a different parent name. Comparing only the journal inode misses the unrelated protected roles. Opening the destination before confirming the role can disrupt an active preference or writer lock.",
+  "verification": "Use one ordinary synthetic cache and five protected destination roles in an isolated report. Compare complete protected bytes and input journal; independently vary the parent alias and the portable source symlink. An unrelated cache with the same basename in a separate directory remains usable. Check a chain to a future destination and a link redirected after publication. Repeat cold reads and compare a separate exported import and a normal cache.",
+  "not_tested": "This source preparation does not establish candidate behavior in a running user session. Final Rust and candidate report verification are assigned to Mini.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-derived-cache-profile-paths.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs",
+    "src/nanda_wave/usage_prior/restorations.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ]
+}

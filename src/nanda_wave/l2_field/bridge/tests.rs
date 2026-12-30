@@ -620,3 +620,30 @@ fn canonical_ime_reserves_slots_for_edits_before_truncation() {
     assert!(!allowed("ex", "EX"));
     assert!(!allowed("ex", "two words"));
 }
+
+#[test]
+fn correction_rejects_partial_cyrillic_extent_before_ranking() {
+    for original in [
+        "тег настроки1 ",
+        "вижу 12влогах ",
+        "до 🐾 в9логах ",
+        "номер «влогах٢». ",
+        "файл: имя-влогах ",
+        "файл: имя_влогах ",
+        "слева влогах 2026 ",
+    ] {
+        let field = canonical_text_readout(original);
+        assert!(field.candidates.is_empty(), "partial read: {original:?}");
+        assert_eq!(field.availability, L2FieldAvailability::UnsupportedInput);
+        assert_eq!(field.authority, L2FieldAuthority::Abstain);
+    }
+    let intact = "вижу «влогах!» ";
+    assert_eq!(
+        replace_last_text_word(intact, "в логах").as_deref(),
+        Some("вижу «в логах!» ")
+    );
+    assert_ne!(
+        canonical_text_readout(intact).availability,
+        L2FieldAvailability::UnsupportedInput
+    );
+}

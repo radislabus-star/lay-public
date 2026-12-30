@@ -460,7 +460,7 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
         .find("fn append_usage_event(event: UsageEvent)")
         .expect("usage event append owner");
     let append_end = usage[append_start..]
-        .find("fn refresh_usage_cache_after_write")
+        .find("fn admit_local_usage_event")
         .map(|offset| append_start + offset)
         .expect("usage cache refresh owner");
     let append_body = &usage[append_start..append_end];
@@ -486,21 +486,39 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
         }
     }
     assert!(
-        append_body.contains("refresh_usage_cache_after_write(&event);")
-            && append_body.contains("enqueue_usage_persist(path, line, tracks_local_hot);")
+        append_body.contains("if enqueue_usage_persist(path, line, &event) {")
             && !append_body.contains("ingest_usage_hot_state_if_stale")
             && !append_body.contains("refresh_usage_counts_from_disk")
             && !append_body.contains("append_private_text"),
         "the typing hot path must update memory and enqueue persistence without disk IO"
     );
+    let admission = usage
+        .split_once("fn admit_local_usage_event(")
+        .and_then(|(_, tail)| tail.split_once("fn acknowledge_usage_persist("))
+        .map(|(body, _)| body)
+        .expect("atomic local admission under the cache mutex");
+    let mut admission_tail = admission;
+    for step in [
+        "cache.lock()",
+        "if !send(true) {",
+        "return false;",
+        "cache.unpersisted_local_events =",
+        "apply_usage_event_to_cache(",
+    ] {
+        admission_tail = admission_tail
+            .split_once(step)
+            .unwrap_or_else(|| panic!("missing or out-of-order local admission step {step}"))
+            .1;
+    }
     assert!(
         usage.contains(".name(\"lay-usage-persist\".to_string())")
             && usage.contains("fn flush_usage_persist(")
             && usage
                 .contains("mpsc::sync_channel::<UsagePersistLine>(USAGE_PERSIST_CHANNEL_CAPACITY)")
-            && enqueue.contains("sender.try_send")
+            && enqueue.contains("admit_local_usage_event(")
+            && enqueue.contains(".try_send(")
             && usage
-                .matches("journal_write::persist(&path, &batch.text)")
+                .matches("journal_write::persist_batch(path, &batch.text, &mut batch.journal_end)")
                 .count()
                 == 1,
         "one named bounded persistence worker must own batched disk writes"
@@ -510,23 +528,30 @@ fn usage_learning_keeps_disk_io_out_of_the_hot_path() {
         .and_then(|(_, tail)| tail.split_once("fn compact_usage_events_if_needed("))
         .map(|(body, _)| body)
         .expect("the existing persistence owner must retain its flush boundary");
-    assert!(
-        flush.contains("if journal_write::persist(&path, &batch.text).is_err() {")
-            && flush.find("journal_write::persist(") < flush.find("continue;")
-            && flush.contains("continue;")
-            && flush.contains("acknowledge_usage_persist(&path, batch.local_hot_events);")
-            && flush.find("continue;") < flush.find("acknowledge_usage_persist("),
-        "a failed append must skip acknowledgement of local hot evidence"
-    );
+    let mut flush_tail = flush;
+    for step in [
+        "pending.retain(",
+        "journal_write::persist_batch(",
+        "return true;",
+        "acknowledge(path, batch.local_hot_events);",
+        "false",
+    ] {
+        flush_tail = flush_tail
+            .split_once(step)
+            .unwrap_or_else(|| panic!("missing or out-of-order persistence receipt step {step}"))
+            .1;
+    }
     let writer = read("src/nanda_wave/usage_prior/journal_write.rs");
     let (lock, mut persist) = writer
-        .split_once("pub(super) fn persist(")
+        .split_once("pub(super) fn persist_batch(")
         .expect("the background journal transaction");
     assert!(lock.contains("guard.lock()?;"));
     for step in [
         "let guard = lock_writer(path)?;",
         "open_private_journal_for_append(path, &guard)?;",
-        "journal.write_all(text.as_bytes())?;",
+        "terminate_previous_record(&mut journal)?;",
+        "if *journal_end < text.len() {",
+        "append_records(&mut journal, text, journal_end)?;",
         "super::restorations::persist(path, text)?;",
         "super::compact_usage_events_if_needed(path, &journal);",
         "Ok(())",

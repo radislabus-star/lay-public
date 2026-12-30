@@ -463,7 +463,7 @@ if [[ "$relation" == current ]]; then
           "$previous_endpoint" != "${endpoint%% *}" && "$previous_endpoint" != "$legacy_endpoint" ]]; then
         # A separate desktop already verified the shared files. It still owns
         # its pending activation. Only inspect or repair this login's pair.
-        echo "Обновление Lay в другом сеансе ожидает завершения. Проверяю только этот сеанс XRDP."
+        echo "Проверяю установленные файлы и службы текущего сеанса XRDP."
         session_pin="$tag $pending_commit"
         verify_session_pin
     elif [[ -n "$pending_tag" ]]; then
@@ -514,6 +514,8 @@ if [[ "$relation" == current ]]; then
         echo "Повторная сборка не требуется."
     elif [[ -n "$session_pin" ]]; then
         echo "✓ В сеансе XRDP работают демон и IME Lay $version."
+        echo "✓ Для этого сеанса XRDP обновлений нет. Повторять установку здесь не нужно."
+        echo "В другом сеансе ещё нужно активировать эту же версию Lay."
         exit 0
     elif [[ -z "$resume" ]]; then
         # The same files may already be current in the other desktop.
@@ -524,7 +526,11 @@ if [[ "$relation" == current ]]; then
             echo "✓ обновлений нет, установлена актуальная стабильная версия"; exit 0
         fi
     else
-        echo "Обновление Lay $version не завершено. Повторный запуск продолжит установку." >&2
+        if [[ "$MODE" == --automatic && "$kind" == gnome && "$resume" == desktop\ * ]]; then
+            echo "Проверяю отложенную активацию Lay $version в GNOME."
+        else
+            echo "Обновление Lay $version не завершено. Повторный запуск продолжит установку." >&2
+        fi
         [[ "$MODE" != --check ]] || exit 1
     fi
 elif [[ "$relation" == newer ]]; then
@@ -907,6 +913,17 @@ actual="$("$HOME/.local/bin/lay" --version)"
 [[ "$actual" == "lay $version" ]] || {
     echo "Установленная версия не совпадает с релизом: $actual" >&2; exit 1;
 }
+# Only an exact, previously installed desktop retry can wait quietly. A
+# locked desktop is not an installation receipt. Leave both records intact.
+if (( ! dedicated )) && [[ "$MODE" == --automatic && "$kind" == gnome &&
+        "$relation" == current && "$resume" == "desktop $target" &&
+        ! -e "$deferred" && ! -L "$deferred" && ! -L "$receipt" &&
+        ( ! -e "$receipt" || "${recorded:-}" =~ ^$identity$ ) ]] &&
+   lock_state="$(bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --check-locked)" &&
+   [[ "$lock_state" == locked ]] && verify_release check; then
+    echo "GNOME заблокирован. Активация Lay $version отложена до следующей проверки после разблокировки."
+    exit 0
+fi
 if [[ "$resume" != "desktop $target" ]]; then
     record_progress "$pending" "refresh $target"
 fi

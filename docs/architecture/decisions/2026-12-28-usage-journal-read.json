@@ -1,0 +1,52 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C02",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-usage-journal-read.json",
+    "docs/architecture/decisions/2026-12-28-usage-journal-serialization.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/lay2-handoff.md",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior/journal_write.rs",
+    "src/nanda_wave/usage_prior_tests.rs",
+    "tech_debt/README.md"
+  ],
+  "reason": "TD-560. The first cold journal load and the last-event lookup can wait for a FIFO writer or follow a replaced path while preparing a local typing event.",
+  "decision": "Validate a regular journal before consulting its snapshot. Read a verified descriptor without following the last symlink or waiting on a pipe. Bound the full and tail windows, preserve one generation retry and keep direct profile writers and unrelated files unchanged.",
+  "alternatives": [
+    "Testing only the file name before an ordinary blocking reopen leaves a substitution window.",
+    "Disabling the first read would drop legitimate local preferences."
+  ],
+  "verification": "Witness a blocked read using an empty nonblocking pipe writer. Repeat with a symlink and the real synthetic public sender. Reject a previously cached linked journal. Keep missing and ordinary cases, UTF-8 boundaries and generation replacement. Ensure both the reader and writer tests run on a private profile.",
+  "not_tested": "No real user journal, system session, release, remote mounts or hostile replacement of trusted ancestor directories. The already-verified writer and its ADR are unchanged.",
+  "evidence": {
+    "directory": "TD-очередь-20261228/560",
+    "plan": "PREFLIGHT.md",
+    "baseline": "TD-538 patch e7e046205a09b431ca67439cd199450a7bc30f6daf7b26ef19557046cbffe383",
+    "artifact": "TD-560.patch",
+    "digest": "7c46028d454917c43cb73537a3d8bf81a05ecd399b25badbaa2b2ce1ff01dcb9",
+    "red": "proof1/build.log",
+    "green": "proof2/build.log",
+    "producer": "proof2/queue.log",
+    "active": "proof2/active.log",
+    "usage": "proof2/usage.log",
+    "private_files": "proof2/private.log",
+    "formal": "proof3/formal.log",
+    "report": "RESULT.md",
+    "integration_input_tree": "17278d32248567c5e47cc513b820a59fe65fde5e",
+    "integration_graph": "current03/graph.otuqRqcQ/update.log",
+    "integration_delta": "e463515e5f10feaae43161a113322fafff1d35158cb5716bc9d8eaec70bdec78",
+    "measured": "An empty nonblocking pipe writer met a waiting reader in 6 of 6 baseline processes and 0 of 6 updated processes. 59 usage, 3 private file, 14 active word checks and the queued producer control passed on the isolated TD-538 source. All four AnTT claims accepted. One omission rejected. The separate Rattle prototype returned zero.",
+    "limits": "The original TD-538 writer did not satisfy the architecture ownership gate. On the integrated tree with the approved private open helper, the architecture checks passed after changing the two reader files. Tests on the isolated source do not certify the full combined binary or physical clients."
+  }
+}

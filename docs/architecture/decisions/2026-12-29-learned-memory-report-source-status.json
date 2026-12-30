@@ -1,0 +1,12 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "7a29789d4c99a3aaa6fe9c49d841dfb572371be7",
+  "invariants": ["C01", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "The learned memory JSON report substitutes empty diagnostics after the stable journal reader or restoration reader refuses a source. The report still states that the operation succeeded.",
+  "decision": "Report unavailable data without a numeric summary on journal or restoration failure. Preserve the empty result for a missing fresh journal. Construct a successful summary from the same accepted observations used in the report.",
+  "alternatives": "Zero counts after a failed read are indistinguishable from an observed empty profile. The typed replay report has its own existing decision and verdict.",
+  "verification": "Check a genuinely missing journal, a populated private journal, a refused alias and a damaged restoration sidecar. Unavailable inputs must publish no summary. Confirm the valid journal bytes survive.",
+  "not_tested": "The test is prepared for the accepting build. CLI transport and L4 ranking authority retain their existing contract.",
+  "protected_paths": ["docs/architecture/decisions/2026-12-29-learned-memory-report-source-status.json", "src/nanda_wave/usage_prior.rs", "src/nanda_wave/usage_prior_tests.rs"]
+}

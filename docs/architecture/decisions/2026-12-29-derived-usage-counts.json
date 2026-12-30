@@ -1,0 +1,17 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "63246edf4ab60ee031439915b13cbdafb7d3b271",
+  "invariants": ["C01", "C02", "C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-585. Reading the journal-bound usage-count cache can wait on a FIFO even when the journal is readable. After a cache miss the former in-place write can also wait on a FIFO, truncate a different file through a link, or expose a partial snapshot to another reader.",
+  "decision": "Read only a stable single-link regular cache through the checked descriptor. Keep the existing source-generation and projection binding. Derive counts from the journal on a cache miss. Reject indirect and special output paths and a cache sharing the journal inode. Publish regular rebuilds as private atomic replacements. Apply the private mode to the temporary descriptor before rename. The explicit import and restoration episode storage keep their existing contracts.",
+  "alternatives": "A type check followed by a pathname read reopens the race. Setting O_NONBLOCK just on the read leaves the ordinary truncating write and can still block the rebuild. Dropping usage history because this cache is bad would lose available evidence.",
+  "verification": "Compare the real diagnostic reader in an empty synthetic HOME with a normal path, FIFO and symlink to FIFO. Check that bad cache paths keep their targets and journal bytes, counts are rebuilt, a valid generation-bound cache is reused, and a normal rebuild publishes a readable snapshot with mode 0600. The installed baseline reproduced both hangs. The candidate Rust checks are pending on Mini.",
+  "not_tested": "This source preparation does not establish native input acceptance, candidate performance, safety of arbitrary parent directories or a successful release build.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-derived-usage-counts.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior_tests.rs",
+    "src/private_file.rs"
+  ]
+}

@@ -70,6 +70,157 @@ struct Context {
     gain: [f32; WIDTH],
 }
 
+type Distribution = [[f32; ALPHABET]; 2];
+type Sums = [f32; 2];
+
+enum Tails {
+    Independent([u8; LIMIT]),
+    Shared,
+}
+
+// The prefix is already validated. Only nonempty lowercase Russian tails are
+// admitted, so each letter occupies exactly two bytes. Count first letters
+// while validating to keep independent continuations on the linear path.
+fn validate_tails(prefix: &str, items: &[Hypothesis]) -> Option<Tails> {
+    let mut letters = [0; LIMIT];
+    let mut seen = 0u64;
+    for (letter, item) in letters.iter_mut().zip(items) {
+        if !item.score.is_finite() || item.score <= 0. || item.surface.len() > 2 * MAX_LETTERS {
+            return None;
+        }
+        let mut tail = item.surface.strip_prefix(prefix)?.chars();
+        let first = tail.next()?;
+        if !cyrillic(first) || !tail.all(cyrillic) {
+            return None;
+        }
+        *letter = number(first) as u8;
+        seen |= 1 << *letter;
+    }
+    Some(if seen.count_ones() == items.len() as u32 {
+        Tails::Independent(letters)
+    } else {
+        Tails::Shared
+    })
+}
+
+fn finish(
+    mut trace: Trace,
+    mut sums: Sums,
+    tail: &str,
+    step: &mut impl FnMut(Trace) -> Distribution,
+) -> Sums {
+    for c in tail.chars().map(number).chain(std::iter::once(0)) {
+        let d = step(trace);
+        sums[0] += d[0][c as usize];
+        sums[1] += d[1][c as usize];
+        if c != 0 {
+            trace.push(c);
+        }
+    }
+    sums
+}
+
+#[derive(Clone, Copy, Default)]
+struct Branch {
+    trace: Trace,
+    sums: Sums,
+    members: u16,
+    offset: u16,
+}
+
+// Group by exact next letters, never by hashed rows. Pending branches own
+// disjoint nonempty sets of input slots, so their count cannot exceed LIMIT.
+// Keep only the trace and two partial sums per branch, independent of depth.
+fn shared_tails(
+    items: &[Hypothesis],
+    start: Trace,
+    prefix_len: usize,
+    mut step: impl FnMut(Trace) -> Distribution,
+) -> [Sums; LIMIT] {
+    const { assert!(LIMIT < u16::BITS as usize && 2 * MAX_LETTERS <= u16::MAX as usize) };
+    let mut scores = [[0.; 2]; LIMIT];
+    let mut stack = [Branch::default(); LIMIT];
+    stack[0] = Branch {
+        trace: start,
+        members: (1 << items.len()) - 1,
+        offset: prefix_len as u16,
+        ..Branch::default()
+    };
+    let mut pending = 1;
+    while pending != 0 {
+        pending -= 1;
+        let Branch {
+            trace,
+            sums,
+            mut members,
+            offset,
+        } = stack[pending];
+        let tail = |i: usize| &items[i].surface[offset as usize..];
+        if members.is_power_of_two() {
+            let i = members.trailing_zeros() as usize;
+            scores[i] = finish(trace, sums, tail(i), &mut step);
+            continue;
+        }
+        let d = step(trace);
+        let mut children = [u8::MAX; ALPHABET];
+        while members != 0 {
+            let i = members.trailing_zeros() as usize;
+            members &= members - 1;
+            let Some(ch) = tail(i).chars().next() else {
+                scores[i] = [sums[0] + d[0][0], sums[1] + d[1][0]];
+                continue;
+            };
+            let c = number(ch) as usize;
+            if children[c] == u8::MAX {
+                children[c] = pending as u8;
+                let mut next = trace;
+                next.push(c as u32);
+                // Assign the first term directly, exactly as on the linear path.
+                let next_sums = if offset as usize == prefix_len {
+                    [d[0][c], d[1][c]]
+                } else {
+                    [sums[0] + d[0][c], sums[1] + d[1][c]]
+                };
+                stack[pending] = Branch {
+                    trace: next,
+                    sums: next_sums,
+                    members: 0,
+                    offset: offset + 2,
+                };
+                pending += 1;
+            }
+            stack[children[c] as usize].members |= 1 << i;
+        }
+    }
+    scores
+}
+
+fn score_tails(
+    items: &[Hypothesis],
+    start: Trace,
+    prefix_len: usize,
+    tails: Tails,
+    mut step: impl FnMut(Trace) -> Distribution,
+) -> [Sums; LIMIT] {
+    let Tails::Independent(letters) = tails else {
+        return shared_tails(items, start, prefix_len, step);
+    };
+    let common = step(start);
+    let mut scores = [[0.; 2]; LIMIT];
+    for ((slot, item), first) in scores.iter_mut().zip(items).zip(letters) {
+        let mut trace = start;
+        let c = first as usize;
+        trace.push(c as u32);
+        *slot = finish(
+            trace,
+            [common[0][c], common[1][c]],
+            &item.surface[prefix_len + 2..],
+            &mut step,
+        );
+    }
+    scores
+}
+
 impl<'a> Spelling<'a> {
     pub(super) fn open(data: &'a [u8], grammar: &[u8], relation: &[u8]) -> Result<Self> {
         let mut rd = Reader::package(data, b"LAYSPL02")?;
@@ -195,17 +346,9 @@ impl<'a> Spelling<'a> {
         {
             return;
         }
-        if items.iter().any(|item| {
-            let s = &item.surface;
-            !item.score.is_finite()
-                || item.score <= 0.
-                || s.len() > 2 * MAX_LETTERS
-                || s.len() <= prefix.len()
-                || !s.starts_with(prefix)
-                || !s.chars().all(cyrillic)
-        }) {
+        let Some(validated) = validate_tails(prefix, items) else {
             return;
-        }
+        };
         let Some(h) = self.history(context, r) else {
             return;
         };
@@ -213,24 +356,14 @@ impl<'a> Spelling<'a> {
         for c in prefix.chars() {
             start.push(number(c));
         }
-        let common = self.step(start, &h);
+        let tails = score_tails(items, start, prefix.len(), validated, |trace| {
+            self.step(trace, &h)
+        });
         let mut scores = [0.; LIMIT];
         let mut largest = f32::NEG_INFINITY;
-        for ((slot, item), change) in scores.iter_mut().zip(items.iter()).zip(delta) {
-            let mut trace = start;
-            let mut tail = item.surface[prefix.len()..].chars().map(number);
-            let Some(first) = tail.next() else { return };
-            let mut conditional = common[0][first as usize];
-            let mut blank = common[1][first as usize];
-            trace.push(first);
-            for c in tail.chain(std::iter::once(0)) {
-                let step = self.step(trace, &h);
-                conditional += step[0][c as usize];
-                blank += step[1][c as usize];
-                if c != 0 {
-                    trace.push(c);
-                }
-            }
+        for (((slot, item), change), [conditional, blank]) in
+            scores.iter_mut().zip(items.iter()).zip(delta).zip(tails)
+        {
             *slot = a * item.score.ln() + b * conditional + g * (conditional - blank) + *change;
             if !slot.is_finite() {
                 return;
@@ -243,3 +376,6 @@ impl<'a> Spelling<'a> {
         items.sort_by(|l, r| r.score.total_cmp(&l.score));
     }
 }
+
+#[cfg(test)]
+mod tests;

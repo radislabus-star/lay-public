@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "40b0ed7e1dbd00d78b7b53d4758f4839a6926d1a",
+  "invariants": [
+    "C01",
+    "C02",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-586. Source tree fdd030221395881c4dc05cb888ce0bf0c88482a8. The dedicated durable restoration preferences were read by pathname. A FIFO stopped an otherwise available report. Losing an unreadable file as an empty map can remove known restoration suppression.",
+  "decision": "Read the durable preferences only through the existing stable single-link file boundary. Treat an absent sidecar as empty. On read failure mark cold evidence unavailable so refresh retains the last valid hot snapshot. Keep the existing serial restoration writer, episode identities, threshold, and fallback for a genuinely absent file.",
+  "alternatives": "An in-place reader which checks the name only can open a different entry. Treating every error as an empty map makes a missing observation indistinguishable from unavailable durable evidence.",
+  "verification": "Run the synthetic report on a regular journal with absent, valid, unreadable and FIFO preferences. Check three valid episodes continue to suppress the same correction before and after a failed refresh. Check restore, link targets, and retry after a journal append.",
+  "not_tested": "The installed baseline failed on the FIFO. Final Rust testing and candidate CLI testing remain pending on Mini.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-restoration-sidecar-read.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior_tests.rs",
+    "src/nanda_wave/usage_prior/restorations.rs"
+  ]
+}

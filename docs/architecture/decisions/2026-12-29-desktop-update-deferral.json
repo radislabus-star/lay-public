@@ -1,0 +1,18 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "63246edf4ab60ee031439915b13cbdafb7d3b271",
+  "invariants": ["C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-565. A current XRDP pair and a pending GNOME desktop can share the promoted files. The owner timer was also repeating normal repair work for a positively locked GNOME desktop with an exact pending activation.",
+  "decision": "Report the XRDP pair current only after TD-320 pins and verifies its installed files and processes. A dedicated read-only check may confirm a locked GNOME desktop with matching extension files, an exact pending activation and no interrupted reload. Only the automatic retry of the original GNOME owner may wait quietly after its release verification; leave both activation records untouched in that branch.",
+  "verification": "Use the existing synthetic updater controls for a current and a stale XRDP pair, two owners, ambiguous lock state, interrupted reload and a later unlock. Compare file receipts and the owner processes before and after each action.",
+  "not_tested": "The original patch passed focused synthetic selections. On the broader historical run one test lacked data/l2; its independent repair rerun passed. The receiving package and native desktop paths still need verification.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-desktop-update-deferral.json",
+    "scripts/check-gnome-extension-runtime.sh",
+    "tests/test_auto_update.py",
+    "tests/test_update_menu.py",
+    "update.sh"
+  ],
+  "rollback": "Revert the TD-565 delta without changing the existing TD-320 process verification or either session's activation records."
+}
