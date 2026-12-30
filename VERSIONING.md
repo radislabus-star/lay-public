@@ -17,6 +17,10 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
+- `1.0.186`
+
+1.0.186 updates the D-Bus transport to zbus 6.10.0 for RUSTSEC-2026-0740. Lay reuses identical spelling scores across prediction pages. Training preserves a failing checkpoint, reads appended events from the right position and reports incomplete runs. Diagnostics read bounded tails of large files and input streams, and keep complete records when rotating a shared log. The updater recognises a verified provisional manifest after an interrupted first installation.
+
 - `1.0.185`
 
 1.0.185 keeps digits and nearby symbols intact during correction, treats competing corrections conservatively and shares spelling work within one suggestion request. It also improves personal history recovery, compatibility with existing online learning profiles and pending updates in separate sessions.

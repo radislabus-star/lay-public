@@ -2,6 +2,7 @@
 """Run the actual updater against isolated release metadata and Git tags."""
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -830,6 +831,34 @@ class UpdateMenuTests(unittest.TestCase):
         self.update('--check', expected=1)
         self.update('--automatic')
         self.assertFalse((self.home / 'bad-files').exists())
+
+    def test_first_interrupted_binary_install_identifies_from_next_manifest(self):
+        lib = self.home / '.local/lib/lay'
+        binaries = lib / 'bin'
+        verifier = lib / 'verify'
+        binaries.mkdir(parents=True)
+        verifier.mkdir()
+        for helper in ('lay_update_runtime.py', 'lay_session.py'):
+            shutil.copy2(ROOT / 'scripts' / helper, verifier / helper)
+        manifest = []
+        for name in ('lay', 'lay-daemon', 'lay-ibus-engine'):
+            binary = binaries / name
+            binary.write_text(f'#!/bin/sh\necho "{name} 0.0.2"\n')
+            binary.chmod(0o755)
+            manifest.append(f'{hashlib.sha256(binary.read_bytes()).hexdigest()}  {name}\n')
+        provisional = binaries / '.next-release-sha256'
+        provisional.write_text(''.join(manifest))
+        (self.bin / 'lay').unlink()
+
+        result = self.update('--check', expected=1)
+        self.assertIn('установлено: 0.0.2', result.stdout)
+        self.assertIn('незавершённая замена файлов Lay', result.stderr)
+        self.assertIn('требуют восстановления', result.stderr)
+        self.assertEqual(provisional.read_text(), ''.join(manifest))
+        self.assertFalse((binaries / '.release-sha256').exists())
+        self.assertFalse(self.cache.exists())
+        self.assertFalse((self.home / 'installed').exists())
+        self.assertFalse((self.home / 'runtime-calls').exists())
 
     def test_partial_binary_install_retries_the_installer(self):
         seed = self.base / 'release-seed'

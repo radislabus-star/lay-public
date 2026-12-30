@@ -287,3 +287,12 @@ FocusOut, обрабатываются во время проверки живо
 Квитанции на Mini относительно `td500/r27/bus739/` находятся
 в `S820/checks/combined.log`, `S820/lint824/lint.log` и
 `V824/lint825/{lint.log,files.patch,SHA256SUMS}`.
+
+## TD-637
+
+30 декабря 2026 года. [Решение по 1.0.186](decisions/2026-12-30-release-186-ibus-transport.json).
+В аудит первой сборки bab75606 попало [RUSTSEC-2026-0740](https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0740.md). На одном снимке RustSec 55fbfd28 проверены оба Cargo.lock. У zbus 6.9.0 найдено одно предупреждение об уязвимости. У сборки с zbus и zbus_macros 6.10.0, zruntime 0.3.0 и zbus_utils 6.2.1 таких предупреждений нет. Остались пять прежних предупреждений об отозванных версиях других пакетов.
+
+Режимы ibus, p2p и bus-impl сохранены. Для zbus_utils обновлены только изменившиеся файлы из проверенного архива и [его описание](../../vendor/zbus_utils/LAY_PATCH.md). Собственное исключение для имени отправителя осталось прежним. Допуск к изменению поля не расширен.
+
+На Mini в изоляции прошли 14 проверок активного слова, четыре проверки времени жизни задач и три проверки совместимости IBus. Воспроизведение — scripts/check-lay-component.sh active-word, затем через scripts/cargo-guard.sh тесты transport_task::tests:: для lay-ibus-engine и цель --test ibus_wire_compat с зафиксированными зависимостями. Журналы выпуска лежат в release186/publish-20261230/td637, в файлах mini-audit.log, active-check2.log и wire-check.log. Эти измерения не подтверждают установку у пользователя или работу произвольного приложения.

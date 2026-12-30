@@ -1,6 +1,6 @@
 [package]
 name = "lay"
-version = "1.0.185"
+version = "1.0.186"
 edition = "2021"
 description = "Typing correction and RU/EN layout switching for Linux desktops"
 license-file = "LICENSE"
@@ -95,10 +95,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 evdev = "0.13"
-zbus = { version = "=6.9.0", features = ["ibus"] }
-zruntime = { version = "=0.2.5", default-features = false, features = ["helper"] }
+zbus = { version = "=6.10.0", features = ["ibus"] }
+zruntime = { version = "=0.3.0", default-features = false, features = ["helper"] }
 # Stock IBus emits lifecycle signals under its reserved bus-daemon name.
-zbus_utils = { version = "=6.2.0", default-features = false, features = ["ibus-bus-daemon"] }
+zbus_utils = { version = "=6.2.1", default-features = false, features = ["ibus-bus-daemon"] }
 x11rb = { version = "0.13", features = ["res", "xkb", "xinput", "xtest"] }
 libc = "0.2"
 libm = "=0.2.16"
@@ -108,7 +108,7 @@ niri-ipc = "26"
 llama_cpp = { version = "0.3.2", optional = true }
 
 [dev-dependencies]
-zbus = { version = "=6.9.0", features = ["p2p", "bus-impl"] }
+zbus = { version = "=6.10.0", features = ["p2p", "bus-impl"] }
 zocket = "=0.2.2"
 
 [patch.crates-io]

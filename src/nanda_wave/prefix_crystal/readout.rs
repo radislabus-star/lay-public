@@ -1269,6 +1269,8 @@ impl<'a> Predictor<'a> {
         let prior = self.productive_for(mode);
         let source = self.r.filter(|_| mode != Mode::Forms);
         let mut context = if let Some(r) = source {
+            #[cfg(test)]
+            TD60_CONTEXTS.with(|x| x.set(x.get() + 1));
             Some(r.context(
                 context,
                 mode,
@@ -1306,6 +1308,8 @@ impl<'a> Predictor<'a> {
         correction: Option<&Signal<'_>>,
     ) -> Readout {
         let full = search.full;
+        #[cfg(test)]
+        TD60_SEARCHES.with(|x| x.set(x.get() + 1));
         let mut pool = Pool {
             max_word_chars: search.word_limit(prefix),
             limit: (!full).then_some(correction.map_or(VISIBLE, Signal::retained_depth)),
@@ -2962,5 +2966,86 @@ mod tests {
         }
         assert_eq!(got.choices[1].lemma, "а");
         assert!(got.choices[1].lemma_tie);
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static TD60_CONTEXTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TD60_SEARCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(test)]
+pub(super) fn td60_counts() -> (usize, usize) {
+    (
+        TD60_CONTEXTS.with(|n| n.replace(0)),
+        TD60_SEARCHES.with(|n| n.replace(0)),
+    )
+}
+#[cfg(test)]
+impl<'a> Predictor<'a> {
+    pub(super) fn td60_original_preview(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Result<Readout> {
+        self.td60_original_fresh(
+            Mode::Field,
+            context,
+            prefix,
+            &super::PersonalHistory::default(),
+            Search {
+                full: false,
+                max_suffix_chars,
+            },
+            |_, _| {},
+        )
+    }
+    fn td60_original_fresh<'p>(
+        &'p self,
+        mode: Mode,
+        context: &str,
+        prefix: &str,
+        history: &PersonalHistory,
+        search: Search,
+        retain: impl FnOnce(&mut Option<Context>, &mut Option<Signal<'p>>),
+    ) -> Result<Readout> {
+        if !self.validate_request(mode, prefix)? {
+            return Ok(Readout::default());
+        }
+        let cond = self
+            .cond
+            .as_ref()
+            .filter(|_| mode == Mode::Field && self.productive.is_some());
+        let prior = self.productive_for(mode);
+        let source = self.r.filter(|_| mode != Mode::Forms);
+        let mut context = if let Some(r) = source {
+            #[cfg(test)]
+            TD60_CONTEXTS.with(|x| x.set(x.get() + 1));
+            Some(r.context(
+                context,
+                mode,
+                prior.map(|p| &p.conditional),
+                cond.is_some(),
+                |s| {
+                    if mode.observed_only() {
+                        vec![]
+                    } else {
+                        self.unknown_cue(s)
+                    }
+                },
+            )?)
+        } else {
+            None
+        };
+        let rank = source
+            .zip(context.as_ref())
+            .map(|(r, ctx)| Rank::new(r, ctx, mode, prior));
+        let mut correction = cond
+            .zip(rank.as_ref())
+            .map(|(cond, v)| cond.query(v.context.forms, prefix.len() / 2, &self.roots));
+        let reply = self.search(mode, prefix, history, search, rank, correction.as_ref());
+        retain(&mut context, &mut correction);
+        Ok(reply)
     }
 }

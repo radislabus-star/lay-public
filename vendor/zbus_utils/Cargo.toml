@@ -13,9 +13,9 @@
 edition = "2024"
 rust-version = "1.89"
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.2.1"
 authors = [
-    "Zeeshan Ali Khan <zeeshanak@gnome.org>",
+    "Zeeshan Ali Khan <zeenix@z-gala.xyz>",
     "turbocooler <turbocooler@cocaine.ninja>",
 ]
 build = false
@@ -88,7 +88,14 @@ optional = true
 [dependencies.winnow]
 version = "1.0"
 
+[lints.clippy]
+self_named_module_files = "warn"
+
 [lints.rust.unexpected_cfgs]
 level = "warn"
 priority = 0
-check-cfg = ["cfg(tokio_unstable)"]
+check-cfg = [
+    "cfg(tokio_unstable)",
+    "cfg(fuzzing)",
+    'cfg(target_os, values("qnx"))',
+]

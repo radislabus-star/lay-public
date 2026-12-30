@@ -1303,6 +1303,131 @@ fn distinct_causal_episodes_are_not_adjacent_duplicates() {
 }
 
 #[test]
+fn td589_typed_replay_requires_available_well_formed_rows() {
+    use std::fs;
+    use std::os::unix::fs::DirBuilderExt;
+
+    let dir = std::env::temp_dir().join(format!("lay-td589-replay-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let path = dir.join("events.jsonl");
+    let valid = "{\"ts\":1,\"kind\":\"typed\",\"word\":\"рубеж\"}\n";
+    let mixed = format!("{valid}bad record\n");
+    for (input, status, rows, malformed, verdict) in [
+        (None, "unavailable", 0, 0, "FAIL"),
+        (Some("\n"), "empty", 0, 0, "FAIL"),
+        (Some("bad record\n"), "malformed", 0, 1, "FAIL"),
+        (Some(mixed.as_str()), "malformed", 1, 1, "FAIL"),
+        (Some(valid), "ok", 1, 0, "PASS"),
+    ] {
+        if let Some(text) = input {
+            fs::write(&path, text).unwrap();
+        }
+        let report = usage_memory_typed_replay_report_json(Some(&path));
+        assert_eq!(report["source_status"], status);
+        assert_eq!(report["rows"], rows);
+        assert_eq!(report["invalid_source_rows"], malformed);
+        assert_eq!(report["verdict"], verdict);
+        assert_eq!(fs::read_to_string(&path).ok().as_deref(), input);
+    }
+    // An ignored field must not hide an invalid byte. The encoded replacement
+    // character is valid UTF-8 data.
+    let encoded = format!("{},\"extra\":\"�\"}}\n", valid.trim_end_matches("}\n"));
+    let mut damaged = encoded.replace('�', "!").into_bytes();
+    let mark = damaged.iter_mut().find(|byte| **byte == b'!').unwrap();
+    *mark = 0xff;
+    for (row, valid_rows, invalid, verdict) in [
+        (encoded.as_bytes(), 2, 0, "PASS"),
+        (damaged.as_slice(), 1, 1, "FAIL"),
+    ] {
+        let bytes = [valid.as_bytes(), row].concat();
+        fs::write(&path, &bytes).unwrap();
+        let report = usage_memory_typed_replay_report_json(Some(&path));
+        assert_eq!(report["rows"], valid_rows);
+        assert_eq!(report["invalid_source_rows"], invalid);
+        assert_eq!(report["source_bytes"], bytes.len());
+        assert_eq!(report["verdict"], verdict);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+
+    // With exactly one full row in the tail, a leading delimiter lies just
+    // outside the window. With a split row, ignore only the incomplete one.
+    let limit = USAGE_EVENTS_MAX_BYTES as usize;
+    let padding = vec![b' '; limit - valid.len()];
+    let exact = [b"x\n".as_slice(), &padding, valid.as_bytes()].concat();
+    fs::write(&path, exact).unwrap();
+    let report = usage_memory_typed_replay_report_json(Some(&path));
+    assert_eq!(report["verdict"], "PASS");
+    assert_eq!(report["source_bytes"], limit);
+    let partial = [
+        b"abc".as_slice(),
+        &vec![0xff; limit],
+        b"\n",
+        valid.as_bytes(),
+    ]
+    .concat();
+    fs::write(&path, partial).unwrap();
+    let report = usage_memory_typed_replay_report_json(Some(&path));
+    assert_eq!(report["verdict"], "PASS");
+    assert_eq!(report["source_bytes"], valid.len());
+    fs::write(
+        &path,
+        [b"1".as_slice(), &padding, valid.as_bytes()].concat(),
+    )
+    .unwrap();
+    let report = usage_memory_typed_replay_report_json(Some(&path));
+    assert_eq!(report["verdict"], "FAIL");
+    assert_eq!(report["rows"], 0);
+
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn td595_explicit_archive_preserves_tail_boundaries_without_reading_the_prefix() {
+    use std::fs;
+    use std::io::{Cursor, Seek, SeekFrom, Write};
+    use std::os::unix::fs::{symlink, DirBuilderExt};
+
+    let dir = std::env::temp_dir().join(format!("lay-td595-archive-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let input = dir.join("archive.jsonl");
+    let link = dir.join("archive-link.jsonl");
+    symlink(&input, &link).unwrap();
+    let text = "старое\nещё\nрубеж\n".as_bytes();
+    fs::write(&input, text).unwrap();
+    for budget in 0..=text.len() + 1 {
+        let start = text.len().saturating_sub(budget);
+        let mut row = start;
+        while row != 0 && row < text.len() && text[row - 1] != b'\n' {
+            row += 1;
+        }
+        let expected = &text[row..];
+        assert_eq!(read_replay_archive(&link, budget).unwrap(), expected);
+        assert_eq!(
+            read_stream_tail(&mut Cursor::new(text), budget).unwrap(),
+            expected
+        );
+    }
+    let raw = [vec![b'x'; 24_577], b"\n\xff\nok".to_vec()].concat();
+    for n in [4, 5, 96, 8192, 16384] {
+        assert_eq!(read_stream_tail(&mut &raw[..], n).unwrap(), b"\xff\nok");
+    }
+    assert!(read_stream_tail(&mut &raw[..], 1).unwrap().is_empty());
+    let open = fs::File::open(&link).unwrap();
+    let snapshot = open.metadata().unwrap();
+    fs::write(&input, b"{}\n").unwrap();
+    assert!(read_replay_input(open, &snapshot, 32).is_none());
+    assert_eq!(read_replay_archive(&input, 32).unwrap(), b"{}\n");
+    let mut sparse = fs::File::create(&input).unwrap();
+    sparse.seek(SeekFrom::Start(256 * 1024 * 1024)).unwrap();
+    sparse.write_all("\nрубеж\n".as_bytes()).unwrap();
+    assert_eq!(
+        read_replay_archive(&link, 512).unwrap(),
+        "рубеж\n".as_bytes()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn compiled_feedback_snapshot_restores_exact_negative_transition() {
     let dir = std::env::temp_dir().join(format!("lay-l4-feedback-snapshot-{}", std::process::id()));
     let input = dir.join("events.jsonl");
@@ -2691,4 +2816,41 @@ fn td560_rebuild_and_recent_windows_keep_their_byte_boundaries() {
     assert_eq!(read_journal_window(&file, len, 2).unwrap(), "x�");
     assert_eq!(read_journal_window(&file, len, 0).unwrap(), "");
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn signed_phase_budget_survives_reload_without_clipping_usage() {
+    // Match lexical rebuild order to isolate the cap from cluster ordering.
+    let a = "op=completion|src=ime|lang=ru|n=1|delta=0|from=4|to=4|edit=1|pos=2";
+    let b = "op=completion|src=ime|lang=ru|n=1|delta=0|from=4|to=4|edit=1|pos=3";
+    for kind in ["accepted_ime", "rejected_candidate"] {
+        let mut hot = UsageHotState::default();
+        let mut counts = UsageCounts::default();
+        for (i, surface) in [a, a, a, b].into_iter().enumerate() {
+            if i == 1 {
+                hot = UsageHotState::from_counts(&counts);
+            }
+            let row = serde_json::json!({
+                "ts": i + 1, "word": "слово", "context": [], "kind": kind,
+                "to": "слово", "source": "ime", "operation": "completion", "surface": surface
+            });
+            let text = row.to_string();
+            let event = usage_events_from_jsonl(&text).next().unwrap();
+            hot.apply_event(&event);
+            add_usage_event_count(&mut counts, &event);
+        }
+        let rebuilt = UsageHotState::from_counts(&counts);
+        let full = hot.surface_coverage(a);
+        assert_eq!(full.observed, if kind == "accepted_ime" { 15 } else { 24 });
+        for surface in [a, b] {
+            let actual = hot.phase_witness(surface);
+            assert!(actual.supported);
+            assert_eq!(
+                actual,
+                rebuilt.phase_witness(surface),
+                "phase budget {kind}"
+            );
+        }
+        assert!(hot == rebuilt, "phase budget internals {kind}");
+    }
 }

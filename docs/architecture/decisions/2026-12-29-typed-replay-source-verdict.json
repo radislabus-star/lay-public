@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "da89898f63de2723390bb255f64ababda7a0fc89",
+  "invariants": [
+    "C01",
+    "C02",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-589. Source tree fdd030221395881c4dc05cb888ce0bf0c88482a8. The typed replay checker reported PASS when reading returned no source, no records, or records omitted by the parser. A valid row alongside malformed input was also certified. Lossy UTF-8 conversion also concealed bad bytes in otherwise ignored fields.",
+  "decision": "Report input availability, empty input, malformed rows, and their count separately from replay parity. Emit PASS only for a well-formed nonempty replay with valid typed rows and equivalent counts. Preserve valid archive parsing and keep the report read-only. Read at most one byte beyond the tail to identify a complete leading row. Validate its original UTF-8 before parsing each record. Preserve explicit archive links and the existing live journal reader policy. No changes to production learning. For explicit file or stream input the shared bounded tail reader preserves raw bytes until each row has been validated.",
+  "alternatives": "Treating zero rows as a successful equivalence check masks failure to read historical feedback. Returning an approximate positive result for a partially understood log also masks omitted rows.",
+  "verification": "Run the diagnostic with missing, empty, malformed, mixed, and valid fixtures. The existing binary reported PASS on all five. The candidate must preserve the one valid PASS and the synthetic input bytes. Add damaged input in an ignored field, the valid replacement character, an exact boundary and a truncated row. Verify an explicit archive and the default input independently.",
+  "not_tested": "Candidate Rust and CLI confirmation remain pending on Mini. No proof of new ranking quality is claimed.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-typed-replay-source-verdict.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ]
+}

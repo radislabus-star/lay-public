@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "da89898f63de2723390bb255f64ababda7a0fc89",
+  "invariants": [
+    "C01",
+    "C02",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-595. The explicit typed replay loads the entire input before applying its diagnostic tail limit. A synthetic sparse archive of 268435497 bytes with one valid event after a newline produced zero rows under the same 128 MiB address-space limit that admitted the positive small archive. Source is staged 185 plus 186-set plus TD-594.",
+  "decision": "Use bounded positional reading for ordinary archives. Retain the same limit and newline alignment. A stream or a file reporting zero length uses a rolling tail buffer with at most the tail limit plus one read block. The ordinary input may still be accessed through a user-supplied symbolic link. TD-589 validates the retained bytes before decoding. A byte preceding the retained window distinguishes a full first row from a truncated one. A failed positional read invalidates the snapshot. It never requests a second pass in stream mode.",
+  "alternatives": "A larger memory budget does not make the reader conform to the configured tail. Applying the limit before newline boundary validation would retain partial JSON and UTF-8 fragments.",
+  "verification": "Compare small and sparse synthetic archives under the same address-space limit, with one Cyrillic boundary control and a regular-file alias. The source regression checks all byte cuts through the same fixture and the lengthless stream fallback. Shorten an open regular file between metadata and reading. Require failure for the original snapshot and the new contents only on a fresh open.",
+  "not_tested": "This source change does not certify training, timing or the integrated diagnostic binary. Final integration tests remain assigned to Mini.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-bounded-explicit-replay-archive.json",
+    "src/nanda_wave/usage_prior.rs",
+    "src/nanda_wave/usage_prior_tests.rs"
+  ]
+}

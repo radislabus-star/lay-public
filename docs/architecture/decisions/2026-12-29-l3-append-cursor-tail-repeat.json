@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "da89898f63de2723390bb255f64ababda7a0fc89",
+  "invariants": [
+    "C01",
+    "C02",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-588. Source tree fdd030221395881c4dc05cb888ce0bf0c88482a8. When an unchanged journal receives a copy of the previous tail after another new event, the last matching window makes the reader advance past both the genuine event and its preceding cursor. Lossy display text can have a different length from the original file. A saved cursor with no inode was also mistaken for a new installation.",
+  "decision": "For the same device and inode, accept append from the old complete byte offset after checking its newline and tail fingerprints. Otherwise use the existing bounded overlap and reanchor policy. Preserve the normalized complete record output. Split on the byte offset before decoding the tail. Only initialise history on an absent checkpoint. Determine presence from the same open used for loading. Keep snapshot encoding, migration and overlap behaviour for rotated files.",
+  "alternatives": "Always choosing the first matching window would replay rows with a compacted or overwritten prefix. Filename and length alone cannot establish the previous boundary.",
+  "verification": "Use the exact Rust journal module with the same four cursor fields. Confirm red on repeated tails and green on four neighboring append, truncation and rotation checks. Include a split UTF-8 code point to confirm it enters only as a complete row. Check a torn old character, a repeated 32-row tail, a journal that first appeared between restarts, an empty file, and a fresh installation with existing history.",
+  "not_tested": "The source-only Rust run does not exercise relation admission, publication or the running background process.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-l3-append-cursor-tail-repeat.json",
+    "src/bin/lay_nanda_wave_train/l3_online/journal.rs",
+    "src/bin/lay_nanda_wave_train/l3_online.rs"
+  ]
+}

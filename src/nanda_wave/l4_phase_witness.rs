@@ -61,12 +61,12 @@ impl L4PhaseWitnessBank {
         }
     }
 
-    pub(crate) fn observe_positive(&mut self, surface: &str, count: u32) {
-        observe_surface(&mut self.positive, surface, count);
+    pub(crate) fn observe_positive(&mut self, surface: &str, prior: u32, weight: u32) {
+        observe_delta(&mut self.positive, surface, prior, weight);
     }
 
-    pub(crate) fn observe_negative(&mut self, surface: &str, count: u32) {
-        observe_surface(&mut self.negative, surface, count);
+    pub(crate) fn observe_negative(&mut self, surface: &str, prior: u32, weight: u32) {
+        observe_delta(&mut self.negative, surface, prior, weight);
     }
 
     pub(crate) fn logical_payload_bytes(&self) -> usize {
@@ -82,6 +82,14 @@ impl L4PhaseWitnessBank {
                     .saturating_add(std::mem::size_of::<u32>())
             })
             .sum()
+    }
+}
+
+// Compilation limits each signed surface once, even across a reload.
+fn observe_delta(centers: &mut Vec<PhaseCenter>, surface: &str, prior: u32, weight: u32) {
+    let extra = MAX_COUNT_WEIGHT.saturating_sub(prior).min(weight);
+    if extra > 0 {
+        observe_surface(centers, surface, extra);
     }
 }
 
