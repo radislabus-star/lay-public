@@ -19,7 +19,7 @@ Current source version:
 
 - `1.0.186`
 
-1.0.186 reuses identical spelling scores across prediction pages. Training preserves a failing checkpoint, reads appended events from the right position and reports incomplete runs. Diagnostics read bounded tails of large files and input streams, and keep complete records when rotating a shared log. The updater recognises a verified provisional manifest after an interrupted first installation.
+1.0.186 updates the D-Bus transport to zbus 6.10.0 for RUSTSEC-2026-0740. Lay reuses identical spelling scores across prediction pages. Training preserves a failing checkpoint, reads appended events from the right position and reports incomplete runs. Diagnostics read bounded tails of large files and input streams, and keep complete records when rotating a shared log. The updater recognises a verified provisional manifest after an interrupted first installation.
 
 - `1.0.185`
 

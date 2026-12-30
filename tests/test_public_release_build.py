@@ -44,7 +44,16 @@ class PublicReleaseBuildTests(unittest.TestCase):
             LAY_RESOURCE_PROFILE="workstation",
             CARGO_BUILD_JOBS="2",
             LAY_RESOURCE_LOCK_PATH=str(self.work / "guard.lock"),
+            LAY_RUST_TOOLCHAIN="",
         )
+        # The Cargo guard checks the compiler before launching Cargo.
+        rustc = self.fake / "rustc"
+        rustc.write_text(
+            "#!/bin/sh\n"
+            "test \"$#\" -eq 1 && test \"$1\" = --version || exit 2\n"
+            "printf '%s\\n' 'rustc 1.97.1 (public build fixture)'\n"
+        )
+        rustc.chmod(0o755)
         cargo = self.fake / "cargo"
         cargo.write_text(
             "#!/usr/bin/env python3\n"

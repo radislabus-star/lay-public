@@ -21,6 +21,8 @@
     "docs/architecture/decisions/2026-12-29-l3-once-exit-status.json",
     "docs/architecture/decisions/2026-12-29-provisional-binary-manifest-discovery.json",
     "docs/architecture/decisions/2026-12-29-typed-replay-source-verdict.json",
+    "docs/architecture/decisions/2026-12-30-release-186-ibus-transport.json",
+    "docs/architecture/ibus-transport-compatibility.md",
     "docs/architecture/predictive-release.md",
     "docs/development/active-field-integration-scope.json",
     "docs/development/lay2-handoff.md",
@@ -51,8 +53,13 @@
     "src/nanda_wave/usage_prior/hot.rs",
     "src/nanda_wave/usage_prior_tests.rs",
     "tech_debt/README.md",
+    "tests/test_public_release_build.py",
     "tests/test_update_menu.py",
-    "update.sh"
+    "update.sh",
+    "vendor/zbus_utils/CHANGELOG.md",
+    "vendor/zbus_utils/Cargo.toml",
+    "vendor/zbus_utils/LAY_PATCH.md",
+    "vendor/zbus_utils/src/derive/variant.rs"
   ],
-  "decision": "docs/architecture/decisions/2026-12-29-composition-release-186.json"
+  "decision": "docs/architecture/decisions/2026-12-30-release-186-ibus-transport.json"
 }
