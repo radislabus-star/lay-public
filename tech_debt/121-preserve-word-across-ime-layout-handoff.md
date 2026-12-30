@@ -1177,7 +1177,7 @@ NativeUnhandled для managed literal CommitText; второй first-word conte
 исчез, точная причина раннего выхода ещё UNKNOWN. Установка и authority не
 менялись. Formal startup review pass 1 остаётся 9/10; итоговый pass 2 ещё
 не проводился. Нового commit/push TD-121 нет.
-[Полный актуальный отчёт с деревом, причинами и первичными receipts](evidence/2026-09-13-all-tasks-progress.md#td-121-последние-измеренные-результаты).
+[Полный актуальный отчёт с деревом, причинами и первичными receipts](evidence/2026-09-13-all-tasks-progress.md#current-td-121-acceptance--2026-09-13).
 Ниже сохранён предыдущий принятый startup checkpoint; его PASS не подменяет
 последние FAIL и не закрывает задачу.
 

@@ -197,6 +197,8 @@ def card(task, state, plan=None):
                   checkout=checkout, branch=state["branch"], head=state["head"],
                   worktree=state["worktree"], warnings=list(state["warnings"]),
                   context=_context(task), assignment=None, return_to=None, ready=False, blockers=[])
+    if "register_source" in task:
+        result["register_source"] = task["register_source"]
     blockers = result["blockers"]
     if plan is None:
         blockers.append("a private plan was not supplied")

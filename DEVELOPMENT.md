@@ -11,6 +11,12 @@ clients and missing coverage. Link the investigation and verification results
 to that row. Update it at every change of status, including deferral and
 reopening. Use the handoff for the next action and the TD number.
 
+Keep exactly one row for each TD. On closing a task, move its row to the
+[closed register](tech_debt/closed.md). On reopening, move it back with its
+original number and evidence. Use the [history guide](docs/history/README.md)
+to find a previous run or archive a completed batch. Preserve its headings,
+linked evidence, input identities, reproduction commands and full map blocks.
+
 ## Compact first look
 
 Run these read-only commands in the owning checkout. The registry owns the

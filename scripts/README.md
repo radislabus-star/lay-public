@@ -9,12 +9,19 @@ These scripts build, check, install, package, or control the current product:
 
 - `cargo-guard.sh`
 - `check-*.sh`
-- `install-*.sh`
+- `install-release-binaries.sh`, `install-session-services.sh` and the package installers
 - `package-extension.sh`
 - `lay-runtime-control.sh`
 - corpus and model builders without a V10/V11 experiment prefix
 
 Changes to these files can affect current development or runtime operations.
+
+### Historical installation controllers
+
+Use the [current installer](../install.sh) or [updater](../update.sh) for Lay.
+The versioned scripts for 1.0.65 and 1.0.66 are fixtures for the
+[live controller regression suite](../tests/test_release_live_install_controller.py).
+The earlier controllers are available in the [archive](../ARCHIVE.md).
 
 ## Historical Research
 

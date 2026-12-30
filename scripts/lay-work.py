@@ -16,6 +16,11 @@ GENERATED = GRAPH_OUTPUTS | {"src/generated/architecture_graph_receipt.json"}
 HANDOFF = "docs/development/lay2-handoff.md"
 HISTORY = "docs/development/td121-core-experiments.md"
 REGISTER = "tech_debt/README.md"
+ARCHIVED_HANDOFF = "docs/history/lay2-handoff.md"
+ARCHIVED_HISTORY = "docs/history/td121-core-experiments.md"
+CLOSED_REGISTER = "tech_debt/closed.md"
+HISTORY_SPLIT_MARKER = "<!-- lay-history-split:v1 -->"
+HISTORY_BATCH_PREFIX = "<!-- lay-history-batch:"
 
 
 def git(*args):
@@ -55,13 +60,24 @@ def review(base, tip=None, patch=False):
             for key, group in rows.items()}
 
 
-def sections(path, td, limit):
-    """Keep reading the map to its paragraph boundary even after the output limit."""
+def section_batches(path, td, limit, *, archived=False):
+    """Retain empty batches, and read maps through the excerpt limit."""
     found = []
+    batches = [found]
     level = None
     in_map = False
     with (ROOT / path).open() as stream:
         for i, line in enumerate(stream, 1):
+            stripped = line.strip()
+            if archived and stripped.startswith(HISTORY_BATCH_PREFIX):
+                expected = f"{HISTORY_BATCH_PREFIX}{len(batches)} -->"
+                if stripped != expected:
+                    raise ValueError(f"{path}:{i}: expected history marker {expected}")
+                found = []
+                batches.append(found)
+                level = None
+                in_map = False
+                continue
             title = re.match(r"^(#{2,5}) (.+)", line)
             if title and level and len(title[1]) <= level:
                 level = None
@@ -71,50 +87,91 @@ def sections(path, td, limit):
                 found.append({"file": path, "line": i, "title": title[2], "excerpt": [], "_map": []})
             if level and line.startswith("Map @"):
                 in_map = True
-            if not line.strip():
+            if not stripped:
                 in_map = False
             if level and in_map:
                 found[-1]["_map"].append(line)
-            if level and line.strip() and len(found[-1]["excerpt"]) < limit:
+            if level and stripped and len(found[-1]["excerpt"]) < limit:
                 found[-1]["excerpt"].append(line.rstrip()[:220])
-    return found
+    return batches
 
 
-def inspect_task(td, index=False, *, compact=False):
-    if not re.fullmatch(r"TD-[0-9]+", td):
-        raise ValueError("use a TD number, e.g. TD-171")
-    with (ROOT / REGISTER).open() as stream:
-        row = None
+def register_rows(path, td):
+    rows = []
+    split = False
+    with (ROOT / path).open() as stream:
         for line_number, line in enumerate(stream, 1):
-            if line.strip() == "## Архив":
+            row = line.strip()
+            if row == "## Архив":
                 break
+            if row == HISTORY_SPLIT_MARKER:
+                split = True
             if not line.startswith("|"):
                 continue
             cell, separator, _ = line[1:].partition("|")
             cell = cell.strip()
             if separator and (cell == td or re.fullmatch(rf"\[{td}\]\([^|()]+\)", cell)):
-                row = line.strip()
-                break
-    if not row:
+                rows.append((path, line_number, row))
+    return rows, split
+
+
+def inspect_task(td, index=False, *, compact=False):
+    if not re.fullmatch(r"TD-[0-9]+", td):
+        raise ValueError("use a TD number, e.g. TD-171")
+    rows, split = register_rows(REGISTER, td)
+    split = split or (ROOT / "docs/history").exists() or (ROOT / CLOSED_REGISTER).exists()
+    if split:
+        closed, _ = register_rows(CLOSED_REGISTER, td)
+        rows += closed
+    if not rows and not (index and split):
         raise ValueError("unknown task " + td)
-    notes = sections(HANDOFF, td, 0 if compact else 7)
-    history = sections(HISTORY, td, 0 if compact else 4)
+    if len(rows) > 1:
+        sources = ", ".join(f"{path}:{line}" for path, line, _ in rows)
+        raise ValueError(f"ambiguous task {td}: {sources}")
+
+    note_limit, history_limit = (0, 0) if compact or index else (7, 4)
+    current_notes = section_batches(HANDOFF, td, note_limit)
+    current_history = section_batches(HISTORY, td, history_limit)
+    note_batches = []
+    history_batches = []
+    if split:
+        note_batches = section_batches(ARCHIVED_HANDOFF, td, note_limit, archived=True)
+        history_batches = section_batches(ARCHIVED_HISTORY, td, history_limit, archived=True)
+        if len(note_batches) != len(history_batches):
+            raise ValueError(f"history batch mismatch between {ARCHIVED_HANDOFF} ({len(note_batches) - 1}) "
+                             f"and {ARCHIVED_HISTORY} ({len(history_batches) - 1})")
+    note_batches.extend(current_notes)
+    history_batches.extend(current_history)
+    notes = [item for batch in reversed(note_batches) for item in batch]
+    history = [item for batch in history_batches for item in batch]
     if index:
+        if not (rows or notes or history):
+            raise ValueError("unknown task " + td)
         return [{"file": item["file"], "line": item["line"], "title": item["title"]}
                 for item in notes + history]
-    maps = ["".join(item.pop("_map")) for item in notes + history]
+
+    path, line, row = rows[0]
+    source = dict(file=path, line=line)
+    # Keep the original snapshot's map order. Later handoffs are newest first in each batch.
+    map_order = []
+    for batch, (batch_notes, batch_history) in enumerate(zip(note_batches, history_batches)):
+        map_order.extend(reversed(batch_notes) if batch else batch_notes)
+        map_order.extend(batch_history)
+    summary = next(("".join(item["_map"]) for item in reversed(map_order) if item["_map"]), "")
+    for item in notes + history:
+        item.pop("_map")
     count = len(notes) + len(history)
     if compact:
         cells = row.split("|", 4)
-        register = dict(file=REGISTER, line=line_number, status=cells[2].strip()[:80],
+        register = dict(source, status=cells[2].strip()[:80],
                         summary=cells[3].strip()[:160] if len(cells) > 3 else "")
         evidence = [{"file": item["file"], "line": item["line"]} for item in notes[:1] + history[-2:]]
         result = dict(task=td, register=register, evidence=evidence, section_count=count)
     else:
-        result = dict(task=td, register=row, handoff=notes[:1], history=history[-2:], section_count=count)
+        result = dict(task=td, register=row, register_source=source, handoff=notes[:1],
+                      history=history[-2:], section_count=count)
     # Maps live beside the original experiment. They guide reading only.
-    if any(maps):
-        summary = next(m for m in reversed(maps) if m)
+    if summary:
         paths = {word.strip(".,`()") for word in summary.split()}
         match = re.search(r"^Map @([0-9a-f]{8,40}) ", summary, re.M)
         if match:

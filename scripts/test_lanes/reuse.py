@@ -19,6 +19,8 @@ from .execution import HARNESS_PATH, sandbox_root
 # These records describe prior runs. A compiler reference still takes precedence.
 NOTES = {"CONTINUE.md", "DEVELOPMENT.md", "tech_debt/README.md",
          "docs/development/lay2-handoff.md", "docs/development/td121-core-experiments.md",
+         "docs/history/lay2-handoff.md", "docs/history/td121-core-experiments.md",
+         "tech_debt/closed.md", "tech_debt/history-2026-10-17.md",
          "tests/manual/window_checklist.md"}
 # These standalone suites have independent gates in check-lay-{changed,full}.
 # Do not extend this to helpers, data or a glob. As with notes, a direct

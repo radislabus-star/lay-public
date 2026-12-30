@@ -23,16 +23,19 @@ fn text_events(text: &str, layout_is_ru: bool) -> Vec<KeyEvent> {
 
 #[test]
 fn single_word_wrong_layout_replays_opposite_layout() {
-    let mut buffer = WordBuffer::new();
-    push_text_as_layout(&mut buffer, "ltkfq", false);
+    for (typed, expected, scope) in [("ltkfq", "делай", 1), ("l", "д", MAX_REPLACE_WORDS)] {
+        let mut buffer = WordBuffer::new();
+        push_text_as_layout(&mut buffer, typed, false);
 
-    let (events, backspaces) = buffer.what_to_replay(1).expect("word");
-    let decision = replay_layout_decision(&events);
+        let (events, backspaces) = buffer.what_to_replay(scope).expect("word");
+        let decision = replay_layout_decision(&events);
 
-    assert_eq!(map_original_events(&events), "ltkfq");
-    assert_eq!(backspaces, 5);
-    assert!(decision.target_is_ru);
-    assert_eq!(map_events_to_layout(&events, true), "делай");
+        assert_eq!(map_original_events(&events), typed);
+        assert_eq!(backspaces, typed.chars().count() as u32);
+        assert!(decision.target_is_ru);
+        assert!(!decision.mixed_layouts);
+        assert_eq!(map_events_to_layout(&events, true), expected);
+    }
 }
 
 #[test]

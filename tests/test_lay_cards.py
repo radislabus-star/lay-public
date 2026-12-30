@@ -51,6 +51,7 @@ class CardTests(unittest.TestCase):
         task = self.task(number)
         saved = card(task, self.state)
         self.assertEqual(saved["register"], task["register"])
+        self.assertNotIn("register_source", saved)
         self.assertFalse(saved["ready"])
         self.assertIsNone(saved["assignment"])
         latest = saved["context"]["handoff"][0]
@@ -62,6 +63,13 @@ class CardTests(unittest.TestCase):
         for field in ("checkout", "branch", "head", "worktree"):
             self.assertEqual(draft[field], self.state[field])
         self.assertFalse(card(task, self.state, draft)["ready"])
+
+    def test_card_keeps_register_row_and_source(self):
+        task = self.task("TD-275")
+        task["register_source"] = dict(file="tech_debt/closed.md", line=24)
+        saved = card(task, self.state)
+        self.assertEqual(saved["register"], task["register"])
+        self.assertEqual(saved["register_source"], task["register_source"])
 
     def test_complete_plan_keeps_revisit_trigger_and_supplied_fix_evidence(self):
         rejected = dict(hypothesis="A missing cache causes the review drift.",
