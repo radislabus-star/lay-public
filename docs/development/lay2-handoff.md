@@ -606,7 +606,7 @@ TD-217 shares this patch. Next TD-218, reproduced two simultaneous engines after
 
 ## 2026-12-19 · TD-215 · Firefox third Shift pair
 
-В частном Firefox Plasma XRDP после «ghbdtn » три Double Shift с паузами по 800 мс и следующая буква проходят в 4/4 полях вместо 0/4. На обычной скорости 12/12 Firefox и 6/6 Chrome. Первый жест в другом сценарии на 320 мс остаётся в TD-226. [Данные](../docs/development/td121-core-experiments.md#2026-12-19--td-215--firefox-third-shift-pair).
+В частном Firefox Plasma XRDP после «ghbdtn » три Double Shift с паузами по 800 мс и следующая буква проходят в 4/4 полях вместо 0/4. На обычной скорости 12/12 Firefox и 6/6 Chrome. Первый жест в другом сценарии на 320 мс остаётся в TD-226. [Данные](td121-core-experiments.md#2026-12-19--td-215--firefox-third-shift-pair).
 Next TD-216, private KWin XWayland WezTerm with a real guest input device. Then TD-217 onward. No release or installation.
 
 ## 2026-12-19 · TD-214 · Chrome closed layout result
@@ -1388,10 +1388,10 @@ changes to a working user or be counted as a normal terminal PASS.
 ## 2026-12-15 · both6, private browser and terminal fork
 
 2914e71d plus the terminal-focus-proxy decision. Development only
-[run-ni_wfvgo](/home/ubu/.cache/lay/development/run-ni_wfvgo/RESULT.json)
+`~/.cache/lay/development/run-ni_wfvgo/RESULT.json`
 passed 3691 tests. Daemon 449d034e, IME f4a87f94 in 1724/both6
 only. Not installed. The input pins and kernel of every result are
-under [pilot](/home/ubu/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot)/logs/refresh-<id>{.inputs.sha256,-tray.log}.
+under `~/.cache/lay/development/gnome-kde-fields-20261215-1797338382476/pilot/logs/refresh-<id>{.inputs.sha256,-tray.log}`.
 The native XI2 schema remains unsupported by the report reader
 (control/r4/report-*-first.log). Use record6.py and actual Bash or
 browser results. st6g fixed both directions. st6t,o,e,q,f,c preserve

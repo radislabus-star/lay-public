@@ -75,15 +75,18 @@ fn safety_audit(source: &str) -> TransitionAudit {
 fn plans_minimal_two_word_prefix_and_suffix_edits() {
     for row in fixture_rows("text_edit_minimal_plan.tsv") {
         assert_eq!(row.len(), 6, "minimal-plan fixture must be TSV");
+        let plan = plan_text_replacement(&row[0], &row[1]).expect("minimal plan");
         assert_eq!(
-            plan_text_replacement(&row[0], &row[1]),
-            Some(text_replacement(
+            plan,
+            text_replacement(
                 row[2].parse().expect("move_left"),
                 row[3].parse().expect("backspaces"),
                 &row[4],
                 row[5].parse().expect("move_right"),
-            ))
+            )
         );
+        assert!(replacement_plan_matches(&row[0], &row[1], &plan));
+        assert_eq!(apply_plan(&row[0], &plan), row[1]);
     }
 }
 

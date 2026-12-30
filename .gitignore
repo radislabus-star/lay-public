@@ -47,6 +47,11 @@ __pycache__/
 /graphify-out/.graphify_python
 /graphify-out/.graphify_learning.json
 /graphify-out/.vocab.txt
+# Optional tree viewer and local clustering intermediates.
+/graphify-out/GRAPH_TREE.html
+/graphify-out/.graphify_analysis.json
+/graphify-out/.graphify_labels.json.sig
+/graphify-out/.graph.tmp.json
 
 # Disposable editor, profiling and local execution artifacts.
 *.pyc

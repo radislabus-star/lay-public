@@ -29,7 +29,7 @@ context/word ownership, edit verification, learning and execution remain shared.
 Client names never grant text-edit authority. Exact OS process qualification
 belongs to its client adapter and still requires the common admission/verifier.
 
-`chrome.rs` owns the existing exact process qualification and100ms activation
+`chrome.rs` owns the existing exact process qualification and 100 ms activation
 budget. It does not render text. `display/` owns KDE presentation only; client
 qualification is not hidden in it. Native observation and range execution keep
 using the same common contracts. Add another client adapter only for a proven
@@ -44,7 +44,7 @@ witness and its inert projection/constructors; KDE never copies that owner.
 
 Read-only append resampling validates the current admitted key token against
 the existing native field/focus/lease/layout transport and the owned append
-witness. Its two attempts share the original80ms deadline. Edit preparation
+witness. Its two attempts share the original 80 ms deadline. Edit preparation
 retains the original native observation token and requires an actual complete
 snapshot; a read request never rebinds that edit receipt or installs projection.
 

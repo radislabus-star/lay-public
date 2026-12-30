@@ -1,22 +1,37 @@
 # Документация Lay
 
-- [Текущая работа и продолжение](../CONTINUE.md),
-  [очередь TD-120–125](../tech_debt/README.md).
-- [Рабочий цикл и удалённые проверки](../DEVELOPMENT.md).
-- [Как работает продукт](../HOW_IT_WORKS.md).
-- [Маршрут L1–L4](l1-l4-intelligence-route.md),
-  [каноническая архитектура L2/L1.1](l2-l11-canonical-architecture.md).
-- [Double Shift](double-shift-physical-layout-contract.md),
-  [владелец текстовой мутации](text-mutation-monopoly-plan.md).
-- [IME target authority](ime-canonical-target-authority-paper-2026-08-17.md),
-  [V13 exact owner](ime-target-authority-slice8-lexical-readout-2026-08-23.md).
-- [L3](l3-online-phase-field.md), [L4](l4-causal-transition-memory-plan.md).
-- [Test lanes](test-lanes.md), [toolchain](rust-toolchain-policy.md),
-  [lint policy](lint-policy.md).
-- [Аудит по 50 пунктам и очистка 2026-10-06](repository-audit-2026-10-06.md).
-- [Очистка 2026-09-08](project-cleanup-2026-09-08.md),
-  [история и восстановление](../ARCHIVE.md).
+## С чего начать
 
-Owning документы сохраняют хронологию решений. Исторические receipts и scripts
-в их старых записях разрешаются по исходному Git snapshot, указанному в
-`ARCHIVE.md`; прежний PASS не является новым результатом проверки.
+| Задача | Куда перейти |
+|---|---|
+| Установить Lay или узнать о совместимости | [Руководство](../README.md) · [English](../README.en.md) |
+| Понять, как устроена программа | [Принцип работы](../HOW_IT_WORKS.md) · [Архитектурный контракт](../ARCHITECTURE.md) |
+| Продолжить работу | [Реестр TD](../tech_debt/README.md) · [Последняя рабочая запись](development/lay2-handoff.md) |
+| Найти причину сбоя в окне | [Памятка по симптомам](development/native-field-recipes.md) · [Сценарии проверки полей](../tests/manual/window_checklist.md) |
+| Подготовить изменение | [Правила проекта](../AGENTS.md) · [Порядок разработки](../DEVELOPMENT.md) · [Назначение скриптов](../scripts/README.md) |
+| Разобрать старую сборку | [Версии](../VERSIONING.md) · [Архив и восстановление](../ARCHIVE.md) |
+
+## Ввод и предсказание
+
+- [Владелец изменения текста](text-mutation-monopoly-plan.md) и
+  [границы интеграции с полем](architecture/field-integration-isolation-2026-10-28.md).
+- [Double Shift](double-shift-physical-layout-contract.md),
+  [проверка цели IME](ime-canonical-target-authority-paper-2026-08-17.md) и
+  [лексические кандидаты и словарь V13](ime-target-authority-slice8-lexical-readout-2026-08-23.md).
+- [Путь от L1 до L4](l1-l4-intelligence-route.md),
+  [архитектура L2 и L1.1](l2-l11-canonical-architecture.md) и
+  [подсказки L1.1 V10 и L2.2](architecture/predictive-release.md).
+- [Контекст L3](l3-online-phase-field.md) и [память переходов L4](l4-causal-transition-memory-plan.md).
+
+## Проверки и история
+
+[Группы тестов](test-lanes.md) · [Версии Rust](rust-toolchain-policy.md) ·
+[Правила статической проверки](lint-policy.md) · [Оконные инструменты](development/native-diagnostics-workflow.md)
+
+В [решениях по архитектуре](architecture/decisions/) зафиксированы причины
+и границы конкретных изменений. Датированные отчёты описывают свои снимки.
+Для повторения проверки возьмите соответствующие исходники и данные из
+[архива](../ARCHIVE.md).
+
+Предыдущие обзоры состава проекта — [сентябрь](project-cleanup-2026-09-08.md)
+и [октябрь](repository-audit-2026-10-06.md).

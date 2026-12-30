@@ -65,6 +65,28 @@ no_runtime_sleep_outside_output() {
   python3 scripts/architecture_scope_gate.py sleep
 }
 
+# A file can outlive its module. Check both the module chain and the
+# registered library suite. The daemon has its own scoped-tail tests below.
+registered_library_tests() {
+  local source="$1" prefix="$2"
+  grep -Eq '^[[:space:]]*#\[test\]' "$source" &&
+    grep -Fq "\"name\": \"$prefix::" scripts/test-lanes/manifest.json
+}
+
+correction_core_tests_declared() {
+  grep -Fxq 'pub mod correction_core;' src/lib.rs &&
+    grep -Fxq 'include!("correction_core/tests.rs");' src/correction_core.rs &&
+    grep -Fxq 'mod tests {' src/correction_core/tests.rs &&
+    registered_library_tests src/correction_core/tests.rs correction_core::tests
+}
+
+scoped_tail_tests_declared() {
+  grep -Fxq 'pub(crate) mod scoped_tail;' src/lib.rs &&
+    grep -Fxq 'mod completed_word;' src/scoped_tail.rs &&
+    grep -Fxq 'mod tests {' src/scoped_tail/completed_word.rs &&
+    registered_library_tests src/scoped_tail/completed_word.rs scoped_tail::completed_word::tests
+}
+
 gdbus_fallback_only() {
   ! grep -RInE -- 'Command::new\("gdbus"|gdbus call' src \
     | grep -Ev '(^src/bin/lay_daemon/layout_controller(\.rs|/)|^src/bin/lay_test_input(\.rs|/))'
@@ -137,10 +159,10 @@ check "layout-only policy exists" grep -RInF -- "enabled_without_auto_replace" s
 check "strict policy exists" grep -RInF -- "TypingRuleRequiredSafety::Normal" src/typing_rule_graph
 check "experimental policy exists" grep -RInF -- "TypingRuleRequiredSafety::Experimental" src/typing_rule_graph
 
-check "core tests declared" test -f src/core_tests.rs
+check "correction core tests declared" correction_core_tests_declared
 check "engine tests declared" test -f src/engine_tests.rs
 check "keyboard tests declared" test -f src/keyboard_tests.rs
-check "scoped tail tests declared" test -d src/bin/lay_daemon/tests/scoped_tail
+check "library scoped tail tests declared" scoped_tail_tests_declared
 check "token language tests declared" test -f src/token_language_tests.rs
 check "typing pipeline tests declared" test -f src/typing_pipeline_tests.rs
 check "typing rule graph tests declared" grep -RInF -- "typing_rule_graph" src/typing_pipeline_tests.rs src/typing_rule_graph.rs

@@ -8509,7 +8509,7 @@ The first filter selected zero tests. The sealed pair is a helper of window_inte
 
 ### TD-256 · prearm fixture and receipt ordering
 
-Mini, preflight 521c4db1, TD-249 source under test. The changed gate failed at the pending FocusIn started assertion before any spelling return. The same native transfer group passed 7/7 when isolated. This does not invalidate the failure. Preserve w-failed-full.log and w-isolate.log under /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/evidence. Separate scheduler order from the held Get and subsequent FocusInId for the same and a different context, without changing program logic or deadlines. See the expanded test scope in [the decision](decisions/2026-12-20-firefox-pair-window-before-focusout.json).
+Mini, preflight 521c4db1, TD-249 source under test. The changed gate failed at the pending FocusIn started assertion before any spelling return. The same native transfer group passed 7/7 when isolated. This does not invalidate the failure. Preserve w-failed-full.log and w-isolate.log under /home/ubu/.cache/lay/development/td249window-20261220-LEVm4QUl/evidence. Separate scheduler order from the held Get and subsequent FocusInId for the same and a different context, without changing program logic or deadlines. See the expanded test scope in [the decision](../architecture/decisions/2026-12-20-firefox-pair-window-before-focusout.json).
 
 ### TD-256 · controlled order
 

@@ -92,6 +92,7 @@ fn splits_text_insert_into_layout_runs() {
     assert!(!runs[1].target_is_ru);
     assert_eq!(map_events_to_layout(&runs[0].events, true), "Привет ");
     assert_eq!(map_events_to_layout(&runs[1].events, false), "Double");
+    assert!(preferred_layout_for_text("AmoCRM Я", false));
 }
 
 #[test]
@@ -121,12 +122,13 @@ fn layout_decision_ignores_space() {
 
 #[test]
 fn splits_event_words_without_trailing_space_word() {
-    let events = text_events("a b ", false);
-    let words = split_event_words(&events).expect("words");
-
-    assert_eq!(words.len(), 2);
-    assert_eq!(map_original_events(words[0]), "a");
-    assert_eq!(map_original_events(words[1]), "b");
+    for text in ["a b", "a b "] {
+        let events = text_events(text, false);
+        let words = split_event_words(&events).expect("words");
+        assert_eq!(words.len(), 2, "{text:?}");
+        assert_eq!(map_original_events(words[0]), "a");
+        assert_eq!(map_original_events(words[1]), "b");
+    }
 }
 
 #[test]
