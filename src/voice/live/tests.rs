@@ -251,7 +251,6 @@ fn simultaneous_stop_and_pcm_matches_audio_read_before_stop() {
         phrases.extend_tail(&tail);
         if let Some(phrase) = phrases.finish() {
             send.try_send(DecodeRequest::Phrase(phrase))
-                .ok()
                 .expect("final phrase request");
         }
         if already_read + queued == 3 {
