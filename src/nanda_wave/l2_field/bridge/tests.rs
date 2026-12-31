@@ -162,6 +162,122 @@ fn canonical_readout_retains_grounded_split_despite_a_single_token_competitor() 
 }
 
 #[test]
+fn standalone_local_surfaces_preserve_scores_and_existing_entries() {
+    use super::super::compiler::compile_l2_package;
+    use super::super::teacher::L2TeacherCorpus;
+
+    let corpus = L2TeacherCorpus::parse_tsv(
+        "F\tдом\tдом\tnoun:nom:sg\n\
+         F\tдом\tдома\tnoun:gen:sg\n\
+         T\tдом\tдом\tnoun:nom:sg\t_ стоит\n\
+         H\tдом\tдома\tnoun:gen:sg\tнет _\n",
+    )
+    .expect("teacher");
+    let (package, _) = compile_l2_package(&corpus, 99, |surface| (surface == "дом").then_some(17))
+        .expect("compile");
+    let field = StandaloneL2Field::from_package(package).expect("load");
+    let existing = lexical_candidate("дом", 911, 3, 1, 2);
+    // Unknown context and no one-edit matches. The second form is reached
+    // only through its lemma. It inherits the seed evidence less 240.
+    for (score_milli, inherited, expected) in [
+        (233, -7, 0),
+        (240, 0, 0),
+        (282, 42, 42),
+        (u32::MAX, i32::MAX - 240, i32::MAX as u32 - 240),
+    ] {
+        let seed = crate::nanda_wave::L11SeedSurface {
+            terminal_id: Some(17),
+            surface: "дом".into(),
+            authority: false,
+            score_milli,
+        };
+        let mut surfaces = if score_milli == u32::MAX {
+            Vec::new()
+        } else {
+            vec![existing.clone()]
+        };
+        let prepared = PreparedCompositionalField {
+            broad_lemma_births: Vec::new(),
+            active_lemma_births: Vec::new(),
+            form_births: Vec::new(),
+            productive_form_births: Vec::new(),
+            broad_duration: Default::default(),
+            active_duration: Default::default(),
+            form_duration: Default::default(),
+            productive_duration: Default::default(),
+            total_duration: Default::default(),
+            cache_hit: false,
+        };
+        let (cohort, readout) = apply_standalone_l2_field(
+            &field,
+            "совсем неизвестная сцена _",
+            "лето",
+            &mut surfaces,
+            &[],
+            &[seed],
+            prepared,
+            false,
+        )
+        .expect("grounded seed");
+        assert_eq!(readout.verdict, L2LocalVerdict::Abstain);
+        assert_eq!(cohort.authority(), L2FieldAuthority::Abstain);
+        assert_eq!(readout.candidates.len(), 2);
+        assert_eq!(readout.candidates[1].surface, "дома");
+        assert_eq!(readout.candidates[1].local_score, inherited);
+        assert_eq!(surfaces.len(), 2);
+        assert_eq!(surfaces[1].surface, "дома");
+        assert_eq!(surfaces[1].score, expected, "local score {inherited}");
+        assert_eq!(surfaces[1].accepted_count, u32::from(inherited > 0));
+        if score_milli == u32::MAX {
+            assert_eq!(readout.candidates[0].local_score, i32::MAX);
+            assert_eq!(surfaces[0].surface, "дом");
+            assert_eq!(surfaces[0].score, i32::MAX as u32);
+            assert!(surfaces[0].score > surfaces[1].score);
+        } else {
+            assert_eq!(surfaces[0], existing);
+        }
+    }
+}
+
+#[test]
+fn standalone_surface_score_cannot_change_unified_authority() {
+    let mut surfaces = vec![
+        lexical_candidate("дом", 911, 3, 1, 2),
+        lexical_candidate("дома", 42, 2, 1, 1),
+    ];
+    let projected = l2_surface_unified_candidates("дмо ", "дмо", &surfaces);
+    assert_eq!(projected.len(), 2);
+    surfaces[1].score = u32::MAX;
+    let old = l2_surface_unified_candidates("дмо ", "дмо", &surfaces);
+    assert_eq!(old, projected);
+    let cohort_surfaces = vec!["дом".to_string(), "дома".to_string()];
+    for cohort in [
+        CanonicalCohortReadout::Winner {
+            winner_surface: "дом".into(),
+            cohort_surfaces: cohort_surfaces.clone(),
+        },
+        CanonicalCohortReadout::Tied {
+            cohort_surfaces: cohort_surfaces.clone(),
+        },
+        CanonicalCohortReadout::Abstain { cohort_surfaces },
+    ] {
+        let mut candidates = projected.clone();
+        promote_canonical_local_readout(&mut candidates, &cohort);
+        demote_canonical_local_surface_cohort(&mut candidates, &cohort);
+        apply_authority_to_candidate_lattice(&mut candidates, &cohort.authority());
+        for (candidate, proposal) in candidates.iter().zip(&projected) {
+            if cohort.winner_surface().is_some_and(|winner| {
+                candidate_last_word_lower(candidate).as_deref() == Some(winner)
+            }) {
+                assert_eq!(candidate.gate, proposal.gate);
+            } else {
+                assert_ne!(candidate.gate.action, CandidateGateAction::Eligible);
+            }
+        }
+    }
+}
+
+#[test]
 fn sparse_omission_reserve_survives_below_the_general_frontier() {
     let surfaces = [
         "форма",

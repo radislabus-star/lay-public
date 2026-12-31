@@ -12,6 +12,7 @@ pub enum EditActionKind {
     SplitToken,
     GlueTokens,
     AcceptImeCandidate,
+    InsertVoicePhrase,
     SwitchLayout,
     BlockUnsafe,
 }
@@ -26,6 +27,7 @@ impl EditActionKind {
             Self::SplitToken => "split_token",
             Self::GlueTokens => "glue_tokens",
             Self::AcceptImeCandidate => "accept_ime_candidate",
+            Self::InsertVoicePhrase => "insert_voice_phrase",
             Self::SwitchLayout => "switch_layout",
             Self::BlockUnsafe => "block_unsafe",
         }
@@ -92,6 +94,42 @@ impl EditAction {
 
     pub(super) fn planned_selection_layout_replacement(input: PlannedReplacementInput<'_>) -> Self {
         Self::planned_replacement_checked(input, super::safety::selected_layout_edit_safety)
+    }
+
+    pub(super) fn planned_voice_insertion(text: &str, transition: TransitionAudit) -> Self {
+        // The edit range is empty at the verified caret. No surrounding text
+        // is part of the plan or subject to autocorrection boundary rules.
+        let plan = TextReplacement {
+            move_left: 0,
+            backspaces: 0,
+            insert: text.to_string(),
+            move_right: 0,
+        };
+        Self {
+            kind: EditActionKind::InsertVoicePhrase,
+            source: "ime-voice-insertion".into(),
+            confidence_milli: 1_000,
+            from_text: String::new(),
+            to_text: text.to_string(),
+            plan: Some(plan),
+            safety: Some(EditPlanSafetyReport {
+                deleted_text: String::new(),
+                inserted_text: text.to_string(),
+                deleted_contains_space: false,
+                inserted_contains_space: text.contains(char::is_whitespace),
+                insertion_splits_word: false,
+                word_count_changed: true,
+                boundary_changed: true,
+                changes_non_last_word: false,
+                would_touch_words: 0,
+                allow_apply: true,
+                reason: "safe_voice_insertion",
+            }),
+            transition,
+            verification: None,
+            selected_source_id: None,
+            selected_error_class: None,
+        }
     }
 
     fn planned_replacement_checked(
@@ -421,6 +459,7 @@ impl EditAction {
                 | EditActionKind::SplitToken
                 | EditActionKind::GlueTokens
                 | EditActionKind::AcceptImeCandidate
+                | EditActionKind::InsertVoicePhrase
                 | EditActionKind::SwitchLayout
         ) {
             return Some("non_executable_edit_action");

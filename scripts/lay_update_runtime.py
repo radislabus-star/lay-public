@@ -1,6 +1,7 @@
 """Verify installed files and service identity on an ordinary Lay desktop."""
 
 import hashlib
+from io import UnsupportedOperation
 import os
 from pathlib import Path
 import re
@@ -50,12 +51,34 @@ def digest_of(binary, *, executable=True):
     return actual.hexdigest()
 
 
+def discovery_warning(message):
+    stream = sys.stderr
+    if stream is None:
+        return False
+    try:
+        try:
+            descriptor = stream.fileno()
+        except (AttributeError, UnsupportedOperation):
+            print(message, file=stream, flush=True)
+            return True
+        # A failed buffered write could be retried at Python shutdown.
+        data = (message + "\n").encode(getattr(stream, "encoding", None) or "utf-8", "backslashreplace")
+        return os.write(descriptor, data) == len(data)
+    except (OSError, ValueError):
+        return False
+
+
 def identify():
     # A missing CLI must not make its own repair impossible. Never run a
     # known-damaged executable to determine whether a downgrade is allowed.
-    manifests = [manifest.read_text().splitlines()
-                 for manifest in (BIN / ".release-sha256", BIN / ".next-release-sha256")
-                 if manifest.is_file() and not manifest.is_symlink()]
+    manifests = []
+    for manifest in (BIN / ".release-sha256", BIN / ".next-release-sha256"):
+        try:
+            if manifest.is_file() and not manifest.is_symlink():
+                manifests.append(manifest.read_text(encoding="utf-8").splitlines())
+        except (OSError, UnicodeDecodeError):
+            # Ignore the entire unreadable witness, including any valid prefix.
+            continue
     require(manifests, "нет списка контрольных сумм")
 
     def version_of(name):
@@ -73,7 +96,7 @@ def identify():
     except (RuntimeError, OSError, subprocess.SubprocessError):
         daemon = version_of("lay-daemon")
         require(daemon == version_of(ENGINE), "невозможно определить версию без команды lay")
-        print("Повреждена команда lay. Версию подтвердили демон и IME.", file=sys.stderr)
+        discovery_warning("Повреждена команда lay. Версию подтвердили демон и IME.")
         return daemon
 
 
@@ -102,24 +125,27 @@ def verify_assets():
     helpers = {"verify/lay_session.py", "verify/lay-runtime-control.sh", "verify/lay_update_runtime.py",
                "verify/compat/lay_xrdp_refresh.py", "update.sh"}
     model_dir = Path(os.environ.get("LAY_L2_MODEL_DIR") or LOCAL / "share/lay/nanda_wave/l2")
-    for folder, manifest, expected in (
-            (lib, lib / ".release-helpers-sha256", helpers),
-            (model_dir, BIN / ".release-l2-sha256", None)):
+    # Match install-release-binaries.sh, including its non-empty defaults.
+    package = os.environ.get("LAY_L2_PACKAGE_NAME") or "LAY-L2-RU-FULL-v13.bin"
+    sidecar = os.environ.get("LAY_EXACT_V13_SIDECAR_NAME") or "LAY-L2-RU-FULL-v13.dafsa"
+    require(package != sidecar, "совпадают имена компонентов L2")
+    require(all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", name) for name in (package, sidecar)),
+            "некорректное имя компонента L2")
+    models = {package} if os.environ.get("LAY_SKIP_EXACT_V13_SIDECAR") == "1" else {package, sidecar}
+    for folder, manifest, expected, label in (
+            (lib, lib / ".release-helpers-sha256", helpers, "обновлятора"),
+            (model_dir, BIN / ".release-l2-sha256", models, "L2")):
         require(manifest.is_file() and not manifest.is_symlink(), f"нет списка {manifest.name}")
         names = set()
         for line in manifest.read_text().splitlines():
             digest, _, name = line.partition("  ")
-            allowed = name in expected if expected else re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", name)
-            require(allowed and name not in names and re.fullmatch("[0-9a-f]{64}", digest),
-                    f"повреждён список {manifest.name}")
+            require(name in expected and name not in names and re.fullmatch("[0-9a-f]{64}", digest),
+                    f"повреждён список {label} {manifest.name}")
             names.add(name)
-            require(digest_of(folder / name, executable=name == "update.sh") == digest,
+            executable = expected is helpers and name == "update.sh"
+            require(digest_of(folder / name, executable=executable) == digest,
                     f"контрольная сумма {name} не совпадает")
-        if expected:
-            require(names == expected, "неполный комплект обновлятора")
-        else:
-            require(len(names) == (1 if os.environ.get("LAY_SKIP_EXACT_V13_SIDECAR") == "1" else 2),
-                    "неполный комплект L2")
+        require(names == expected, f"неполный комплект {label}")
     link = LOCAL / "bin/lay-update"
     require(link.is_symlink() and link.readlink() == lib / "update.sh", "повреждена ссылка lay-update")
 
@@ -270,9 +296,10 @@ def refresh_unit(name, old):
     if current and loaded(current, name):
         return  # Restarting the daemon may also have refreshed its dependent.
     require(current == old, f"сменился процесс {unit}")
-    if name == "lay-nanda-wave-train":
-        require(unit_pid(UNITS["lay-daemon"]), "L3 не должен запускать остановленный демон")
     for operation in ("try-restart", "restart"):
+        # Wants=lay-daemon also applies to the retry.
+        if name == "lay-nanda-wave-train":
+            require(unit_pid(UNITS["lay-daemon"]), "L3 не должен запускать остановленный демон")
         try:
             output("systemctl", "--user", operation, unit)
         except subprocess.CalledProcessError:
@@ -311,12 +338,33 @@ def snapshot():
 
 
 def transfer_record():
-    # Never carry a pending language restore into a different login or profile.
-    identity = "\0".join(os.environ.get(key, "") for key in
-                         ("XDG_SESSION_ID", "WAYLAND_DISPLAY", "DISPLAY",
-                          "DBUS_SESSION_BUS_ADDRESS", "LAY_CONFIG_PATH"))
-    key = hashlib.sha256(os.fsencode(identity)).hexdigest()
-    return Path(os.environ.get("XDG_RUNTIME_DIR", Path.home())) / f".lay-ime-transfer-{key}"
+    # Resolve at most four legacy spellings, keeping the login, bus and
+    # Wayland display exact. Never search other sessions or follow config paths.
+    session = os.environ.get("XDG_SESSION_ID", "")
+    wayland = os.environ.get("WAYLAND_DISPLAY", "")
+    bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
+    display = os.environ.get("DISPLAY", "")
+    displays = (display,)
+    if re.fullmatch(r":[0-9]+(?:[.]0)?", display):
+        display = display.removesuffix(".0")
+        displays = (display, display + ".0")
+    default = str(Path.home() / ".config/lay/config.json")
+    profile = os.environ.get("LAY_CONFIG_PATH", default)
+    profiles = ("", default) if profile == default else (profile,)
+    directory = Path(os.environ.get("XDG_RUNTIME_DIR", Path.home()))
+
+    def marker(screen, path):
+        identity = "\0".join((session, wayland, screen, bus, path))
+        if profile == "":
+            # An explicitly empty config path is distinct from the default.
+            identity += "\0"
+        key = hashlib.sha256(os.fsencode(identity)).hexdigest()
+        return directory / f".lay-ime-transfer-{key}"
+
+    paths = [marker(screen, path) for screen in displays for path in profiles]
+    existing = [path for path in paths if os.path.lexists(path)]
+    require(len(existing) <= 1, "неоднозначная запись о передаче ввода")
+    return existing[0] if existing else paths[0]
 
 
 def begin_transfer(record, previous):
@@ -335,6 +383,9 @@ def verify_runtime(repair):
         require(previous in LAYOUTS, "неизвестный движок в записи о передаче ввода")
         fallback = output("bash", "-ec", 'source "$1"; xkb_fallback_for_lay_ime "$2"',
                           "lay-update", Path(__file__).with_name("lay-runtime-control.sh"), previous)
+        # Empty output is not evidence that the user chose a different engine.
+        require(layout and layout.strip() and fallback.strip(),
+                "не удалось определить IME для восстановления")
         if layout == fallback:
             require(repair, "не завершено восстановление IME")
             require(engine() == fallback, "во время восстановления сменился IME")
@@ -366,7 +417,7 @@ def verify_runtime(repair):
         print(f"✓ {name} PID {pid} — установленный файл")
 
 
-def replaced_xrdp_file(group, pid, binary):
+def replaced_unit_file(group, pid, binary):
     """One passive sample. Only a detached executable of this exact unit qualifies."""
     process = PROC / pid
     owner = process.stat()
@@ -383,7 +434,8 @@ def replaced_xrdp_file(group, pid, binary):
             or current.st_uid != os.getuid() or not (current.st_mode & 0o111)
             or os.path.samestat(loaded, current)):
         return None
-    return tuple((item.st_dev, item.st_ino, item.st_ctime_ns) for item in (owner, loaded, current))
+    return tuple((item.st_dev, item.st_ino, item.st_ctime_ns)
+                 for item in (group.stat(), owner, loaded, current))
 
 
 def discovery_receipt():
@@ -401,21 +453,31 @@ def discovery_receipt():
     return None
 
 
-def report_replaced_xrdp_files():
+def report_key(identity):
+    return hashlib.sha256(repr(identity).encode("ascii")).hexdigest()
+
+
+def report_replaced_files(*, reported_files=""):
     # A different desktop may own pending-release. Observe only file identities,
     # never its environment, bus, activation or readiness. Missing data is unknown.
+    previous = re.fullmatch(r"(-|[0-9a-f]{64}):(-|[0-9a-f]{64})", reported_files)
+    reported_daemon, reported_xrdp = previous.groups() if previous else (None, None)
     uid = os.getuid()
     apps = CGROUP / f"user.slice/user-{uid}.slice/user@{uid}.service/app.slice"
     affected = set()
+    desktop_units = set()
     try:
         before = discovery_receipt()
         if not before:
             return
         for group in apps.iterdir():
-            match = re.fullmatch(r"lay-xrdp-([a-zA-Z0-9_]{1,48})-(daemon|ime)\.service", group.name)
-            if not match:
-                continue
-            session, role = match.groups()
+            if group.name == UNITS["lay-daemon"]:
+                session, role = None, "daemon"
+            else:
+                match = re.fullmatch(r"lay-xrdp-([a-zA-Z0-9_]{1,48})-(daemon|ime)\.service", group.name)
+                if not match:
+                    continue
+                session, role = match.groups()
             binary = BIN / ("lay-daemon" if role == "daemon" else ENGINE)
             try:
                 pids = (group / "cgroup.procs").read_text().split()
@@ -425,21 +487,43 @@ def report_replaced_xrdp_files():
                 if pid == "1" or not re.fullmatch("[1-9][0-9]{0,8}", pid):
                     continue
                 try:
-                    sample = replaced_xrdp_file(group, pid, binary)
-                    if sample and sample == replaced_xrdp_file(group, pid, binary):
-                        affected.add((session, role))
-                        break
+                    sample = replaced_unit_file(group, pid, binary)
+                    if sample and sample == replaced_unit_file(group, pid, binary):
+                        # A new installed inode need not change the process
+                        # that still holds a deleted executable.
+                        _, process, loaded, _ = sample
+                        if session is None:
+                            desktop_units.add((pid, process, loaded))
+                        else:
+                            affected.add((session, role, pid, process, loaded))
                 except (OSError, UnicodeError):
                     continue
-        if not affected or before != discovery_receipt():
+        if not (affected or desktop_units) or before != discovery_receipt():
             return
     except OSError:
         return
-    sessions = len({session for session, _ in affected})
-    daemons = sum(role == "daemon" for _, role in affected)
-    print("В XRDP ещё используются заменённые файлы Lay. "
-          f"Затронуто сеансов — {sessions}, демонов — {daemons}, IME — {len(affected) - daemons}. "
-          "Проверьте обновление в каждом таком сеансе.", file=sys.stderr)
+    desktop_daemon = report_key(sorted(desktop_units)) if desktop_units else None
+    if desktop_daemon == reported_daemon:
+        desktop_daemon = None
+    if desktop_daemon and not discovery_warning(
+            "Служба lay-daemon.service ещё использует заменённый файл Lay. "
+            "Продолжите обновление в её графическом сеансе или запустите там "
+            "lay-update --interactive, если обновление ещё не запущено."):
+        desktop_daemon = None
+    xrdp = None
+    if affected:
+        key = report_key(sorted(affected))
+        if key != reported_xrdp:
+            roles = {(session, role) for session, role, *_ in affected}
+            sessions = len({session for session, _ in roles})
+            daemons = sum(role == "daemon" for _, role in roles)
+            if discovery_warning("В XRDP ещё используются заменённые файлы Lay. "
+                                 f"Затронуто сеансов — {sessions}, демонов — {daemons}, IME — {len(roles) - daemons}. "
+                                 "Проверьте обновление в каждом таком сеансе."):
+                xrdp = key
+    if desktop_daemon or xrdp:
+        return f"{desktop_daemon or '-'}:{xrdp or '-'}"
+    return None
 
 
 def verify_xrdp():
@@ -455,16 +539,25 @@ def verify_xrdp():
 
 def main(action, version=None):
     if action == "identify":
-        print("lay", identify())
-        if os.environ.get("LAY_UPDATE_DISCOVERY_MODE") in ("--check", "--interactive"):
-            report_replaced_xrdp_files()
+        print("lay", identify(), flush=True)
+        mode = os.environ.get("LAY_UPDATE_DISCOVERY_MODE")
+        if mode in ("--check", "--interactive"):
+            reported = report_replaced_files()
+            if reported and mode == "--interactive" and os.environ.get("LAY_UPDATE_DISCOVERY_FD") == "3":
+                try:
+                    os.write(3, f"LAY_UPDATE_REPORTED_FILES={reported}\n".encode("ascii"))
+                except OSError:
+                    pass
         return
     verify_files(version)
     verify_assets()
     if action == "files":
         return
     if action == "xrdp-check":
-        return verify_xrdp()
+        verify_xrdp()
+        if os.environ.get("LAY_UPDATE_XRDP_COMPLETION") == "1":
+            report_replaced_files(reported_files=os.environ.get("LAY_UPDATE_REPORTED_FILES", ""))
+        return
     require(action in ("check", "repair"), "неизвестный режим проверки")
     verify_runtime(action == "repair")
 

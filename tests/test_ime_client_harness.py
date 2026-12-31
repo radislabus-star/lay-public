@@ -720,10 +720,15 @@ class ImeClientHarnessTest(unittest.TestCase):
         HARNESS.prepare_output(plan, output, HARNESS_ROOT)
         command = HARNESS.build_command(plan, output)
         component = ET.parse(output / "component/lay.xml").getroot()
-        license_title = (ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[0]
-        self.assertEqual(component.findtext("license"), license_title)
+        package = (ROOT / "Cargo.toml").read_text(encoding="utf-8").split("\n[", 1)[0]
+        licenses = [line.partition("=")[2].strip() for line in package.splitlines()
+                    if line.partition("=")[0].strip() == "license"]
+        self.assertEqual(len(licenses), 1)
+        license_id = json.loads(licenses[0])
+        self.assertEqual(license_id, "GPL-3.0-or-later")
+        self.assertEqual(component.findtext("license"), license_id)
         self.assertEqual([e.findtext("license") for e in component.findall("./engines/engine")],
-                         [license_title, license_title])
+                         [license_id, license_id])
         generated_exec = component.findtext("exec")
         self.assertEqual("/tmp/candidate/lay-ibus-engine --ibus --managed", generated_exec)
         candidate_bind = command.index(str(plan.candidate))

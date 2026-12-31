@@ -21,6 +21,7 @@ use super::manual_trigger_runtime::{
 use super::text_context_runtime::should_advance_text_context;
 use super::trigger_dispatch::{is_single_trigger_id, trigger_key_from_config};
 use super::typing_key_runtime::{handle_typing_key_press, TypingKeyContext};
+use super::voice_gesture::{VoiceGestureDispatch, VoiceGestureInput};
 use super::{
     active_enter_autocorrect_from_env, active_layout_backend, idle_wait_timeout, log,
     should_skip_buffer_input, switch_to_target_layout, wait_for_keyboard_event_or_timeout,
@@ -40,6 +41,7 @@ pub(super) fn listen_keyboard(
     field_context_epoch: Arc<AtomicU64>,
     verbose: bool,
     cfg: LayConfig,
+    voice_gestures: Option<VoiceGestureDispatch>,
 ) -> std::io::Result<()> {
     device.set_nonblocking(true)?;
     let device_fd = device.as_raw_fd();
@@ -77,9 +79,15 @@ pub(super) fn listen_keyboard(
     let is_caps_trigger = cfg.trigger == "caps-lock";
     let is_single_trigger = is_single_trigger_id(&cfg.trigger);
     let mut state = DaemonLoopState::new(&cfg, is_caps_trigger, is_single_trigger);
+    let mut voice_gesture = voice_gestures.and_then(|dispatch| {
+        VoiceGestureInput::new(dispatch, &device, trigger_key, &state.force_layout_hotkeys)
+    });
 
     while !SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
         sync_field_context_epoch(&field_context_epoch, &mut state);
+        if let Some(voice) = &mut voice_gesture {
+            voice.sync_scope();
+        }
         let fetched_events = {
             device
                 .fetch_events()
@@ -90,6 +98,9 @@ pub(super) fn listen_keyboard(
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 update_focus_state(&mut state, field_context_epoch.as_ref());
                 if state.focus_ignored {
+                    if let Some(voice) = &mut voice_gesture {
+                        voice.reset(&device);
+                    }
                     wait_for_keyboard_event_or_timeout(
                         device_fd,
                         idle_wait_timeout(
@@ -163,6 +174,9 @@ pub(super) fn listen_keyboard(
         update_focus_state_for_key_batch(&events, &mut state, field_context_epoch.as_ref());
         sync_field_context_epoch(&field_context_epoch, &mut state);
         if state.focus_ignored {
+            if let Some(voice) = &mut voice_gesture {
+                voice.reset(&device);
+            }
             state.shift_state = ShiftState::default();
             state.alt_shift_layout_before = None;
             state.dshift_state = DShiftState::Idle;
@@ -175,6 +189,9 @@ pub(super) fn listen_keyboard(
         for (event_idx, event) in events.iter().enumerate() {
             device.set_batch_pending(event_idx + 1 < events.len());
             if event.event_type() != EventType::KEY {
+                if let Some(voice) = &mut voice_gesture {
+                    voice.observe(event, &device, &state.shift_state);
+                }
                 continue;
             }
 
@@ -192,7 +209,14 @@ pub(super) fn listen_keyboard(
             // обратно в буфер. Блокируем ВСЕ ключи пока state.executing=true.
             // modifier state обновляем всё равно — чтобы не рассинхронизироваться.
             if state.executing {
+                if let Some(voice) = &mut voice_gesture {
+                    voice.reset(&device);
+                }
                 continue;
+            }
+
+            if let Some(voice) = &mut voice_gesture {
+                voice.observe(event, &device, &state.shift_state);
             }
 
             if key != trigger_key {
@@ -519,7 +543,8 @@ fn alt_shift_edge(
 
     if state.shift_state.any() && state.shift_state.alt_active() {
         // The second modifier is consumed here, before the manual trigger
-        // sees it. The first cannot also count as a tap of that trigger.
+        // sees it. The first cannot also count as a manual or direct tap.
+        state.force_layout_hotkeys.cancel_pending();
         state.dshift_state.cancel();
         state.pending_multi_tap = None;
         state.single_pressed_at = None;
@@ -592,6 +617,10 @@ fn alt_shift_target_layout(before: bool, current: bool) -> bool {
         current
     }
 }
+
+#[cfg(test)]
+#[path = "daemon_runtime/force_hotkey_tests.rs"]
+mod force_hotkey_tests;
 
 #[cfg(test)]
 mod route_contract {

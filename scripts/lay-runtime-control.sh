@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG_PATH="${LAY_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/lay/config.json}"
+# Match config_path() and lay_session.same_profile, including an explicit empty path.
+CONFIG_PATH="${LAY_CONFIG_PATH-$HOME/.config/lay/config.json}"
 LAY_DBUS_DEST="org.gnome.Shell"
 LAY_DBUS_PATH="/io/github/radislabus_star/LayDaemon"
 LAY_DBUS_IFACE="io.github.radislabus_star.LayDaemon"
@@ -43,22 +44,52 @@ hydrate_desktop_env() {
 
 hydrate_desktop_env
 
+require_channel_profile() {
+    if [[ -z "$CONFIG_PATH" ]]; then
+        echo "Пустой LAY_CONFIG_PATH. Канал ввода сохранён." >&2
+        return 75
+    fi
+}
+
 text_backend() {
     python3 - "$CONFIG_PATH" <<'PY'
 import json
 import sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
-        print(json.load(f).get("text_backend", "uinput"))
+        # Mirror TextBackendPreference::parse for every profile reader,
+        # including the full-restart worker sourcing this function.
+        # Rust str::trim uses Unicode White_Space. Python also strips U+001C through U+001F.
+        white_space = "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+        value = json.load(f).get("text_backend", "uinput").strip(white_space)
+        backend = value.lower() if value.isascii() else ""
+        if backend in ("ime", "ibus", "input-method"):
+            print("ime")
+        else:
+            print("auto" if backend == "auto" else "uinput")
 except Exception:
     print("uinput")
 PY
 }
 
 select_xkb() {
-    timeout 2s ibus engine xkb:ru::rus \
-        || timeout 2s ibus engine xkb:us::eng \
-        || true
+    local current target observed engines
+    if ! current="$(timeout 1s ibus engine 2>/dev/null)" || [[ -z "$current" ]]; then
+        # A plain replay installation may have no IBus at all. Never
+        # terminate an existing engine if its selection is unknown.
+        engines="$(session_lay_ibus_engines list)" || return 1
+        [[ -z "$engines" ]]
+        return
+    fi
+    case "$current" in
+        lay-ime-us|lay-ime-ru) target="$(xkb_fallback_for_lay_ime "$current")" || return 1 ;;
+        *) return 0 ;;
+    esac
+    # A failed setter can still change IBus. Verify once without issuing
+    # a competing selection if the user has chosen another input method.
+    timeout 2s ibus engine "$target" >/dev/null 2>&1 || true
+    observed="$(timeout 1s ibus engine 2>/dev/null)" || return 1
+    [[ "$observed" == "$target" ]]
 }
 
 activate_gnome_layout() {
@@ -239,8 +270,8 @@ session_lay_ibus_engines() {
     helper="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lay_session.py"
     local matches result=0
     matches="$(pgrep -u "$(id -u)" -f '(^|/)lay-ibus-engine --ibus( --managed)?$')" || result=$?
-    # For diagnostic reads, pgrep 1 means no matches. Other errors are unknown.
-    if [[ "${2:-}" == report ]] && (( result > 1 )); then
+    # Only pgrep 1 confirms no candidates, including on control paths.
+    if (( result > 1 )); then
         return "$result"
     fi
     if [[ -n "$matches" ]]; then
@@ -332,6 +363,7 @@ preferred_lay_ime() {
 start_ime() {
     local preferred fallback safe_xkb current_source source_already_lay
     current_source="$(current_gnome_layout || true)"
+    session_lay_ibus_engines list >/dev/null || return 1
     preferred="$(preferred_lay_ime)" || return 1
     if kde_session; then
         prepare_kde_ime || {
@@ -373,7 +405,8 @@ start_ime() {
 }
 
 stop_ime() {
-    select_xkb
+    session_lay_ibus_engines list >/dev/null || return 1
+    select_xkb || return 1
     stop_lay_ibus_engine || return 1
     select_xkb
 }
@@ -435,10 +468,36 @@ launch_full_restart() {
         --property=Type=exec "${environment[@]}" /bin/bash "$worker"
 }
 
+# is-active also returns 3 for states such as activating and failed.
+# The menu and the channel transition require the same confirmation.
+confirmed_inactive() {
+    local state
+    state="$(user_systemctl show --property=ActiveState --value "$1")" &&
+        [[ $state == inactive ]]
+}
+
 # The explicit full-restart worker imports the same desktop/layout helpers.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
     return 0
 fi
+
+daemon_active_for_channel() {
+    local rc
+    if user_systemctl is-active --quiet lay-daemon.service; then
+        return 0
+    else
+        rc=$?
+    fi
+    if (( rc == 3 )) && confirmed_inactive lay-daemon.service; then
+        return 1
+    fi
+    echo "Не удалось подтвердить состояние демона Lay. Канал ввода сохранён." >&2
+    return 75
+}
+
+case "${1:-status}" in
+    channel|start|restart|full-restart|stop) require_channel_profile ;;
+esac
 
 daemon_unit="$(session_daemon_unit)"
 if [[ ${1:-} == daemon-restart && ( ${2:-} == --active-only || ${2:-} == --missing-only ) ]]; then
@@ -471,14 +530,15 @@ case "${1:-status}" in
         apply_channel "$(text_backend)"
         ;;
     stop)
-        user_systemctl stop lay-daemon.service || true
+        user_systemctl stop lay-daemon.service
         stop_ime
         ;;
     restart)
-        if user_systemctl is-active --quiet lay-daemon.service; then
+        if daemon_active_for_channel; then
             user_systemctl restart lay-daemon.service
             apply_channel "$(text_backend)"
         else
+            [[ $? == 1 ]] || exit 75
             stop_ime
         fi
         ;;
@@ -505,6 +565,9 @@ case "${1:-status}" in
         else
             status=$?
         fi
+        if (( status == 3 )) && ! confirmed_inactive "$daemon_unit"; then
+            exit 75
+        fi
         if [[ $daemon_unit != lay-daemon.service && $status == 4 ]]; then
             if xrdp_daemon_missing "$daemon_unit"; then
                 printf '%s\n' xrdp-missing
@@ -515,9 +578,10 @@ case "${1:-status}" in
         exit "$status"
         ;;
     channel)
-        if user_systemctl is-active --quiet lay-daemon.service; then
+        if daemon_active_for_channel; then
             apply_channel "${2:-$(text_backend)}"
         else
+            [[ $? == 1 ]] || exit 75
             stop_ime
         fi
         ;;

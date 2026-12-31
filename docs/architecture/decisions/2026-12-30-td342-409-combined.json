@@ -1,0 +1,34 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "reason": "Two independently tested changes require a single declaration on the clean post-186 commit. GTK selection ownership and the early Space handoff are separate failure paths.",
+  "decision": "Retain every test and all recorded exclusions. Recount each lane and isolation mode, then bind the unchanged empty ledger to these rows. Preserve the exact runtime and test bytes from TD-342 and TD-409 under their own scoped decisions. Keep TD-349 out pending a panel identity check.",
+  "verification": "Check manifest shape, observation digest and the known-failure binding. On the isolated checkout run the full source scope review, then active-word before any field-specific tests. Verify the GTK and Chrome routes independently before a combined acceptance run.",
+  "not_tested": "This is an isolated source proposal. No build, client, installed runtime, latency or physical keyboard is certified by this declaration.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-30-td342-409-combined.json",
+    "docs/architecture/decisions/2026-12-30-td342-gtk-selected.json",
+    "docs/architecture/decisions/2026-12-30-td409-ordered-space-on-w.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/held_replay_boundary.rs",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs"
+  ]
+}

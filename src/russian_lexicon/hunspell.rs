@@ -50,8 +50,8 @@ pub(super) fn load_hunspell_inflection_metadata(
     Ok(metadata)
 }
 
-// Validate only the new authority. The legacy reference generator deliberately
-// retains its existing permissive parser and behavior.
+// Require simple groups for attestation and new offline-only deletions.
+// Previously supported reference forms keep their permissive parser.
 fn affix_supports_attestation(text: &str) -> bool {
     let mut groups = HashSet::new();
     let mut group_flag = "";
@@ -138,12 +138,27 @@ enum HunspellConditionToken {
     Class { negated: bool, chars: Vec<char> },
 }
 
+pub(super) enum FormSource {
+    Reference,
+    #[cfg(any(test, feature = "lexical-compiler"))]
+    DecoderTraining,
+}
+
 pub(super) fn load_hunspell_generated_forms_min_len(
     dic_path: &str,
     aff_path: &str,
     min_chars: usize,
 ) -> std::io::Result<HashSet<String>> {
-    let rules = load_simple_hunspell_suffix_rules(aff_path)?;
+    generate_forms(dic_path, aff_path, min_chars, FormSource::Reference)
+}
+
+pub(super) fn generate_forms(
+    dic_path: &str,
+    aff_path: &str,
+    min_chars: usize,
+    source: FormSource,
+) -> std::io::Result<HashSet<String>> {
+    let rules = suffix_rules(&std::fs::read_to_string(aff_path)?, source);
     let text = std::fs::read_to_string(dic_path)?;
     let mut forms = HashSet::new();
 
@@ -189,19 +204,30 @@ fn hunspell_dic_entries(text: &str) -> impl Iterator<Item = (&str, Option<&str>)
     })
 }
 
-fn load_simple_hunspell_suffix_rules(
-    path: &str,
-) -> std::io::Result<HashMap<char, Vec<HunspellSuffixRule>>> {
-    let text = std::fs::read_to_string(path)?;
-    Ok(parse_simple_hunspell_suffix_rules(&text))
+fn parse_simple_hunspell_suffix_rules(text: &str) -> HashMap<char, Vec<HunspellSuffixRule>> {
+    suffix_rules(text, FormSource::Reference)
 }
 
-fn parse_simple_hunspell_suffix_rules(text: &str) -> HashMap<char, Vec<HunspellSuffixRule>> {
+fn suffix_rules(text: &str, source: FormSource) -> HashMap<char, Vec<HunspellSuffixRule>> {
     let mut rules: HashMap<char, Vec<HunspellSuffixRule>> = HashMap::new();
-
+    let offline_deletions = match source {
+        FormSource::Reference => false,
+        #[cfg(any(test, feature = "lexical-compiler"))]
+        FormSource::DecoderTraining => affix_supports_attestation(text),
+    };
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 5 || parts[0] != "SFX" || parts[3].parse::<usize>().is_ok() {
+        if parts.len() < 5 || parts[0] != "SFX" {
+            continue;
+        }
+        // A bare zero in a rule means an empty addition. Never create a
+        // no-op, infer a flag alias, or turn this into an attestation.
+        let deletion = parts[3] == "0";
+        if deletion {
+            if !offline_deletions || !parts[2].chars().all(is_cyrillic_letter) {
+                continue;
+            }
+        } else if parts[3].parse::<usize>().is_ok() {
             continue;
         }
         let Some(flag) = parts[1].chars().next() else {
@@ -214,7 +240,7 @@ fn parse_simple_hunspell_suffix_rules(text: &str) -> HashMap<char, Vec<HunspellS
             strip: parts[2].to_string(),
             add: parts[3].split('/').next().unwrap_or(parts[3]).to_string(),
             condition,
-            can_attest: parts[1].chars().count() == 1 && !parts[3].contains('/'),
+            can_attest: !deletion && parts[1].chars().count() == 1 && !parts[3].contains('/'),
         });
     }
 
@@ -364,6 +390,85 @@ mod tests {
         load_hunspell_inflection_metadata, parse_simple_hunspell_suffix_rules,
     };
     use std::collections::HashSet;
+
+    #[test]
+    fn bare_zero_deletes_only_for_offline_generation() {
+        let root = std::env::temp_dir().join(format!("lay-sfx-zero-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let dic = root.join("ru.dic");
+        let aff = root.join("ru.aff");
+        let dictionary =
+            "8\nтервина/I\nзавука/I\nЗЮРТА/I\nзюра/I\nклавсто/K\nложана/K\nдругая\nа/I\n";
+        std::fs::write(&dic, dictionary).unwrap();
+        let check = |text: &str, minimum, expected: &[&str]| {
+            std::fs::write(&aff, text).unwrap();
+            let got = super::generate_forms(
+                dic.to_str().unwrap(),
+                aff.to_str().unwrap(),
+                minimum,
+                super::FormSource::DecoderTraining,
+            )
+            .unwrap();
+            assert_eq!(
+                got,
+                expected.iter().map(|w| w.to_string()).collect(),
+                "{text}"
+            );
+        };
+        let suffix = "SFX I Y 1\nSFX I а 0 [^к]а\n";
+        check(
+            "SFX I Y 1\nSFX I а ам [^к]а\n",
+            4,
+            &["тервинам", "зюртам", "зюрам"],
+        );
+        check("SFX I Y 1\nSFX I а 0/K [^к]а\n", 4, &["тервин", "зюрт"]);
+        check(suffix, 4, &["тервин", "зюрт"]);
+        check("SFX K N 1\nSFX K о 0 [ст]о\n", 4, &["клавст"]);
+        check(
+            "SFX I Y 1\nSFX I а 0 .\n",
+            0,
+            &["тервин", "завук", "зюрт", "зюр"],
+        );
+        for rejected in [
+            "SFX I Y 1\nSFX I 0 0 .\n",
+            "SFX I Y 1\nSFX I а 00 а\n",
+            "SFX I Y 1\nSFX I а 42 а\n",
+            "SFX I Y 1\nSFX I я 0 а\n",
+            "SFX I Y 2\nSFX I а 0 а\n",
+            "PFX I Y 1\nPFX I т 0 т\n",
+            "FORBIDDENWORD I\nSFX I Y 1\nSFX I а 0 а\n",
+        ] {
+            check(rejected, 0, &[]);
+        }
+        // Ordinary restoration must not see the extra decoder surfaces, even
+        // in a test process or a build that also contains the compiler.
+        let reference = |rules: &str| {
+            std::fs::write(&aff, rules).unwrap();
+            super::load_hunspell_generated_forms_min_len(
+                dic.to_str().unwrap(),
+                aff.to_str().unwrap(),
+                4,
+            )
+            .unwrap()
+        };
+        assert!(reference(suffix).is_empty());
+        assert_eq!(
+            reference("SFX I Y 2\nSFX I а 0 [^к]а\nSFX I а ам [^к]а\n"),
+            HashSet::from(["тервинам".into(), "зюртам".into(), "зюрам".into()])
+        );
+        assert_eq!(
+            reference("SFX I Y 1\nSFX I а 0/K [^к]а\n"),
+            HashSet::from(["тервин".into(), "зюрт".into()])
+        );
+        let rules = super::suffix_rules(suffix, super::FormSource::DecoderTraining);
+        assert!(rules.contains_key(&'I'));
+        assert!(
+            attested_suffix_witnesses(dictionary, &rules, &[("", "а")], 32)
+                .unwrap()
+                .is_empty()
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn hunspell_entries_skip_count_header_and_extract_optional_flags() {

@@ -40,6 +40,23 @@ impl SurroundingTextSnapshot {
                     .nth(cursor)
                     .is_some_and(crate::preedit::is_observed_word_boundary))
     }
+
+    pub(crate) fn observes_completed_line(&self, tail: &str) -> bool {
+        if tail.is_empty() || self.has_selection() {
+            return false;
+        }
+        // Chrome may expose an extra LF after the caret of its empty last line.
+        // Require the real LF before the caret and keep every other character.
+        let text = self.text.as_str();
+        let before = match text.chars().count().checked_sub(self.cursor_pos as usize) {
+            Some(0) => Some(text),
+            Some(1) => text.strip_suffix('\n'),
+            _ => None,
+        };
+        before
+            .and_then(|prefix| prefix.strip_suffix('\n'))
+            .is_some_and(|line| line.ends_with(tail))
+    }
 }
 
 impl LayIbusEngine {
@@ -612,6 +629,17 @@ impl LayIbusEngine {
             {
                 Box::pin(self.retire_observed_chrome_line()).await;
             }
+            if initial_mode == WordInputMode::ManagedCommit
+                && self
+                    .composition
+                    .word_input_mode
+                    .is_none_or(|mode| mode == WordInputMode::ManagedCommit)
+                && emitter.is_legacy()
+                && ch.is_alphabetic()
+                && self.gnome_observes_completed_managed_line()
+            {
+                self.close_committed_tail_field();
+            }
             let mode = *self.composition.word_input_mode.get_or_insert(initial_mode);
             if mode == WordInputMode::TerminalPassthrough {
                 self.revoke_managed_word_start_before_client_key();
@@ -683,6 +711,26 @@ impl LayIbusEngine {
             pressed_started.elapsed().as_micros(),
         );
         Ok(true)
+    }
+
+    fn gnome_observes_completed_managed_line(&self) -> bool {
+        let context = &self.client_context;
+        self.config.active_layout_backend() == LayoutBackend::Gnome
+            && !self.context_handoff_sealed
+            && !self.atomic.active
+            && context.managed_input
+            && context.preedit_text_supported
+            && context.surrounding_text_supported
+            && context.surrounding_text_callback_observed
+            && context.native_document_binding.is_none()
+            && self.content_allows_text_assistance()
+            && self.live_context_token().is_some()
+            && context
+                .surrounding_text_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| {
+                    snapshot.observes_completed_line(&self.committed_tail.buffer)
+                })
     }
 
     /// Once a key is handed back to the client, the client may change text or

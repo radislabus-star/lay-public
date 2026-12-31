@@ -1,29 +1,8 @@
 //! A layout handoff can retain the previous line when Chrome never sent
 //! surrounding text. Only a new document read can distinguish an actual
 //! line break from a Return key swallowed by the page.
-use super::{bus, LayIbusEngine, SurroundingTextSnapshot, OBSERVATION_BUDGET};
+use super::{bus, LayIbusEngine, OBSERVATION_BUDGET};
 use std::time::Instant;
-
-fn completed_line(snapshot: &SurroundingTextSnapshot, tail: &str) -> bool {
-    if tail.is_empty() || snapshot.has_selection() {
-        return false;
-    }
-    // At an empty last textarea line Chrome can expose an extra LF
-    // *after* the caret. Never trim text on either side of the break.
-    let text = snapshot.text.as_str();
-    let before = match text
-        .chars()
-        .count()
-        .checked_sub(snapshot.cursor_pos as usize)
-    {
-        Some(0) => Some(text),
-        Some(1) => text.strip_suffix('\n'),
-        _ => None,
-    };
-    before
-        .and_then(|s| s.strip_suffix('\n'))
-        .is_some_and(|line| line.ends_with(tail))
-}
 
 impl LayIbusEngine {
     pub(crate) fn kde_inherited_line_needs_observation(&self) -> bool {
@@ -62,7 +41,9 @@ impl LayIbusEngine {
                         old.is_current(self)
                             && doc.binding.identity().continues_from(old.identity())
                     })
-                && completed_line(&doc.snapshot, &self.committed_tail.buffer)
+                && doc
+                    .snapshot
+                    .observes_completed_line(&self.committed_tail.buffer)
                 && self.shared.lock().is_ok_and(|s| {
                     self.owns_shared_context_state(&s)
                         && s.handoff_tail_epoch == self.committed_tail.epoch
@@ -86,6 +67,8 @@ impl LayIbusEngine {
 
 #[test]
 fn committed_enter_browser_retirement_needs_the_actual_break_at_the_caret() {
+    use super::SurroundingTextSnapshot;
+
     for (text, pos, anchor, eligible) in [
         ("текст\n", 6, 6, true),
         ("текст\n\n", 6, 6, true),
@@ -104,10 +87,10 @@ fn committed_enter_browser_retirement_needs_the_actual_break_at_the_caret() {
     ] {
         let snapshot = SurroundingTextSnapshot::new(text.to_owned(), pos, anchor);
         assert_eq!(
-            completed_line(&snapshot, "текст"),
+            snapshot.observes_completed_line("текст"),
             eligible,
             "{text:?} {pos}/{anchor}"
         );
-        assert!(!completed_line(&snapshot, ""));
+        assert!(!snapshot.observes_completed_line(""));
     }
 }

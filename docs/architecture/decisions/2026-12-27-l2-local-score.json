@@ -1,0 +1,37 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b7b59c7050ad4111b302bb63e0327ca2dcfb3126",
+  "invariants": [
+    "C02",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "src/nanda_wave/l2_field/bridge.rs",
+    "src/nanda_wave/l2_field/bridge/tests.rs",
+    "scripts/test-lanes/manifest.json",
+    "scripts/test-lanes/known_failures.json",
+    "tech_debt/README.md",
+    "docs/l2-l11-canonical-architecture.md",
+    "docs/development/lay2-handoff.md",
+    "docs/development/active-field-integration-scope.json",
+    "docs/architecture/decisions/2026-12-27-l2-local-score.json",
+    "graphify-out/.graphify_analysis.json",
+    "graphify-out/.graphify_labels.json",
+    "graphify-out/.graphify_labels.json.sig",
+    "graphify-out/.graphify_root",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/GRAPH_TREE.html",
+    "graphify-out/graph.json",
+    "graphify-out/manifest.json",
+    "graphify-out/source_graph_binding.json",
+    "src/generated/architecture_graph_receipt.json"
+  ],
+  "reason": "TD-413. Clipping a nonnegative local score against u32::MAX cast to i32 produces -1. Every newly inserted local surface receives u32::MAX.",
+  "decision": "Preserve the nonnegative part of the signed value when adding a local surface to the diagnostic list. Keep the existing readout, scores of duplicate surfaces, order, gate and live IME path. Extend the canonical test inventory and update only its hash in the empty known-failure record.",
+  "alternatives": "Reordering by the diagnostic score or changing the upstream signed signal would alter semantics. Neither operation belongs at this boundary.",
+  "verification": "Mini, Rust 1.97.1. Both library discoveries matched all 1,904 canonical identities. Original bridge and new tests reproduced 4294967295 instead of 0 on -7, while the independent projection control passed. With the fix, 26 bridge and 30 runtime tests passed. AnTT accepted five arithmetic claims, with only inserted_42 rejected in the negative control.",
+  "not_tested": "Installed runtime, linguistic quality, latency, memory, client input and release.",
+  "evidence": "docs/l2-l11-canonical-architecture.md#td-413"
+}

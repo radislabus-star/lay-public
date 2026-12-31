@@ -432,24 +432,30 @@ impl<'a, 'e> EngineOutput<'a, 'e> {
 
     // A GNOME listener may attach after FocusIn and Enable. Re-offer the
     // installed mode as a complete list without replaying the mode change.
-    pub(super) async fn register_fragment_properties(&mut self, is_ru: bool) {
+    pub(super) async fn register_fragment_properties(
+        &mut self,
+        label: crate::display::InputModeLabel,
+    ) {
         if let Self::Legacy(emitter) = self {
             let _ = LayIbusEngine::register_properties(
                 emitter,
-                super::text::make_ibus_input_mode_properties(is_ru),
+                super::text::make_ibus_input_mode_properties(label),
             )
             .await;
         }
     }
 
-    pub(crate) async fn register_input_mode(&mut self, is_ru: bool) -> fdo::Result<()> {
+    pub(crate) async fn register_input_mode(
+        &mut self,
+        label: crate::display::InputModeLabel,
+    ) -> fdo::Result<()> {
         match self {
             // FocusIn/Enable register the initial property list. GNOME accepts
             // that registration once per engine activation; subsequent mode
             // changes must update the existing InputMode property.
             Self::Legacy(emitter) => LayIbusEngine::update_property(
                 emitter,
-                super::text::make_ibus_input_mode_property(is_ru),
+                super::text::make_ibus_input_mode_property(label),
             )
             .await
             .map_err(|error| fdo::Error::Failed(error.to_string())),
@@ -467,7 +473,7 @@ impl<'a, 'e> EngineOutput<'a, 'e> {
                         "injected input mode publication failure".into(),
                     ))
                 } else {
-                    output.input_mode_updates.push(is_ru);
+                    output.input_mode_updates.push(label.is_ru);
                     if output.pause_after_input_mode {
                         output.pause_after_input_mode = false;
                         futures_lite::future::yield_now().await;

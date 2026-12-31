@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C05",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-608. A stopped daemon can be wanted again when the service manager retries the learner after an inconclusive first attempt.",
+  "decision": "Check the existing daemon requirement before each learner restart request. Keep the same unit owner, file checks, retry count and rule for stopped services.",
+  "verification": "Check a stop before the second attempt, a stop before the first, the successful retry and a first attempt that already replaced the process.",
+  "not_tested": "No live activation, physical input or installation is certified by an isolated source test.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-learner-retry-ownership.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_runtime.py"
+  ]
+}

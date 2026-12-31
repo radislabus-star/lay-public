@@ -2631,3 +2631,63 @@ fn first_observed_word_range_does_not_infer_known_prefix_from_retained_boundary(
     assert_eq!(scope.lineage().observed_boundary_floor, Some(3));
     assert_eq!(scope.lineage().observed_first_word, None);
 }
+
+#[test]
+fn voice_controls_match_only_exact_word_retirements_under_one_grant() {
+    let epoch = ConnectionGeneration(11);
+    let mut reducer: ContextAdmissionReducer<u64> = ContextAdmissionReducer::new(
+        epoch,
+        GlobalEngineMode::Verified,
+        GlobalProfile::Lay(profile("lay-us")),
+    );
+    reducer
+        .establish_source(
+            engine_path("/engine/source"),
+            context(epoch, "/context"),
+            WordCompleteness::KnownStart,
+            6,
+        )
+        .unwrap();
+    let source = reducer.admission_token().unwrap();
+    // A key can arrive after the initial fence and before the voice
+    // observer takes the engine lock. Identity alone cannot authorize it.
+    let key = header(epoch, 91);
+    assert_eq!(reducer.bridge_admission_token().as_ref(), Some(&source));
+    assert!(reducer.observe_key_start(&source.owner, key.clone(), KeyWordEffect::PossibleMutation));
+    assert!(reducer.revalidate(&source));
+    assert!(!reducer.revalidate_bridge(&source));
+    assert!(reducer.bridge_admission_token().is_none());
+    let mut retired = source.word_scope();
+    retired.revoke_for_input_gap();
+    assert!(reducer.settle_key(
+        &source.owner,
+        &key,
+        SettledWordState::from_scope(7, &retired)
+    ));
+    let settled = reducer.bridge_admission_token().unwrap();
+    assert!(reducer.revalidate_bridge(&settled));
+    assert!(!reducer.revalidate_bridge(&source));
+    assert!(settled.follows_voice_controls(&source, 1));
+    assert!(!settled.follows_voice_controls(&source, 0));
+
+    let mut next = source.clone();
+    let mut scope = source.word_scope();
+    assert!(source.follows_voice_controls(&source, 0));
+    for n in 1..=4 {
+        scope.revoke_for_input_gap();
+        next.lineage = scope.lineage();
+        assert!(next.follows_voice_controls(&source, n));
+        assert!(!next.follows_voice_controls(&source, n - 1));
+        assert!(!next.follows_voice_controls(&source, n + 1));
+        let mut reset = next.clone();
+        reset.revocation += 1;
+        assert!(!reset.follows_voice_controls(&source, n));
+        let mut refocused = next.clone();
+        refocused.activation.generation.0 += 1;
+        assert!(!refocused.follows_voice_controls(&source, n));
+        let mut changed = next.clone();
+        changed.lineage.observed_suffix_chars = 1;
+        assert!(!changed.follows_voice_controls(&source, n));
+    }
+    assert!(!next.follows_voice_controls(&source, u64::MAX));
+}

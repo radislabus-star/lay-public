@@ -1204,23 +1204,49 @@ impl<'a> Predictor<'a> {
         )
     }
 
+    // A repeat may choose another suffix limit, never another query.
+    // The rank, candidate pool and spelling vote are fresh for each call.
+    pub(super) fn with_field_previews<T>(
+        &self,
+        context: &str,
+        prefix: &str,
+        read: impl FnOnce(&dyn Fn(usize) -> Readout) -> T,
+    ) -> Result<T> {
+        let mode = Mode::Field;
+        if !self.validate_request(mode, prefix)? {
+            return Ok(read(&|_| Readout::default()));
+        }
+        let history = super::PersonalHistory::default();
+        self.with_context(mode, context, prefix, |ctx, signal| {
+            let rank = || {
+                self.r
+                    .zip(ctx.as_ref())
+                    .map(|(r, ctx)| Rank::new(r, ctx, mode, self.productive_for(mode)))
+            };
+            read(&|max_suffix_chars| {
+                self.search(
+                    mode,
+                    prefix,
+                    &history,
+                    Search {
+                        full: false,
+                        max_suffix_chars,
+                    },
+                    rank(),
+                    signal.as_ref(),
+                )
+            })
+        })
+    }
+
+    #[cfg(test)]
     pub(super) fn field_preview(
         &self,
         context: &str,
         prefix: &str,
         max_suffix_chars: usize,
     ) -> Result<Readout> {
-        self.suggest_fresh(
-            Mode::Field,
-            context,
-            prefix,
-            &super::PersonalHistory::default(),
-            Search {
-                full: false,
-                max_suffix_chars,
-            },
-            |_, _| {},
-        )
+        self.with_field_previews(context, prefix, |page| page(max_suffix_chars))
     }
 
     #[cfg(test)]
@@ -1250,6 +1276,7 @@ impl<'a> Predictor<'a> {
         Ok((reply, prepared))
     }
 
+    #[cfg(test)]
     fn suggest_fresh<'p>(
         &'p self,
         mode: Mode,
@@ -1262,6 +1289,24 @@ impl<'a> Predictor<'a> {
         if !self.validate_request(mode, prefix)? {
             return Ok(Readout::default());
         }
+        self.with_context(mode, context, prefix, |ctx, signal| {
+            let rank = self
+                .r
+                .zip(ctx.as_ref())
+                .map(|(r, ctx)| Rank::new(r, ctx, mode, self.productive_for(mode)));
+            let reply = self.search(mode, prefix, history, search, rank, signal.as_ref());
+            retain(ctx, signal);
+            reply
+        })
+    }
+
+    fn with_context<'p, T>(
+        &'p self,
+        mode: Mode,
+        context: &str,
+        prefix: &str,
+        apply: impl FnOnce(&mut Option<Context>, &mut Option<Signal<'p>>) -> T,
+    ) -> Result<T> {
         let cond = self
             .cond
             .as_ref()
@@ -1287,15 +1332,10 @@ impl<'a> Predictor<'a> {
         } else {
             None
         };
-        let rank = source
-            .zip(context.as_ref())
-            .map(|(r, ctx)| Rank::new(r, ctx, mode, prior));
         let mut correction = cond
-            .zip(rank.as_ref())
-            .map(|(cond, v)| cond.query(v.context.forms, prefix.len() / 2, &self.roots));
-        let reply = self.search(mode, prefix, history, search, rank, correction.as_ref());
-        retain(&mut context, &mut correction);
-        Ok(reply)
+            .zip(context.as_ref())
+            .map(|(cond, ctx)| cond.query(ctx.forms, prefix.len() / 2, &self.roots));
+        Ok(apply(&mut context, &mut correction))
     }
 
     fn search(

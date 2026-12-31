@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-616. Clearing visible recent actions acknowledges success after GJS passes an empty byte array as a null pointer to g_file_replace_contents. The original journal survives and the menu rereads it.",
+  "decision": "Require an existing writable regular file without following its final symlink. Start a private replacement of the journal and report success only after GIO closes the empty stream successfully. Keep the existing menu refresh and failure notification.",
+  "alternatives": "Writing a newline could make the menu look empty while leaving a record separator on disk. Testing only whether an exception was raised misses false results from GIO.",
+  "verification": "Use the actual GJS operation and menu callback for a synthetic populated journal, a second clear when empty, a nonwritable file and a symbolic link. Check raw bytes, successive reads, notification and preservation of the untouched target.",
+  "not_tested": "New diagnostic records can arrive after a successful clear. The source checks do not certify a running Shell installation.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-gnome-clear-recent-actions.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_settings_ui.py"
+  ]
+}

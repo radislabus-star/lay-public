@@ -1,0 +1,33 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-31-td558-display.json",
+    "docs/development/active-field-integration-scope.json",
+    "src/bin/lay_ibus_engine/committed_tail.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/residuals.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/word_scope.rs",
+    "src/bin/lay_ibus_engine/display.rs",
+    "src/bin/lay_ibus_engine/fragment_layout.rs",
+    "src/bin/lay_ibus_engine/ibus_interface.rs",
+    "src/bin/lay_ibus_engine/layout_sync.rs",
+    "src/bin/lay_ibus_engine/layout_sync/tests.rs",
+    "src/bin/lay_ibus_engine/output.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/text.rs",
+    "src/bin/lay_ibus_engine/window_interaction/authority.rs",
+    "src/bin/lay_ibus_engine/window_interaction/observation.rs"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-558. In 21 preedit conversions the symbol was RU while the visible GNOME label stayed en. Shell skips hidden properties before updating its indicator.",
+  "decision": "Experiment only. Use the existing backend to expose an insensitive GNOME InputMode. Preserve the existing wire format for other consumers. Repeat with the separately observed single blank-field request. Carry the same descriptor for initial, late, update and rollback signals.",
+  "alternatives": "A global engine change would disturb the owned preedit. A new menu action or a second layout owner would change authority.",
+  "verification": "Compare both symbols, native registration and update, three other consumers, visible label pixels and the number and sensitivity of menu items. Repeat GTK and Qt input cases.",
+  "not_tested": "No installation or user-session change. The Shell display protocol must be checked independently on other versions."
+}

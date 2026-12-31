@@ -104,6 +104,23 @@ impl LayIbusEngine {
         });
     }
 
+    // Direct placement cannot publish before the PTY acknowledges an
+    // insertion position. Only an observed cell can finish this wait.
+    // Preserve Kitty's own projection and the XIM point lifecycle.
+    pub(crate) fn kde_terminal_awaits_cell(&self) -> bool {
+        let Some(view) = self.kde_terminal_display() else {
+            return false;
+        };
+        view.cursor == Cursor::Insertion
+            && self.composition.buffer.is_empty()
+            && self.uses_native_terminal_input()
+            && view.next_cell.is_some_and(|next| {
+                next.epoch == self.committed_tail.epoch
+                    && self.current_cursor_rect() != Some(next.end)
+            })
+            && crate::kde::display::requires_direct_placement(self.config.active_layout_backend())
+    }
+
     pub(crate) fn kde_terminal_hint_cell(&self, rect: [i32; 4]) -> Option<[i32; 4]> {
         let view = self.kde_terminal_display()?;
         if !self.uses_native_terminal_input() {

@@ -185,12 +185,27 @@ if [[ "$MODE" == --source-only ]]; then
     exit 0
 fi
 verifier="$HOME/.local/lib/lay/verify/lay_update_runtime.py"
+reported_files=""
 if [[ -f "$verifier" && ( -f "$HOME/.local/lib/lay/bin/.release-sha256" ||
                           -f "$HOME/.local/lib/lay/bin/.next-release-sha256" ) ]]; then
     # A missing or misdirected launcher is itself repairable. Never use its
     # version as authority for upgrades or downgrades.
     # Keep identify's argv and stdout usable during mixed-version recovery.
-    installed="$(LAY_UPDATE_DISCOVERY_MODE="$MODE" /usr/bin/python3 -B "$verifier" identify)"
+    if [[ "$MODE" == --interactive ]] && xrdp_session; then
+        # Both descriptors go into this private capture. The version is first,
+        # followed by an optional marker written separately from stdout.
+        installed="$(
+            LAY_UPDATE_DISCOVERY_MODE="$MODE" LAY_UPDATE_DISCOVERY_FD=3 \
+                /usr/bin/python3 -B "$verifier" identify 3>&1
+        )"
+        if [[ "$installed" =~ $'\n'LAY_UPDATE_REPORTED_FILES=((-|[0-9a-f]{64}):(-|[0-9a-f]{64}))$ ]]; then
+            reported_files="${BASH_REMATCH[1]}"
+            installed="${installed%$'\n'*}"
+        fi
+    else
+        installed="$(LAY_UPDATE_DISCOVERY_MODE="$MODE" LAY_UPDATE_DISCOVERY_FD= \
+            /usr/bin/python3 -B "$verifier" identify)"
+    fi
 else
     installed="$("$HOME/.local/bin/lay" --version)"
 fi
@@ -320,7 +335,15 @@ refresh_xrdp() {
     fi
 }
 verify_release() {
-    /usr/bin/python3 -B "$verifier" "$1" "${2:-$version}"
+    local xrdp_completion="" earlier_files=""
+    if [[ "${3:-}" == complete && ( "$MODE" == --interactive || "$MODE" == --resume ) ]]; then
+        xrdp_completion=1
+        earlier_files="$reported_files"
+    fi
+    # Pass the advisory request to the verifier that is on disk at this point.
+    # Older verifiers still receive their original action and version.
+    LAY_UPDATE_XRDP_COMPLETION="$xrdp_completion" LAY_UPDATE_REPORTED_FILES="$earlier_files" \
+        /usr/bin/python3 -B "$verifier" "$1" "${2:-$version}"
 }
 # Neither a missing .git nor core.worktree may redirect the updater into
 # another checkout. Check both the reported directory and the command status.
@@ -734,7 +757,7 @@ if (( session_only )) && [[ -z "$session_pin" ]]; then
 fi
 if (( session_only )); then
     refresh_xrdp
-    verify_release xrdp-check
+    verify_release xrdp-check "$version" complete
     echo "✓ службы Lay в сеансе XRDP соответствуют установленным файлам"
     exit 0
 fi
@@ -943,7 +966,7 @@ elif [[ "$kind" == gnome ]]; then
     bash "$source_dir/scripts/check-gnome-extension-runtime.sh" --reload
 fi
 if (( dedicated )); then
-    verify_release xrdp-check
+    verify_release xrdp-check "$version" complete
 else
     verify_release check
 fi

@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use zbus::{Structure, Variant as Value};
 
+use crate::display::InputModeLabel;
+
 #[path = "text/attrs.rs"]
 mod attrs;
 pub(crate) use attrs::HintStyle;
@@ -53,8 +55,8 @@ pub(crate) fn preedit_attribute_geometry(text: &Value<'_>) -> Vec<(u32, u32, u32
     }).collect()
 }
 
-pub(crate) fn make_ibus_input_mode_property(is_ru: bool) -> Value<'static> {
-    let mode = if is_ru { "RU" } else { "EN" };
+pub(crate) fn make_ibus_input_mode_property(label: InputModeLabel) -> Value<'static> {
+    let mode = if label.is_ru { "RU" } else { "EN" };
     let empty_props = Structure::from((
         "IBusPropList",
         HashMap::<String, Value<'static>>::new(),
@@ -68,19 +70,21 @@ pub(crate) fn make_ibus_input_mode_property(is_ru: bool) -> Value<'static> {
         make_ibus_text(mode.to_string()),
         "",
         make_ibus_text("Lay input mode".to_string()),
-        true,
-        false, // The mode label is informative; GNOME must not expose a no-op action.
-        0u32,  // IBus.PropState.UNCHECKED
+        // GNOME Shell ignores hidden InputMode symbols. The indicator
+        // is informational, so its menu row must never be actionable.
+        !label.indicator, // sensitive
+        label.indicator,  // visible
+        0u32,             // IBus.PropState.UNCHECKED
         Value::new(empty_props),
         make_ibus_text(mode.to_string()),
     )))
 }
 
-pub(crate) fn make_ibus_input_mode_properties(is_ru: bool) -> Value<'static> {
+pub(crate) fn make_ibus_input_mode_properties(label: InputModeLabel) -> Value<'static> {
     Value::new(Structure::from((
         "IBusPropList",
         HashMap::<String, Value<'static>>::new(),
-        vec![make_ibus_input_mode_property(is_ru)],
+        vec![make_ibus_input_mode_property(label)],
     )))
 }
 
@@ -114,8 +118,15 @@ mod tests {
 
     #[test]
     fn input_mode_property_has_ibus_wire_shape_and_two_letter_symbol() {
-        for (is_ru, expected) in [(true, "RU"), (false, "EN")] {
-            let Value::Structure(list) = make_ibus_input_mode_properties(is_ru) else {
+        use lay::desktop::LayoutBackend::{Gnome, Kde, Niri, X11};
+
+        let mut mismatches = Vec::new();
+        for (backend, is_ru, expected) in [Gnome, Kde, Niri, X11]
+            .into_iter()
+            .flat_map(|b| [(b, true, "RU"), (b, false, "EN")])
+        {
+            let label = InputModeLabel::for_backend(is_ru, backend);
+            let Value::Structure(list) = make_ibus_input_mode_properties(label) else {
                 panic!("IBus property list must be a structure");
             };
             let [Value::Str(name), _, Value::Array(properties)] = list.fields() else {
@@ -126,6 +137,7 @@ mod tests {
             let Value::Variant(property) = &properties.inner()[0] else {
                 panic!("property array must contain variants");
             };
+            assert_eq!(property.as_ref(), &make_ibus_input_mode_property(label));
             let Value::Structure(property) = property.as_ref() else {
                 panic!("property variant must contain a structure");
             };
@@ -133,8 +145,14 @@ mod tests {
             assert_eq!(fields.len(), 12);
             assert!(matches!(&fields[2], Value::Str(key) if key.as_str() == "InputMode"));
             assert!(matches!(&fields[3], Value::U32(0)));
-            assert!(matches!(&fields[7], Value::Bool(true)));
-            assert!(matches!(&fields[8], Value::Bool(false)));
+            let (Value::Bool(sensitive), Value::Bool(visible)) = (&fields[7], &fields[8]) else {
+                panic!("InputMode sensitivity and visibility must be booleans");
+            };
+            let flags = (*sensitive, *visible);
+            eprintln!("TD558 wire {backend:?} {expected} {flags:?}");
+            if flags != (backend != Gnome, backend == Gnome) {
+                mismatches.push((backend, expected, flags));
+            }
             let Value::Variant(symbol) = &fields[11] else {
                 panic!("InputMode symbol must be a variant");
             };
@@ -143,6 +161,7 @@ mod tests {
             };
             assert!(matches!(&symbol.fields()[2], Value::Str(text) if text.as_str() == expected));
         }
+        assert!(mismatches.is_empty(), "InputMode flags: {mismatches:?}");
     }
 
     fn attribute_geometry(value: &Value<'_>) -> (u32, u32, u32, u32) {

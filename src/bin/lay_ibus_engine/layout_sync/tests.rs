@@ -215,6 +215,45 @@ fn modifier_hotkey_toggles_internal_layout_state() {
     assert!(engine.layout_gesture.layout_is_ru);
     assert!(engine.toggle_layout_from_modifier_hotkey());
     assert!(!engine.layout_gesture.layout_is_ru);
+
+    // A verified GNOME blank is the only gesture here that must let Shell
+    // finish CreateEngine after the bridge returns. A normal switch retains
+    // the existing completion even when the observed source is still old.
+    use super::{LayoutStackProbe, LAYOUT_STACK_PROBE};
+    engine.config.layout_backend = "gnome".into();
+    let mut unexpected = Vec::new();
+    for initial_ru in [false, true] {
+        for blank in [false, true] {
+            engine.set_layout_is_ru(initial_ru);
+            LAYOUT_STACK_PROBE.with(|probe| {
+                *probe.borrow_mut() = Some(LayoutStackProbe {
+                    active_engine: Some(ime_engine_for_layout(initial_ru).into()),
+                    ..Default::default()
+                });
+            });
+            assert!(engine.toggle_layout_with_blank_receipt(blank));
+            let observed = LAYOUT_STACK_PROBE.with(|probe| probe.borrow_mut().take().unwrap());
+            assert_eq!(observed.activations, [!initial_ru]);
+            assert!(observed.kde_activations.is_empty());
+            assert_eq!(engine.layout_gesture.layout_is_ru, !initial_ru);
+            let want = ime_engine_for_layout(!initial_ru);
+            eprintln!(
+                "TD558 blank={blank} target={want} writes={:?}",
+                observed.ibus_switches
+            );
+            if blank {
+                if !observed.ibus_switches.is_empty() {
+                    unexpected.push(want);
+                }
+            } else {
+                assert_eq!(observed.ibus_switches, [want]);
+            }
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "second IBus activation: {unexpected:?}"
+    );
 }
 
 #[test]

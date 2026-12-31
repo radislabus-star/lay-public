@@ -162,6 +162,28 @@ Batch unrelated inspection. Use the job's completion handle instead of
 starting status commands. Investigate again only when evidence has changed
 or a specific question remains unanswered. Record that question on the TD.
 
+### Adapt the team to the work
+
+For approved parallel TDs, use the existing task record as the shared state.
+Keep one owner for each change. Record the question, current owner, first
+divergence, evidence path and next decision. An agent who verifies a finding
+updates that record and sends the relevant fact and evidence directly to
+the dependent implementer. The recipient checks the input identity and can
+continue within the agreed scope. Escalate conflicting evidence, overlapping
+edits, changed scope and acceptance decisions to the lead. Independent review
+still starts from the requirement and the diff.
+
+At each result, close a disproved approach with its counterexample. Hand off
+newly independent work to an available participant or release them. The Mini
+lease owner schedules a small check of the main hypothesis before unrelated
+builds and revisits priority between long steps. Keep the resource guard and
+the isolation of timing and window tests. Use existing job and usage receipts
+to assess wait time, repeated work, cost per accepted result and regressions.
+
+The [SMAT study, Table 1](https://arxiv.org/html/2612.34628v1#S3.T1)
+compares adaptive and fixed decentralized teams. Its cost difference is
+specific to that benchmark. Measure any savings for Lay separately.
+
 ### Compact assignments
 
 Start with the exact current checkout. The registry owns TD status. Use
@@ -517,6 +539,24 @@ lease it can compare the last completed unit results across directories.
 All artifact paths within a build, bytes, modes, dependency identities and
 worker inputs still have to match. A failed or interrupted run consumes the
 candidate. Other profiles retain their per-directory records.
+
+All profiles reserve a private subdirectory for each physical source root
+and sandbox layout. Pass the parent to the lane, and keep direct Cargo
+commands out of the reserved subdirectory. The first run builds there and
+leaves older caches intact. The guard counts all directories under the parent.
+Discovery refuses a busy parent or an unrecognised owner. To retire an
+orphan, first verify its path, ownership marker and completed jobs under
+the exclusive lease. Preserve the evidence and every other build.
+
+Before invoking Cargo, discovery consumes the private test profile's source
+digest under the target directory lock. An absent or changed binding in a
+populated profile invalidates the local packages through the guarded Cargo
+command. Discovery rejects cached test executables after invalidation,
+rechecks inputs before listing and records the digest only after discovery
+succeeds. Keep the input roots in scripts/test_lanes/reuse.py and the local
+package list in scripts/test_lanes/discovery.py current when adding embedded
+files, generated inputs or path dependencies. Reuse of test results still
+requires the separate execution evidence above.
 
 The private mirror must account for every file sent in the source snapshot.
 Compare the delivered list with the worker inventory when a tracked file

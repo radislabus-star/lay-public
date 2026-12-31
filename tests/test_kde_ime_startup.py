@@ -100,6 +100,20 @@ class KdeImeStartupTests(unittest.TestCase):
                     time.sleep(0.01)
             return result, json.loads(state_path.read_text()), [json.loads(s) for s in log.read_text().splitlines()]
 
+    def test_td620_profile_aliases_select_the_daemons_backend_on_both_desktops(self):
+        invalid = ("uinput", "\x1cime", "ime\x1d", "\x1eauto", "IBUS\x1f", "\ufeffime")
+        for profile in ("IBUS", " input-method ", " ImE ", " AUTO ", "\x85IME\xa0", *invalid):
+            for kde in (False, True):
+                with self.subTest(kde=kde, profile=profile):
+                    result, state, calls = self.run_start(kde=kde, action=("channel",), index=1, profile=profile)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if profile in invalid:
+                        self.assertTrue(state["engine"].startswith("xkb:"))
+                        self.assertFalse(any(c[0] == "gsettings" for c in calls))
+                    else:
+                        self.assertEqual(state["engine"], "lay-ime-ru" if kde else "lay-ime-us")
+                        self.assertEqual(any(c[0] == "gsettings" for c in calls), kde)
+
     def test_controller_reads_the_session_profile_instead_of_another_desktops_default(self):
         result, state, calls = self.run_start(action=('channel',), index=1, profile='ime')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -513,33 +527,75 @@ for base, text_color, manual in (('#ffffff', '#151515', '#214fde'), ('#191b20', 
 
     def test_terminal_suffix_remains_readable_without_a_visual_mask_in_qt(self):
         self._check_suffix_in_qt("""
+attributes = getattr(Qt, 'WidgetAttribute', Qt)
+label.setAttribute(attributes.WA_TranslucentBackground)
+label.setAttribute(attributes.WA_NoSystemBackground, False)
+clear_base = label.palette()
+clear_base.setColor(roles.Window, QColor(0, 0, 0, 0))
+label.setPalette(clear_base)
+
+def stroke_in(pixels, ink, background):
+    expected = QColor(ink).getRgb()[:3]
+    if background is None:
+        return sum(pixel.alpha() >= 128
+                   and all(abs(a - b) <= 1 for a, b in zip(pixel.getRgb(), expected))
+                   for pixel in pixels)
+    base = QColor(background).getRgb()[:3]
+    axis = [ink_channel - base_channel for ink_channel, base_channel in zip(expected, base)]
+    length_squared = sum(channel ** 2 for channel in axis)
+
+    def antialiased_stroke(pixel):
+        if pixel.alpha() != 255:
+            return False
+        offset = [channel - base_channel for channel, base_channel in zip(pixel.getRgb(), base)]
+        coverage = sum(a * b for a, b in zip(offset, axis)) / length_squared
+        # A visible stroke can consist entirely of antialiased pixels at 1x.
+        return (0.6 <= coverage <= 1.05
+                and all(abs(a - coverage * b) <= 12 for a, b in zip(offset, axis)))
+
+    return sum(antialiased_stroke(pixel) for pixel in pixels)
+
 def visible_glyph_and_counter(ink, background):
     mask = label.mask()
     label.clearMask()
     image = label.grab().toImage()
     label.setMask(mask)
-    colors = {image.pixelColor(x, y).name() for y in range(image.height()) for x in range(image.width())}
-    assert len(colors) > 1, (fixture.app.platformName(), 'the whole suffix is one color', colors)
-    assert image.pixelColor(0, 0).name() == background
-    assert image.pixelColor(image.width() // 2, image.height() // 2).name() == background
-    assert f'color: {ink}; background: {background};' in label.styleSheet(), label.styleSheet()
+    width, height = image.width(), image.height()
+    # Check both outer edges and the middle O where the terminal must show through.
+    for x, y in ((0, 0), (width - 1, 0), (width // 2, height // 2)):
+        pixel = image.pixelColor(x, y)
+        if background is None:
+            assert pixel.alpha() == 0, (fixture.app.platformName(), label.text(), x, y,
+                                       'opaque background or counter', pixel.getRgb())
+        else:
+            assert pixel == QColor(background), (label.text(), x, y, pixel.getRgb())
+    if background is None:
+        assert mask.isEmpty(), 'Wayland must not depend on a window mask for its visual shape'
+    pixels = (image.pixelColor(x, y) for y in range(height) for x in range(width))
+    count = stroke_in(pixels, ink, background)
+    assert count >= len(label.text()), (fixture.app.platformName(), label.text(), 'missing glyph', ink, count)
 
-palette = app.palette()
-palette.setColor(roles.Base, QColor('#191b20'))
-palette.setColor(roles.Text, QColor('#ededed'))
-app.setPalette(palette)
-offer('[OOO]', paint=brackets)
-assert not label.mask().isEmpty()
-for platform in ('wayland', 'eglfs'):
-    fixture.app.platformName = lambda: platform
-    offer('[OOO]', paint=brackets)
-    visible_glyph_and_counter('#808080', '#191b20')
-    offer('‹OOO›', paint=dict(custom, underline=True))
-    visible_glyph_and_counter('#8bfae1', '#191b20')
-    assert label.font().underline()
-    offer('OOO', paint=dict(custom, background=0x112237))
-    assert label.mask().isEmpty() and not label.font().underline()
-    visible_glyph_and_counter('#8bfae1', '#112237')
+for base, text_color, manual, fill in (('#ffffff', '#151515', '#214fde', 0xe9f0f8),
+                                      ('#191b20', '#ededed', '#8bfae1', 0x112237)):
+    palette = app.palette()
+    palette.setColor(roles.Base, QColor(base))
+    palette.setColor(roles.Text, QColor(text_color))
+    app.setPalette(palette)
+    for platform in ('wayland', 'eglfs'):
+        fixture.app.platformName = lambda: platform
+        bare = None if platform == 'wayland' else base
+        offer('[OOO]', paint=brackets)
+        visible_glyph_and_counter('#808080', bare)
+        offer('‹OOO›', paint=dict(custom, underline=True))
+        visible_glyph_and_counter(manual, bare)
+        assert label.font().underline()
+        offer('mOm', paint=custom)
+        visible_glyph_and_counter(manual, bare)
+        offer('OOO', paint=dict(custom, background=fill))
+        visible_glyph_and_counter(manual, f'#{fill:06x}')
+        assert label.mask().isEmpty() and not label.font().underline()
+        offer('[OOO]', paint=brackets)
+        visible_glyph_and_counter('#808080', bare)
 """)
 
     def test_terminal_small_grid_mask_keeps_neighboring_glyphs_separate_in_qt(self):

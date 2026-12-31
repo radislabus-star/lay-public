@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-620. The GNOME menu displayed Fast input for profile spellings such as IBUS and input-method that TextBackendPreference resolves as IME.",
+  "decision": "Normalize the GNOME settings view at the existing configuration boundary. Trim Unicode White_Space, compare the accepted ASCII spellings without case, and display Auto in IME as before. Other values use the existing uinput default. Menu display keeps the stored profile and existing runtime command authority.",
+  "alternatives": "Expanding the visible option IDs would expose aliases as separate modes. JavaScript trim has different boundaries from Rust str::trim.",
+  "verification": "Use the same headless GJS regression on the base and candidate. Read a temporary profile with the original controller spellings, exercise the actual menu label and ornaments, and check neighbouring invalid values and unchanged profile bytes.",
+  "not_tested": "The release owner runs the GJS regression on Mini and verifies the installed shell menu separately.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-gnome-profile-backend-spelling.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_settings_ui.py"
+  ]
+}

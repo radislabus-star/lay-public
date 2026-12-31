@@ -108,6 +108,12 @@ impl LayIbusEngine {
         if transient_append_suffix.is_none() && self.retire_pending_precognition(emitter).await? {
             return Ok(false);
         }
+        if let Err(revision) = self.check_kde_hint_visibility() {
+            self.withdraw_competing_hint();
+            self.composition.auxiliary_visible = false;
+            Box::pin(self.withdraw_departed_inline_offer(revision)).await?;
+            return Ok(false);
+        }
         if self.composition.buffer.is_empty() {
             if self
                 .accept_stuck_tail(emitter, with_space, transient_append_suffix)
@@ -202,6 +208,23 @@ impl LayIbusEngine {
         if !ch.is_whitespace() {
             self.rebind_managed_word_start_before_first_commit();
         }
+        let prior_suffix_frame = ch
+            .is_alphabetic()
+            .then(|| self.capture_managed_inline_suffix_before_literal(emitter))
+            .flatten();
+        let withdrew_prior_suffix = if let Some(frame) = prior_suffix_frame {
+            let current = |engine: &Self| engine.precognition_identity_matches(&frame);
+            let withdrawal = Box::pin(self.withdraw_retired_prediction(emitter, &current)).await;
+            if !current(self) {
+                return Err(fdo::Error::Failed(
+                    "managed literal field changed before CommitText".into(),
+                ));
+            }
+            // Keep normal literal delivery independent of presentation errors.
+            withdrawal.is_ok() && !self.composition.preedit_visible
+        } else {
+            false
+        };
         let observed_boundary_source = self.capture_stock_observed_boundary_source(ch);
         let diagnostic_started = trace::diagnostics_enabled_cached().then(Instant::now);
         self.trace_client_output_metadata(
@@ -264,9 +287,17 @@ impl LayIbusEngine {
         } else {
             self.invalidate_space_autocorrect_path();
         }
-        let refresh = self
-            .refresh_precognition_after_visible_input(emitter, display_frame)
-            .await;
+        let refresh = if withdrew_prior_suffix
+            && display_frame.is_none()
+            && self.defer_inactive_completion_until_release(emitter)
+        {
+            // The real post-commit snapshot may still be in flight. Preserve
+            // the remembered target in the existing inactive release fence.
+            Ok(())
+        } else {
+            self.refresh_precognition_after_visible_input(emitter, display_frame)
+                .await
+        };
         if refresh.is_err() && !press_was_held {
             self.consume_handled_release(keycode);
         }

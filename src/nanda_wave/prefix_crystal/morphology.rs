@@ -521,10 +521,16 @@ impl<'a> Morphology<'a> {
                 return Err("invalid length");
             }
             if let Some((prev, key)) = previous {
-                let order = prev
-                    .bytes()
-                    .cmp(view.bytes())
-                    .then_with(|| key.cmp(&(rid, step)));
+                // The same root ID in this snapshot gives the same middle
+                // bytes. Skip them only if the leading fragments match too.
+                let surface = if key.0 == rid && prev.parts[0] == view.parts[0] {
+                    prev.parts[2].cmp(view.parts[2])
+                } else {
+                    prev.bytes().cmp(view.bytes())
+                };
+                #[cfg(test)]
+                assert_eq!(surface, prev.bytes().cmp(view.bytes()));
+                let order = surface.then_with(|| key.cmp(&(rid, step)));
                 if order != Ordering::Less {
                     return Err("unsorted or duplicate posting");
                 }
@@ -875,6 +881,22 @@ mod tests {
         );
         // Later local ranges don't see this, so the exact overlap matters.
         assert!(view.verify_range(9..16).is_ok());
+
+        // Moving the first ending before the stem reverses two projections
+        // of the same root. Their tails alone would compare equal.
+        let (data, _) = fixture(b"LAYFORM2", 1, 1);
+        let mut same = Morphology::open(&data).unwrap();
+        assert!(same.verify_range(2..3).is_ok());
+        let op = &mut same.operators[1];
+        op.start += 1;
+        op.before = op.after;
+        op.after = 0;
+        assert_eq!(same.at(1).surface(), "яаа");
+        assert_eq!(same.at(2).surface(), "аяаа");
+        assert_eq!(
+            same.verify_range(2..3),
+            Err("unsorted or duplicate posting")
+        );
     }
 
     #[test]

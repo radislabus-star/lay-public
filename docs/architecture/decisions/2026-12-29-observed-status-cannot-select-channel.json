@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "base_overlay_sha256": "effbb31de28e5a71e57bda42df50e7115027e24684fccc9be5896d42858d74e7",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "reason": "TD-619. A service can already report active while the existing start controller is between selecting the safe XKB fallback and stopping the Lay IBus engine. The indicator then schedules its own IBus selection and can undo the controller's handoff before the old engine has stopped.",
+  "decision": "Keep the confirmed daemon switch, generations and diagnostics. Remove the IBus write reachable from the GNOME service-status callback. Explicit start, restart and channel requests keep the existing runtime controller as the channel owner. Source selection and the D-Bus service keep their existing routes.",
+  "alternatives": "Awaiting this indicator's start request would miss external starts and still duplicate the controller on success. A channel poll or fixed delay would add coordination state without granting ownership to a status observer.",
+  "verification": "The deterministic fixture delivers active during the safe XKB window via a real indicator timer and callback and records any IBus command scheduled by the original helper. It checks controller completion and an initial status after a channel failure. Keep the existing switch, unknown, stale callback and lifecycle controls.",
+  "not_tested": "The scripted schedule uses synthetic controller states. It does not characterize real manager timing, client focus or a physical keyboard outcome.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-observed-status-cannot-select-channel.json",
+    "extension/lay@radislabus-star.github.io/lay-impl.js",
+    "tests/test_settings_ui.py",
+    "tests/tray_ui_contract.rs"
+  ]
+}

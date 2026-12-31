@@ -29,6 +29,9 @@ impl LayIbusEngine {
         keycode: u32,
         state: u32,
     ) -> fdo::Result<KeyEventReply> {
+        self.voice_key(keyval, state);
+        let voice_ctrl = keyval == 0xffe3 && is_key_press(state) && self.config.voice_enabled;
+        let before = voice_ctrl.then(|| self.live_context_token()).flatten();
         let mut output = EngineOutput::legacy(&emitter);
         let fragment_release = self.capture_fragment_letter_release(keyval, keycode, state);
         let handled = WindowInteraction::process_legacy_key(
@@ -40,6 +43,9 @@ impl LayIbusEngine {
             state,
         )
         .await?;
+        if voice_ctrl && !handled {
+            self.voice_control_settled(before.as_ref());
+        }
         if let Some(release) = fragment_release {
             return Ok(Box::pin(self.fragment_letter_key_reply(&emitter, release, handled)).await);
         }
@@ -61,6 +67,7 @@ impl LayIbusEngine {
         capability: AtomicCapability,
         prior_receipt: AtomicPriorReceipt,
     ) -> fdo::Result<AtomicProposal> {
+        self.voice_key(keyval, state);
         WindowInteraction::process_atomic_key(
             self,
             &header,
@@ -84,7 +91,9 @@ impl LayIbusEngine {
         self.observe_focus_in(header, Some(&mut output)).await;
         let _ = Self::register_properties(
             &emitter,
-            super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
+            super::text::make_ibus_input_mode_properties(
+                self.input_mode_label(self.layout_gesture.layout_is_ru),
+            ),
         )
         .await;
     }
@@ -102,13 +111,16 @@ impl LayIbusEngine {
             .await;
         let _ = Self::register_properties(
             &emitter,
-            super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
+            super::text::make_ibus_input_mode_properties(
+                self.input_mode_label(self.layout_gesture.layout_is_ru),
+            ),
         )
         .await;
     }
 
     #[zbus(name = "FocusOut")]
     pub(crate) async fn focus_out(&mut self, #[zbus(header)] header: zbus::message::Header<'_>) {
+        self.voice_revoke();
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusOut { header: &header },
@@ -123,6 +135,7 @@ impl LayIbusEngine {
         #[zbus(header)] header: zbus::message::Header<'_>,
         _object_path: String,
     ) {
+        self.voice_revoke();
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusOut { header: &header },
@@ -140,6 +153,9 @@ impl LayIbusEngine {
         w: i32,
         h: i32,
     ) -> fdo::Result<()> {
+        if self.current_cursor_rect() != Some([x, y, w, h]) {
+            self.voice_motion(false);
+        }
         let mut output = EngineOutput::legacy(&emitter);
         WindowInteraction::observe_facts(
             self,
@@ -163,6 +179,11 @@ impl LayIbusEngine {
 
     #[zbus(name = "SetCapabilities")]
     async fn set_capabilities(&mut self, caps: u32) {
+        if self.client_context.surrounding_text_supported
+            != (caps & crate::window_interaction::IBUS_CAP_SURROUNDING_TEXT != 0)
+        {
+            self.voice_revoke();
+        }
         let _ =
             WindowInteraction::observe_facts(self, WindowFactEvent::Capabilities(caps), None).await;
     }
@@ -185,6 +206,7 @@ impl LayIbusEngine {
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
+        self.voice_revoke();
         let previous_mode_is_ru = self.layout_gesture.layout_is_ru;
         let mut output = EngineOutput::legacy(&emitter);
         WindowInteraction::observe_lifecycle(
@@ -196,7 +218,9 @@ impl LayIbusEngine {
         if self.layout_gesture.layout_is_ru != previous_mode_is_ru {
             Self::register_properties(
                 &emitter,
-                super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
+                super::text::make_ibus_input_mode_properties(
+                    self.input_mode_label(self.layout_gesture.layout_is_ru),
+                ),
             )
             .await
             .map_err(|error| fdo::Error::Failed(error.to_string()))?;
@@ -212,7 +236,9 @@ impl LayIbusEngine {
         trace::record(r#"{"kind":"ibus_focus","stage":"enable"}"#);
         Self::register_properties(
             &emitter,
-            super::text::make_ibus_input_mode_properties(self.layout_gesture.layout_is_ru),
+            super::text::make_ibus_input_mode_properties(
+                self.input_mode_label(self.layout_gesture.layout_is_ru),
+            ),
         )
         .await
         .map_err(|error| fdo::Error::Failed(error.to_string()))?;
@@ -223,6 +249,7 @@ impl LayIbusEngine {
 
     #[zbus(name = "Disable")]
     pub(crate) async fn disable(&mut self, #[zbus(header)] header: zbus::message::Header<'_>) {
+        self.voice_revoke();
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::Disable { header: &header },
@@ -253,6 +280,9 @@ impl LayIbusEngine {
     ) -> fdo::Result<()> {
         let snapshot = ibus_text_value_to_string(&text)
             .map(|text| SurroundingTextSnapshot::new(text, cursor_pos, anchor_pos));
+        if snapshot.is_none() || snapshot != self.client_context.surrounding_text_snapshot {
+            self.voice_motion(true);
+        }
         let mut output = EngineOutput::legacy(&emitter);
         WindowInteraction::observe_facts(
             self,
@@ -342,6 +372,9 @@ impl LayIbusEngine {
         value: (u32, u32),
         #[zbus(header)] header: Option<zbus::message::Header<'_>>,
     ) {
+        if self.content_type() != value {
+            self.voice_revoke();
+        }
         let _ = WindowInteraction::observe_facts(
             self,
             WindowFactEvent::ContentType {
@@ -375,6 +408,7 @@ impl LayIbusEngine {
         header: zbus::message::Header<'_>,
         output: Option<&mut EngineOutput<'_, '_>>,
     ) {
+        self.voice_revoke();
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusIn { header: &header },
@@ -401,6 +435,7 @@ impl LayIbusEngine {
         client: String,
         output: Option<&mut EngineOutput<'_, '_>>,
     ) {
+        self.voice_revoke();
         let _ = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::FocusInId {

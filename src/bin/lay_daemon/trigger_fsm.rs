@@ -61,6 +61,19 @@ impl ShiftState {
         }
     }
 
+    // Called after update() has recorded the current press. No key order
+    // or text is retained beyond the existing occupied positions.
+    pub(super) fn only_pressed_key(&self, key: KeyCode) -> bool {
+        (!self.left || key == KeyCode::KEY_LEFTSHIFT)
+            && (!self.right || key == KeyCode::KEY_RIGHTSHIFT)
+            && (!self.left_ctrl || key == KeyCode::KEY_LEFTCTRL)
+            && (!self.right_ctrl || key == KeyCode::KEY_RIGHTCTRL)
+            && (!self.left_alt || key == KeyCode::KEY_LEFTALT)
+            && (!self.right_alt || key == KeyCode::KEY_RIGHTALT)
+            && !self.meta_active()
+            && self.held_other.iter().all(|pressed| pressed == key)
+    }
+
     pub(super) fn plain_alt_shift(&self) -> bool {
         !self.alt_shift_interrupted
             && !self.ctrl_active()

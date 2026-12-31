@@ -1,0 +1,35 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": ["C01", "C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-633. The two references from 2026-12-30-repository-cleanup.json match the controller in v1.0.186 and the integration base. Both first diverge when TD-619 through TD-622 change service state confirmation, backend parsing, same-language exit and session ownership checks.",
+  "decision": "Pin the reconstructed controller and its projection to the candidate below. Keep one expected value per check. Preserve the full launcher and XRDP coverage of the file check. The projection still excludes only the launcher function, its dispatch and its help entry. It retains the source guard, profile preflight, XRDP unit selection and ordinary restart.",
+  "verification": "Replay only scripts/lay-runtime-control.sh from the two reviewed changes on v1.0.186. Compare every byte after each step, recompute the projection by lines, then cross-test both pairs against both controllers. Reject changes to restart and XRDP selection in both checks. A launcher-body change must fail the file check alone.",
+  "not_tested": "No installed binaries, services, session, keyboard input or client acceptance. No runtime source changes.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-31-controller-guard-td633.json",
+    "tests/test_release_live_install_controller.py"
+  ],
+  "controller_history": {
+    "v1.0.186": {
+      "commit": "635caa29a644bcc523e66b1df3514d4ff66e3baf",
+      "sha256": "5199ba9ec367e50d7ca8d335827ab372ba18a6511631d7fce0a904c57f307f7f",
+      "projection_with_preflight": "90186b1bc3eaaee0f780983ad53d270b1f907e141240e061fb55d3eda7c9aeeb"
+    },
+    "TD-619 through TD-622": {
+      "tree": "f178f3fc4724cb6bae76077fed55054c23cc479f",
+      "added_lines": 62,
+      "removed_lines": 10,
+      "sha256": "f9ef3fa8262f2d122b7cbab65161dc5d7251cedcd5febd601ad9407f1f369a88",
+      "projection_with_preflight": "d551432a551095dbbefc330169b7cddf24122a4b84a6f177b52f2bcb003ef43b"
+    },
+    "TD-620 and TD-622 profile path": {
+      "tree": "ce5dc9209cbf687067994cbac1863cd2b7d16f21",
+      "added_lines": 13,
+      "removed_lines": 1,
+      "sha256": "a99083e9b158473f744b066b1f42b697b0795c59db3513d3a531e04cee2a11ff",
+      "projection_with_preflight": "fa481ac1ba85516253bc42dcbac7e53594b3051f05813e370b19a77a2cfce474"
+    }
+  }
+}

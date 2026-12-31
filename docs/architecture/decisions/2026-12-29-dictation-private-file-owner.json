@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-628. The open-options gate identified two out-of-owner flag uses. The speech cache and the profile read after acquiring the journal lock both need regular files and non-blocking open. The selected profile may point to a symlink, while model files must reject one.",
+  "decision": "Keep all Unix flags in private_file. Reuse its existing strict reader and atomic writer for verified model bytes, including the directory sync at the call site. Add a crate-private reader for the selected profile, preserving its original link semantics. Retain the metadata check, the journal opt-in after locking and the current data owners.",
+  "alternatives": "A new open-options exception would duplicate the existing file owner. Applying the stricter final-component link rule to the selected profile would diverge from LayConfig::load.",
+  "verification": "Run the unchanged architecture scope check, the profile opt-out test with a linked profile and a non-regular control, private file tests, the model link and FIFO refusals, one-file repair, offline recognition and stop in the separate dialog.",
+  "not_tested": "This file-owner transfer does not certify speech accuracy, desktop installation, a physical microphone or a release.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-dictation-private-file-owner.json",
+    "src/debug_log.rs",
+    "src/private_file.rs",
+    "src/voice/models.rs"
+  ]
+}

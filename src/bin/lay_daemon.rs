@@ -158,6 +158,9 @@ use buffer_filter_runtime::*;
 mod daemon_runtime;
 use daemon_runtime::*;
 
+#[path = "lay_daemon/voice_gesture.rs"]
+mod voice_gesture;
+
 #[path = "lay_daemon/daemon_state.rs"]
 mod daemon_state;
 

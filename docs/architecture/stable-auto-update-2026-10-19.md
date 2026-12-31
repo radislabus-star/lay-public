@@ -1,5 +1,79 @@
 # Stable releases and menu auto-update
 
+## TD-645
+
+[Dedicated release build admission](decisions/2026-12-31-release-build-lock.json), 2026-12-31.
+Plasma XRDP on the Mini offered 1.0.186 to an installation of 1.0.185.
+The update reached the release builder. Its outer guard found the shared
+verification lock held and returned 75 with `reason=lock_busy` before Cargo.
+The ordinary public build already waits in the Cargo guard. A dedicated
+scope acquires the same lock earlier and supplies its admission to Cargo.
+
+Keep the existing release timeout at the first acquisition, by default 900
+seconds. Zero requests an immediate result. Only the dedicated release
+builder opts in at this boundary. Verification stays nonblocking. Keep
+the descriptor through scope cleanup, check resource pressure after waiting
+and stop on cancellation, timeout or any other error. A retry of the entire
+installer could repeat side effects or mask a different exit 75. A separate
+probe followed by reopening the lock would race with another worker.
+The menu holds its usual update lock for the wait. No change to compiler
+settings, desktop activation, input, model data or runtime authority.
+A future target must contain the repaired builder. The published 1.0.186
+still contains the original code.
+
+### TD-645 verification on the Mini
+
+The production 1.0.185 update script (SHA-256 prefix 082a3a60) opened
+two real Konsole windows in an isolated X11 fixture. Both offered 1.0.186
+from a private test repository. The original release scripts returned
+`75 lock_busy` before compilation. With the candidate scripts, the visible
+terminal text first showed the wait, then resumption and one test Cargo
+invocation after release. The simulated installer stopped deliberately
+with code 93 after the builder succeeded. The fixture used a private lock,
+a substitute compiler and scope, and a pipe for the confirmation.
+
+The same builder also entered a real dedicated systemd scope with a test
+Cargo. Its observer saw the held lock, 20 jobs, one test thread, a CPU
+quota of 2000%, memory limits of 24 and 28 GiB, 1 GiB swap and 512 tasks.
+Release led to one invocation. A compiler failure with code 75 also led
+to just one. Timeout, zero wait, invalid wait, pressure after release and
+cancellation started none. A background shell inherited ignored SIGINT
+and reached its timeout. A foreground pseudo-terminal confirmed Ctrl+C,
+TERM and HUP with codes 130, 143 and 129 respectively.
+
+All three new contention regressions failed on the original release scripts.
+The candidate passed 22 public build and 194 updater checks. All 40 standard
+guard checks passed. The optional workstation scope refused to start because
+free swap was 2258 MiB against its 4096 MiB threshold. No limit changed.
+No user installation, service activation, published tag or physical input
+was tested. Private receipts on the Mini are in
+`~/.local/state/lay/after186-3pqvAlYA/k645input.KtnMcfiv/proof.sha` and
+`~/.local/state/lay/after186-3pqvAlYA/k645-pair.42bhRvOy/proof.sha`.
+
+## TD-646
+
+Remote clipboard observation, 2026-12-31. In Konsole on Plasma XRDP the
+visible heading and the `UTF8_STRING` and `text/plain` selections were
+`=== проверка обновлений ===`. The legacy `STRING` value and the receiving
+Wayland `text/plain;charset=utf-8` value were `=== ???????? ?????????? ===`.
+Konsole used C.UTF-8. The observed pair was XRDP 0.10.1 and Remmina 1.4.43.
+The responsible transfer step remains unknown. Compare the offered and
+chosen formats at both endpoints in a private session with Cyrillic and
+ASCII controls before assigning a component. No change to Lay messages,
+clipboard settings or the active session.
+
+## Cross-session notices, 2026-12-30
+
+[TD-638](../development/after-186-observation.md#td-638) covers discovery
+when the installed executables and another desktop's running Lay differ.
+An explicit check or interactive update may warn about a detached executable
+in an exact user service. It cannot infer a running version from a deleted
+path. An XRDP completion checks its own pair first. It reports newly observed
+stale processes without repeating either unchanged notice. The two optional
+fingerprints live only during that invocation. Discovery cannot complete an
+update, remove a marker, change version selection or activate another session.
+Silent checks retain their original behavior. See the [decision](decisions/2026-12-30-after-186-observation.json).
+
 ## Installed files and loaded processes, 2026-12-15
 
 [Decision](decisions/2026-12-15-update-loaded-runtime.json). The first broken
@@ -668,3 +742,116 @@ lay-xrdp текущего пользователя в app.slice. Два совп
 рабочих сеансах и завершение старого pending остаются отдельной проверкой.
 Квитанции в закрытом каталоге ~/Документы/Lay/TD-очередь-20261228/320/proof4
 с файлами red.json, v1.json, green.json и status.sha256.
+
+## TD-606…609 · Границы проверки и повторного запуска
+
+При обнаружении версии каждая из двух ведомостей должна читаться целиком.
+Если одна не читается, её нельзя использовать даже частично. Сверка суммы
+CLI или совпадение проверенных версий демона и IME остаются обязательными.
+Временная ведомость по-прежнему мешает подтвердить завершение установки.
+Так продолжается путь TD-587, который открывает проверку при единственной
+временной ведомости. [Решение TD-606](decisions/2026-12-29-independent-release-inventories.json).
+
+Проверка L2 сопоставляет точные имена модели и индекса с настройками
+установщика, затем проверяет контрольные суммы. Пользовательские имена
+и исключение индекса следует передавать при установке и проверке одинаково.
+При изменении штатных имён в установщике нужно обновить значения
+в проверяющем модуле и тесте. Содержимое модели и правила выбора подсказок
+не меняются. [Решение TD-607](decisions/2026-12-29-model-component-identity.json).
+
+Перед каждой попыткой перезапуска L3 проверяется наличие демона. Иначе
+повторный restart мог вернуть остановленную службу через Wants.
+Между последним наблюдением и командой всё ещё возможна остановка.
+[Решение TD-608](decisions/2026-12-29-learner-retry-ownership.json).
+
+Возврат языка после прерванной передачи IME допускает старые написания
+локального экрана X11 `:N` и `:N.0`, а также буквальный штатный путь
+конфигурации и его отсутствие. Проверяются не более четырёх имён записи.
+Сеанс, адрес шины и Wayland должны совпадать. Если найдены две записи,
+проверка останавливается без выбора языка. Другой выбор пользователя
+остаётся в силе. Явно пустой путь теперь получает отдельное имя записи.
+Старая версия кодировала его так же, как отсутствие настройки, поэтому
+различить эти два вида старых записей невозможно.
+[Решение TD-609](decisions/2026-12-29-ime-recovery-endpoint.json).
+
+На 7a29789d все девять новых тестов воспроизвели исходные отказы. После
+исправлений прошли 42 теста проверяющего модуля. На дереве 30f26720
+с исправлениями дополнительно прошли шесть проверок меню, одна проверка
+расширения и отдельная проверка двух направлений повреждения ведомостей
+через локальный update.sh. Использованы временные файлы и подмены служб.
+Рабочие службы, графические сеансы, реальные модели и физический ввод этими
+результатами не подтверждены. Право на изменение текста и выбор движка
+не менялось. Закрытые квитанции находятся в
+`~/Документы/Lay/TD-очередь-20261228/release187/set-a`, в каталогах
+`evidence/final`, `compat/probe2` и `formal`.
+
+## TD-611 · Владелец команды управления в одном сеансе
+
+Перед передачей PID контроллеру и остановкой IME или трея сверять действующий
+профиль тем же способом, что при проверке установленной службы. Совпадения
+дисплея и шины для другого профиля недостаточно. Команда останавливается
+с сообщением о занятом сеансе. Иной рабочий стол по-прежнему пропускается,
+а диагностический отчёт показывает различие профилей без раскрытия пути.
+
+На дереве db769cb5 все три действия принимали другой профиль. После изменения
+прошли 12 проверок отчёта и 5 проверок обновлятора с временным треем и
+записями разных профилей. Для отрицательной проверки использованы подмены
+PID и отправки сигнала. Изменений рабочего окружения и подтверждения запуска
+реальной службы нет. [Решение TD-611](decisions/2026-12-29-command-profile-owner.json).
+Закрытые протоколы — ~/Документы/Lay/TD-очередь-20261228/release187/extra-a/receipts/
+с файлами 611-red.log, 611-green.log и 611-menu.log.
+
+## TD-619…622 · Управление каналом и языком
+
+Управляющий скрипт может повторно запускаться из панели, после изменения
+режима или обновления. Проверены четыре независимые причины неправильного
+переключения до начала рабочего ввода.
+
+* [TD-619](decisions/2026-12-29-daemon-command-status.json). Ошибка менеджера,
+  переходное состояние и отказ остановки больше не означают, что демон
+  отключён и надо выключить IME. Для перехода по ветке отключённого демона
+  после кода 3 нужно подтверждение состояния inactive.
+* [TD-620](decisions/2026-12-29-profile-backend-spelling.json). При чтении
+  профиля сохранять те же режимы, что распознаёт TextBackendPreference.
+  В частности, IBUS и input-method означают IME. По умолчанию остаётся
+  uinput. Изменения разбора в Rust и в скрипте нужно согласовывать.
+* [TD-621](decisions/2026-12-29-same-language-ime-stop.json). При выходе
+  из Lay выбрать XKB того же языка и сверить результат перед остановкой.
+  Не переключать уже выбранный посторонний движок. Если IBus недоступен,
+  продолжать только при отсутствии работающего движка Lay.
+* [TD-622](decisions/2026-12-29-session-enumeration-before-handoff.json).
+  Неудачный поиск процессов или отказ в подтверждении владельца должны
+  остановить процедуру до первой команды выбора. Реальное отсутствие
+  кандидатов оставляет прежнюю возможность запуска. Перед остановкой
+  сохраняется повторное наблюдение.
+
+На 6f8398f4 зарегистрировано соответственно 5, 8, 6 и 6 исходных
+расхождений в подтестах. После правок прошли 19 проверок статуса и управления,
+14 проверок запуска IME, 19 полного перезапуска, 12 профиля, 42 сверки
+обновления и 5 меню. Это локальные пробы с временными версиями и командами.
+Они не подтверждают рабочую шину, аппаратный ввод, текущую установку или
+поведение клиента в интервале между проверкой и самой командой. Право
+на изменение текста и выбор получателя не расширялись. Закрытые протоколы
+хранятся в ~/Документы/Lay/TD-очередь-20261228/release188/set-a/receipts/
+в каталогах red, green и check.
+
+### Общий путь к профилю при выборе канала
+
+[Уточнение TD-620 и TD-622](decisions/2026-12-31-controller-profile-path.json)
+согласует контроллер с `src/config.rs` и `lay_session.same_profile`. Когда
+`LAY_CONFIG_PATH` не задан, они читают `$HOME/.config/lay/config.json` даже
+при отдельном `XDG_CONFIG_HOME`. Для профиля в другом каталоге по-прежнему
+можно задать `LAY_CONFIG_PATH` явно. Файлы остаются на месте. Перед полным
+перезапуском контроллер раскрывает относительный путь в каталоге вызова.
+При явно пустом значении команды смены канала и полный перезапуск возвращают
+код 75 до изменения службы или раскладки.
+
+На срезе f178f3fc в шести пробах с раздельными каталогами контроллер
+выбирал другой режим. В двух пробах пустая строка допускала смену канала.
+Все четыре пробы с явно указанным именем файла прошли и до исправления.
+После правки прошли 12 из 12 проб и 37 тестов полного перезапуска и запуска
+IME. [Регрессия](../../tests/test_full_restart.py) использует временные
+профили и заглушки GNOME и Plasma. Полномочия владельцев ввода сохранены.
+Рабочие службы, голос, физическую клавиатуру и окна здесь не проверяли.
+Закрытые протоколы `before.log`, `after.log` и `tests-green.log` лежат в
+`~/Документы/Lay/TD-очередь-20261228/команда-L23-20261230/lead/rc/td620-path/diag/`.

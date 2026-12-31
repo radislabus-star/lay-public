@@ -730,6 +730,16 @@ fn compact_action_log(path: &Path, keep_lines: usize) {
     let _ = crate::private_file::write_private_text(path, &compacted);
 }
 
+/// Clear the existing recent-action journal through the same lock as its writer.
+pub fn clear_recent_actions() -> std::io::Result<()> {
+    let path = actions_path()
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "expected absolute HOME")
+        })?;
+    crate::debug_log::clear_private_log(&path)
+}
+
 fn actions_path() -> Option<PathBuf> {
     home_relative_path(ACTIONS_PATH)
 }

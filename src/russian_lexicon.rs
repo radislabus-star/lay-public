@@ -225,6 +225,23 @@ fn full_russian_generated_form_dictionary() -> &'static WordSet {
     })
 }
 
+/// Extra decoder training surfaces must never populate the reference cache.
+#[cfg(feature = "lexical-compiler")]
+pub fn generated_decoder_surfaces() -> std::io::Result<Vec<String>> {
+    if !crate::hot_field::process_allows_full_reference_authority() {
+        return Ok(Vec::new());
+    }
+    let forms = hunspell::generate_forms(
+        RU_HUNSPELL,
+        RU_HUNSPELL_AFF,
+        4,
+        hunspell::FormSource::DecoderTraining,
+    )?;
+    let mut words: Vec<_> = forms.into_iter().collect();
+    words.sort_unstable();
+    Ok(words)
+}
+
 /// Process-policy-independent generated forms for offline proof and tests.
 ///
 /// This accessor must not be used to grant live runtime authority.

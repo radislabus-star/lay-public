@@ -19,7 +19,7 @@ import unicodedata
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, BinaryIO, Literal
 
 
 CONFIG_PATH = Path(os.environ.get("LAY_CONFIG_PATH", Path.home() / ".config" / "lay" / "config.json"))
@@ -57,6 +57,7 @@ MENU_ICON_FALLBACKS = {
     "fragments": "edit-select", "hint": "dialog-information", "history": "document-open-recent",
     "info": "dialog-information", "input": "preferences-desktop-keyboard", "keyboard": "input-keyboard",
     "layers": "view-list-details", "layout": "input-keyboard", "log": "utilities-terminal",
+    "microphone": "audio-input-microphone",
     "play": "media-playback-start", "power": "system-shutdown", "replace": "edit-find-replace",
     "restart": "view-refresh", "service": "system-run", "settings": "preferences-system",
     "stop": "media-playback-stop", "update": "system-software-update",
@@ -146,7 +147,7 @@ def hint_foreground(paint: dict, base: int, field_text: int) -> int:
 
 
 def paint_hint_suffix(label: Any, paint: dict, bottom: int = 0, *,
-                      terminal: bool = False, xcb: bool = False) -> bool:
+                      terminal: bool = False, platform: str = "") -> bool:
     """Use one palette for the unaccepted suffix, after fitting its font."""
     try:
         from PyQt6.QtGui import QColor, QPalette, QRegion
@@ -158,7 +159,7 @@ def paint_hint_suffix(label: Any, paint: dict, bottom: int = 0, *,
     palette = QApplication.palette()
     role = getattr(QPalette, "ColorRole", QPalette)
     unfilled_terminal = terminal and paint["background"] is None
-    solid_ink = unfilled_terminal and xcb
+    solid_ink = unfilled_terminal and platform == "xcb"
     base = paint["background"]
     if base is None:
         base = palette.color(role.Base).rgb() & 0xffffff
@@ -169,6 +170,11 @@ def paint_hint_suffix(label: Any, paint: dict, bottom: int = 0, *,
     label.setFont(font)
     label.setIndent(0)
     layout = f"border: none; margin: 0; padding: 0 0 {bottom}px 0;"
+    if unfilled_terminal and platform.startswith("wayland"):
+        # The surface's alpha carries the visible shape, including glyph counters.
+        label.clearMask()
+        label.setStyleSheet(f"color: #{foreground:06x}; background: transparent; {layout}")
+        return True
     mask_ink, mask_base = (0, 0xffffff) if solid_ink else (foreground, base)
     label.setStyleSheet(
         f"color: #{mask_ink:06x}; background: #{mask_base:06x}; {layout}"
@@ -189,6 +195,60 @@ def paint_hint_suffix(label: Any, paint: dict, bottom: int = 0, *,
             label.setStyleSheet(f"color: #{foreground:06x}; background: #{foreground:06x}; {layout}")
         label.setMask(mask)
     return True
+
+
+class WaylandHintLayer:
+    """Bind only the existing passive label to a desktop-positioned surface."""
+
+    def __init__(self, label: Any) -> None:
+        self.surface = None
+        try:
+            from PyQt6.QtCore import QMargins, QUrl
+            from PyQt6.QtQml import QQmlComponent, QQmlEngine
+        except ImportError:
+            print("lay-kde-tray: Qt 6 Wayland hints need QtQml", file=sys.stderr)
+            return
+        self.margins = QMargins
+        label.winId()
+        self.engine = QQmlEngine()
+        self.engine.rootContext().setContextProperty("hintPanel", label.windowHandle())
+        component = QQmlComponent(self.engine)
+        component.setData(b"""
+import QtQml
+import org.kde.layershell 1.0 as Layers
+QtObject {
+    property QtObject surface
+    Component.onCompleted: {
+        surface = hintPanel.Layers.Window
+        surface.scope = "lay-inline-hint"
+        surface.anchors = Layers.Window.AnchorLeft | Layers.Window.AnchorTop
+        surface.exclusionZone = -1
+        surface.layer = Layers.Window.LayerOverlay
+        surface.keyboardInteractivity = Layers.Window.KeyboardInteractivityNone
+        surface.activateOnShow = false
+    }
+}
+""", QUrl("qrc:///lay-inline-hint.qml"))
+        self.binding = component.create() if component.isReady() else None
+        if self.binding is None:
+            print("lay-kde-tray: Wayland hints need KDE LayerShellQt", file=sys.stderr)
+            return
+        surface = self.binding.property("surface")
+        if (surface is not None and surface.property("exclusionZone") == -1
+                and surface.property("activateOnShow") is False):
+            self.surface = surface
+
+    def place(self, label: Any, screen: Any, x: int, y: int) -> bool:
+        if self.surface is None:
+            return False
+        area = screen.geometry()
+        if not area.contains(x, y):
+            return False
+        if label.screen() != screen:
+            label.hide()
+            label.setScreen(screen)
+        margins = self.margins(x - area.x(), y - area.y(), 0, 0)
+        return self.surface.setProperty("margins", margins)
 
 
 class InlineHintProjection:
@@ -296,8 +356,14 @@ def gtk_hint_coordinates(screens: list[Any], x: int, widget_y: int, top: int, he
     return None
 
 
+def hint_fits(area: Any, x: int, y: int, width: int, height: int) -> bool:
+    """Keep the entire suffix on its output without moving across the typed prefix."""
+    return (width > 0 and height > 0 and area.contains(x, y)
+            and area.contains(x + width - 1, y + height - 1))
+
+
 def render_gtk_suffix(label: Any, text: str, x: int, y: int, height: int, available: int,
-                      gtk: dict, paint: dict | None) -> None:
+                      gtk: dict, paint: dict | None, *, bounds: Any = None) -> bool:
     try:
         from PyQt6.QtCore import QPoint, QPointF, Qt
         from PyQt6.QtGui import QBitmap, QColor, QFont, QFontMetricsF, QPainter, QPalette, QPixmap, QRegion
@@ -346,6 +412,9 @@ def render_gtk_suffix(label: Any, text: str, x: int, y: int, height: int, availa
     ink = metrics.tightBoundingRect(text)
     left = max(0, -math.floor(ink.left()))
     width = math.ceil(max(metrics.horizontalAdvance(text), ink.right())) + left
+    if bounds is not None and not hint_fits(bounds, x, y, width, height):
+        label.hide()
+        return False
     label.setFont(font)
     label.setIndent(0)
     label.setText(text)
@@ -384,11 +453,12 @@ def render_gtk_suffix(label: Any, text: str, x: int, y: int, height: int, availa
         mask = QRegion(glyphs)
         if mask.isEmpty():
             label.hide()
-            return
+            return False
         label.setMask(mask)
     else:
         label.clearMask()
     label.show()
+    return True
 
 
 def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: int,
@@ -415,7 +485,8 @@ def fit_terminal_hint(font: Any, measure: Any, text: str, width: int, height: in
 
 
 def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
-                              rect: list[int], available: int, paint: dict | None = None) -> None:
+                              rect: list[int], available: int, paint: dict | None = None,
+                              *, bounds: Any = None) -> bool:
     x, y, _, height = rect
     metrics = measure(font)
     if metrics.height() < height <= 2 * metrics.height():
@@ -436,6 +507,10 @@ def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
             if metrics.height() <= height:
                 break
 
+    desired = metrics.horizontalAdvance(text)
+    if bounds is not None and not hint_fits(bounds, x, y, desired, height):
+        label.hide()
+        return False
     label.setFont(font)
     # Keep the caret rectangle fixed. Qt centres an odd extra font pixel
     # below the editor baseline unless the content box accounts for it.
@@ -445,12 +520,13 @@ def render_ktexteditor_suffix(label: Any, font: Any, measure: Any, text: str,
     label.setStyleSheet("color: #ffffff; background: #215e95; border: none; margin: 0; "
                         f"padding: 0 0 {bottom}px 0;")
     label.setText(text)
-    label.resize(max(1, min(available, metrics.horizontalAdvance(text))), height)
+    label.resize(max(1, min(available, desired)), height)
     label.move(x, y)
     label.clearMask()
     if paint is not None:
         paint_hint_suffix(label, paint, bottom)
     label.show()
+    return True
 
 
 def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -554,7 +630,9 @@ def read_settings(source: Path | None = None) -> dict[str, Any]:
 def display_settings() -> dict[str, Any]:
     cfg = {**DEFAULTS, **read_settings()}
     # Match TextBackendPreference::parse for display only. Saves use read_settings().
-    backend = cfg["text_backend"].strip().lower()
+    # Rust str::trim uses Unicode White_Space. Python also strips U+001C through U+001F.
+    white_space = "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+    backend = cfg["text_backend"].strip(white_space).lower()
     cfg["text_backend"] = "ime" if backend in ("ime", "ibus", "input-method", "auto") else "uinput"
     return cfg
 
@@ -759,27 +837,60 @@ def settings_script() -> Path:
     )
 
 
-def start_gtk_dialog(argv: list[str]) -> subprocess.Popen[bytes]:
+def start_gtk_dialog(argv: list[str], *, stderr: BinaryIO | None = None) -> subprocess.Popen[bytes]:
     # GDK may discover another login's wayland-0 on a shared runtime dir,
     # even when this tray has no WAYLAND_DISPLAY.
     env = os.environ.copy()
     if (env.get("XDG_SESSION_TYPE") == "x11" and env.get("DISPLAY")
             and not env.get("WAYLAND_DISPLAY")):
         env["GDK_BACKEND"] = "x11"
-    return subprocess.Popen(argv, env=env, start_new_session=True)
+    return subprocess.Popen(argv, env=env, stderr=stderr, start_new_session=True)
 
 
-def open_settings() -> bool:
+class SettingsLaunchError(OSError):
+    """A settings launch error with a message suitable for the tray."""
+
+
+def open_settings() -> tuple[subprocess.Popen[bytes], BinaryIO]:
+    script = settings_script()
+    if not script.is_file():
+        raise SettingsLaunchError("Файл настроек settings.js не найден.")
+    # GJS can outlive the tray. A file keeps stderr independent of a pipe reader.
+    diagnostics = tempfile.TemporaryFile()
     try:
-        script = settings_script()
-        if not script.is_file():
-            return False
-        process = start_gtk_dialog(["gjs", "-m", str(script)])
-        return process.wait(timeout=0.15) == 0
-    except subprocess.TimeoutExpired:
-        return True
-    except OSError:
-        return False
+        process = start_gtk_dialog(["gjs", "-m", str(script)], stderr=diagnostics)
+    except FileNotFoundError as error:
+        diagnostics.close()
+        raise SettingsLaunchError("Команда gjs недоступна.") from error
+    except OSError as error:
+        diagnostics.close()
+        raise SettingsLaunchError(f"Ошибка запуска gjs (системный код {error.errno}).") from error
+    return process, diagnostics
+
+
+def poll_settings_launches(launches: list[tuple[subprocess.Popen[bytes], BinaryIO]]) -> list[str]:
+    running = []
+    failures = []
+    for process, diagnostics in launches:
+        code = process.poll()
+        if code is None:
+            running.append((process, diagnostics))
+            continue
+        with diagnostics:
+            if code != 0:
+                message = f"GJS завершился с кодом {code}."
+                try:
+                    diagnostics.seek(0)
+                    detail = diagnostics.read(8192).lower()
+                except OSError:
+                    detail = b""
+                if b"typelib file for namespace" in detail or b"typelib for namespace" in detail:
+                    message += "\nНе найдена библиотека интерфейса GObject (typelib)."
+                elif b"cannot open display" in detail or b"cannot connect to display" in detail:
+                    message += "\nGJS не смог подключиться к дисплею."
+                failures.append(message)
+    launches[:] = running
+    return failures
 
 
 def temporary_session() -> bool:
@@ -1224,6 +1335,78 @@ def main() -> int:
                 QTimer.singleShot(0, self.menu_hidden)
             return False
 
+    class HintVisibility(QObject):
+        """Report a painted, exposed revision. No text or input is sent."""
+        SERVICE = "io.github.radislabus_star.LayKdeTray.PrivateDisplay"
+        PATH = "/io/github/radislabus_star/LayKdeTray/PrivateDisplay"
+
+        def __init__(self, view: Any) -> None:
+            super().__init__(view)
+            self.bus = view.bus
+            self.label = view.label
+            self.window = None
+            self.current = None
+            self.sent = False
+            self.painted = False
+            self.claimed = (hasattr(QDBusMessage, "createTargetedSignal")
+                            and self.bus.registerService(self.SERVICE))
+            if self.claimed:
+                self.label.installEventFilter(self)
+
+        def arm(self, frame: dict[str, Any]) -> None:
+            owner = frame.get("owner")
+            if (not self.claimed or not isinstance(owner, str) or not owner.startswith("/")
+                    or not frame["stream"].startswith(":") or not self.label.isVisible()):
+                return
+            window = self.label.windowHandle()
+            if window is None:
+                return
+            if window is not self.window:
+                self.window = window
+                self.window.installEventFilter(self)
+            self.current = (frame["stream"], owner, frame["revision"])
+            self.size = self.label.size()
+            # An identical string can be a new offer after a focus change.
+            self.label.update()
+
+        def _send(self, shown: bool) -> bool:
+            stream, owner, revision = self.current
+            signal = QDBusMessage.createTargetedSignal(stream, self.PATH, self.SERVICE, "Painted")
+            signal.setArguments([stream, owner, revision, shown])
+            return self.bus.send(signal)
+
+        def retire(self) -> None:
+            if self.sent:
+                self._send(False)
+            self.sent = False
+            self.painted = False
+            self.current = None
+
+        def _report(self) -> None:
+            if (self.current is not None and self.painted and not self.sent
+                    and self.label.isVisible() and self.window.isExposed()):
+                self.sent = self._send(True)
+
+        def eventFilter(self, watched: Any, event: Any) -> bool:
+            if self.current is None or (watched is not self.window and watched is not self.label):
+                return False
+            kind = getattr(QEvent, "Type", QEvent)
+            if event.type() in (kind.Hide, kind.Close):
+                self.retire()
+            elif watched is self.label and event.type() == kind.Resize and self.label.size() != self.size:
+                self.retire()
+                self.label.hide()
+            elif watched is self.label and event.type() == kind.Paint:
+                self.painted = True
+                # A filter runs before QWidget handles paint. Wait until it returns.
+                QTimer.singleShot(0, self._report)
+            elif watched is self.window and event.type() == kind.Expose:
+                if self.sent and not self.window.isExposed():
+                    self.retire()
+                else:
+                    QTimer.singleShot(0, self._report)
+            return False
+
     class InlineHintView(QObject):
         SERVICE = "io.github.radislabus_star.LayIme"
         PATH = "/io/github/radislabus_star/LayIme"
@@ -1237,12 +1420,23 @@ def main() -> int:
             self.label = QLabel(None, window.ToolTip | window.FramelessWindowHint
                                 | window.WindowStaysOnTopHint | window.WindowDoesNotAcceptFocus
                                 | window.WindowTransparentForInput)
+            if app.platformName().startswith("wayland"):
+                # Qt needs the alpha backing surface before the first show.
+                self.label.setAttribute(attribute.WA_TranslucentBackground)
+                # Restore stylesheet background painting over a clear base.
+                self.label.setAttribute(attribute.WA_NoSystemBackground, False)
+                palette = self.label.palette()
+                palette.setColor(getattr(QPalette, "ColorRole", QPalette).Window, QColor(0, 0, 0, 0))
+                self.label.setPalette(palette)
             for name in ("WA_ShowWithoutActivating", "WA_TransparentForMouseEvents"):
                 self.label.setAttribute(getattr(attribute, name), True)
             self.label.setFocusPolicy(getattr(Qt, "FocusPolicy", Qt).NoFocus)
             self.label.setTextFormat(getattr(Qt, "TextFormat", Qt).PlainText)
             self.label.setStyleSheet("color: #000000; background: #ffffff; border: none; margin: 0; padding: 0;")
+            if qt_major == 6 and app.platformName().startswith("wayland"):
+                self.hint_layer = WaylandHintLayer(self.label)
             self.bus = QDBusConnection.sessionBus()
+            self.display = HintVisibility(self) if os.environ.get("XDG_SESSION_TYPE") == "wayland" else None
             self.watcher = QDBusServiceWatcher(self.SERVICE, self.bus,
                 getattr(QDBusServiceWatcher, "WatchModeFlag", QDBusServiceWatcher).WatchForOwnerChange, self)
             self.watcher.serviceOwnerChanged.connect(self._owner_changed)
@@ -1252,6 +1446,8 @@ def main() -> int:
             app.aboutToQuit.connect(self.label.close)
 
         def _owner_changed(self, _name: str, _old: str, owner: str) -> None:
+            if self.display is not None:
+                self.display.retire()
             self.label.hide()
             self.projection.reset(owner)
             if not owner:
@@ -1273,6 +1469,9 @@ def main() -> int:
             accepted, frame = self.projection.apply(raw)
             if not accepted:
                 return
+            display = getattr(self, "display", None)
+            if display is not None:
+                display.retire()
             if frame is None:
                 self.label.hide()
                 return
@@ -1287,15 +1486,18 @@ def main() -> int:
                         self.label.hide()
                         return
                     screen, x, y, height = row
-                    available = screen.geometry().right() - x + 1
-                    render_gtk_suffix(self.label, frame["text"], x, y, height, available, gtk, paint)
+                    area = screen.geometry()
+                    shown = render_gtk_suffix(self.label, frame["text"], x, y, height,
+                                              area.right() - x + 1, gtk, paint,
+                                              bounds=area if display is not None else None)
+                    if shown and display is not None:
+                        display.arm(frame)
                     return
                 style = None
             terminal = frame["monospace"] and style is None
             ktexteditor = style is not None and style.get("ktexteditor") is True
             # The X11 rectangle is physical even when optional styling is absent.
             xcb = self.app.platformName() == "xcb"
-            terminal_xcb = terminal and xcb
             scale = 1.0
             if xcb:
                 location = terminal_coordinates(self.app.screens(), frame["rect"], require_logical_point=not terminal)
@@ -1313,11 +1515,20 @@ def main() -> int:
             area = screen.geometry()
             available = area.right() - x + 1
             logical_height = max(1, round(height / scale))
-            if xcb and not terminal:
+            layer = getattr(self, "hint_layer", None)
+            # XWayland can use xcb and still send a Wayland display receipt.
+            bounds = area if display is not None or layer is not None else None
+            if xcb and not terminal and bounds is None:
                 logical_height = min(logical_height, area.bottom() - y + 1)
             if ktexteditor:
-                render_ktexteditor_suffix(self.label, font, QFontMetrics, frame["text"],
-                                          [x, y, width, logical_height], available, paint)
+                if layer is not None and not layer.place(self.label, screen, x, y):
+                    self.label.hide()
+                    return
+                shown = render_ktexteditor_suffix(self.label, font, QFontMetrics, frame["text"],
+                                                  [x, y, width, logical_height], available, paint,
+                                                  bounds=bounds)
+                if shown and display is not None:
+                    display.arm(frame)
                 return
             self.label.setIndent(-1)
             span = (fit_terminal_hint(font, QFontMetricsF, frame["text"], width, height, scale)
@@ -1331,6 +1542,9 @@ def main() -> int:
                     font.setPixelSize(max(1, int(height * 0.78)))
             elif span is None and height <= theme_height * 2:
                 font.setPixelSize(max(8, int(height * 0.78)))
+            if layer is not None and not layer.place(self.label, screen, x, y):
+                self.label.hide()
+                return
             self.label.setFont(font)
             border = "1px solid #777777" if frame.get("outlined", False) else "none"
             self.label.setStyleSheet(
@@ -1345,12 +1559,20 @@ def main() -> int:
             if style is not None:
                 from lay_kde_firefox_hint import render_suffix
                 render_suffix(self.label, style, available, height, legacy_colors=paint is None)
+                if bounds is not None:
+                    # Firefox fits a different font and may already have clipped the label.
+                    desired = QFontMetrics(self.label.font()).horizontalAdvance(frame["text"])
+            if bounds is not None and not hint_fits(bounds, x, y, desired, height):
+                self.label.hide()
+                return
             if paint is not None and not paint_hint_suffix(
-                    self.label, paint, terminal=terminal, xcb=terminal_xcb):
+                    self.label, paint, terminal=terminal, platform=self.app.platformName()):
                 self.label.hide()
                 return
             # The input prefix is never part of this label.
             self.label.show()
+            if display is not None:
+                display.arm(frame)
 
     class LayoutWatch(QObject):
         """Check startup and map replacements, never individual keystrokes."""
@@ -1414,6 +1636,8 @@ def main() -> int:
             # must survive tray destruction, including with kitty and xterm.
             self.update_process: subprocess.Popen[bytes] | None = None
             self.input_access_process: subprocess.Popen[bytes] | None = None
+            self.settings_launches: list[tuple[subprocess.Popen[bytes], BinaryIO]] = []
+            self.settings_error_dialog: QMessageBox | None = None
             self.recovery_process: subprocess.Popen[bytes] | None = None
             self.missing_daemon = False
             self.temporary = False
@@ -1510,6 +1734,10 @@ def main() -> int:
             self._add_switch("Автозамена", "auto_replace", cfg)
             self._add_switch("Автопереворот по фрагментам", "fragment_layout_autoflip", cfg)
             self.menu.addSeparator()
+
+            dictation = QAction(icon("microphone"), "Диктовка…", self.menu)
+            dictation.triggered.connect(self._open_dictation)
+            self.menu.addAction(dictation)
 
             settings = QAction(icon("settings"), "Настройки", self.menu)
             settings.triggered.connect(self._open_settings)
@@ -1688,9 +1916,44 @@ def main() -> int:
                 QMessageBox.warning(None, "Lay", f"Ошибка настроек режима ввода.\n{error}")
             self._build_menu()
 
+        def _open_dictation(self) -> None:
+            try:
+                process = start_gtk_dialog([str(Path.home() / ".local/lib/lay/bin/lay"), "--dictate"])
+            except OSError:
+                QMessageBox.warning(None, "Lay", "Не удалось открыть окно диктовки")
+                return
+
+            def check_launch() -> None:
+                if process.poll() not in (None, 0):
+                    QMessageBox.warning(None, "Lay", "Не удалось открыть окно диктовки")
+
+            QTimer.singleShot(500, check_launch)
+
         def _open_settings(self) -> None:
-            if not open_settings():
-                QMessageBox.warning(None, "Lay", "Не удалось открыть настройки")
+            try:
+                self.settings_launches.append(open_settings())
+            except SettingsLaunchError as error:
+                self._show_settings_error(str(error))
+                return
+            except OSError as error:
+                self._show_settings_error(f"Системная ошибка при подготовке запуска ({error.errno}).")
+                return
+            self._check_settings_launches()
+
+        def _check_settings_launches(self) -> None:
+            for reason in poll_settings_launches(self.settings_launches):
+                self._show_settings_error(reason)
+
+        def _show_settings_error(self, reason: str) -> None:
+            dialog = self.settings_error_dialog
+            if dialog is None:
+                icon = getattr(QMessageBox, "Icon", QMessageBox).Warning
+                dialog = QMessageBox(icon, "Lay", "Не удалось открыть настройки")
+                dialog.setAttribute(getattr(Qt, "WidgetAttribute", Qt).WA_DeleteOnClose)
+                dialog.finished.connect(lambda: setattr(self, "settings_error_dialog", None))
+                self.settings_error_dialog = dialog
+            dialog.setInformativeText(reason)
+            dialog.show()
 
         def _set_auto_update(self, enabled: bool) -> None:
             state, error = auto_update_control("--auto-enable" if enabled else "--auto-disable")
@@ -1749,6 +2012,7 @@ def main() -> int:
                 QMessageBox.warning(None, "Lay", "Не удалось открыть настройку подсказок. Повтори установку Lay.")
 
         def _refresh_status(self) -> None:
+            self._check_settings_launches()
             self._input_access_running()
             if self.update_process is not None:
                 code = self.update_process.poll()

@@ -1,0 +1,31 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "Konsole on XWayland receives its cell after the result. Deferring the presentation request fixes placement, but a missing Qt renderer then leaves three invisible offers selectable. The same problem already exists in the stock GTK field.",
+  "decision": "Include the terminal cell wait with exact input revalidation. Restrict acceptance of a direct Plasma Wayland overlay to the existing current proposal whose exact stream, owner and revision the current tray reported visible. Receive a private unicast observation on the existing session connection. Discard missing, stale, withdrawn and departed observations. Never grant word, focus, layout or editing authority through a view.",
+  "impact_analysis": "C03 C06 C07 C08. Consume only local state at acceptance. A passive session observer does no key-time I/O and transfers no document text. Keep the public frame, bridge and keyboard routes intact. The optional tray counterpart is isolated in staging. Revert this entire experiment, including the cell wait, to return to the original behavior.",
+  "verification": "Run active-word first and the same thirteen Rust tests including td390, td387, terminal_delayed_suffix and kitty_terminal. Test stale or withdrawn visibility, receiver loss, early Tab, changed word, epoch, focus and a competing active path. Test Konsole and GTK fields with and without the optional modules. Compare ordinary X11 and unplaced Wayland controls.",
+  "not_tested": "A Qt exposure observation does not establish that the screen was unobscured. User desktop configurations, physical monitors and distributions require separate verification.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-31-td346-wayland-display-check.json",
+    "docs/development/active-field-integration-scope.json",
+    "src/bin/lay_ibus_engine/composition_commit.rs",
+    "src/bin/lay_ibus_engine/hint_view.rs",
+    "src/bin/lay_ibus_engine/kde/terminal/geometry.rs",
+    "src/bin/lay_ibus_engine/precognition_worker.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "src/bin/lay_ibus_engine/server.rs"
+  ]
+}

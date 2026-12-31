@@ -101,6 +101,19 @@ impl LayIbusEngine {
     /// With no IBus callback, a spelling receipt can only be joined to
     /// the first complete result observed for the same owned word.
     pub(super) fn chrome_spelling_dispatch(&self) -> Option<crate::protocol::PendingImeAutoUndo> {
+        self.spelling_dispatch_for_observation(false)
+    }
+
+    pub(super) fn chrome_native_spelling_dispatch(
+        &self,
+    ) -> Option<crate::protocol::PendingImeAutoUndo> {
+        self.spelling_dispatch_for_observation(true)
+    }
+
+    fn spelling_dispatch_for_observation(
+        &self,
+        native: bool,
+    ) -> Option<crate::protocol::PendingImeAutoUndo> {
         let pending = self.committed_tail.pending_visible_postcondition.as_ref()?;
         let feedback = pending.feedback.as_ref()?;
         let undo = self.owned_spelling_record()?;
@@ -134,12 +147,33 @@ impl LayIbusEngine {
             || feedback.source != pending.snapshot.source
             || feedback.original != original
             || feedback.replacement != undo.replacement
-            || [original, result].into_iter().any(|word| {
-                word.is_empty()
-                    || word.contains(char::is_whitespace)
-                    || lay::keyboard::preferred_layout_for_text(word, ru) != ru
-            })
         {
+            return None;
+        }
+        let word_ok = |word: &str| {
+            !word.is_empty()
+                && !word.contains(char::is_whitespace)
+                && lay::keyboard::preferred_layout_for_text(word, ru) == ru
+        };
+        if !word_ok(original) {
+            return None;
+        }
+        if let Some(record) = undo.split_forward_action.as_deref() {
+            // A split may request the native full-field observation only.
+            // Neither two words nor a matching suffix prove the source edit.
+            let (left, right) = result.split_once(' ')?;
+            if !native
+                || undo.visible_tail != undo.replacement
+                || !word_ok(left)
+                || !word_ok(right)
+                || original.strip_prefix(left) != Some(right)
+                || !record.action.is_single_token_space_split()
+                || record.action.from_text() != original
+                || record.action.to_text() != undo.replacement
+            {
+                return None;
+            }
+        } else if !word_ok(result) {
             return None;
         }
         Some(undo)
@@ -149,6 +183,11 @@ impl LayIbusEngine {
         observed: &SurroundingTextSnapshot,
         undo: &crate::protocol::PendingImeAutoUndo,
     ) -> bool {
+        if undo.split_forward_action.is_some() {
+            return observed.unselected_end()
+                && observed.text == undo.replacement
+                && observed.text == undo.visible_tail;
+        }
         let Some(body) = observed.text.strip_suffix([' ', '\u{a0}']) else {
             return false;
         };
@@ -178,7 +217,7 @@ impl LayIbusEngine {
         if !self.native_document_is_current()
             || !Self::chrome_inverse_matches_field(&observed, undo)
             || self
-                .chrome_spelling_dispatch()
+                .chrome_native_spelling_dispatch()
                 .is_none_or(|current| current.recorded_at != undo.recorded_at)
             || self
                 .install_spelling_space_presentation(&observed.text, undo)

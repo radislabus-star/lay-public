@@ -124,3 +124,68 @@ fn cli_output_device_failure_does_not_abort_or_claim_success() {
         assert!(!err.contains("panicked"));
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn cli_td616_clears_only_the_existing_private_recent_actions_journal() {
+    use std::fs;
+    use std::os::unix::fs::{symlink, DirBuilderExt, PermissionsExt};
+
+    let home = std::env::temp_dir().join(format!("lay-td616-cli-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+    let dir = home.join(".local/share/lay");
+    let journal = dir.join("recent_actions.jsonl");
+    let unrelated = dir.join("timing_profile.jsonl");
+    let content = b"{\"kind\":\"typing-assist\"}\n";
+    let clear = || {
+        lay()
+            .env("HOME", &home)
+            .arg("--clear-recent-actions")
+            .output()
+            .unwrap()
+    };
+
+    let help = lay().arg("--help").output().unwrap();
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--clear-recent-actions"));
+    assert_eq!(clear().status.code(), Some(1));
+    assert!(!dir.exists());
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&journal, content).unwrap();
+    fs::write(&unrelated, b"keep").unwrap();
+    fs::set_permissions(&journal, fs::Permissions::from_mode(0o644)).unwrap();
+    let mixed = lay()
+        .env("HOME", &home)
+        .args(["--clear-recent-actions", "ghbdtn"])
+        .output()
+        .unwrap();
+    assert_eq!(mixed.status.code(), Some(2));
+    assert_eq!(fs::read(&journal).unwrap(), content);
+
+    for _ in 0..2 {
+        let reply = clear();
+        assert!(reply.status.success(), "{:?}", reply.stderr);
+        assert!(reply.stdout.is_empty());
+        assert_eq!(fs::read(&journal).unwrap(), b"");
+        assert_eq!(
+            fs::metadata(&journal).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    fs::write(&journal, content).unwrap();
+    fs::set_permissions(&journal, fs::Permissions::from_mode(0o400)).unwrap();
+    assert_eq!(clear().status.code(), Some(1));
+    assert_eq!(fs::read(&journal).unwrap(), content);
+    fs::remove_file(&journal).unwrap();
+
+    symlink(&unrelated, &journal).unwrap();
+    assert_eq!(clear().status.code(), Some(1));
+    assert_eq!(fs::read_link(&journal).unwrap(), unrelated);
+    fs::remove_file(&journal).unwrap();
+    fs::hard_link(&unrelated, &journal).unwrap();
+    assert_eq!(clear().status.code(), Some(1));
+    assert_eq!(fs::read(&journal).unwrap(), b"keep");
+    assert_eq!(fs::read(&unrelated).unwrap(), b"keep");
+    fs::remove_dir_all(&home).unwrap();
+}

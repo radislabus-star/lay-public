@@ -14,7 +14,28 @@ pub(crate) use refresh::SessionAppearance;
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SavedAppearance(pub(crate) Option<lay::config::ImeHintStyle>);
 
+/// Registration, late registration and update describe the same InputMode.
+/// The label advertises a decoder. It never grants a layout or text operation.
+#[derive(Clone, Copy)]
+pub(crate) struct InputModeLabel {
+    pub(crate) is_ru: bool,
+    pub(crate) indicator: bool,
+}
+
+impl InputModeLabel {
+    pub(crate) fn for_backend(is_ru: bool, backend: LayoutBackend) -> Self {
+        Self {
+            is_ru,
+            indicator: backend == LayoutBackend::Gnome,
+        }
+    }
+}
+
 impl crate::engine::LayIbusEngine {
+    pub(crate) fn input_mode_label(&self, is_ru: bool) -> InputModeLabel {
+        InputModeLabel::for_backend(is_ru, self.config.active_layout_backend())
+    }
+
     pub(crate) fn hint_appearance(&self) -> Option<lay::config::ImeHintStyle> {
         match self.client_context.saved_appearance.as_deref() {
             Some(saved) => saved.0,

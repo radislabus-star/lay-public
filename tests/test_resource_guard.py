@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -46,6 +47,26 @@ exit 64
             encoding="utf-8",
         )
         self.fake_systemd.chmod(0o755)
+        # This launcher runs --inside but never registers a unit. Query the
+        # same test double at teardown, independent of the caller's user bus.
+        self.systemctl_capture = self.root / "systemctl.log"
+        self.fake_systemctl = self.root / "systemctl"
+        self.fake_systemctl.write_text(
+            """#!/usr/bin/env bash
+set -euo pipefail
+unit=$(sed -n 's/^--unit=//p' "$LAY_RESOURCE_TEST_SYSTEMD_CAPTURE")
+[[ -n "$unit" ]] || exit 64
+printf '%s\\n' "$*" >> "$LAY_RESOURCE_TEST_SYSTEMCTL_CAPTURE"
+case "$*" in
+  "--user is-active --quiet $unit.scope") exit "${LAY_RESOURCE_TEST_SCOPE_STATUS:-4}" ;;
+  "--user kill --signal=TERM --kill-whom=all $unit.scope") exit 0 ;;
+  "--user kill --signal=KILL --kill-whom=all $unit.scope") exit 0 ;;
+  *) exit 64 ;;
+esac
+""",
+            encoding="utf-8",
+        )
+        self.fake_systemctl.chmod(0o755)
         self.base_nice = os.getpriority(os.PRIO_PROCESS, 0)
         self.write_host_state()
 
@@ -97,6 +118,8 @@ exit 64
             "LAY_RESOURCE_IO_PRESSURE_PATH": str(self.io_pressure),
             "LAY_RESOURCE_LOCK_PATH": str(self.lock_path),
             "LAY_RESOURCE_SYSTEMD_RUN": str(self.fake_systemd),
+            "LAY_RESOURCE_SYSTEMCTL": str(self.fake_systemctl),
+            "LAY_RESOURCE_TEST_SYSTEMCTL_CAPTURE": str(self.systemctl_capture),
             "LAY_RESOURCE_TEST_SYSTEMD_CAPTURE": str(self.systemd_capture),
             "LAY_RESOURCE_TERM_GRACE_TICKS": "4",
             "LAY_RESOURCE_TERM_GRACE_SLEEP": "0.02",
@@ -217,6 +240,28 @@ pathlib.Path(sys.argv[1]).write_text(json.dumps({
         self.assertIn("--scope", arguments)
         self.assertIn("--collect", arguments)
         self.assertIn("--inside", arguments)
+
+    def test_scope_cleanup_requires_confirmed_inactivity(self) -> None:
+        for status in (3, 4, 1, 124, 0):
+            with self.subTest(is_active=status):
+                self.systemctl_capture.unlink(missing_ok=True)
+                environment = self.guard_environment()
+                environment["LAY_RESOURCE_TEST_SCOPE_STATUS"] = str(status)
+                environment["LAY_RESOURCE_TERM_GRACE_TICKS"] = "1"
+                completed = self.run_guard(["/usr/bin/true"], environment=environment)
+                args = self.systemd_capture.read_text(encoding="utf-8").splitlines()
+                unit, = [a.removeprefix("--unit=") for a in args if a.startswith("--unit=")]
+                query = f"--user is-active --quiet {unit}.scope"
+                expected = [query]
+                if status == 0:  # Even after TERM and KILL the scope is still active.
+                    for sig in ("TERM", "KILL"):
+                        expected.extend([f"--user kill --signal={sig} --kill-whom=all {unit}.scope", query])
+                self.assertEqual(expected, self.systemctl_capture.read_text(encoding="utf-8").splitlines())
+                if status in (3, 4):
+                    self.assertEqual(0, completed.returncode, completed.stderr)
+                else:
+                    self.assertEqual(75, completed.returncode, completed.stderr)
+                    self.assertIn(f"reason=descendant_cleanup unit={unit}.scope", completed.stderr)
 
     def test_ci_marker_does_not_disable_cgroup_scope(self) -> None:
         environment = self.guard_environment()
@@ -376,11 +421,12 @@ pathlib.Path(sys.argv[1]).write_text(json.dumps({
             encoding="utf-8",
         )
         spawner.chmod(0o755)
+        # Keep the caller's profile paired with its job count, including on dedicated workers.
+        profile = os.environ.get("LAY_RESOURCE_PROFILE") or "workstation"
         environment = {**os.environ, "LAY_RESOURCE_LOCK_PATH": str(self.lock_path)}
         for name in (
             "CI",
             "LAY_RESOURCE_GUARD_MODE",
-            "LAY_RESOURCE_PROFILE",
             "LAY_RESOURCE_SYSTEMD_RUN",
             "LAY_RESOURCE_SYSTEMCTL",
         ):
@@ -389,7 +435,10 @@ pathlib.Path(sys.argv[1]).write_text(json.dumps({
             [str(spawner), str(descendant_pid_path)],
             environment=environment,
         )
+        self.assertFalse(self.systemd_capture.exists())
+        self.assertFalse(self.systemctl_capture.exists())
         self.assertEqual(0, completed.returncode, completed.stderr)
+        self.assertIn(f"mode=scope profile={profile} ", completed.stderr)
         descendant_pid = int(descendant_pid_path.read_text(encoding="utf-8"))
         deadline = time.monotonic() + 2.0
         while pathlib.Path(f"/proc/{descendant_pid}").exists() and time.monotonic() < deadline:
@@ -446,7 +495,7 @@ class CargoGuardResourceTests(unittest.TestCase):
                 name: value
                 for name, value in os.environ.items()
                 if not name.startswith("LAY_RESOURCE_")
-                and name not in {"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "CI"}
+                and name not in {"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "CI", "LAY_CARGO_LOCK_WAIT_SECONDS"}
             },
             "PATH": f"{self.bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "CARGO_TARGET_DIR": str(self.root / "target"),
@@ -537,7 +586,9 @@ class CargoGuardResourceTests(unittest.TestCase):
                 self.assertFalse(self.marker.exists())
 
     def test_cargo_guard_uses_same_host_lease_and_fails_before_cargo(self) -> None:
-        environment = self.environment()
+        with mock.patch.dict(os.environ, LAY_CARGO_LOCK_WAIT_SECONDS="180"):
+            environment = self.environment()
+        self.assertNotIn("LAY_CARGO_LOCK_WAIT_SECONDS", environment)
         with self.lock_path.open("w", encoding="utf-8") as lease:
             fcntl.flock(lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             completed = self.run_cargo_guard(environment)
@@ -710,6 +761,90 @@ exec /bin/bash "$@"
         self.assertLess(calls.index(change_checks[-1]), calls.index("check-lay-tests.sh fetch"))
         self.assertEqual(len(p.stdout.splitlines()), 1)
         self.assertIn("lay full check OK", pathlib.Path(result["log"]).read_text())
+
+    def test_service_input_selects_both_routes_across_git_ranges(self):
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=Lay", "-c", "user.email=lay@example.invalid",
+                            *args], cwd=self.root, check=True, capture_output=True)
+
+        def verify(change, ordinary=True):
+            for mode in ("--compact", "--release"):
+                with self.subTest(change=change, mode=mode):
+                    log = self.root / ".git/calls"
+                    log.unlink(missing_ok=True)
+                    p = self.invoke(mode, *(["HEAD"] if mode == "--release" else []))
+                    self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+                    calls = log.read_text().splitlines()
+                    lanes = "check-lay-tests.sh all"
+                    check = "cargo-guard.sh check --lib --bins"
+                    self.assertEqual(calls.count(lanes), int(ordinary or mode == "--release"))
+                    self.assertEqual(calls.count(check), int(ordinary))
+                    for action in ("--transition-replay", "--unsafe-gate"):
+                        replay = "cargo-guard.sh run --quiet --bin lay-debug-actions -- " + action
+                        self.assertEqual(calls.count(replay), int(ordinary))
+                        if ordinary:
+                            self.assertLess(calls.index(check), calls.index(replay))
+                            self.assertEqual(calls.index(replay) < calls.index(lanes), mode == "--release")
+
+        self.add_recent_actions()
+        unit = self.add_path("systemd/lay-l3-online.service")
+        unit.write_text("CPUQuota=25%\n")
+        verify("untracked")
+        git("add", "--", "systemd")
+        git("commit", "-qm", "service")
+        old = unit.stat().st_mtime_ns
+        unit.write_text("CPUQuota=26%\n")
+        os.utime(unit, ns=(old, old))
+        self.assertEqual(unit.stat().st_mtime_ns, old)
+        verify("same size and mtime")
+        p = self.invoke("--compact", failure="all")
+        self.assertEqual(p.returncode, 23)
+        self.assertEqual(json.loads(p.stdout)["status"], "FAIL")
+        unit.unlink()
+        verify("deleted")
+        git("restore", "--", "systemd")
+        git("mv", "systemd/lay-l3-online.service", "moved.md")
+        verify("renamed out")
+        git("commit", "-qm", "moved")
+        # Worktree is clean. Release must still see the removed name since the base.
+        log = self.root / ".git/calls"
+        log.unlink()
+        p = self.invoke("--release", "HEAD^")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertIn("cargo-guard.sh check --lib --bins", log.read_text().splitlines())
+        git("mv", "moved.md", "systemd/lay-l3-online.service")
+        verify("renamed in")
+        git("commit", "-qm", "returned")
+        self.add_path("docs/usage.md")
+        verify("docs only", ordinary=False)
+        foreign = self.add_path("outside/unknown.input")
+        verify("unknown plus docs")
+        foreign.unlink()
+        self.add_path("systemd/README.md")
+        verify("markdown under an input root")
+
+    def test_source_roots_take_precedence_and_invalid_plan_cannot_skip_rust(self):
+        # Extend only the fixture's source plan in a clean commit. No production
+        # path list belongs here. The old, pre-TD-536 plan lived in cli.
+        drivers = self.root / "scripts/test_lanes"
+        source = drivers / "reuse.py"
+        if "SOURCE_ROOTS = (" not in source.read_text():
+            source = drivers / "cli.py"
+        with source.open("a") as out:
+            out.write('\nSOURCE_ROOTS += ("docs",)\n')
+        subprocess.run(["git", "-c", "user.name=Lay", "-c", "user.email=lay@example.invalid",
+                        "commit", "-qam", "extend fixture roots"], cwd=self.root, check=True)
+        self.add_path("docs/example.md")
+        p = self.invoke("--compact")
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertIn("check-lay-tests.sh all", (self.root / ".git/calls").read_text().splitlines())
+        with source.open("a") as out:
+            out.write("\nSOURCE_ROOTS = ()\n")
+        for mode in ("--compact", "--release"):
+            with self.subTest(mode=mode):
+                p = self.invoke(mode)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("invalid test source roots", json.loads(p.stdout)["diagnostic"])
 
     def test_vendored_dependency_alone_runs_rust_and_release_replay(self):
         self.add_recent_actions()

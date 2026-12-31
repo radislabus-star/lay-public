@@ -5,8 +5,8 @@ export const CONFIG_PATH = GLib.getenv('LAY_CONFIG_PATH')
     || GLib.get_home_dir() + '/.config/lay/config.json';
 export const RECENT_ACTIONS_PATH = GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl';
 export const PROJECT_DIR = GLib.get_home_dir() + '/projects/lay';
-export const APP_VERSION = '1.0.186';
-export const APP_RELEASE_DATE = '2026-12-30';
+export const APP_VERSION = '1.0.187';
+export const APP_RELEASE_DATE = '2026-12-31';
 export const APP_URL = 'https://github.com/radislabus-star/lay-public';
 export const APP_ICON_NAME = 'io.github.radislabus_star.LaySettings';
 export const PANEL_ICON_SIZE = 18;
@@ -75,6 +75,28 @@ export function importImeHintStyle(implementationUri) {
     return import(target.get_uri());
 }
 
+export async function importVoiceIndicator(implementationUri) {
+    const directory = Gio.File.new_for_uri(implementationUri).get_parent();
+    const installed = Gio.File.new_for_path(GLib.get_home_dir()
+        + '/.local/share/gnome-shell/extensions/lay@radislabus-star.github.io');
+    const staged = [];
+    try {
+        for (const name of ['voice_state.js', 'voice_indicator.js']) {
+            const target = directory.get_child(name);
+            if (!target.query_exists(null)) {
+                installed.get_child(name).copy(target, Gio.FileCopyFlags.NONE, null, null);
+                staged.push(target);
+            }
+        }
+        return await import(directory.get_child('voice_indicator.js').get_uri());
+    } finally {
+        // The cached loader only removes the files it staged itself.
+        for (const file of staged) {
+            try { file.delete(null); } catch { /* a concurrent loader disable may remove the staging directory */ }
+        }
+    }
+}
+
 export const INPUT_MODE_OPTIONS = [
     ['uinput', 'Быстрый ввод'],
     ['ime', 'IME-подсказки'],
@@ -101,6 +123,11 @@ export const FORCE_KEY_OPTIONS = [
     ['single-rshift', 'Правый Shift'],
     ['single-pause', 'Pause'],
     ['caps-lock', 'CapsLock'],
+];
+export const VOICE_TRIGGER_OPTIONS = [
+    ['double-ctrl', 'Двойной левый Ctrl'],
+    ['double-alt', 'Двойной левый Alt'],
+    ['none', 'Только кнопка на панели'],
 ];
 export const LAYOUT_BACKEND_OPTIONS = [
     ['auto', 'Автоматически'],
@@ -131,6 +158,9 @@ const DEFAULTS = {
     nanda_trace_text: false,
     nanda_precognition: false,
     ime_bracket_candidates: false,
+    voice_enabled: false,
+    voice_trigger: 'double-ctrl',
+    voice_language: 'ru',
 };
 
 function readConfigSnapshot() {
@@ -167,8 +197,16 @@ export function normalizeConfig(input) {
     const cfg = {...DEFAULTS, ...(input ?? {})};
     cfg.undo_on_backspace = cfg.undo_on_backspace === true;
     cfg.ime_bracket_candidates = cfg.ime_bracket_candidates === true;
-    const legacyTextBackend = cfg.text_backend === 'auto' ? 'ime' : cfg.text_backend;
-    cfg.text_backend = normalizeChoice(legacyTextBackend, INPUT_MODE_OPTIONS, DEFAULTS.text_backend);
+    cfg.voice_enabled = cfg.voice_enabled === true;
+    cfg.voice_trigger = normalizeChoice(cfg.voice_trigger, VOICE_TRIGGER_OPTIONS, 'none');
+    if (!['ru', 'en', 'uk'].includes(cfg.voice_language))
+        cfg.voice_language = DEFAULTS.voice_language;
+    // TextBackendPreference trims Unicode whitespace and compares ASCII spellings.
+    // The menu groups the legacy Auto preference with IME.
+    const textBackend = typeof cfg.text_backend === 'string'
+        ? cfg.text_backend.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
+        : '';
+    cfg.text_backend = /^(ime|ibus|input-method|auto)$/i.test(textBackend) ? 'ime' : DEFAULTS.text_backend;
     cfg.layout_backend = normalizeChoice(cfg.layout_backend, LAYOUT_BACKEND_OPTIONS, DEFAULTS.layout_backend);
     cfg.trigger = normalizeChoice(cfg.trigger, TRIGGER_OPTIONS, DEFAULTS.trigger);
     cfg.correction_safety = normalizeChoice(cfg.correction_safety, SAFETY_OPTIONS, DEFAULTS.correction_safety);
@@ -204,6 +242,44 @@ export function loadConfig() {
         // Keep the UI accessible, but never use a failed read as a write base.
         return normalizeConfig({});
     }
+}
+
+export function watchVoiceSettings(onChanged) {
+    const signature = () => {
+        const {voice_enabled, voice_language, voice_trigger} = loadConfig();
+        return JSON.stringify([voice_enabled, voice_language, voice_trigger]);
+    };
+    try {
+        const file = Gio.File.new_for_path(CONFIG_PATH);
+        const monitor = file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        monitor.set_rate_limit(0);
+        let previous = signature();
+        const signal = monitor.connect('changed', () => {
+            const current = signature();
+            if (previous !== current) {
+                previous = current;
+                onChanged();
+            }
+        });
+        return () => {
+            monitor.disconnect(signal);
+            monitor.cancel();
+        };
+    } catch {
+        // Settings written by the dialog also notify the running Shell directly.
+        return null;
+    }
+}
+
+export function notifyVoiceSettingsChanged() {
+    try {
+        Gio.DBus.session.call('org.gnome.Shell', '/io/github/radislabus_star/LayDaemon',
+            'io.github.radislabus_star.LayDaemon', 'VoiceSettingsChangedV1', null,
+            new GLib.VariantType('()'), Gio.DBusCallFlags.NO_AUTO_START, 1000, null,
+            (connection, result) => {
+                try { connection.call_finish(result); } catch { /* settings are already saved */ }
+            });
+    } catch { /* the Shell may be absent from this session */ }
 }
 
 export function saveConfig(cfg) {
@@ -318,25 +394,43 @@ export function refreshHintAppearance(digest) {
 }
 
 export function loadRecentActions(limit = 5) {
+    if (!Number.isSafeInteger(limit) || limit <= 0)
+        return [];
     try {
         const [, bytes] = Gio.File.new_for_path(RECENT_ACTIONS_PATH).load_contents(null);
-        return new TextDecoder().decode(bytes).split('\n').filter(Boolean).slice(-limit).reverse()
-            .map(line => {
-                try { return JSON.parse(line); } catch(e) { return null; }
-            }).filter(Boolean);
-    } catch(e) {
+        const lines = new TextDecoder().decode(bytes).split('\n');
+        const actions = [];
+        for (let index = lines.length - 1; index >= 0 && actions.length < limit; index--) {
+            if (!lines[index].trim())
+                continue;
+            try {
+                const action = JSON.parse(lines[index]);
+                if (action !== null && typeof action === 'object' && !Array.isArray(action))
+                    actions.push(action);
+            } catch (_) {
+                // A partial or damaged record does not consume one of the visible entries.
+            }
+        }
+        return actions;
+    } catch (_) {
         return [];
     }
 }
 
 export function clearRecentActions() {
-    try {
-        Gio.File.new_for_path(RECENT_ACTIONS_PATH).replace_contents(
-            new Uint8Array(), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
-        return true;
-    } catch(e) {
-        return false;
-    }
+    return new Promise(resolve => {
+        try {
+            const lay = GLib.get_home_dir() + '/.local/lib/lay/bin/lay';
+            const child = Gio.Subprocess.new([lay, '--clear-recent-actions'],
+                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+            child.wait_check_async(null, (process, result) => {
+                try { resolve(process.wait_check_finish(result)); }
+                catch (_) { resolve(false); }
+            });
+        } catch (_) {
+            resolve(false);
+        }
+    });
 }
 
 export function summarizeRecentActions(actions) {
@@ -411,6 +505,19 @@ export function openPreferences() {
     const project = `${PROJECT_DIR}/extension/lay@radislabus-star.github.io/settings.js`;
     const script = GLib.file_test(installed, GLib.FileTest.EXISTS) ? installed : project;
     try { Gio.Subprocess.new(['gjs', '-m', script], Gio.SubprocessFlags.NONE); } catch(e) {}
+}
+
+export function openDictationSettings(onError) {
+    const script = GLib.get_home_dir()
+        + '/.local/share/gnome-shell/extensions/lay@radislabus-star.github.io/dictation.js';
+    try {
+        const child = Gio.Subprocess.new(['gjs', '-m', script, '--settings'], Gio.SubprocessFlags.NONE);
+        child.wait_check_async(null, (process, result) => {
+            try { process.wait_check_finish(result); } catch { onError(); }
+        });
+    } catch {
+        onError();
+    }
 }
 
 export function openUpdateCheck(onError) {

@@ -1,5 +1,7 @@
 """KDE tray failure controls. Never contact an active session bus."""
+import errno
 import importlib.util
+import io
 import os
 from pathlib import Path
 import shutil
@@ -93,8 +95,52 @@ class TrayActions(unittest.TestCase):
     def test_release_regression_settings_immediate_exit_is_visible(self):
         with patch.object(tray, "settings_script", return_value=Path(SPEC.origin)), \
                 patch.object(tray, "start_gtk_dialog") as launch:
-            launch.return_value.wait.return_value = 1
-            self.assertFalse(tray.open_settings())
+            launch.return_value.poll.return_value = 1
+            process, diagnostics = tray.open_settings()
+            launches = [(process, diagnostics)]
+            self.assertEqual(tray.poll_settings_launches(launches), ["GJS завершился с кодом 1."])
+            self.assertEqual(launches, [])
+            self.assertTrue(diagnostics.closed)
+            process.wait.assert_not_called()
+
+    def test_settings_late_loader_error_and_completed_reactivation(self):
+        slow = Mock()
+        slow.poll.side_effect = [None, 7]
+        diagnostics = io.BytesIO(
+            b"Typelib file for namespace 'Adw' not found\nRuntime trace with private markers")
+        repeated = Mock()
+        repeated.poll.return_value = 0
+        repeat_diagnostics = io.BytesIO(b"Some harmless startup warning")
+        launches = [(slow, diagnostics), (repeated, repeat_diagnostics)]
+        self.assertEqual(tray.poll_settings_launches(launches), [])
+        self.assertEqual(launches, [(slow, diagnostics)])
+        self.assertTrue(repeat_diagnostics.closed)
+        self.assertFalse(diagnostics.closed)
+        self.assertEqual(tray.poll_settings_launches(launches), [
+            "GJS завершился с кодом 7.\nНе найдена библиотека интерфейса GObject (typelib)."])
+        self.assertEqual(tray.poll_settings_launches(launches), [])
+        self.assertTrue(diagnostics.closed)
+        slow.wait.assert_not_called()
+
+    def test_settings_spawn_error_distinguishes_missing_executable_and_permission(self):
+        for error, message in ((FileNotFoundError(errno.ENOENT, "fixture"), "Команда gjs недоступна"),
+                               (PermissionError(errno.EACCES, "fixture"), "системный код 13")):
+            with self.subTest(error=error), \
+                    patch.object(tray, "settings_script", return_value=Path(SPEC.origin)), \
+                    patch.object(tray, "start_gtk_dialog", side_effect=error), \
+                    patch.object(tray.tempfile, "TemporaryFile", return_value=io.BytesIO()) as capture:
+                with self.assertRaisesRegex(tray.SettingsLaunchError, message):
+                    tray.open_settings()
+                self.assertTrue(capture.return_value.closed)
+
+    def test_settings_stderr_read_failure_preserves_exit_code_and_releases_launch(self):
+        process = Mock(poll=Mock(return_value=4))
+        diagnostics = io.BytesIO()
+        launches = [(process, diagnostics)]
+        with patch.object(diagnostics, "read", side_effect=OSError("read failed")):
+            self.assertEqual(tray.poll_settings_launches(launches), ["GJS завершился с кодом 4."])
+        self.assertEqual(launches, [])
+        self.assertTrue(diagnostics.closed)
 
     def test_release_regression_failed_enable_does_not_silently_acknowledge_disabled(self):
         reply = subprocess.CompletedProcess([], 0, "disabled\n", "")
@@ -199,7 +245,8 @@ class TrayActions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(tray, "settings_script", return_value=Path(tmp) / "missing.js"), \
                 patch.object(tray.subprocess, "Popen") as start:
-            self.assertFalse(tray.open_settings())
+            with self.assertRaisesRegex(tray.SettingsLaunchError, "settings.js не найден"):
+                tray.open_settings()
             start.assert_not_called()
 
 
@@ -308,7 +355,7 @@ class TrayVisuals(unittest.TestCase):
             ["Переключить раскладку RU / EN", "Режим ввода: Быстрый ввод"],
             ["Помощь при наборе", "Подсказки Lay при открытом списке поиска Chrome",
              "Автозамена", "Автопереворот по фрагментам"],
-            ["Настройки", "Проверить обновления", "Автообновление", "Диагностика"],
+            ["Диктовка…", "Настройки", "Проверить обновления", "Автообновление", "Диагностика"],
         ]
 
         def verify_icons(menu):
@@ -439,6 +486,11 @@ class TrayVisuals(unittest.TestCase):
                             else:
                                 rows[-1].append(item.text())
                         self.assertEqual(rows, groups)
+                        action = next(item for item in menu.actions() if item.text() == "Диктовка…")
+                        with patch.object(tray, "start_gtk_dialog") as launch:
+                            launch.return_value.poll.return_value = 0
+                            action.trigger()
+                            launch.assert_called_once_with([str(Path.home() / ".local/lib/lay/bin/lay"), "--dictate"])
                         enable = next(item for item in menu.actions() if item.text() == "Lay включён")
                         self.assertTrue(enable.isCheckable())
                         self.assertIs(enable.isChecked(), daemon_state is True)

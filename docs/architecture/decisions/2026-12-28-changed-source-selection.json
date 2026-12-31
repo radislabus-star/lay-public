@@ -1,0 +1,14 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "invariants": ["C01", "C10"],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "scripts/check-lay-changed.sh",
+    "scripts/test_lanes/tooling.py",
+    "tests/test_resource_guard.py"
+  ],
+  "reason": "TD-566. The changed gate skips a service embedded in an integration test. The full release still runs the lanes but misses the extra check and replay.",
+  "decision": "Consult the lane source roots on both paths. Preserve the existing development tooling proof, keep unknown inputs on the broad route and never infer no changes from a failed selector.",
+  "verification": "Use real Git path discovery and both CombinedReleaseTests entrypoints. Check service edits, moves, deletion, old timestamps, docs, unknown names, command order and propagation of failed children.",
+  "not_tested": "No package release or live service execution. This decision does not certify the freshness of existing Cargo artifacts."
+}

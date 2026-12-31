@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-607. An inventory of the correct length with correct hashes of unrelated existing files can pass while a required L2 file is missing.",
+  "decision": "Match the distinct model components selected by the installer, including explicit names and the option to omit the compiled index. Keep name validation, exact digests and helper checks.",
+  "verification": "Check both missing roles, the single component mode, the canonical defaults, explicit nonstandard names, duplicate configuration and integrity failures.",
+  "not_tested": "No live activation, physical input or installation is certified by an isolated source test.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-model-component-identity.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_runtime.py"
+  ]
+}

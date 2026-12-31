@@ -17,6 +17,12 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
+- `1.0.187`
+
+1.0.187 combines the desktop fixes and the prediction speedups. The engine reuses left context and scores the last partial group on AVX processors. Input handling preserves ordinary key chords and improves correction in browsers. GNOME refreshes settings and keeps unrelated preferences. The updater verifies component identities and waits for a busy build. Training follows the current journal and explicit replay checks its input before dispatch.
+
+[Local dictation](docs/dictation.md) supports Russian, English and Ukrainian. On GNOME Wayland, users can opt in to direct dictation with double left Ctrl in a verified field. TinyASR model files are a separate download. Lay uses the GPL-3.0-or-later license starting with this version.
+
 - `1.0.186`
 
 1.0.186 updates the D-Bus transport to zbus 6.10.0 for RUSTSEC-2026-0740. Lay reuses identical spelling scores across prediction pages. Training preserves a failing checkpoint, reads appended events from the right position and reports incomplete runs. Diagnostics read bounded tails of large files and input streams, and keep complete records when rotating a shared log. The updater recognises a verified provisional manifest after an interrupted first installation.

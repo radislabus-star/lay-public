@@ -37,8 +37,8 @@
     },
     {
       "evidence": [
-        "src/bin/lay_daemon/layout_controller.rs:L362:call_replace_text()",
-        "src/bin/lay_daemon/layout_controller.rs:L392:try_ime_replace_tail()",
+        "src/bin/lay_daemon/layout_controller.rs:L363:call_replace_text()",
+        "src/bin/lay_daemon/layout_controller.rs:L393:try_ime_replace_tail()",
         "src/bin/lay_daemon/text_output/replacement.rs:L78:apply_text_replacement_pipeline()",
         "src/text_edit/executor.rs:L108:AuthorizedEdit",
         "src/text_edit/executor.rs:L139:authorize_backend_edit()"
@@ -50,8 +50,8 @@
     {
       "evidence": [
         "src/text_edit/executor.rs:L151",
-        "src/text_edit/gate.rs:L498",
-        "src/text_edit/gate.rs:L500",
+        "src/text_edit/gate.rs:L520",
+        "src/text_edit/gate.rs:L522",
         "src/text_edit/structural_verifier.rs:L133"
       ],
       "id": "typed-transition-capability",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:86604",
-        "graph_nodes:34665"
+        "graph_links:88472",
+        "graph_nodes:35397"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "ff4580ea5e35d040d82e04bc10f84a74b84f29602d969ca9d0dba10747983ab7",
-  "graph_fingerprint": "0afeb582dcdfe4756c0a61527d8440bf565fe1c1e1ab8af870dd61ab68bf58b9",
-  "graph_links": 86604,
-  "graph_nodes": 34665,
+  "graph_binding_fingerprint": "7b08a053d5ceab31532400e3be85db0bad99da6cad07e788084f08ae22ed6a17",
+  "graph_fingerprint": "ab965cf4f3c9dbb0670119eaf012853730b4552117c12c02e37d3754bc2b445b",
+  "graph_links": 88472,
+  "graph_nodes": 35397,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "39a49759d0dd6a89c01714b03a8d9701d9021ee8016acaf8cd91b94389ac7bd2",
+  "source_fingerprint": "3ccb187dee5f36829285fab387a1c42a0e3c987448850032dbcf51d1824dac71",
   "verdict": "PASS"
 }

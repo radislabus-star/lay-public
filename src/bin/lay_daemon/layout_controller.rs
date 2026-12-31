@@ -29,7 +29,8 @@ const MANUAL_REPLAY_READY_SETTLE_MS: u64 = 8;
 const TRIGGER_RELEASE_SETTLE_MS: u64 = 80;
 
 pub(super) use ime_bridge::{
-    await_same_gesture_exact_receipt, ImeCommittedTailReplay, ImeDelegatedTailLease,
+    await_same_gesture_exact_receipt, call_voice_gesture, voice_gesture_connection,
+    ImeCommittedTailReplay, ImeDelegatedTailLease,
 };
 pub(super) use verify::verify_current_layout;
 

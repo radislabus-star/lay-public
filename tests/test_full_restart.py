@@ -30,6 +30,9 @@ if name == 'systemctl':
         print(state.get('manager_environment', ''))
         sys.exit(0)
     unit = args[-1]
+    if operation == 'show' and '--property=ActiveState' in args and unit == 'lay-daemon.service':
+        print(state.get('initial_daemon', 'inactive'))
+        sys.exit(state.get('lookup_status', 0))
     if operation == 'show' and unit == 'lay-ibus-engine.service':
         print(state.get('engine_unit_pid', 0))
         sys.exit(0)
@@ -37,7 +40,10 @@ if name == 'systemctl':
     if unit == 'lay-daemon.service':
         if operation == 'is-active':
             if state.get('daemon_check_error'): sys.exit(1)
-            if state.get('started_dead'): sys.exit(3)
+            if state.get('started_dead') or 'initial_daemon' in state: sys.exit(3)
+        if operation in ('start', 'restart') and 'initial_daemon' in state:
+            state.pop('initial_daemon')
+            p.write_text(json.dumps(state))
         if operation == 'start' and state.get('daemon_died'):
             state['started_dead'] = True
             p.write_text(json.dumps(state))
@@ -81,8 +87,9 @@ class FullRestartTests(unittest.TestCase):
             path.chmod(0o755)
         self.state = self.home / 'state.json'
         self.log = self.home / 'commands.jsonl'
-        self.config = self.home / 'lay/config.json'
-        self.config.parent.mkdir()
+        # The daemon uses HOME/.config, even with a distinct XDG_CONFIG_HOME.
+        self.config = self.home / '.config/lay/config.json'
+        self.config.parent.mkdir(parents=True)
         self.env = dict(os.environ, HOME=str(self.home), PATH=f'{self.bin}:/usr/bin:/bin',
                         XDG_CONFIG_HOME=str(self.home), XDG_RUNTIME_DIR=str(self.home),
                         DISPLAY=':999', WAYLAND_DISPLAY='', XDG_CURRENT_DESKTOP='GNOME',
@@ -91,7 +98,7 @@ class FullRestartTests(unittest.TestCase):
                         STUB_STATE=str(self.state), STUB_LOG=str(self.log))
         self.env.pop('LAY_CONFIG_PATH', None)  # Only an explicit test profile may override the fixture.
 
-    def run_worker(self, *, kde=False, index=1, backend='ime', **extra):
+    def run_worker(self, *, kde=False, index=1, backend='ime', worker=None, **extra):
         state = dict(kde=kde, index=index, layouts=[['us', 'English', ''], ['ru', 'Russian', '']],
                      engine='lay-ime-ru' if index else 'lay-ime-us', system_map=True,
                      l3_active=True, extension_enabled=True, gnome_unit_loaded=True)
@@ -99,12 +106,52 @@ class FullRestartTests(unittest.TestCase):
         self.state.write_text(json.dumps(state))
         self.config.write_text(json.dumps(dict(text_backend=backend)))
         self.env['XDG_CURRENT_DESKTOP'] = 'KDE' if kde else 'GNOME'
-        result = subprocess.run(['bash', str(ROOT / 'scripts/lay-full-restart.sh')],
+        result = subprocess.run(['bash', str(worker or ROOT / 'scripts/lay-full-restart.sh')],
                                 env=self.env, capture_output=True, text=True, timeout=20)
         return result, json.loads(self.state.read_text()), self.commands()
 
     def commands(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def run_control(self, *args, kde=False):
+        self.log.unlink(missing_ok=True)
+        self.state.write_text(json.dumps(dict(kde=kde, index=1, engine='lay-ime-us', system_map=False,
+                                              layouts=[['us', 'English', ''], ['ru', 'Russian', '']])))
+        env = dict(self.env, XDG_CURRENT_DESKTOP='KDE' if kde else 'GNOME')
+        result = subprocess.run(['bash', str(ROOT / 'scripts/lay-runtime-control.sh'), *args],
+                                env=env, cwd=self.home, capture_output=True, text=True, timeout=12)
+        return result, json.loads(self.state.read_text()), self.commands() if self.log.exists() else []
+
+    def test_td620_channel_reads_the_same_profile_as_the_daemon(self):
+        xdg = Path(self.env['XDG_CONFIG_HOME']) / 'lay/config.json'
+        xdg.parent.mkdir()
+        for kde in (False, True):
+            for expected, unrelated in (('ime', None), ('ime', 'uinput'), ('uinput', 'ime')):
+                with self.subTest(kde=kde, backend=expected, xdg=unrelated):
+                    self.config.write_text(json.dumps(dict(text_backend=expected, voice_enabled=True)))
+                    if unrelated is None:
+                        xdg.unlink(missing_ok=True)
+                    else:
+                        xdg.write_text(json.dumps(dict(text_backend=unrelated)))
+                    result, state, _ = self.run_control('channel', kde=kde)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    target = 'lay-ime-ru' if kde else 'lay-ime-us'
+                    self.assertEqual(state['engine'], target if expected == 'ime' else 'xkb:us::eng')
+
+    def test_td622_empty_override_cannot_select_another_profile(self):
+        self.env['LAY_CONFIG_PATH'] = ''
+        self.config.write_text('{"text_backend": "ime"}')
+        for action in ('channel', 'start', 'stop', 'restart', 'full-restart'):
+            with self.subTest(action=action):
+                result, state, calls = self.run_control(action)
+                self.assertEqual(result.returncode, 75, result.stderr)
+                self.assertIn('LAY_CONFIG_PATH', result.stderr)
+                self.assertEqual(state['engine'], 'lay-ime-us')
+                self.assertTrue(all(c[:3] == ['systemctl', '--user', 'show-environment'] for c in calls))
+        self.log.unlink(missing_ok=True)
+        result, _, calls = self.run_worker()
+        self.assertEqual(result.returncode, 75, result.stderr)
+        self.assertTrue(all(c[:3] == ['systemctl', '--user', 'show-environment'] for c in calls))
 
     def test_only_the_calling_desktop_engine_is_counted_stopped_and_awaited(self):
         executable = self.home / 'lay-ibus-engine'
@@ -135,6 +182,53 @@ class FullRestartTests(unittest.TestCase):
             finally:
                 for child in (own, other, private):
                     child.terminate()
+
+    def test_td619_full_restart_requires_confirmed_inactivity(self):
+        for kde in (False, True):
+            for initial, status in (('failed', 0), ('activating', 0), ('', 0),
+                                    ('inactive', 1), ('active', 0), ('inactive', 0)):
+                with self.subTest(kde=kde, initial=initial, status=status):
+                    self.log.unlink(missing_ok=True)
+                    result, _, calls = self.run_worker(
+                        kde=kde, initial_daemon=initial, lookup_status=status)
+                    if initial == 'inactive' and status == 0:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn(['systemctl', '--user', 'show', '--property=ActiveState',
+                                       '--value', 'lay-daemon.service'], calls)
+                        continue
+                    self.assertEqual(result.returncode, 75, result.stderr)
+                    for call in calls:
+                        self.assertNotIn(call[0], ('ibus', 'gsettings', 'gnome-extensions'))
+                        if call[0] == 'systemctl':
+                            self.assertIn(call[2], ('show-environment', 'is-active', 'show'))
+
+    def test_td622_full_restart_checks_engine_before_mutation(self):
+        # Keep the real controller and its sibling lookup. The private stub
+        # refuses an occupied endpoint without touching any running process.
+        for script in ('lay-full-restart.sh', 'lay-runtime-control.sh'):
+            shutil.copyfile(ROOT / 'scripts' / script, self.home / script)
+        (self.home / 'lay_session.py').write_text(
+            "import sys\nassert sys.argv[1:] == ['list', '86']\n"
+            "sys.exit('another profile occupies this desktop')\n")
+        for backend in ('ime', ' input-method '):
+            for kde in (False, True):
+                for response in ("exit 2", "echo 86"):
+                    with self.subTest(backend=backend, kde=kde, response=response):
+                        self.log.unlink(missing_ok=True)
+                        (self.bin / 'pgrep').write_text(
+                            '#!/bin/sh\necho \'["pgrep"]\' >>"$STUB_LOG"\n' + response + '\n')
+                        result, state, calls = self.run_worker(
+                            kde=kde, backend=backend, worker=self.home / 'lay-full-restart.sh')
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(['pgrep'], calls)
+                        if response == "echo 86":
+                            self.assertIn("another profile", result.stderr)
+                        self.assertEqual(state['engine'], 'lay-ime-ru')
+                        for call in calls:
+                            if call[0] == 'systemctl':
+                                self.assertIn(call[2], ('show-environment', 'is-active', 'show'))
+                            else:
+                                self.assertIn(call[0], ('notify-send', 'pgrep'))
 
     def test_both_desktops_restore_both_languages_after_fresh_global_engine(self):
         for kde in (False, True):
@@ -256,6 +350,15 @@ class FullRestartTests(unittest.TestCase):
         profile = self.home / "Plasma X11.json"
         self.env['LAY_CONFIG_PATH'] = str(profile)
         self.assertIn(f'--setenv=LAY_CONFIG_PATH={profile}', self.launch_restart())
+        profile.write_text('{"text_backend":"ime"}')
+        self.config.write_text('{"text_backend":"uinput"}')
+        self.env['LAY_CONFIG_PATH'] = profile.name
+        result, state, _ = self.run_control('channel', kde=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['engine'], 'lay-ime-ru')
+        result, _, calls = self.run_control('full-restart')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'--setenv=LAY_CONFIG_PATH={profile.resolve()}', calls[-1])
         self.env.pop('LAY_CONFIG_PATH')
         self.assertTrue(any('LAY_CONFIG_PATH' in a.split('=', 2)[-1].split()
                             for a in self.launch_restart() if a.startswith('--property=UnsetEnvironment=')))

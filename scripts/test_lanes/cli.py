@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import fcntl
-import hashlib
 import json
 import os
 import pathlib
@@ -47,40 +46,8 @@ class PerformanceLaneError(RuntimeError):
     pass
 
 
-SOURCE_ROOTS = (
-    ".cargo",
-    "Cargo.lock",
-    "Cargo.toml",
-    "LICENSE",
-    "benches",
-    "build.rs",
-    "data",
-    "examples",
-    "scripts",
-    "src",
-    "tests",
-    "vendor",
-)
-SOURCE_EXCLUDES = {
-    "scripts/test-lanes/known_failures.json",
-}
-
-
 def source_closure_identity() -> dict[str, Any]:
-    paths = sorted(
-        relative
-        for relative in reuse.input_names(ROOT, SOURCE_ROOTS)
-        if relative not in SOURCE_EXCLUDES and (ROOT / relative).is_file()
-    )
-    digest = hashlib.sha256()
-    for relative in paths:
-        path = ROOT / relative
-        data = path.read_bytes()
-        digest.update(relative.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(str(path.stat().st_mode & 0o777).encode("ascii"))
-        digest.update(b"\0")
-        digest.update(hashlib.sha256(data).digest())
+    count, checksum = reuse.source_content(ROOT)
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=ROOT,
@@ -90,8 +57,8 @@ def source_closure_identity() -> dict[str, Any]:
     ).stdout.strip()
     return {
         "git_head": head,
-        "files": len(paths),
-        "sha256": digest.hexdigest(),
+        "files": count,
+        "sha256": checksum,
     }
 
 

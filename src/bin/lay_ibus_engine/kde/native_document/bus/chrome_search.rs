@@ -68,6 +68,31 @@ async fn recheck_search(
     Ok(())
 }
 
+pub(super) async fn confirm_shorter_line(
+    connection: &Connection,
+    identity: &NativeFieldIdentity,
+    line: SurroundingTextSnapshot,
+) -> NativeResult<SurroundingTextSnapshot> {
+    let end = line.cursor_pos as i32;
+    if line.text.chars().count() != end as usize {
+        return Err("native_search_changed");
+    }
+    recheck_search(connection, identity).await?;
+    // A second count change must not trigger the generic initial-read retry.
+    let (text, count, caret) = match read_text(connection, identity).await {
+        Err("native_document_changed") => return Err("native_search_changed"),
+        result => result?,
+    };
+    if count != end || caret != end || text != line.text {
+        return Err("native_search_changed");
+    }
+    // snapshot_for also rechecks focus and privacy after the last await.
+    if !is_search_input(connection, identity).await? {
+        return Err("native_field_changed");
+    }
+    Ok(line)
+}
+
 pub(super) async fn refresh(
     connection: &Connection,
     identity: &NativeFieldIdentity,

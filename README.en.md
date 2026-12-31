@@ -11,7 +11,7 @@ Fix the last word typed in the wrong keyboard layout, then keep writing.
 
 [![Latest release](https://img.shields.io/github/v/release/radislabus-star/lay-public?label=release&color=2563eb)](https://github.com/radislabus-star/lay-public/releases/latest)
 [![Status: alpha](https://img.shields.io/badge/status-alpha-d97706)](#compatibility)
-[![License: non-commercial](https://img.shields.io/badge/license-non--commercial-64748b)](LICENSE)
+[![License GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-64748b)](LICENSE)
 
 <picture>
   <source type="image/svg+xml" srcset="docs/publicity/Lay-Demo.svg">
@@ -86,6 +86,9 @@ require active input through Lay/IBus.
 
 - **Complete a word.** Lay shows a continuation; **Tab** accepts the current suggestion and adds a space. Requires active input through Lay/IBus.
 
+- **Dictate text.** Open **Диктовка…** in the tray or run `lay --dictate`. Choose Russian, English or Ukrainian. Click **Начать** to record, then **Стоп** to transcribe. Edit the text and click **Скопировать** to copy it. [Voice commands and model sources](docs/dictation.md).
+- **Dictate into a field.** In GNOME Wayland, open [voice input settings](docs/dictation.md), download the model and enable direct input. Tap left Ctrl twice to start or stop recording. This experimental mode is off by default. Insertion requires a verified field and caret.
+
 - **Keep mixed-language text.** **Smart** mode considers both layouts: `good ntrcn` → `good текст`. Select it in the menu.
 
 The menu also offers direct RU/EN selection and configurable shortcuts. Suggestions
@@ -107,6 +110,8 @@ printf '%s\n' 'ghbdtn' | lay
 ```
 
 The CLI converts an argument or text from standard input.
+
+`lay --clear-recent-actions` clears the existing Lay recent-actions journal and reports success after the clear.
 
 </details>
 
@@ -136,6 +141,7 @@ promised. See [releases](https://github.com/radislabus-star/lay-public/releases)
 ## Your text and data
 
 - **Local processing.** Normal typing runs on your computer. The cloud LLM backend is disabled by default.
+- **Dictation.** TinyASR processes speech locally. The initial download of the shared language pack is 33.70 MiB. Recording starts on request, audio stays in memory and copying to the clipboard is explicit.
 - **Local learning.** Enabled learning features can store confirmed corrections and usage history on the device.
 - **Opt-in diagnostics.** The normal path does not keep a complete keystroke log. Separately enabled diagnostic logs may contain text.
 
@@ -214,6 +220,12 @@ Most technical documentation is in Russian:
 
 ## License
 
-**Free for non-commercial use**: personal use, education, research and testing.
-Commercial use requires separate written permission from the copyright holders.
-See the [Lay Non-Commercial License](LICENSE).
+Copyright (c) 2026 lay contributors
+
+Lay source code is licensed under the [GNU GPL version 3 or later](LICENSE)
+(`GPL-3.0-or-later`). Personal and commercial use are permitted. When distributing
+binaries, keep the license and copyright notices and provide the corresponding
+source code as required by the GPL.
+
+[Prediction data](data/prediction/LICENSE.txt) and
+[third-party code](vendor/zbus_utils/LICENSE) retain their own licenses.

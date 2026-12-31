@@ -1069,10 +1069,14 @@ class UpdateMenuTests(unittest.TestCase):
         (self.home / "xr-stale").touch()
         verifier = self.home / ".local/lib/lay/verify/lay_update_runtime.py"
         with verifier.open("a") as helper:
-            helper.write('if action == "xrdp-check":\n'
+            helper.write('import os\n'
+                         'if action == "xrdp-check":\n'
                          '    (home / "calls").open("a").write("verify\\n")\n'
-                         '    if (home / "xr-stale").exists(): sys.exit(75)\n')
-        self.update("--interactive", input="y\n")
+                         '    if (home / "xr-stale").exists(): sys.exit(75)\n'
+                         '    if os.environ.get("LAY_UPDATE_XRDP_COMPLETION") == "1":\n'
+                         '        print("XRDP-completion-observation", file=sys.stderr)\n')
+        result = self.update("--interactive", input="y\n")
+        self.assertEqual(result.stderr.count("XRDP-completion-observation"), 1)
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["verify", "refresh", "verify"])
         self.assertEqual((pending.read_bytes(), receipt.read_bytes()), saved)
         self.assertFalse((self.home / "installed").exists())
@@ -1906,34 +1910,52 @@ exec /usr/bin/git "$@"''')
         (seed / "install.sh").write_text(
             'test ! -e "$HOME/fail-install" || exit 33\n' + (seed / "install.sh").read_text())
         with (seed / "scripts/lay_update_runtime.py").open("a") as helper:
-            helper.write('if action == "xrdp-check":\n'
-                         '    (home / "calls").open("a").write("verified " + sys.argv[2] + "\\n")\n')
+            helper.write('import os\n'
+                         'if action == "xrdp-check":\n'
+                         '    assert len(sys.argv) == 3\n'
+                         '    (home / "calls").open("a").write("verified " + sys.argv[2] + "\\n")\n'
+                         '    if os.environ.get("LAY_UPDATE_XRDP_COMPLETION") == "1":\n'
+                         '        print("XRDP-completion-observation", file=sys.stderr)\n'
+                         '        daemon, _, xrdp = os.environ.get("LAY_UPDATE_REPORTED_FILES", "").partition(":")\n'
+                         '        if daemon != "a" * 64:\n'
+                         '            print("daemon-observation", file=sys.stderr)\n'
+                         '        if xrdp != "b" * 64:\n'
+                         '            print("xrdp-files-observation", file=sys.stderr)\n')
         self.script("pgrep", "exit 1")
         self.script("lay-kde-tray", 'test ! -f "$HOME/fail-tray" || exit 41\n'
                     'touch "$LAY_UPDATE_TRAY_READY_DIR/ready"')
         return owner, pending, receipt, self.publish_next_release()
 
-    def test_discovery_requests_passive_xrdp_report_without_touching_pending(self):
-        _, pending, receipt = self.pending_desktop_in_another_login()
-        before = pending.read_bytes(), receipt.read_bytes()
+    def test_discovery_requests_passive_reports_once_without_touching_pending(self):
+        owner, pending, receipt = self.pending_desktop_in_another_login()
+        before = [(path.read_bytes(), path.stat().st_ino) for path in (pending, receipt)]
+        self.env.update(LAY_UPDATE_XRDP_COMPLETION="1", LAY_UPDATE_DISCOVERY_FD="3")
         lib = self.home / ".local/lib/lay"
         (lib / "bin").mkdir(exist_ok=True)
         (lib / "bin/.release-sha256").touch()
         helper = lib / "verify/lay_update_runtime.py"
         with helper.open("a") as out:
             out.write(textwrap.dedent("""\
+                import os
                 if action == "identify":
-                    import os
                     assert sys.argv[1:] == ["identify"]
                     print("lay 0.0.2")
                     mode = os.environ.get("LAY_UPDATE_DISCOVERY_MODE")
+                    has_side_channel = mode == "--interactive" and bool(os.environ.get("XRDP_SESSION"))
+                    assert (os.environ.get("LAY_UPDATE_DISCOVERY_FD") == "3") == has_side_channel
+                    assert os.path.lexists("/proc/self/fd/3") == has_side_channel
                     if mode in ("--check", "--interactive"):
                         print("XRDP-observation", mode, file=sys.stderr)
+                        print("daemon-observation", file=sys.stderr)
                 if action == "xrdp-check":
+                    assert sys.argv[1:] == ["xrdp-check", "0.0.2"]
                     (home / "pair-check").touch()
+                    if os.environ.get("LAY_UPDATE_XRDP_COMPLETION") == "1":
+                        print("daemon-observation", file=sys.stderr)
             """))
         current = self.update("--check")
         self.assertIn("XRDP-observation --check", current.stderr)
+        self.assertEqual(current.stderr.count("daemon-observation"), 1)
         self.assertIn("В сеансе XRDP работают", current.stdout)
         self.assertTrue((self.home / "pair-check").exists())
         (self.home / "pair-check").unlink()
@@ -1942,11 +1964,16 @@ exec /usr/bin/git "$@"''')
         for mode in ("--check", "--interactive"):
             result = self.update(mode, input="n\n")
             self.assertIn("XRDP-observation " + mode, result.stderr)
+            self.assertEqual(result.stderr.count("daemon-observation"), 1)
             self.assertIn("0.0.2 → 0.0.3", result.stdout)
             self.assertFalse((self.home / "pair-check").exists())
         automatic = self.update("--automatic", expected=75)
         self.assertNotIn("XRDP-observation", automatic.stderr)
-        self.assertEqual((pending.read_bytes(), receipt.read_bytes()), before)
+        self.assertNotIn("daemon-observation", automatic.stderr)
+        self.env = dict(owner, LAY_UPDATE_DISCOVERY_FD="3")
+        ordinary = self.update("--interactive", input="n\n")
+        self.assertEqual(ordinary.stderr.count("daemon-observation"), 1)
+        self.assertEqual([(path.read_bytes(), path.stat().st_ino) for path in (pending, receipt)], before)
         for marker in ("pair-check", "runtime-calls", "installed", "extension-log"):
             self.assertFalse((self.home / marker).exists())
 
@@ -1962,6 +1989,9 @@ exec /usr/bin/git "$@"''')
         result = self.update("--interactive", input="y\n")
         self.assertIn("XRDP", result.stdout)
         self.assertIn("другом сеансе", result.stdout)
+        self.assertEqual(result.stderr.count("XRDP-completion-observation"), 1)
+        self.assertEqual(result.stderr.count("daemon-observation"), 1)
+        self.assertEqual(result.stderr.count("xrdp-files-observation"), 1)
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["refresh", "verified 0.0.3"])
         self.assertEqual(pending.read_text().split(), ["desktop", "v0.0.3", new, endpoint])
         self.assertEqual(receipt.read_bytes(), previous)
@@ -1977,6 +2007,52 @@ exec /usr/bin/git "$@"''')
         self.assertEqual(receipt.read_text().split(), ["v0.0.3", new])
         self.assertEqual((self.home / "extension-log").read_text(), "refreshed\n")
         self.assertIn("try-restart lay-daemon", (self.home / "runtime-calls").read_text())
+
+    def test_xrdp_upgrade_does_not_repeat_the_same_file_warnings_after_confirmation(self):
+        _, pending, receipt, new = self.xrdp_upgrade_while_locked()
+        previous = receipt.read_bytes()
+        lib = self.home / ".local/lib/lay"
+        (lib / "bin").mkdir()
+        (lib / "bin/.release-sha256").touch()
+        with (lib / "verify/lay_update_runtime.py").open("a") as helper:
+            helper.write(textwrap.dedent("""\
+                import os
+                if action == "identify":
+                    assert sys.argv[1:] == ["identify"]
+                    assert os.environ.get("LAY_UPDATE_DISCOVERY_FD") == "3"
+                    if (home / "failed-identify").exists():
+                        print("identify failed", file=sys.stderr)
+                        sys.exit(75)
+                    print("lay 0.0.2", flush=True)
+                    print("daemon-observation", file=sys.stderr)
+                    print("xrdp-files-observation", file=sys.stderr)
+                    report = "a" * 64 + ":" + "b" * 64
+                    os.write(3, ("LAY_UPDATE_REPORTED_FILES=" + report + "\\n").encode("ascii"))
+            """))
+        failure = self.home / "failed-identify"
+        failure.touch()
+        failed = self.update("--interactive", input="y\n", expected=75)
+        self.assertEqual(failed.stderr, "identify failed\n")
+        self.assertFalse((self.home / "calls").exists())
+        failure.unlink()
+        result = self.update("--interactive", input="y\n")
+        self.assertEqual(result.stderr.count("daemon-observation"), 1)
+        self.assertEqual(result.stderr.count("xrdp-files-observation"), 1)
+        self.assertEqual(result.stderr.count("XRDP-completion-observation"), 1)
+        self.assertNotIn("LAY_UPDATE_REPORTED_FILES", result.stdout)
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["refresh", "verified 0.0.3"])
+        self.assertEqual(pending.read_text().split()[:3], ["desktop", "v0.0.3", new])
+        self.assertEqual(receipt.read_bytes(), previous)
+
+    def test_automatic_xrdp_completion_does_not_request_a_passive_report(self):
+        _, pending, receipt, new = self.xrdp_upgrade_while_locked()
+        pending.unlink()
+        self.env["LAY_UPDATE_XRDP_COMPLETION"] = "1"
+        result = self.update("--automatic")
+        self.assertNotIn("XRDP-completion-observation", result.stderr)
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["refresh", "verified 0.0.3"])
+        self.assertFalse(pending.exists())
+        self.assertEqual(receipt.read_text().split(), ["v0.0.3", new])
 
     def test_xrdp_new_tag_repairs_only_existing_stale_pair_before_checkout(self):
         _, pending, receipt, new = self.xrdp_upgrade_while_locked(stub_refresh=True)
@@ -2064,12 +2140,14 @@ exec /usr/bin/git "$@"''')
             self.assertFalse((self.home / "installed").exists())
         self.env = xrdp
         (self.home / "fail-tray").touch()
-        self.update("--resume", input="y\n", expected=41)
+        result = self.update("--resume", input="y\n", expected=41)
+        self.assertNotIn("XRDP-completion-observation", result.stderr)
         self.assertNotEqual(pending.read_text().split()[-1], endpoint)
         self.assertEqual(receipt.read_bytes(), previous)
         (self.home / "fail-tray").unlink()
         (self.home / "installed").unlink()
-        self.update("--resume", input="y\n")
+        result = self.update("--resume", input="y\n")
+        self.assertEqual(result.stderr.count("XRDP-completion-observation"), 1)
         self.assertFalse((self.home / "installed").exists())
         self.assertEqual(pending.read_text().split(), ["desktop", "v0.0.3", new, endpoint])
         self.assertEqual(receipt.read_bytes(), previous)

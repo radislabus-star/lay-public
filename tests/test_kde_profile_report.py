@@ -86,7 +86,9 @@ class ProfileReport(unittest.TestCase):
 
     def test_preference_matches_rust_without_rewriting_source(self):
         for raw, expected in (("  IBus ", "ime"), ("INPUT-METHOD", "ime"),
-                              (" Auto\n", "ime"), ("uinput", "uinput"), ("legacy", "uinput")):
+                              (" Auto\n", "ime"), ("\x85IME\xa0", "ime"), ("uinput", "uinput"),
+                              ("\x1cime", "uinput"), ("ime\x1d", "uinput"), ("\x1eauto", "uinput"),
+                              ("IBUS\x1f", "uinput"), ("\ufeffime", "uinput"), ("legacy", "uinput")):
             with self.subTest(raw=raw):
                 self.cfg.write_text(json.dumps({"text_backend": raw}))
                 self.assertEqual(tray.load_config()["text_backend"], expected)
@@ -124,6 +126,77 @@ class ProfileReport(unittest.TestCase):
     def test_menu_preserves_literal_ampersand_in_user_text(self):
         label = tray.recent_action_label({"kind": "layout-replay", "from": "a&b", "to": "c&d"})
         self.assertIn("a&&b → c&&d", label)
+
+    def test_command_never_selects_another_profile_on_the_same_desktop(self):
+        env = dict(HOME=str(self.root), DISPLAY=":77", DBUS_SESSION_BUS_ADDRESS="unix:path=/dummy")
+        proc = self.root / "81"
+        proc.mkdir()
+        launcher = self.root / ".local/bin/lay-kde-tray"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch()
+        (proc / "cmdline").write_bytes(b"python3\0" + os.fsencode(launcher) + b"\0")
+
+        def fixture(path):
+            return self.root if path == "/proc" else Path(path)
+
+        fixture.home = lambda: self.root
+        for action in ("list", "stop", "stop-tray"):
+            exe = "python3" if action == "stop-tray" else "lay-ibus-engine"
+            with self.subTest(action=action), patch.dict(os.environ, env, clear=True), \
+                    patch.object(session, "Path", fixture), patch.object(os, "readlink", return_value="/unit/" + exe), \
+                    patch.object(os, "pidfd_open", return_value=57), patch.object(os, "close") as close, \
+                    patch.object(session.signal, "pidfd_send_signal") as signal, \
+                    patch.object(session.select, "poll") as poll, patch("builtins.print") as announce:
+                poll.return_value.poll.return_value = [(57, 1)]
+                for profile in ("/other.json", ""):
+                    peer = dict(env, DISPLAY=":77.0", LAY_CONFIG_PATH=profile)
+                    with patch.object(session, "process_environment", return_value=peer):
+                        with self.assertRaisesRegex(SystemExit, "профил"):
+                            session.session_processes(action, ["81"])
+                signal.assert_not_called()
+                announce.assert_not_called()
+                self.assertEqual(close.call_count, 2)
+
+    def test_td622_unreadable_candidate_does_not_count_as_absent(self):
+        (self.root / "86").mkdir()
+        for action in ("list", "stop"):
+            for reason in ("executable", "environment"):
+                with self.subTest(action=action, reason=reason), \
+                        patch.object(session, "Path", lambda path: self.root if path == "/proc" else Path(path)), \
+                        patch.object(os, "readlink", return_value="/unit/lay-ibus-engine",
+                                     side_effect=PermissionError() if reason == "executable" else None), \
+                        patch.object(os, "pidfd_open", return_value=57), patch.object(os, "close") as close, \
+                        patch.object(session, "process_environment", side_effect=PermissionError()), \
+                        patch.object(session.signal, "pidfd_send_signal") as signal, patch("builtins.print") as announce:
+                    with self.assertRaises(SystemExit) as failure:
+                        session.session_processes(action, ["86"])
+                    self.assertTrue(failure.exception.code)
+                    close.assert_called_once_with(57)
+                    signal.assert_not_called()
+                    announce.assert_not_called()
+        with patch.object(os, "pidfd_open", side_effect=ProcessLookupError()):
+            session.session_processes("list", ["86"])
+
+    def test_commands_accept_the_same_profile_only_on_the_selected_desktop(self):
+        default = str(self.root / ".config/lay/config.json")
+        env = dict(HOME=str(self.root), DISPLAY=":77", DBUS_SESSION_BUS_ADDRESS="unix:path=/dummy")
+        (self.root / "81").mkdir()
+        for active, matching in (({}, default), ({"LAY_CONFIG_PATH": "/custom"}, "/custom")):
+            with self.subTest(profile=matching), patch.dict(os.environ, {**env, **active}, clear=True), \
+                    patch.object(session, "Path", lambda path: self.root if path == "/proc" else Path(path)), \
+                    patch.object(os, "readlink", return_value="/unit/lay-ibus-engine"), \
+                    patch.object(os, "pidfd_open", return_value=57), patch.object(os, "close"), \
+                    patch.object(session.signal, "pidfd_send_signal") as signal, patch("builtins.print") as announce:
+                peer = dict(env, LAY_CONFIG_PATH=matching)
+                with patch.object(session, "process_environment", return_value=dict(peer, DISPLAY=":78")):
+                    session.session_processes("stop", ["81"])
+                    signal.assert_not_called()
+                with patch.object(session, "process_environment", return_value=dict(peer, DISPLAY=":77.0")):
+                    session.session_processes("list", ["81"])
+                    announce.assert_called_once_with(81)
+                    session.session_processes("stop", ["81"])
+                    signal.assert_called_once_with(57, session.signal.SIGTERM)
+
 
     def test_session_readback_compares_loaded_files_without_touching_peers(self):
         here = {"DISPLAY": ":10", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/private"}

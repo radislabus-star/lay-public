@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-609. Equivalent spellings of a local X11 display or the default profile can hide an unfinished IME transfer from a subsequent check.",
+  "decision": "Recognize only the standard local display screen-zero spelling and the literal default config path within the original login, Wayland display and exact bus address. Retain prior marker names. Refuse an ambiguous transfer. Keep the existing same-language and current-selection checks and the read-only verification mode.",
+  "verification": "Reproduce interrupted transfers, check equivalent spellings and legacy records, distinct session and profile controls, ambiguity and an unrelated current selection.",
+  "not_tested": "No live activation, physical input or installation is certified by an isolated source test.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-ime-recovery-endpoint.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_runtime.py"
+  ]
+}

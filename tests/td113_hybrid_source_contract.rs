@@ -37,6 +37,51 @@ fn sha256_bytes(bytes: &[u8]) -> String {
         .collect()
 }
 
+// Only the voice ADR grants new insertion authority. This link proves the exact
+// transition from the split-undo sources and never accepts either file twice.
+fn assert_voice_successors(split: &str, updated: &serde_json::Value) {
+    const PINS: &str = "docs/architecture/decisions/2026-12-31-voice-edit-contracts.json";
+    const VOICE: &str = "docs/architecture/decisions/2026-12-30-direct-voice-input.json";
+    let root = Path::new(ROOT);
+    assert_eq!(
+        sha256(&root.join(PINS)),
+        "88a3031411150830ebf7cf57fb7af6d77de498c01e7276bf625c4ee761e0cf53"
+    );
+    let pins: serde_json::Value = serde_json::from_str(&read(PINS)).unwrap();
+    assert_eq!(pins["schema"], "lay.architecture-decision.v1");
+    assert_eq!(pins["base"], "fe8fbf0a2139aa272319d9840ecd7204760ba7f7");
+    assert_eq!(pins["runtime_authority_changed"], false);
+    assert_eq!(pins["delivery_routes_changed"], false);
+    assert_eq!(pins["predecessor_record"], split);
+    assert_eq!(pins["predecessor_sha256"], sha256(&root.join(split)));
+    assert_eq!(pins["implementation_record"], VOICE);
+    assert_eq!(pins["implementation_sha256"], sha256(&root.join(VOICE)));
+    let voice: serde_json::Value = serde_json::from_str(&read(VOICE)).unwrap();
+    assert_eq!(voice["schema"], "lay.architecture-decision.v1");
+    assert_eq!(voice["runtime_authority_changed"], true);
+    let links = pins["protected_successors"].as_object().unwrap();
+    assert_eq!(links.len(), 2);
+    for key in ["text-edit-gate", "text-edit-action"] {
+        let from = &links[key]["predecessor"];
+        let to = &links[key]["successor"];
+        assert_eq!(*from, updated["protected_successors"][key]["successor"]);
+        assert_eq!(to["path"], from["path"]);
+        assert_eq!(to["mode"], from["mode"]);
+        assert_ne!(to["sha256"], from["sha256"]);
+        assert!(voice["protected_paths"]
+            .as_array()
+            .unwrap()
+            .contains(&to["path"]));
+        let path = root.join(to["path"].as_str().expect("protected voice edit path"));
+        assert_eq!(to["sha256"], sha256(&path));
+        let mode = u32::from_str_radix(to["mode"].as_str().unwrap(), 8).unwrap();
+        assert_eq!(
+            path.metadata().unwrap().permissions().mode() & PROTECTED_MODE_BITS,
+            mode & PROTECTED_MODE_BITS
+        );
+    }
+}
+
 fn assert_manual_selection_successor(
     artifact: &str,
     predecessor_record: &str,
@@ -102,14 +147,8 @@ fn assert_manual_selection_successor(
             let to = &item["successor"];
             assert_eq!(to["path"], from["path"]);
             assert_eq!(to["mode"], from["mode"]);
-            let file = root.join(to["path"].as_str().expect("protected edit path"));
-            assert_eq!(to["sha256"], sha256(&file));
-            let mode = u32::from_str_radix(from["mode"].as_str().unwrap(), 8).unwrap();
-            assert_eq!(
-                file.metadata().unwrap().permissions().mode() & PROTECTED_MODE_BITS,
-                mode & PROTECTED_MODE_BITS
-            );
         }
+        assert_voice_successors(SPLIT, &updated);
     } else {
         assert_eq!(artifact, "text-edit-safety");
         assert_eq!(successor["sha256"], sha256(&live_path));

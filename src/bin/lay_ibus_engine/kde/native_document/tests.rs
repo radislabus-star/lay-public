@@ -5698,3 +5698,181 @@ impl LayIbusEngine {
         engine.complete();
     }
 }
+// Research-only TD-580 witness. Start with a genuine, unmodified V3 test grant.
+fn td580_ime() -> (LayIbusEngine, NativeDocumentBinding) {
+    let (mut e, binding) = observed_native_engine_with_component(
+        crate::context_admission::WordCompleteness::KnownStart,
+        "lay-ime-ru",
+    );
+    e.config.text_backend = "ime".into();
+    e.config.auto_replace = true;
+    e.config.typing_assist = true;
+    e.config.nanda_autocorrect = true;
+    e.config.correction_safety = "normal".into();
+    e.set_client_capabilities(9);
+    e.client_context.native_document_binding = None;
+    e.client_context.surrounding_text_snapshot = None;
+    assert!(e.live_context_token().is_some() && e.context_word_is_known());
+    assert!(e.client_context.preedit_text_supported);
+    assert!(!e.client_context.surrounding_text_supported);
+    assert!(!e.client_context.surrounding_text_callback_observed);
+    assert!(!e.client_context.exact_surrounding_refresh_available);
+    assert!(!e.atomic.active && !e.atomic.speculation);
+    assert!(e.layout_gesture.layout_is_ru);
+    assert!(!e.context_handoff_sealed && !e.content_is_sensitive());
+    assert!(!e.uses_native_terminal_input());
+    assert_eq!(e.config.trigger, "double-lshift");
+    (e, binding)
+}
+
+#[test]
+fn td580_recorded_split_requires_current_exact_field() {
+    if !crate::space_boundary_pair_tests::isolated_case(
+        "window_interaction::native_document::tests::td580_recorded_split_requires_current_exact_field",
+    ) {
+        return;
+    }
+    use crate::output::{EngineOutput, TestEngineOutput};
+    crate::space_boundary_pair_tests::warm_pair_lexical_fixture();
+    for (input, pair) in [("тыего", "ты его "), ("тожесамое", "тоже самое ")]
+    {
+        for case in [
+            "exact",
+            "selection",
+            "caret",
+            "prefix",
+            "trailing",
+            "nbsp",
+            "different",
+            "owner",
+            "expired",
+            "manual",
+            "unknown",
+            "epoch",
+        ] {
+            let (mut e, b) = td580_ime();
+            let mut ev = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            for ch in input.chars() {
+                assert!(zbus::block_on(e.process_pressed_key(
+                    &mut EngineOutput::test(&mut ev),
+                    0x01000000 | ch as u32,
+                    0,
+                    0
+                ))
+                .unwrap());
+            }
+            assert_eq!(e.composition.buffer, input);
+            let frame = e.capture_space_autocorrect_frame_identity().expect("frame");
+            crate::space_autocorrect_prefetch::proof::install_full_lease(&frame, &e.config);
+            assert!(zbus::block_on(e.process_pressed_key(
+                &mut EngineOutput::test(&mut ev),
+                crate::protocol::KEY_SPACE,
+                0,
+                0
+            ))
+            .unwrap());
+            assert_eq!(ev.committed_texts, [pair]);
+            assert!(ev.surrounding_deletes.is_empty());
+            assert_eq!(e.committed_tail.buffer, pair);
+            let rec = e.owned_spelling_record().expect("owned correction");
+            let inverse = rec
+                .split_forward_action
+                .as_ref()
+                .unwrap()
+                .action
+                .recorded_split_inverse()
+                .unwrap();
+            assert_eq!(inverse.from_text(), pair);
+            assert_eq!(inverse.to_text(), format!("{input} "));
+            assert!(rec.boundary_forward_action.is_none());
+            assert!(e.chrome_spelling_dispatch().is_none());
+            let mut binding = b.for_result(&e);
+            binding.closed_manual = true;
+            let mut text = pair.to_owned();
+            match case {
+                "prefix" => text.insert_str(0, "дом "),
+                "trailing" => text.push(' '),
+                "different" => text.replace_range(..2, "б"),
+                "nbsp" => text = format!("{}\u{a0}", pair.trim_end()),
+                "owner" => e.shared.lock().unwrap().active_path = Some("/other".into()),
+                "epoch" => e.committed_tail.epoch += 1,
+                "expired" => {
+                    e.committed_tail
+                        .pending_visible_postcondition
+                        .as_mut()
+                        .unwrap()
+                        .dispatched_at -= std::time::Duration::from_secs(3)
+                }
+                "manual" => {
+                    e.shared
+                        .lock()
+                        .unwrap()
+                        .pending_auto_undo
+                        .as_mut()
+                        .unwrap()
+                        .split_forward_action = None
+                }
+                "unknown" => binding.focus_serial += 1,
+                _ => {}
+            }
+            let at = text.chars().count() as u32;
+            let caret = at - u32::from(case == "caret");
+            let anchor = caret - u32::from(case == "selection");
+            let request = e.chrome_native_spelling_dispatch().is_some();
+            let installed = e.install_native_document(Observation {
+                binding,
+                snapshot: SurroundingTextSnapshot::new(text, caret, anchor),
+            });
+            println!("TD580 {input} {case} request={request} installed={installed}");
+            assert_eq!(installed, case == "exact", "{input} {case}");
+            if !installed {
+                assert_eq!(e.committed_tail.buffer, pair);
+                assert!(e.client_context.native_document_binding.is_none());
+                continue;
+            }
+            assert!(request);
+            assert!(e.committed_tail.pending_visible_postcondition.is_none());
+            assert!(e.current_closed_manual_document());
+            let accepted = e.owned_spelling_inverse().expect("confirmed correction");
+            let action = accepted
+                .split_forward_action
+                .as_ref()
+                .unwrap()
+                .action
+                .recorded_split_inverse()
+                .expect("confirmed split");
+            assert!(action.allow_apply());
+            assert_eq!(action.from_text(), pair);
+            assert_eq!(action.to_text(), format!("{input} "));
+            let plan = action.plan().unwrap();
+            assert_eq!(plan.backspaces, at);
+            assert_eq!(plan.move_left, 0);
+            assert_eq!(plan.move_right, 0);
+            let restored = lay::text_edit::apply_replacement_plan_to_text(pair, plan);
+            assert_eq!(restored, format!("{input} "));
+            // No desktop runs in this component test. Preserve the final
+            // pre-dispatch observation and check that failure writes nothing.
+            let mut out = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            crate::kde_focus::with_occupied_provider_for_test(|| {
+                let err = zbus::block_on(e.manual_toggle_active_text_target_with_disposition(
+                    &mut EngineOutput::test(&mut out),
+                ))
+                .expect_err("native field must be observed before dispatch");
+                assert!(
+                    format!("{err:?}").contains("native_desktop_unobserved"),
+                    "{err:?}"
+                );
+            });
+            assert!(out.committed_texts.is_empty() && out.surrounding_deletes.is_empty());
+            println!(
+                "TD580 {input} plan={at} restored={restored:?} native_desktop_unobserved writes=0"
+            );
+        }
+    }
+}

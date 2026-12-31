@@ -7,6 +7,8 @@ mod native_cursor_edit;
 mod native_document;
 mod observation;
 mod terminal_extent;
+#[path = "../voice_input.rs"]
+pub(crate) mod voice_input;
 pub(crate) use terminal_extent::FirstSpan;
 #[cfg(test)]
 mod tests;

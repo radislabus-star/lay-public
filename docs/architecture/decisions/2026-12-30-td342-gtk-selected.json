@@ -1,0 +1,28 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": true,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-30-td342-gtk-selected.json",
+    "docs/development/active-field-integration-scope.json",
+    "src/bin/lay_ibus_engine/state.rs",
+    "src/bin/lay_ibus_engine/window_interaction/gtk_manual.rs",
+    "src/bin/lay_ibus_engine/window_interaction/tests.rs"
+  ],
+  "reason": "TD-342. В GNOME GTK3 уже подтверждённое выделение одного слова с пробелом осталось без обратного перевода после единственного Reset.",
+  "decision": "После разрешённого AddSelection разрешить только повторное подтверждение исходного полного диапазона и текста на том же поле, соединении и окне. Проверить смену исходного токена ровно одним Reset и неизменность нового токена до и после чтений. Срок и исходное разрешение не расширяются. После записи сохраняется только новая неизвестная граница.",
+  "verification": "Байты трёх файлов сверены с частным fix2. На этой базе повторить active-word, красный тест, 12 точных имён и исходные окна до и после, включая неверный адресат, повторный Reset, pre160 и post160.",
+  "not_tested": "Новые сборка и окна для W не выполнены в ходе переноса. Без установки и публикации."
+}

@@ -3682,10 +3682,213 @@ fn terminal_delivery_browser_exact_snapshots_restore_space_frame_after_callback_
     });
 }
 
+async fn gnome_after_enter_uses_observed_line_boundary() {
+    let cases = [
+        ("observed break", Some(("строка\n", 7, 7)), false, true),
+        ("renderer LF", Some(("строка\n\n", 7, 7)), false, true),
+        ("swallowed Return", Some(("строка", 6, 6)), false, false),
+        ("no observation", None, false, false),
+        ("right text", Some(("строка\nслово", 7, 7)), false, false),
+        ("selection", Some(("строка\n", 7, 6)), false, false),
+        ("old field text", Some(("другая\n", 7, 7)), false, false),
+        ("retired owner", Some(("строка\n", 7, 7)), true, false),
+        ("pinned terminal", Some(("строка\n", 7, 7)), false, false),
+    ];
+    for (name, snapshot, retire_owner, expected_new_word) in cases {
+        let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
+        let mut engine = new_engine(&harness);
+        engine.config.layout_backend = "gnome".into();
+        engine.config.auto_replace = false;
+        engine.config.auto_switch_layout = true;
+        engine.config.nanda_autocorrect = false;
+        engine.config.nanda_precognition = false;
+        start_source_free_unknown(&mut harness, &mut engine).await;
+        engine.set_content_type_state(0, 0);
+        engine.set_client_capabilities(
+            (1 << 3)
+                | crate::window_interaction::IBUS_CAP_PREEDIT_TEXT
+                | crate::window_interaction::IBUS_CAP_SURROUNDING_TEXT,
+        );
+        engine.set_layout_is_ru(true);
+        exact_replay_surrounding_receipt(&mut harness, &mut engine, "").await;
+        for (index, (ch, code)) in [
+            ('с', 46),
+            ('т', 49),
+            ('р', 35),
+            ('о', 36),
+            ('к', 19),
+            ('а', 33),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let serial = 24_900 + index as u32 * 2;
+            let keyval = replay_keyval(ch);
+            assert!(legacy_key(&mut harness, &mut engine, serial, keyval, code, 0,).await);
+            let _ = legacy_key(
+                &mut harness,
+                &mut engine,
+                serial + 1,
+                keyval,
+                code,
+                RELEASE_MASK,
+            )
+            .await;
+            let _ = legacy_effects(&mut harness).await;
+        }
+        assert_eq!(engine.composition.buffer, "строка", "{name}");
+        if snapshot.is_none() {
+            // This previous client receipt has the right shape and owner.
+            // CommitText must retire it before the client can handle Return.
+            assert!(engine.live_context_token().is_some(), "{name}");
+            engine.observe_external_surrounding_text(Some(
+                crate::engine::SurroundingTextSnapshot::new("строка\n".into(), 7, 7),
+            ));
+            assert!(engine.client_context.surrounding_text_snapshot.is_some());
+        }
+        assert!(!legacy_key(&mut harness, &mut engine, 24_912, KEY_ENTER, 28, 0).await);
+        let _ = legacy_key(
+            &mut harness,
+            &mut engine,
+            24_913,
+            KEY_ENTER,
+            28,
+            RELEASE_MASK,
+        )
+        .await;
+        let effects = legacy_effects(&mut harness).await;
+        let commits = |effects: &[Message]| {
+            effects
+                .iter()
+                .filter_map(|effect| {
+                    let header = effect.header();
+                    let method = header.member()?.as_str();
+                    assert_ne!(method, "DeleteSurroundingText", "{name}");
+                    (method == "CommitText").then(|| {
+                        let body = effect.body();
+                        let value = body.deserialize::<zbus::Variant<'_>>().unwrap();
+                        crate::ibus_interface::ibus_text_value_to_string(&value).unwrap()
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(commits(&effects), ["строка"], "{name}");
+        assert!(engine.composition.buffer.is_empty(), "{name}");
+        assert_eq!(engine.committed_tail.buffer, "строка", "{name}");
+        assert!(
+            engine.client_context.surrounding_text_snapshot.is_none(),
+            "TD-243 plain CommitText must retire the previous client snapshot ({name})",
+        );
+
+        engine.set_layout_is_ru(false);
+        if let Some((text, cursor, anchor)) = snapshot {
+            engine
+                .set_surrounding_text(
+                    zbus::object_server::SignalEmitter::new(
+                        &harness.connection,
+                        engine.path.clone(),
+                    )
+                    .unwrap(),
+                    crate::text::make_ibus_text(text.to_string()),
+                    cursor,
+                    anchor,
+                )
+                .await
+                .unwrap();
+            let _ = legacy_effects(&mut harness).await;
+        }
+        if name == "pinned terminal" {
+            engine.composition.word_input_mode = Some(WordInputMode::TerminalPassthrough);
+            assert!(
+                !legacy_key(&mut harness, &mut engine, 24_914, 'r' as u32, 19, 0).await,
+                "TD-243 observed LF must preserve the previously selected terminal input mode",
+            );
+            assert!(commits(&legacy_effects(&mut harness).await).is_empty());
+            assert_eq!(
+                engine.composition.word_input_mode,
+                Some(WordInputMode::TerminalPassthrough),
+            );
+            assert!(engine.composition.buffer.is_empty());
+            continue;
+        }
+        if retire_owner {
+            let owner = engine.context_owner.as_ref().unwrap();
+            assert!(harness.adapter.revoke_current_owner(owner));
+            let mut effects = crate::output::TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            assert!(engine
+                .process_pressed_key(
+                    &mut crate::output::EngineOutput::test(&mut effects),
+                    'r' as u32,
+                    19,
+                    0
+                )
+                .await
+                .unwrap());
+            assert!(engine.composition.buffer.is_empty(), "{name}");
+            assert_eq!(effects.committed_texts, ["r"], "{name}");
+            assert!(effects.surrounding_deletes.is_empty(), "{name}");
+            continue;
+        }
+        assert!(legacy_key(&mut harness, &mut engine, 24_914, 'r' as u32, 19, 0).await);
+        let _ = legacy_key(
+            &mut harness,
+            &mut engine,
+            24_915,
+            'r' as u32,
+            19,
+            RELEASE_MASK,
+        )
+        .await;
+        let effects = legacy_effects(&mut harness).await;
+        if !expected_new_word {
+            assert_eq!(commits(&effects), ["r"], "{name}");
+            assert!(engine.composition.buffer.is_empty(), "{name}");
+            continue;
+        }
+        assert_eq!(
+            engine.composition.buffer, "r",
+            "TD-243 observed LF must start a separate local word ({name})",
+        );
+        assert!(commits(&effects).is_empty(), "{name}");
+        assert_eq!(engine.committed_tail.buffer, "r", "{name}");
+        for (serial, ch, code) in [(24_916, 'f', 33), (24_918, 'r', 19)] {
+            assert!(legacy_key(&mut harness, &mut engine, serial, ch as u32, code, 0).await);
+            let _ = legacy_key(
+                &mut harness,
+                &mut engine,
+                serial + 1,
+                ch as u32,
+                code,
+                RELEASE_MASK,
+            )
+            .await;
+            assert!(
+                commits(&legacy_effects(&mut harness).await).is_empty(),
+                "{name}"
+            );
+        }
+        engine.config.auto_replace = true;
+        let frame = engine
+            .capture_space_autocorrect_frame_identity()
+            .expect("owned next word");
+        crate::space_autocorrect_prefetch::proof::install_exact_lease(&frame, &engine.config);
+        assert!(legacy_key(&mut harness, &mut engine, 24_920, KEY_SPACE, 57, 0).await);
+        assert_eq!(
+            commits(&legacy_effects(&mut harness).await),
+            ["как "],
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn terminal_delivery_browser_delayed_surrounding_uses_proved_managed_word_start_on_space() {
     lay::exact_layout_authority::warm_up_exact_layout_authority_for_ibus()
         .expect("exact preparation available");
+    zbus::block_on(gnome_after_enter_uses_observed_line_boundary());
     zbus::block_on(async {
         let mut harness = bootstrap_harness_with_budget(CALLBACK_BUDGET).await;
         let mut engine = new_engine(&harness);

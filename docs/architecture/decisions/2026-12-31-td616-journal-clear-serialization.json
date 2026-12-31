@@ -1,0 +1,29 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "source_tree": "f178f3fc4724cb6bae76077fed55054c23cc479f",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-616. Clearing through independent GIO replacement can acknowledge an empty journal while an admitted writer is between consent and append or has a rotated tail ready to rename.",
+  "decision": "Serialize the fixed existing recent-actions journal under the same verified Rust lock inode as append and rotation. Clear the writable regular single-link file owned by the lock holder through its descriptor and confirm the named file is empty. GNOME waits asynchronously for the shipped CLI status and only then refreshes and acknowledges. The command bounds lock waits and returns failure for absent or unsafe journals. Only the private-file owner opens and restricts an existing journal. Only the explicit CLI clear may wait for a busy writer. Use a single monotonic deadline for the lock, including the wake-up, and leave the ordinary input queue untouched.",
+  "alternatives": "Another consent read leaves a window before append or rename. Implementing the lock independently in Shell duplicates the Rust ownership and inode checks.",
+  "verification": "Pause a writer immediately after consent and after the rotation comparison. In both cases the clear must observe the lock as busy, then leave zero bytes when admitted after the writer. With disable before admission, the writer drops the queued batch. Exercise a fresh opt-in, absent and read-only files, symlinks, hard links and 0600. The GJS fixture observes pending and failed child exits before checking the notification. Check non-zero timeout with a live writer, symlink rejection and the file-operation and sleep architecture checks. The archived test candidate wrote the file from debug_log and polled with thread::sleep. Both operations failed those checks.",
+  "not_tested": "The standalone tests do not establish an installed GNOME Shell result. Clearing while enabled or concurrently with a later re-enable does not discard diagnostic rows still queued and awaiting a fresh consent read.",
+  "protected_paths": [
+    "README.en.md",
+    "README.md",
+    "extension/lay@radislabus-star.github.io/recent_actions_menu.js",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "scripts/test-lanes/manifest.json",
+    "src/action_log.rs",
+    "src/debug_log.rs",
+    "src/main.rs",
+    "src/private_file.rs",
+    "tests/cli_io.rs",
+    "tests/test_settings_ui.py"
+  ]
+}

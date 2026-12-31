@@ -59,8 +59,13 @@ def session_processes(action, candidates):
                         continue
                 elif Path(executable).name != "lay-ibus-engine":
                     continue
-                if not same_desktop(process_environment(process)):
+                peer = process_environment(process)
+                if not same_desktop(peer):
                     continue
+                if not same_profile(peer):
+                    # An occupied endpoint is not a stopped service. Never
+                    # return its PID to systemctl or replace the other tray.
+                    sys.exit("В этом сеансе уже работает другой профиль Lay.")
                 if action == "stop-tray":
                     events = select.poll()
                     events.register(descriptor, select.POLLIN)
@@ -73,8 +78,10 @@ def session_processes(action, candidates):
                     print(pid)
             finally:
                 os.close(descriptor)
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
+        except (FileNotFoundError, ProcessLookupError):
             continue
+        except PermissionError:
+            sys.exit("Нет доступа к процессу Lay. Невозможно подтвердить состояние сеанса.")
 
 
 def same_profile(peer):

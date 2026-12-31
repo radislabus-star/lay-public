@@ -81,6 +81,41 @@ def input_names(root: Path, roots: tuple[str, ...] = ()) -> set[str]:
     return names
 
 
+SOURCE_ROOTS = (
+    ".cargo",
+    "Cargo.lock",
+    "Cargo.toml",
+    "LICENSE",
+    "benches",
+    "build.rs",
+    "data",
+    "examples",
+    "rust-toolchain.toml",
+    "scripts",
+    "src",
+    "systemd",  # l3_online_resource_contract embeds the service via include_str!
+    "tests",
+    "vendor",
+)
+
+
+def source_content(root: Path) -> tuple[int, str]:
+    paths = sorted(
+        relative
+        for relative in input_names(root, SOURCE_ROOTS)
+        if (root / relative).is_file()
+    )
+    digest = hashlib.sha256()
+    for relative in paths:
+        path = root / relative
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(path.stat().st_mode & 0o777).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(bytes.fromhex(fingerprint(path)))
+    return len(paths), digest.hexdigest()
+
+
 def inputs(root: Path) -> dict[str, str]:
     result = {}
     for name in input_names(root):
@@ -179,7 +214,7 @@ def target_keys(root: Path, manifest: dict, artifacts: dict, files: dict, worker
     build = build_directory(root, target_dir)
 
     def build_path(path: Path) -> str:
-        if build == target_dir:
+        if sandbox_root(root) == root:
             return str(path)
         # Cargo's target directory moves with each snapshot. Its internal
         # layout, generated file contents, executable mode and bytes must match.

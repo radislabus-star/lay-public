@@ -19,7 +19,6 @@ import {
     activateLayoutId,
     currentLayoutKind,
     currentInputModeKind,
-    syncIbusEngineForCurrentLayout,
 } from './dbus_service.js';
 import {
     createRecentActionsMenu,
@@ -40,8 +39,10 @@ import {
     actionKindLabel,
     autoUpdateControl,
     importImeHintStyle,
+    importVoiceIndicator,
     loadConfig,
     normalizeConfig,
+    openDictationSettings,
     openPreferences,
     openUpdateCheck,
     openDiagnosticsLog,
@@ -49,14 +50,18 @@ import {
     applyInputChannel,
     fullRestart,
     restartDaemon,
-    saveConfig,
     saveSettingsChanges,
     startDaemon,
     stopDaemon,
+    watchVoiceSettings,
 } from './tray_support.js';
 
 // An already-loaded pre-1.0.92 entrypoint stages only the original four modules.
 const {ImeHintStyle, InlineHintView} = await importImeHintStyle(import.meta.url);
+const voiceModule = await importVoiceIndicator(import.meta.url).catch(error => {
+    logError(error, 'Не удалось загрузить индикатор диктовки Lay');
+    return null;
+});
 
 // Leave the native switch, its accessible label and its event target intact.
 function withIcon(item, name) {
@@ -161,10 +166,13 @@ class LayIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(this._quickSwitchItem('Автопереворот по фрагментам', 'fragment_layout_autoflip', true));
         this.menu.addMenuItem(this._quickSwitchItem('Автозамена', 'auto_replace', true));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this.menu.addMenuItem(this._dictationItem());
+        this.menu.addMenuItem(this._dictationSettingsItem());
         this.menu.addMenuItem(this._preferencesItem());
         this.menu.addMenuItem(this._updateItem());
         this.menu.addMenuItem(this._autoUpdateItem());
         this.menu.addMenuItem(this._diagnosticsMenu());
+        this.menu.addMenuItem(this._recentActionsMenu());
 
         this._refreshSelections();
         this._refreshStatus();
@@ -256,14 +264,11 @@ class LayIndicator extends PanelMenu.Button {
             if (this._updatingEnabledSwitch)
                 return;
             this._statusGeneration = (this._statusGeneration ?? 0) + 1;
-            this._daemonActive = state;
-            if (state) {
+            // The command requests a transition. A later status confirms it.
+            if (state)
                 startDaemon();
-                if (this._cfg.text_backend === 'ime')
-                    syncIbusEngineForCurrentLayout();
-            } else {
+            else
                 stopDaemon();
-            }
             this._scheduleStatusRefreshes();
         });
         this._enabledSwitch = item;
@@ -294,15 +299,13 @@ class LayIndicator extends PanelMenu.Button {
     _setInputMode(id) {
         if (!['uinput', 'ime'].includes(id))
             return;
-        this._cfg = loadConfig();
-        this._cfg.text_backend = id;
-        this._cfg.nanda_precognition = id !== 'uinput';
         try {
-            saveConfig(this._cfg);
+            saveSettingsChanges({text_backend: id, nanda_precognition: id !== 'uinput'});
         } catch (e) {
             this._restoreAfterSaveError(e);
             return;
         }
+        this._cfg = loadConfig();
         applyInputChannel(id);
         this._refreshSelections();
     }
@@ -369,8 +372,30 @@ class LayIndicator extends PanelMenu.Button {
                 this._notify('Журнал не открыт', 'Не найден терминал для journalctl', true);
         });
         item.menu.addMenuItem(logs);
-        item.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        item.menu.addMenuItem(this._recentActionsMenu());
+        return item;
+    }
+
+    _dictationItem() {
+        const item = new PopupMenu.PopupImageMenuItem('Диктовка…', layIcon('microphone'));
+        item.connect('activate', () => {
+            const command = GLib.get_home_dir() + '/.local/lib/lay/bin/lay';
+            const failed = () => this._notify('Диктовка Lay', 'Не удалось открыть окно диктовки', true);
+            try {
+                const child = Gio.Subprocess.new([command, '--dictate'], Gio.SubprocessFlags.NONE);
+                child.wait_check_async(null, (process, result) => {
+                    try { process.wait_check_finish(result); } catch (e) { failed(); }
+                });
+            } catch (e) {
+                failed();
+            }
+        });
+        return item;
+    }
+
+    _dictationSettingsItem() {
+        const item = new PopupMenu.PopupImageMenuItem('Настройки голосового ввода…', layIcon('microphone'));
+        item.connect('activate', () => openDictationSettings(() =>
+            this._notify('Диктовка Lay', 'Не удалось открыть настройки голосового ввода', true)));
         return item;
     }
 
@@ -477,36 +502,59 @@ class LayIndicator extends PanelMenu.Button {
         const generation = (this._statusGeneration ?? 0) + 1;
         this._statusGeneration = generation;
         try {
-            const p = Gio.Subprocess.new(
-                ['/usr/bin/systemctl', '--user', 'is-active', '--quiet', 'lay-daemon.service'],
-                Gio.SubprocessFlags.NONE);
-            p.wait_check_async(null, (proc, res) => {
-                if (generation !== this._statusGeneration)
-                    return;
+            const controller = GLib.get_home_dir() + '/.local/bin/lay-runtime-control';
+            const p = Gio.Subprocess.new([controller, 'daemon-is-active'], Gio.SubprocessFlags.NONE);
+            p.wait_async(null, (proc, res) => {
+                let active = null;
                 try {
-                    this._applyDaemonStatus(proc.wait_check_finish(res));
-                } catch(e) {
-                    this._applyDaemonStatus(false);
-                }
+                    if (proc.wait_finish(res) && proc.get_if_exited()) {
+                        const status = proc.get_exit_status();
+                        if (status === 0 || status === 3)
+                            active = status === 0;
+                    }
+                } catch (e) {}
+                if (this._destroyed || generation !== this._statusGeneration)
+                    return;
+                this._applyDaemonStatus(active);
             });
-        } catch(e) {}
+        } catch (e) {
+            this._applyDaemonStatus(null);
+        }
     }
 
     _applyDaemonStatus(active) {
-        const becameActive = active && this._daemonActive !== true;
+        if (active === null) {
+            // An unavailable manager gives no evidence of a stop or a new start.
+            if (typeof this._daemonActive === 'boolean' &&
+                this._enabledSwitch?.state === !this._daemonActive)
+                this._showEnabledSwitch(this._daemonActive);
+            if (this._statusLabel)
+                this._statusLabel.text = 'состояние неизвестно';
+            if (this._diagnosticsStatusItem?._layLabel)
+                this._diagnosticsStatusItem._layLabel.text = 'Службы: состояние неизвестно';
+            if (this._statusDot)
+                this._statusDot.style_class = 'lay-waiting';
+            return;
+        }
+        // This status describes the unit. The controller applies the input channel.
         this._daemonActive = active;
         if (this._statusLabel)
             this._statusLabel.text = active ? 'демон работает' : 'демон остановлен';
         if (this._diagnosticsStatusItem?._layLabel)
             this._diagnosticsStatusItem._layLabel.text = active ? 'Службы: работают' : 'Службы: демон остановлен';
-        if (this._enabledSwitch?.setToggleState) {
-            this._updatingEnabledSwitch = true;
+        this._showEnabledSwitch(active);
+        this._setDaemonStatus(active);
+    }
+
+    _showEnabledSwitch(active) {
+        if (!this._enabledSwitch?.setToggleState)
+            return;
+        this._updatingEnabledSwitch = true;
+        try {
             this._enabledSwitch.setToggleState(active);
+        } finally {
             this._updatingEnabledSwitch = false;
         }
-        if (becameActive && this._cfg.text_backend === 'ime')
-            syncIbusEngineForCurrentLayout();
-        this._setDaemonStatus(active);
     }
 
     _scheduleStatusRefreshes() {
@@ -562,9 +610,17 @@ export class LayImpl {
         this._service.enable();
         this._indicator = new LayIndicator(this._service);
         Main.panel.addToStatusArea('lay', this._indicator, 0, 'right');
+        if (voiceModule) {
+            this._voice = new voiceModule.VoiceIndicator({Clutter, Gio, GLib, St, Main, PanelMenu,
+                desktop: global, icon: layIcon, watchSettings: watchVoiceSettings});
+            this._service.voiceSurface = this._voice;
+        }
     }
 
     disable() {
+        if (this._service)
+            this._service.voiceSurface = null;
+        this._voice?.destroy(); this._voice = null;
         this._inlineHint?.destroy(); this._inlineHint = null;
         this._hintStyle?.destroy(); this._hintStyle = null;
         this._indicator?.destroy(); this._indicator = null;

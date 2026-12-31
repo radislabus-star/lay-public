@@ -683,6 +683,36 @@ fn observed_ibus_engine_on(connection: &zbus::Connection) -> Result<String, Stri
         .map_err(|error| error.to_string())
 }
 
+pub(in super::super) fn voice_gesture_connection() -> Result<zbus::Connection, String> {
+    dbus_connection()
+}
+
+pub(in super::super) fn call_voice_gesture(
+    connection: &zbus::Connection,
+    action: &str,
+    attempt: u64,
+) -> Result<bool, String> {
+    let reply = zbus::block_on(connection.call_method(
+        Some(IME_DBUS_DEST),
+        IME_DBUS_PATH,
+        Some(IME_DBUS_INTERFACE),
+        "ControlVoiceGestureV1",
+        &(
+            action,
+            attempt,
+            (
+                std::env::var("XDG_SESSION_ID").unwrap_or_default(),
+                std::env::var("WAYLAND_DISPLAY").unwrap_or_default(),
+            ),
+        ),
+    ))
+    .map_err(|error| error.to_string())?;
+    reply
+        .body()
+        .deserialize()
+        .map_err(|error| error.to_string())
+}
+
 fn call_ime_noarg<T>(method: &str) -> Result<T, String>
 where
     T: DeserializeOwned + Type,

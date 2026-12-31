@@ -100,10 +100,14 @@ class RuntimeTest(unittest.TestCase):
         for i, session in enumerate(("c1", "21255", "third")):
             for j, role in enumerate(("daemon", "ime")):
                 self.xrdp_service(30 + 2 * i + j, session, role, old=i < 2)
+        self.xrdp_service(36, "", "daemon", service="lay-daemon.service")
         for mode in ("--check", "--interactive"):
             report = self.discovery_report(mode)
             self.assertIn("XRDP", report)
             self.assertIn("сеансов — 2, демонов — 2, IME — 2", report)
+            self.assertEqual(report.count("Служба lay-daemon.service ещё использует заменённый файл Lay"), 1)
+            self.assertIn("Продолжите обновление в её графическом сеансе", report)
+            self.assertIn("lay-update --interactive, если обновление ещё не запущено", report)
             for private in ("c1", "21255", "third", str(self.root), "1.0.165"):
                 self.assertNotIn(private, report)
         for mode in ("", "--automatic", "--resume"):
@@ -112,6 +116,32 @@ class RuntimeTest(unittest.TestCase):
         (self.proc / "33/exe").unlink()
         self.assertIn("сеансов — 2, демонов — 1, IME — 1", self.discovery_report())
         (self.bin / ".next-release-sha256").touch()
+        self.assertEqual(self.discovery_report(), "")
+
+    def test_discovery_requires_the_exact_ordinary_unit_and_detached_executable(self):
+        self.xrdp_fixture()
+        self.xrdp_service(60, "", "daemon", service="lay-daemon-extra.service")
+        process, group = self.xrdp_service(61, "", "daemon", service="lay-daemon.service")
+        self.assertIn("Служба lay-daemon.service", self.discovery_report())
+        with patch.object(runtime.os, "getuid", return_value=os.getuid() + 1):
+            self.assertEqual(self.discovery_report(), "")
+        membership = process / "cgroup"
+        original = membership.read_text()
+        observe = runtime.replaced_unit_file
+
+        def move_after_sample(*args):
+            sample = observe(*args)
+            membership.write_text("0::/another/app.slice/lay-daemon.service\n")
+            return sample
+
+        with patch.object(runtime, "replaced_unit_file", side_effect=move_after_sample):
+            self.assertEqual(self.discovery_report(), "")
+        membership.write_text(original)
+        outside = group.rename(self.manager / group.name)
+        self.assertEqual(self.discovery_report(), "")
+        outside.rename(group)
+        (process / "exe").unlink()
+        (process / "exe").symlink_to(self.bin / "lay-daemon")
         self.assertEqual(self.discovery_report(), "")
 
     def test_discovery_ignores_foreign_unavailable_and_current_xrdp_files(self):
@@ -140,11 +170,12 @@ class RuntimeTest(unittest.TestCase):
 
     def test_discovery_rejects_an_in_place_manifest_change(self):
         self.xrdp_fixture()
-        self.xrdp_service(63, "c1", "daemon")
+        self.xrdp_service(63, "", "daemon", service="lay-daemon.service")
+        self.assertIn("Служба lay-daemon.service", self.discovery_report())
         manifest = self.bin / ".release-sha256"
         before = manifest.stat()
         content = manifest.read_bytes()
-        observe = runtime.replaced_xrdp_file
+        observe = runtime.replaced_unit_file
 
         def rewrite(*args):
             sample = observe(*args)
@@ -153,7 +184,7 @@ class RuntimeTest(unittest.TestCase):
                 os.utime(manifest, ns=(before.st_atime_ns, before.st_mtime_ns))
             return sample
 
-        with patch.object(runtime, "replaced_xrdp_file", side_effect=rewrite):
+        with patch.object(runtime, "replaced_unit_file", side_effect=rewrite):
             self.assertEqual(self.discovery_report(), "")
         self.assertNotEqual(manifest.read_bytes(), content)
         self.assertTrue(os.path.samestat(before, manifest.stat()))
@@ -161,7 +192,7 @@ class RuntimeTest(unittest.TestCase):
     def test_discovery_discards_reused_pid_and_racing_file_or_manifest(self):
         self.xrdp_fixture()
         process, _ = self.xrdp_service(61, "c1", "daemon")
-        observe = runtime.replaced_xrdp_file
+        observe = runtime.replaced_unit_file
         for path in (process, self.bin / "lay-daemon", self.bin / ".release-sha256"):
             with self.subTest(path=path.name):
                 self.assertIn("демонов — 1", self.discovery_report())
@@ -181,10 +212,105 @@ class RuntimeTest(unittest.TestCase):
                             shutil.copy2(saved, path)
                     return sample
 
-                with patch.object(runtime, "replaced_xrdp_file", side_effect=replace_once):
+                with patch.object(runtime, "replaced_unit_file", side_effect=replace_once):
                     self.assertEqual(self.discovery_report(), "")
                 self.assertTrue(saved.exists())
                 self.assertIn("демонов — 1", self.discovery_report())
+
+    def test_xrdp_completion_observes_only_after_successful_pair_check(self):
+        self.xrdp_fixture()
+        self.assertEqual(self.discovery_report(), "")
+
+        def replace_file():
+            self.xrdp_service(65, "", "daemon", service="lay-daemon.service")
+
+        report = StringIO()
+        with patch.object(runtime, "verify_files"), patch.object(runtime, "verify_assets"), \
+                patch.object(runtime, "verify_xrdp", side_effect=replace_file) as check, \
+                patch.dict(os.environ, LAY_UPDATE_XRDP_COMPLETION="1"), redirect_stderr(report):
+            runtime.main("xrdp-check", "1.0.165")
+            check.assert_called_once_with()
+            warning = report.getvalue()
+            self.assertIn("Служба lay-daemon.service", warning)
+            check.side_effect = RuntimeError("unconfirmed pair")
+            with self.assertRaisesRegex(RuntimeError, "unconfirmed pair"):
+                runtime.main("xrdp-check", "1.0.165")
+            self.assertEqual(report.getvalue(), warning)
+
+    def test_report_marker_keeps_daemon_and_xrdp_identities_independent(self):
+        self.xrdp_fixture()
+        _, group = self.xrdp_service(67, "", "daemon", service="lay-daemon.service")
+        member, _ = self.xrdp_service(72, "other", "daemon")
+        (member / "cgroup").write_text((self.proc / "67/cgroup").read_text())
+        (group / "cgroup.procs").write_text("67\n72\n")
+        _, xrdp_group = self.xrdp_service(68, "c1", "daemon")
+        self.xrdp_service(69, "c1", "ime")
+        out, first = StringIO(), StringIO()
+        with patch.dict(os.environ, LAY_UPDATE_DISCOVERY_MODE="--interactive", LAY_UPDATE_DISCOVERY_FD="3"), \
+                patch.object(os, "write") as send, redirect_stdout(out), redirect_stderr(first):
+            runtime.main("identify")
+        self.assertEqual(out.getvalue(), "lay 1.0.165\n")
+        self.assertIn("Служба lay-daemon.service", first.getvalue())
+        self.assertIn("сеансов — 1, демонов — 1, IME — 1", first.getvalue())
+        send.assert_called_once()
+        descriptor, marker = send.call_args.args
+        self.assertEqual(descriptor, 3)
+        self.assertRegex(marker, rb"\ALAY_UPDATE_REPORTED_FILES=[0-9a-f]{64}:[0-9a-f]{64}\n\Z")
+        reported = marker.decode("ascii").strip().split("=", 1)[1]
+
+        binary = self.bin / "lay-daemon"
+        replacement = binary.with_name("new-daemon")
+        shutil.copy2(binary, replacement)
+        replacement.replace(binary)
+        (group / "cgroup.procs").write_text("72\n67\n")
+        groups = list(group.parent.iterdir())
+        after = StringIO()
+        with patch.object(Path, "iterdir", return_value=reversed(groups)), redirect_stderr(after):
+            self.assertIsNone(runtime.report_replaced_files(reported_files=reported))
+        self.assertEqual(after.getvalue(), "")
+
+        shutil.rmtree(group)
+        self.xrdp_service(70, "", "daemon", service="lay-daemon.service")
+        with redirect_stderr(after):
+            changed_daemon = runtime.report_replaced_files(reported_files=reported)
+        self.assertRegex(changed_daemon, r"\A[0-9a-f]{64}:-\Z")
+        self.assertIn("Служба lay-daemon.service", after.getvalue())
+        self.assertNotIn("В XRDP", after.getvalue())
+
+        member, _ = self.xrdp_service(71, "unused", "daemon")
+        (member / "cgroup").write_text((self.proc / "68/cgroup").read_text())
+        (xrdp_group / "cgroup.procs").write_text("68\n71\n")
+        prior_xrdp = reported.split(":")[1]
+        earlier = f"{changed_daemon.split(':')[0]}:{prior_xrdp}"
+        xrdp = StringIO()
+        with redirect_stderr(xrdp):
+            changed_xrdp = runtime.report_replaced_files(reported_files=earlier)
+        self.assertRegex(changed_xrdp, r"\A-:[0-9a-f]{64}\Z")
+        self.assertIn("сеансов — 1, демонов — 1, IME — 1", xrdp.getvalue())
+        self.assertNotIn("Служба lay-daemon.service", xrdp.getvalue())
+        self.assertNotEqual(changed_xrdp.split(":")[1], prior_xrdp)
+
+        with patch.object(runtime, "discovery_warning", side_effect=[True, False]):
+            partial = runtime.report_replaced_files()
+        self.assertEqual(partial, changed_daemon)
+        with redirect_stderr(StringIO()):
+            self.assertEqual(runtime.report_replaced_files(reported_files=partial), changed_xrdp)
+
+    def test_identify_preserves_version_with_unavailable_warning_sink(self):
+        self.xrdp_fixture()
+        self.xrdp_service(69, "", "daemon", service="lay-daemon.service")
+        self.xrdp_service(70, "c1", "ime")
+        (self.bin / "lay").unlink()
+        reader, writer = os.pipe()
+        os.close(reader)
+        with os.fdopen(writer, "w", encoding="utf-8") as broken:
+            for sink in (None, broken):
+                with self.subTest(sink=sink):
+                    out = StringIO()
+                    with patch.dict(os.environ, LAY_UPDATE_DISCOVERY_MODE="--check"), \
+                            redirect_stdout(out), redirect_stderr(sink):
+                        runtime.main("identify")
+                    self.assertEqual(out.getvalue(), "lay 1.0.165\n")
 
     def test_complete_installation_and_same_version_tampering(self):
         self.binaries()
@@ -195,6 +321,33 @@ class RuntimeTest(unittest.TestCase):
         (self.bin / runtime.ENGINE).write_text("#!/bin/sh\necho lay-ibus-engine 1.0.165\n#wrong\n")
         with self.assertRaisesRegex(RuntimeError, runtime.ENGINE):
             runtime.verify_files("1.0.165")
+
+    def test_identify_uses_independent_manifests_without_confirming_a_partial_install(self):
+        final = self.binaries()
+        pending = self.bin / ".next-release-sha256"
+        valid = final.read_bytes()
+        for bad, good in ((pending, final), (final, pending)):
+            with self.subTest(damaged=bad.name):
+                bad.write_bytes(b"\xff")
+                good.write_bytes(valid)
+                self.assertEqual(runtime.identify(), "1.0.165")
+                with self.assertRaises(RuntimeError):
+                    runtime.verify_files("1.0.165")
+                self.assertEqual(bad.read_bytes(), b"\xff")
+                self.assertEqual(good.read_bytes(), valid)
+        (self.bin / "lay").unlink()
+        with redirect_stderr(StringIO()):
+            self.assertEqual(runtime.identify(), "1.0.165")
+        (self.bin / runtime.ENGINE).unlink()
+        with self.assertRaises(RuntimeError):
+            runtime.identify()
+
+    def test_unreadable_inventory_never_authenticates_an_executable(self):
+        manifest = self.binaries()
+        manifest.write_bytes(manifest.read_bytes() + b"\xff\n")
+        with patch.object(runtime, "output") as execute, self.assertRaises(RuntimeError):
+            runtime.identify()
+        execute.assert_not_called()
 
     def test_bad_cli_requires_two_matching_witnesses_before_repair(self):
         self.binaries()
@@ -377,11 +530,126 @@ class RuntimeTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "подтверждена"):
                 runtime.verify_runtime(True)
 
+    def test_learner_fallback_rechecks_the_daemon_after_an_inconclusive_restart(self):
+        learner = "lay-nanda-wave-train"
+        for stopped in (True, False):
+            attempts = []
+
+            def unit_pid(unit):
+                if unit == runtime.UNITS["lay-daemon"]:
+                    return None if attempts and stopped else 17
+                self.assertEqual(unit, runtime.UNITS[learner])
+                return 31 if len(attempts) == 2 else 29
+
+            def manager(*args):
+                self.assertEqual(args[-1], runtime.UNITS[learner])
+                attempts.append(args[-2])
+
+            with self.subTest(stopped=stopped), patch.multiple(
+                    runtime, unit_pid=unit_pid, output=manager, loaded=lambda pid, name: pid == 31):
+                if stopped:
+                    with self.assertRaisesRegex(RuntimeError, "L3"):
+                        runtime.refresh_unit(learner, 29)
+                    self.assertEqual(attempts, ["try-restart"])
+                else:
+                    runtime.refresh_unit(learner, 29)
+                    self.assertEqual(attempts, ["try-restart", "restart"])
+
     def test_learner_must_not_reenable_stopped_daemon(self):
         with patch.object(runtime, "unit_pid", side_effect=[5, None]), patch.object(runtime, "loaded", return_value=False), \
                 patch.object(runtime, "output") as manager, self.assertRaisesRegex(RuntimeError, "L3"):
             runtime.refresh_unit("lay-nanda-wave-train", 5)
         manager.assert_not_called()
+
+    def test_same_endpoint_recovery_recognizes_previous_screen_zero_and_default_profile(self):
+        base = dict(HOME=str(self.root), XDG_RUNTIME_DIR=str(self.root), XDG_SESSION_ID="q7",
+                    DISPLAY=":77", DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
+        default = str(self.root / ".config/lay/config.json")
+        previous, temporary = "lay-ime-ru", "xkb:ru::rus"
+        for display, profile in ((":77.0", ""), (":77", default), (":77.0", default)):
+            # An interrupted transfer from the previous release used this exact name.
+            raw = "\0".join(("q7", "", display, base["DBUS_SESSION_BUS_ADDRESS"], profile))
+            record = self.root / (".lay-ime-transfer-" + hashlib.sha256(os.fsencode(raw)).hexdigest())
+            record.write_text(previous)
+            with self.subTest(display=display, profile=profile), patch.dict(os.environ, base, clear=True), \
+                    patch.object(runtime, "snapshot", return_value=({}, temporary)) as snapshot, \
+                    patch.object(runtime, "output", return_value=temporary), \
+                    patch.object(runtime, "engine", return_value=temporary), \
+                    patch.object(runtime, "switch") as select:
+                for other in ({"DISPLAY": ":78"}, {"DISPLAY": ":77.1"}, {"WAYLAND_DISPLAY": "other"},
+                              {"XDG_SESSION_ID": "q8"}, {"LAY_CONFIG_PATH": "/private/profile"},
+                              {"LAY_CONFIG_PATH": ""},
+                              {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/different"}):
+                    with patch.dict(os.environ, other):
+                        runtime.verify_runtime(True)
+                self.assertTrue(record.exists())
+                with self.assertRaisesRegex(RuntimeError, "не завершено"):
+                    runtime.verify_runtime(False)
+                select.assert_not_called()
+                self.assertEqual(record.read_text(), previous)
+                snapshot.side_effect = [({}, temporary), ({runtime.ENGINE: (29, True)}, previous)]
+                runtime.verify_runtime(True)
+                select.assert_called_once_with(previous)
+                self.assertFalse(record.exists())
+
+    def test_td609_missing_engine_observation_keeps_recovery_for_retry(self):
+        env = dict(HOME=str(self.root), XDG_RUNTIME_DIR=str(self.root), XDG_SESSION_ID="q7",
+                   DISPLAY=":77.0", DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
+                   LAY_CONFIG_PATH=str(self.root / ".config/lay/config.json"))
+        raw = "\0".join(("q7", "", ":77", env["DBUS_SESSION_BUS_ADDRESS"], ""))
+        marker = self.root / (".lay-ime-transfer-" + hashlib.sha256(os.fsencode(raw)).hexdigest())
+        marker.write_text("lay-ime-ru")
+        temporary = "xkb:ru::rus"
+        with patch.dict(os.environ, env, clear=True), patch.object(runtime, "snapshot") as snapshot, \
+                patch.object(runtime, "output") as output, patch.object(runtime, "switch") as select:
+            for current, fallback in (("", temporary), (None, temporary), (" ", temporary),
+                                      (temporary, ""), ("other", " ")):
+                for repair in (False, True):
+                    with self.subTest(current=current, fallback=fallback, repair=repair):
+                        snapshot.return_value = ({}, current)
+                        output.return_value = fallback
+                        with self.assertRaisesRegex(RuntimeError, "определить IME"):
+                            runtime.verify_runtime(repair)
+                        self.assertEqual(marker.read_text(), "lay-ime-ru")
+                        select.assert_not_called()
+            output.return_value = temporary
+            snapshot.side_effect = [({}, temporary), ({runtime.ENGINE: (29, True)}, "lay-ime-ru")]
+            runtime.verify_runtime(True)
+            select.assert_called_once_with("lay-ime-ru")
+            self.assertFalse(marker.exists())
+            snapshot.side_effect = None
+            snapshot.return_value = ({}, None)
+            runtime.verify_runtime(False)
+            select.assert_called_once_with("lay-ime-ru")
+
+    def test_default_profile_and_screen_alias_never_override_a_new_user_selection(self):
+        env = dict(HOME=str(self.root), XDG_RUNTIME_DIR=str(self.root), XDG_SESSION_ID="q7",
+                   DISPLAY=":77.0", DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
+                   LAY_CONFIG_PATH=str(self.root / ".config/lay/config.json"))
+        raw = "\0".join(("q7", "", ":77", env["DBUS_SESSION_BUS_ADDRESS"], ""))
+        marker = self.root / (".lay-ime-transfer-" + hashlib.sha256(os.fsencode(raw)).hexdigest())
+        marker.write_text("lay-ime-ru")
+        with patch.dict(os.environ, env, clear=True), patch.object(runtime, "snapshot", return_value=({}, "other")), \
+                patch.object(runtime, "output", return_value="xkb:ru::rus"), patch.object(runtime, "switch") as select:
+            runtime.verify_runtime(False)
+            self.assertTrue(marker.exists())
+            runtime.verify_runtime(True)
+            self.assertFalse(marker.exists())
+            select.assert_not_called()
+
+    def test_conflicting_transfer_records_do_not_choose_a_language(self):
+        env = dict(HOME=str(self.root), XDG_RUNTIME_DIR=str(self.root), XDG_SESSION_ID="q7",
+                   DISPLAY=":77", DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
+        for display, layout in ((":77", "lay-ime-us"), (":77.0", "lay-ime-ru")):
+            raw = "\0".join(("q7", "", display, env["DBUS_SESSION_BUS_ADDRESS"], ""))
+            name = ".lay-ime-transfer-" + hashlib.sha256(os.fsencode(raw)).hexdigest()
+            (self.root / name).write_text(layout)
+        with patch.dict(os.environ, env, clear=True), patch.object(runtime, "snapshot", return_value=({}, "other")), \
+                patch.object(runtime, "output", return_value="xkb:us::eng"), patch.object(runtime, "switch") as select:
+            with self.assertRaises(RuntimeError):
+                runtime.verify_runtime(True)
+            select.assert_not_called()
+            self.assertEqual(len(list(self.root.glob(".lay-ime-transfer-*"))), 2)
 
     def test_interrupted_handoff_is_not_a_disabled_engine(self):
         state = dict(pid=8, layout="lay-ime-ru")
@@ -494,7 +762,8 @@ class RuntimeTest(unittest.TestCase):
         lib = self.bin.parent
         models = self.root / "models"
         models.mkdir()
-        env = patch.dict(os.environ, LAY_L2_MODEL_DIR=str(models))
+        env = patch.dict(os.environ, LAY_L2_MODEL_DIR=str(models), LAY_L2_PACKAGE_NAME="v13.bin",
+                         LAY_EXACT_V13_SIDECAR_NAME="v13.dafsa", LAY_SKIP_EXACT_V13_SIDECAR="0")
         env.start()
         self.addCleanup(env.stop)
         for folder, manifest, names in (
@@ -512,6 +781,64 @@ class RuntimeTest(unittest.TestCase):
         (self.root / "bin/lay-update").symlink_to(lib / "update.sh")
         runtime.main("files", "1.0.165")
         return models
+
+    def test_asset_receipt_requires_the_selected_model_and_index_by_name(self):
+        models = self.installed_assets()
+        manifest = self.bin / ".release-l2-sha256"
+        original = manifest.read_text()
+        for name in ("v13.bin", "v13.dafsa"):
+            with self.subTest(component=name):
+                alternate = models / ("old-" + name)
+                (models / name).rename(alternate)
+                manifest.write_text(original.replace("  " + name, "  " + alternate.name))
+                try:
+                    with self.assertRaisesRegex(RuntimeError, "L2"):
+                        runtime.verify_assets()
+                finally:
+                    alternate.rename(models / name)
+                    manifest.write_text(original)
+        runtime.verify_assets()
+
+    def test_asset_inventory_respects_installer_defaults_and_explicit_single_model(self):
+        models = self.installed_assets()
+        manifest = self.bin / ".release-l2-sha256"
+        package = "LAY-L2-RU-FULL-v13.bin"
+        sidecar = "LAY-L2-RU-FULL-v13.dafsa"
+        original = manifest.read_text()
+        with patch.dict(os.environ, LAY_L2_PACKAGE_NAME="", LAY_EXACT_V13_SIDECAR_NAME=""):
+            with self.assertRaisesRegex(RuntimeError, "L2"):
+                runtime.verify_assets()
+            for old, new in (("v13.bin", package), ("v13.dafsa", sidecar)):
+                (models / old).rename(models / new)
+            manifest.write_text(original.replace("  v13.bin", "  " + package)
+                                .replace("  v13.dafsa", "  " + sidecar))
+            runtime.verify_assets()
+            model, index = manifest.read_text().splitlines(keepends=True)
+            with patch.dict(os.environ, LAY_SKIP_EXACT_V13_SIDECAR="1"):
+                manifest.write_text(index)
+                with self.assertRaisesRegex(RuntimeError, "L2"):
+                    runtime.verify_assets()
+                manifest.write_text(model)
+                runtime.verify_assets()
+            with patch.dict(os.environ, LAY_EXACT_V13_SIDECAR_NAME=package):
+                with self.assertRaisesRegex(RuntimeError, "L2"):
+                    runtime.verify_assets()
+
+    def test_asset_names_follow_installer_rules_in_either_mode(self):
+        models = self.installed_assets()
+        manifest = self.bin / ".release-l2-sha256"
+        receipt = manifest.read_text().replace("  v13.bin", "  update.sh")
+        (models / "v13.bin").rename(models / "update.sh")
+        with patch.dict(os.environ, LAY_L2_PACKAGE_NAME="update.sh"):
+            manifest.write_text(receipt)
+            runtime.verify_assets()
+            with patch.dict(os.environ, LAY_SKIP_EXACT_V13_SIDECAR="1"):
+                manifest.write_text(receipt.splitlines(keepends=True)[0])
+                runtime.verify_assets()
+                for invalid in ("update.sh", "../other", "dir/index"):
+                    with self.subTest(sidecar=invalid), patch.dict(os.environ, LAY_EXACT_V13_SIDECAR_NAME=invalid):
+                        with self.assertRaisesRegex(RuntimeError, "L2"):
+                            runtime.verify_assets()
 
     def test_maintenance_helper_corruption_requires_repair(self):
         self.installed_assets()

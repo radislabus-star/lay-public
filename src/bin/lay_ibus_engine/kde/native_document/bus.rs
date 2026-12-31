@@ -318,17 +318,18 @@ async fn text_snapshot(
         && std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
         && std::env::var_os("XRDP_SESSION").is_some_and(|id| !id.is_empty())
     {
-        return Box::pin(search_snapshot(connection, identity, cached)).await;
+        return Box::pin(search_snapshot(connection, identity, cached, read)).await;
     }
     Ok(cached)
 }
 
-/// This transport is only used for the current authenticated Chrome
-/// document. The enclosing snapshot rechecks focus and privacy afterwards.
+/// Search metadata alone does not establish a Chrome manual request.
+/// The enclosing snapshot rechecks focus and privacy afterwards.
 async fn search_snapshot(
     connection: &Connection,
     identity: &NativeFieldIdentity,
     cached: SurroundingTextSnapshot,
+    read: DocumentRead<'_>,
 ) -> NativeResult<SurroundingTextSnapshot> {
     let owner = &identity.owner;
     let path = identity.field.as_str();
@@ -365,10 +366,12 @@ async fn search_snapshot(
         ),
     )
     .await;
-    if offset? != caret || selection? != 0 || count? != caret + 1 {
+    let count = count?;
+    let converged = count == caret && matches!(read, DocumentRead::ChromeClosedWord);
+    if offset? != caret || selection? != 0 || (count != caret + 1 && !converged) {
         return Err("native_search_changed");
     }
-    super::client_observation::verified_search_line(
+    let observed = super::client_observation::verified_search_line(
         cached,
         line?
             .body()
@@ -378,7 +381,13 @@ async fn search_snapshot(
             .body()
             .deserialize()
             .map_err(|_| "native_search_char")?,
-    )
+    )?;
+    if !converged {
+        return Ok(observed);
+    }
+    // A newly shortened count must agree with the whole line and CHAR,
+    // then with one fresh read of the same search input.
+    chrome_search::confirm_shorter_line(connection, identity, observed).await
 }
 
 #[derive(Clone, Copy)]
@@ -654,6 +663,286 @@ async fn entry_identity(
     verify_entry_toolkit(&connection, &field, kind).await?;
     verify_entry_state(&connection, &field.owner, field.field.as_str(), query).await?;
     Ok((connection, field))
+}
+
+/// A subscription belongs to exactly one voice lease. Register on a private
+/// connection so cancellation also drops the registry subscription.
+pub(in crate::window_interaction) struct VoiceWatch {
+    counters: std::sync::Arc<[std::sync::atomic::AtomicU32; 3]>,
+    _reader: crate::transport_task::Task,
+    connection: Connection,
+    drained: std::sync::Arc<Mutex<Option<zbus::message::Sequence>>>,
+}
+
+// These flags are in addition to the editable role and content checks.
+fn voice_visible(reply: &Message) -> NativeResult<()> {
+    const SHOWING_VISIBLE: u32 = (1 << 25) | (1 << 30);
+    let bits = empty_layout::state_bits(reply)?;
+    if bits
+        .first()
+        .is_none_or(|v| v & SHOWING_VISIBLE != SHOWING_VISIBLE)
+    {
+        return Err("native_field_invisible");
+    }
+    Ok(())
+}
+
+impl VoiceWatch {
+    /// Synchronize with the field itself, on the connection that subscribed
+    /// to its events. A fresh snapshot on another connection cannot establish
+    /// that an earlier caret or selection round trip was already processed.
+    pub(in crate::window_interaction) async fn fence(
+        &self,
+        field: &NativeFieldIdentity,
+    ) -> NativeResult<()> {
+        let reply = call(
+            &self.connection,
+            &field.owner,
+            field.field.as_str(),
+            ACCESSIBLE,
+            "GetState",
+            &(),
+        )
+        .await?;
+        voice_visible(&reply)?;
+        let position = reply.recv_position();
+        for _ in 0..24 {
+            if self
+                .drained
+                .lock()
+                .map_err(|_| "native_watch")?
+                .is_some_and(|p| p >= position)
+            {
+                return Ok(());
+            }
+            async_io::Timer::after(std::time::Duration::from_millis(1)).await;
+        }
+        Err("native_watch_lag")
+    }
+
+    pub(in crate::window_interaction) fn counts(&self) -> [u32; 3] {
+        std::array::from_fn(|i| self.counters[i].load(std::sync::atomic::Ordering::Acquire))
+    }
+}
+
+async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
+    let address = accessibility_address().await?;
+    let connection = crate::bus_transport::open(zbus::connection::Builder::address(
+        zbus::Address::try_from(address.as_str()).map_err(|_| "native_bus_address")?,
+    ))
+    .await
+    .map_err(|_| "native_bus_connect")?;
+    if connection.server_guid().as_str() != field.bus {
+        return Err("native_field_peer");
+    }
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(
+            zbus::names::BusName::try_from(field.owner.as_str())
+                .map_err(|_| "native_signal_sender")?,
+        )
+        .path(zbus::ObjectPath::try_from(field.field.as_str()).map_err(|_| "native_signal_path")?)
+        .interface("org.a11y.atspi.Event.Object")
+        .build()
+        .map_err(|_| "native_signal_rule")?;
+    let mut stream = zbus::MessageStream::from(&connection);
+    let rule = rule.to_owned();
+    call(
+        &connection,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "AddMatch",
+        &(rule.to_string(),),
+    )
+    .await?;
+    let drained = std::sync::Arc::new(Mutex::new(None));
+    let handled = drained.clone();
+    let counters = std::sync::Arc::new(std::array::from_fn(|_| {
+        std::sync::atomic::AtomicU32::new(0)
+    }));
+    let seen: std::sync::Arc<[std::sync::atomic::AtomicU32; 3]> = counters.clone();
+    let reader = crate::transport_task::retain(
+        &connection,
+        async move {
+            use std::sync::atomic::Ordering;
+            // Retain no event body, which can include a copy of the user's text.
+            while let Some(Ok(message)) =
+                crate::context_admission::next_ordered_message(std::pin::Pin::new(&mut stream))
+                    .await
+            {
+                let position = message.recv_position();
+                if rule.matches(&message).unwrap_or(false) {
+                    let which = match message.header().member().map(|m| m.as_str()) {
+                        Some("TextChanged") => Some(0),
+                        Some("TextCaretMoved") => Some(1),
+                        Some("TextSelectionChanged" | "StateChanged") => Some(2),
+                        _ => None,
+                    };
+                    if let Some(i) = which {
+                        seen[i].fetch_add(1, Ordering::Release);
+                    }
+                }
+                *handled.lock().expect("voice watch") = Some(position);
+            }
+            seen[2].fetch_add(1, Ordering::Release);
+        },
+        "lay-voice-field-events",
+    );
+    for name in [
+        "object:text-changed",
+        "object:text-caret-moved",
+        "object:text-selection-changed",
+        "object:state-changed:focused",
+    ] {
+        call(
+            &connection,
+            REGISTRY,
+            "/org/a11y/atspi/registry",
+            REGISTRY,
+            "RegisterEvent",
+            &text_event_registration(name),
+        )
+        .await?;
+    }
+    Ok(VoiceWatch {
+        counters,
+        _reader: reader,
+        connection,
+        drained,
+    })
+}
+
+pub(in crate::window_interaction) struct VoiceEntry {
+    pub(in crate::window_interaction) identity: NativeFieldIdentity,
+    pub(in crate::window_interaction) snapshot: SurroundingTextSnapshot,
+    pub(in crate::window_interaction) local_rect: Option<[i32; 4]>,
+    pub(in crate::window_interaction) clearance: [i32; 3],
+    pub(in crate::window_interaction) watch: Option<VoiceWatch>,
+}
+
+async fn voice_caret(
+    connection: &Connection,
+    field: &NativeFieldIdentity,
+    s: &SurroundingTextSnapshot,
+) -> Option<[i32; 4]> {
+    let end = s.cursor_pos as usize == s.text.chars().count() && s.cursor_pos > 0;
+    let offset = s.cursor_pos as i32 - i32::from(end);
+    let response = call(
+        connection,
+        &field.owner,
+        field.field.as_str(),
+        TEXT,
+        "GetCharacterExtents",
+        &(offset, 1u32),
+    )
+    .await
+    .ok()?;
+    let (x, y, w, h): (i32, i32, i32, i32) = response.body().deserialize().ok()?;
+    if x < 0 || y < 0 || !(1..=128).contains(&h) || !(0..=512).contains(&w) {
+        return None;
+    }
+    Some([if end { x.checked_add(w)? } else { x }, y, 1, h])
+}
+
+// Interior space above a *single* line. Never infer room for the badge
+// from screen coordinates or cover the preceding line of an editor.
+async fn voice_clearance(
+    connection: &Connection,
+    field: &NativeFieldIdentity,
+    caret: Option<[i32; 4]>,
+) -> Option<[i32; 3]> {
+    let [x, y, _, h] = caret?;
+    let owner = &field.owner;
+    let path = field.field.as_str();
+    let state = call(connection, owner, path, ACCESSIBLE, "GetState", &())
+        .await
+        .ok()?;
+    let flags = *empty_layout::state_bits(&state).ok()?.first()?;
+    if flags & ((1 << 26) | (1 << 17)) != 1 << 26 {
+        return None;
+    }
+    let (left, top, width, height): (i32, i32, i32, i32) = call(
+        connection,
+        owner,
+        path,
+        "org.a11y.atspi.Component",
+        "GetExtents",
+        &(1u32,),
+    )
+    .await
+    .ok()?
+    .body()
+    .deserialize()
+    .ok()?;
+    if left < 0 || top < 0 || width <= 0 || height <= 0 {
+        return None;
+    }
+    let right = left.checked_add(width)?;
+    if x < left || x >= right || y < top || y.checked_add(h)? > top.checked_add(height)? {
+        return None;
+    }
+    Some([x - left, y - top, right - x])
+}
+
+// Voice checks a single observed document. Unlike completion while typing,
+// a transient change is a revocation, never a request to resample the text.
+pub(super) async fn voice_entry(
+    desktop: FocusedWindow,
+    subscribe: bool,
+) -> NativeResult<VoiceEntry> {
+    let (connection, field) = read_focused_identity(desktop, FieldQuery::ToolkitEntry).await?;
+    let toolkit = manual_application_property(&connection, &field, "ToolkitName").await?;
+    let version = manual_application_property(&connection, &field, "Version").await?;
+    // Only the independently exercised native GTK3 entry route is enabled.
+    // Other toolkits need their own focus and event-history receipts first.
+    if !matches!(toolkit.as_str(), "gtk" | "GTK") || version.split('.').next() != Some("3") {
+        return Err("unsupported-toolkit");
+    }
+    let read = DocumentRead::ToolkitEntry;
+    let check = || async {
+        read.recheck_state(&connection, &field.owner, field.field.as_str())
+            .await?;
+        voice_visible(
+            &call(
+                &connection,
+                &field.owner,
+                field.field.as_str(),
+                ACCESSIBLE,
+                "GetState",
+                &(),
+            )
+            .await?,
+        )
+    };
+    check().await?;
+    let watch = if subscribe {
+        Some(watch_voice(&field).await?)
+    } else {
+        None
+    };
+    let actual = text_snapshot(&connection, &field, read).await?;
+    let local_rect = voice_caret(&connection, &field, &actual).await;
+    let clearance = voice_clearance(&connection, &field, local_rect)
+        .await
+        .unwrap_or_default();
+    if text_snapshot(&connection, &field, read).await? != actual {
+        return Err("native_document_changed");
+    }
+    if read.recheck_focus(&connection, &field).await? != field.field {
+        return Err("native_field_changed");
+    }
+    check().await?;
+    if let Some(w) = &watch {
+        w.fence(&field).await?;
+    }
+    Ok(VoiceEntry {
+        identity: field,
+        snapshot: actual,
+        local_rect,
+        clearance,
+        watch,
+    })
 }
 
 pub(super) async fn read_gtk_entry(

@@ -8,6 +8,7 @@ struct Document {
     state_words: Vec<u32>,
     html_tag: Option<String>,
     search_line: Option<String>,
+    on_search_line: Option<fn(&mut Document)>,
     point_case: &'static str,
     point_reads: usize,
     cold_attributes: u8,
@@ -33,7 +34,12 @@ struct Text(Arc<Mutex<Document>>);
 #[zbus::interface(name = "org.a11y.atspi.Text")]
 impl Text {
     fn get_string_at_offset(&self, offset: i32, granularity: u32) -> (String, i32, i32) {
-        let d = self.0.lock().unwrap();
+        let mut d = self.0.lock().unwrap();
+        if granularity == 3 {
+            if let Some(change) = d.on_search_line.take() {
+                change(&mut d);
+            }
+        }
         let line = d.search_line.as_ref().unwrap();
         match (offset, granularity) {
             (0, 3) => (line.clone(), 0, line.chars().count() as i32),
@@ -63,6 +69,10 @@ impl Text {
     fn character_count(&self) -> i32 {
         let mut d = self.0.lock().unwrap();
         let count = d.text.chars().count() as i32;
+        // Return a short count once. The next GetText sees the full line again.
+        if d.point_case == "search_right_before_read" && count == d.caret {
+            d.text.push('я');
+        }
         // The metadata reply can race a same-object change of input type.
         if d.text_reads == 3 && count == d.caret {
             match d.point_case {
@@ -121,6 +131,9 @@ impl Text {
             } else if state.text_reads == 4 && state.point_case == "delayed_torn_twice" {
                 state.text.push('х');
             }
+        }
+        if state.point_case == "search_right_returns" {
+            state.text.push('я');
         }
         if state.changes_after_text > 0 {
             state.changes_after_text -= 1;
@@ -370,6 +383,7 @@ fn peer() -> (
         state_words: vec![(1 << 7) | (1 << 12), 0],
         html_tag: None,
         search_line: None,
+        on_search_line: None,
         point_case: "",
         point_reads: 0,
         cold_attributes: 0,
@@ -1397,6 +1411,123 @@ fn native_document_bus_same_guid_reconnect_survives_late_error_from_old_clone() 
 }
 
 #[test]
+fn native_document_search_line_rechecks_a_converging_count() {
+    use super::super::bounded;
+    // Chrome may publish the shorter line before updating CharacterCount.
+    // Keep the real first GetText (including a letter to the right).
+    for (before, live) in [("ghbdtn z", "ghbdtn "), ("строка й", "строка ")] {
+        let n = live.chars().count() as u32;
+        let (_server, client, identity, document) = peer();
+        {
+            let mut d = document.lock().unwrap();
+            d.html_tag = Some("input".into());
+            d.text = before.to_string();
+            d.caret = n as i32;
+            d.search_line = Some(live.to_string());
+            d.on_search_line = Some(|d| d.text = d.search_line.clone().unwrap());
+        }
+        let (text, count, caret) = zbus::block_on(read_text(&client, &identity)).unwrap();
+        assert_eq!(
+            (text.as_str(), count, caret),
+            (before, n as i32 + 1, n as i32)
+        );
+        let cached = checked_snapshot(text, count, caret, 0).unwrap();
+        let observe =
+            |mode| zbus::block_on(search_snapshot(&client, &identity, cached.clone(), mode));
+        // Identical field metadata in an ordinary read or a hint must not
+        // confer manual Chrome authority or cause a second GetText.
+        for mode in [
+            DocumentRead::Text,
+            DocumentRead::Hint,
+            DocumentRead::InheritedLine,
+        ] {
+            assert_eq!(observe(mode).unwrap_err(), "native_search_changed");
+            assert_eq!(document.lock().unwrap().text_reads, 1);
+            let mut d = document.lock().unwrap();
+            d.text = before.to_string();
+            d.on_search_line = Some(|d| d.text = d.search_line.clone().unwrap());
+        }
+        let fresh = observe(DocumentRead::ChromeClosedWord).unwrap();
+        assert_eq!(fresh, SurroundingTextSnapshot::new(live.into(), n, n));
+        assert_eq!(document.lock().unwrap().text_reads, 2);
+    }
+
+    type Change = fn(&mut Document);
+    let cases: &[(&str, Change, &str)] = &[
+        ("real right letter", |_| (), "native_search_changed"),
+        (
+            "different text",
+            |d| d.text = "пост ".into(),
+            "native_search_changed",
+        ),
+        (
+            "moved",
+            |d| d.field = "/other".try_into().unwrap(),
+            "native_field_changed",
+        ),
+        (
+            "type",
+            |d| d.html_tag = Some("textarea".into()),
+            "native_field_changed",
+        ),
+        (
+            "private",
+            |d| d.private = true,
+            "native_private_or_terminal",
+        ),
+        ("caret", |d| d.caret -= 1, "native_search_changed"),
+        ("selection", |d| d.selected = 1, "native_search_changed"),
+        (
+            "second change",
+            |d| d.changes_after_text = 1,
+            "native_search_changed",
+        ),
+        (
+            "right returns before read",
+            |d| d.point_case = "search_right_before_read",
+            "native_search_changed",
+        ),
+        (
+            "right returns",
+            |d| d.point_case = "search_right_returns",
+            "native_search_changed",
+        ),
+        ("timeout", |d| d.hold_text = true, "native_deadline"),
+    ];
+    for &(case, change, error) in cases {
+        let (_server, client, identity, document) = peer();
+        {
+            let mut d = document.lock().unwrap();
+            d.html_tag = Some("input".into());
+            d.text = "тест ".into();
+            d.caret = 5;
+            d.search_line = Some(
+                if case == "real right letter" {
+                    "тест я"
+                } else {
+                    "тест "
+                }
+                .into(),
+            );
+            d.on_search_line = Some(change);
+        }
+        let cached = SurroundingTextSnapshot::new("тест я".into(), 5, 5);
+        let result = zbus::block_on(bounded(
+            Instant::now() + Duration::from_millis(250),
+            search_snapshot(&client, &identity, cached, DocumentRead::ChromeClosedWord),
+        ));
+        let mut d = document.lock().unwrap();
+        d.hold_text = false;
+        assert_eq!(result.unwrap_err(), error, "{case}");
+        assert_eq!(d.private_text_reads, 0, "{case}");
+        if case.starts_with("right returns") {
+            assert_eq!((d.text.as_str(), d.caret, d.text_reads), ("тест я", 5, 1));
+        }
+        assert!(d.text_reads <= 1, "{case}");
+    }
+}
+
+#[test]
 fn native_document_search_line_requires_exact_text_and_end_witness() {
     use super::super::client_observation::{possible_search_echo, verified_search_line};
     let (_server, client, identity, document) = peer();
@@ -1421,7 +1552,14 @@ fn native_document_search_line_requires_exact_text_and_end_witness() {
         d.text = cached.text.clone();
         d.caret = 5;
     }
-    let read = || zbus::block_on(search_snapshot(&client, &identity, cached.clone()));
+    let read = || {
+        zbus::block_on(search_snapshot(
+            &client,
+            &identity,
+            cached.clone(),
+            DocumentRead::Text,
+        ))
+    };
     assert_eq!(read().unwrap(), cached);
     document.lock().unwrap().search_line = Some(cached.text.clone());
     assert_eq!(read().unwrap(), cached);

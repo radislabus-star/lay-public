@@ -1321,7 +1321,10 @@ impl LayIbusEngine {
                     && self.layout_gesture.layout_is_ru == plan.target_layout_is_ru
                 {
                     emitter
-                        .register_fragment_properties(self.layout_gesture.layout_is_ru)
+                        .register_fragment_properties(crate::display::InputModeLabel::for_backend(
+                            self.layout_gesture.layout_is_ru,
+                            backend,
+                        ))
                         .await;
                 }
             }

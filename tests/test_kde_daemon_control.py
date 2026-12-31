@@ -99,7 +99,7 @@ class DaemonControllerTests(unittest.TestCase):
 
 
 class DaemonDispatchTests(unittest.TestCase):
-    def dispatch(self, action, exit_code=0):
+    def dispatch(self, action, exit_code=0, state="inactive", lookup=0):
         with tempfile.TemporaryDirectory(prefix="lay-daemon-control-") as temporary:
             home = Path(temporary)
             commands = home / "commands.jsonl"
@@ -116,6 +116,11 @@ if Path(sys.argv[0]).name == 'systemctl':
         raise SystemExit(88)
 if sys.argv[1:] == ['--user', 'show-environment']:
     raise SystemExit(0)
+if Path(sys.argv[0]).name == 'pgrep':
+    raise SystemExit(1)
+if sys.argv[1:] == ['--user', 'show', '--property=ActiveState', '--value', 'lay-daemon.service']:
+    print(os.environ['ACTIVE_STATE'])
+    raise SystemExit(int(os.environ['LOOKUP']))
 raise SystemExit(int(os.environ['ACTION_EXIT']))
 """
             for name in ("systemctl", "ibus", "gdbus", "pgrep"):
@@ -123,7 +128,7 @@ raise SystemExit(int(os.environ['ACTION_EXIT']))
                 executable.write_text(stub)
                 executable.chmod(0o755)
             environment = dict(os.environ, HOME=str(home), COMMAND_LOG=str(commands),
-                               ACTION_EXIT=str(exit_code), DISPLAY=":999",
+                               ACTION_EXIT=str(exit_code), ACTIVE_STATE=state, LOOKUP=str(lookup), DISPLAY=":999",
                                XAUTHORITY=str(home / "authority"), XDG_RUNTIME_DIR=str(home),
                                DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent-isolated-bus",
                                PATH=f"{binary_dir}:/usr/bin:/bin")
@@ -149,10 +154,27 @@ raise SystemExit(int(os.environ['ACTION_EXIT']))
             with self.subTest(code=code):
                 result, commands = self.dispatch("daemon-is-active", exit_code=code)
                 self.assertEqual(result.returncode, code, result.stderr)
-                self.assertEqual(commands, [
+                expected = [
                     ["systemctl", "--user", "show-environment"],
                     ["systemctl", "--user", "is-active", "--quiet", "lay-daemon.service"],
-                ])
+                ]
+                if code == 3:
+                    expected.append(["systemctl", "--user", "show", "--property=ActiveState",
+                                     "--value", "lay-daemon.service"])
+                self.assertEqual(commands, expected)
+
+    def test_td619_transition_and_lookup_failure_are_not_inactive(self):
+        for state, lookup in (('activating', 0), ('failed', 0), ('', 0), ('inactive', 1)):
+            for operation in ('daemon-is-active', 'channel', 'restart'):
+                with self.subTest(operation=operation, state=state, lookup=lookup):
+                    result, commands = self.dispatch(operation, 3, state, lookup)
+                    self.assertEqual(result.returncode, 75, result.stderr)
+                    self.assertEqual(commands, [
+                        ["systemctl", "--user", "show-environment"],
+                        ["systemctl", "--user", "is-active", "--quiet", "lay-daemon.service"],
+                        ["systemctl", "--user", "show", "--property=ActiveState",
+                         "--value", "lay-daemon.service"],
+                    ])
 
     def test_channel_and_restart_never_start_a_stopped_daemon(self):
         for operation in ('channel', 'restart'):
@@ -161,7 +183,8 @@ raise SystemExit(int(os.environ['ACTION_EXIT']))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(['systemctl', '--user', 'is-active', '--quiet', 'lay-daemon.service'], commands)
                 mutations = [command for command in commands if command[0] == 'systemctl'
-                             and 'lay-daemon.service' in command and 'is-active' not in command]
+                             and 'lay-daemon.service' in command and 'is-active' not in command
+                             and command[2:5] != ['show', '--property=ActiveState', '--value']]
                 self.assertEqual(mutations, [], commands)
 
 
@@ -277,7 +300,8 @@ class KdeDaemonMenuTests(unittest.TestCase):
                         setup.trigger()
                         launch.assert_called_once_with(
                             [str(Path.home() / ".local/bin/lay-ime-setup"), "--gui"],
-                            env=dict(os.environ, GDK_BACKEND="x11"), start_new_session=True)
+                            env=dict(os.environ, GDK_BACKEND="x11"),
+                            stderr=None, start_new_session=True)
                         self.assertEqual(os.environ["GDK_BACKEND"], "wayland,x11")
                 with patch.object(tray.subprocess, "Popen", side_effect=FileNotFoundError("isolated helper missing")):
                     setup.trigger()

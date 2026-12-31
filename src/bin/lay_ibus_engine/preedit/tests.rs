@@ -3,6 +3,298 @@ use lay::config::LayConfig;
 use std::sync::{Arc, Mutex};
 
 #[test]
+fn gnome_managed_letter_withdraws_only_the_current_inline_suffix_before_commit() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::window_interaction::SurroundingTextSnapshot;
+
+    let fixture = |prefix: &str, suffix: &str| {
+        let mut engine = LayIbusEngine::new(
+            "/test/gtk".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            LayConfig {
+                layout_backend: "gnome".into(),
+                text_backend: "ime".into(),
+                nanda_precognition: true,
+                ..LayConfig::default()
+            },
+        );
+        assert!(engine.bind_focus_path());
+        engine.set_client_capabilities(1 | 32);
+        for ch in prefix.chars() {
+            engine.push_tail_char(ch);
+        }
+        let end = prefix.chars().count() as u32;
+        engine.client_context.surrounding_text_snapshot =
+            Some(SurroundingTextSnapshot::new(prefix.into(), end, end));
+        engine.install_precognition_candidates(vec![display_candidate(suffix)]);
+        engine.composition.preedit_suffix = suffix.into();
+        engine.composition.preedit_visible = true;
+        engine
+    };
+
+    for (prefix, suffix, literal, remembered) in [
+        ("прив", "одит", 'е', None),
+        ("пр", "и", 'и', Some("при")),
+        ("при", "вет", 'в', Some("привет")),
+    ] {
+        let mut engine = fixture(prefix, suffix);
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        zbus::block_on(engine.commit_managed_passthrough_char(
+            &mut EngineOutput::test(&mut output),
+            literal,
+            24,
+        ))
+        .unwrap();
+
+        assert_eq!(output.effects, ["update-preedit", "hide-preedit", "commit"]);
+        assert_eq!(
+            output.preedit_updates,
+            [(String::new(), 0, false, PREEDIT_MODE_CLEAR)]
+        );
+        assert_eq!(output.committed_texts, [literal.to_string()]);
+        assert_eq!(engine.committed_tail.buffer, format!("{prefix}{literal}"));
+        assert!(!engine.composition.preedit_visible);
+        assert!(engine.composition.preedit_display_only_pending);
+        assert_eq!(engine.selected_precognition_suffix(), None);
+        assert_eq!(engine.composition.preedit_fast.target_surface(), remembered);
+
+        if remembered == Some("привет") {
+            let mut pending = engine.clone();
+            let mut early_tab = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            assert!(!zbus::block_on(
+                pending.accept_completion(&mut EngineOutput::test(&mut early_tab), true,)
+            )
+            .unwrap());
+            assert!(early_tab.committed_texts.is_empty());
+
+            assert!(engine.consume_handled_release(24));
+            zbus::block_on(engine.apply_background_precognition(
+                &mut EngineOutput::test(&mut output),
+                vec![display_candidate("язка"), display_candidate("ет")],
+            ))
+            .unwrap();
+            assert_eq!(engine.selected_precognition_suffix().as_deref(), Some("ет"));
+            assert!(engine.composition.preedit_visible);
+        }
+    }
+
+    for mode in ["foreign field", "stale snapshot", "owned preedit", "atomic"] {
+        let mut engine = fixture("пр", "и");
+        let mut output = TestEngineOutput {
+            legacy_transport: mode != "atomic",
+            ..Default::default()
+        };
+        match mode {
+            "foreign field" => {
+                engine.shared.lock().unwrap().active_path = Some("/test/other".into());
+            }
+            "stale snapshot" => {
+                engine.client_context.surrounding_text_snapshot =
+                    Some(SurroundingTextSnapshot::new("п".into(), 1, 1));
+            }
+            "owned preedit" => engine.composition.buffer = "пр".into(),
+            "atomic" => {}
+            _ => unreachable!(),
+        }
+        assert!(
+            engine
+                .capture_managed_inline_suffix_before_literal(&EngineOutput::test(&mut output))
+                .is_none(),
+            "{mode}"
+        );
+        assert!(output.effects.is_empty(), "{mode}");
+        assert!(engine.composition.preedit_visible, "{mode}");
+        assert_eq!(engine.composition.preedit_suffix, "и", "{mode}");
+    }
+
+    let mut departing = fixture("пр", "и");
+    let shared = departing.shared.clone();
+    let mut pending = TestEngineOutput {
+        legacy_transport: true,
+        pause_before_preedit: true,
+        ..Default::default()
+    };
+    {
+        let mut output = EngineOutput::test(&mut pending);
+        let mut key =
+            std::pin::pin!(departing.commit_managed_passthrough_char(&mut output, 'и', 24,));
+        assert!(zbus::block_on(futures_lite::future::poll_once(key.as_mut())).is_none());
+        shared.lock().unwrap().active_path = Some("/test/other".into());
+        assert!(zbus::block_on(key).is_err());
+    }
+    assert_eq!(pending.effects, ["update-preedit"]);
+    assert!(pending.committed_texts.is_empty());
+    assert_eq!(departing.committed_tail.buffer, "пр");
+
+    let mut engine = fixture("пр", "и");
+    let mut output = TestEngineOutput {
+        legacy_transport: true,
+        fail_preedit_publication: true,
+        ..Default::default()
+    };
+    zbus::block_on(engine.commit_managed_passthrough_char(
+        &mut EngineOutput::test(&mut output),
+        'и',
+        24,
+    ))
+    .unwrap();
+    assert_eq!(output.committed_texts, ["и"]);
+}
+
+#[test]
+fn gnome_unknown_start_managed_letter_waits_for_receipt_and_release_after_withdrawal() {
+    use crate::context_admission::{ActivationOutcome, ContextAdmissionAdapter, WordCompleteness};
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::window_interaction::{SurroundingTextSnapshot, WindowFactEvent, WindowInteraction};
+
+    let path = "/engine/gtk_unknown_suffix";
+    let (admission, grant, _peer) = ContextAdmissionAdapter::test_established(
+        path,
+        "/org/freedesktop/IBus/InputContext_gtk_unknown_suffix",
+        WordCompleteness::UnknownStart,
+        17,
+    );
+    let mut engine = LayIbusEngine::new_from_component(
+        path.into(),
+        Arc::new(Mutex::new(Default::default())),
+        Some(admission.clone()),
+        "lay-ime-us",
+        true,
+        LayConfig {
+            layout_backend: "gnome".into(),
+            text_backend: "ime".into(),
+            nanda_precognition: true,
+            ..LayConfig::default()
+        },
+    );
+    assert!(engine.install_context_activation(ActivationOutcome::SourceFree(grant)));
+    assert!(engine.context_admission_required);
+    engine.set_client_capabilities(1 | 32);
+    let account_for_appended_letters = |engine: &mut LayIbusEngine, tail_len, appended| {
+        let scope = engine.context_word_scope.as_mut().unwrap();
+        scope.observe_tail_append_span(tail_len, appended);
+        assert_eq!(scope.lineage().completeness, WordCompleteness::UnknownStart);
+        assert!(admission.test_set_word_scope(
+            engine.context_owner.as_ref().unwrap(),
+            engine.committed_tail.epoch,
+            scope,
+        ));
+        engine.context_token = admission.current_token();
+    };
+
+    for ch in "про".chars() {
+        engine.push_tail_char(ch);
+    }
+    account_for_appended_letters(&mut engine, 3, 3);
+    engine.observe_external_surrounding_text(Some(SurroundingTextSnapshot::new(
+        "про".into(),
+        3,
+        3,
+    )));
+    let frame = engine.capture_observed_suffix_display_frame().unwrap();
+    assert!(frame.display_suffix_token.is_some());
+    assert_eq!(frame.display_suffix_token, engine.live_context_token());
+    assert!(engine.precognition_identity_matches(&frame));
+    assert!(engine.capture_input_frame_identity().is_none());
+
+    // Choose a completion from the existing readout for the next exact
+    // prefix. The test exercises ordering independently of its first choice.
+    lay::nanda_wave::warm_up_l2_for_ime();
+    let mut next = engine.clone();
+    next.push_tail_char('в');
+    let after_suffix = next
+        .precognition_candidates()
+        .first()
+        .unwrap()
+        .suffix
+        .clone();
+    let before_suffix = format!("в{after_suffix}");
+    let target = format!("про{before_suffix}");
+    engine.install_precognition_candidates(vec![display_candidate(&before_suffix)]);
+    let mut published = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    zbus::block_on(
+        engine.publish_selected_precognition_candidate(&mut EngineOutput::test(&mut published)),
+    )
+    .unwrap();
+    assert!(engine.composition.preedit_visible);
+    assert_eq!(
+        engine.selected_precognition_suffix().as_deref(),
+        Some(before_suffix.as_str())
+    );
+
+    let mut effects = TestEngineOutput {
+        legacy_transport: true,
+        ..Default::default()
+    };
+    zbus::block_on(engine.commit_managed_passthrough_char(
+        &mut EngineOutput::test(&mut effects),
+        'в',
+        24,
+    ))
+    .unwrap();
+    assert_eq!(
+        effects.effects,
+        ["update-preedit", "hide-preedit", "commit"]
+    );
+    assert_eq!(effects.committed_texts, ["в"]);
+    assert_eq!(engine.committed_tail.buffer, "пров");
+    assert!(engine.capture_input_frame_identity().is_none());
+    assert!(engine.capture_observed_suffix_display_frame().is_none());
+    assert!(engine.client_context.surrounding_text_snapshot.is_none());
+    assert!(engine.composition.preedit_display_only_pending);
+    assert!(!engine.composition.preedit_visible);
+    assert!(engine.selected_precognition_suffix().is_none());
+    assert_eq!(
+        engine.composition.preedit_fast.target_surface(),
+        Some(target.as_str())
+    );
+
+    // Account for the normal callback tail span and let the existing window
+    // observation handler receive the exact document text before release.
+    account_for_appended_letters(&mut engine, 4, 1);
+    let fresh = Some(SurroundingTextSnapshot::new("пров".into(), 4, 4));
+    let mut output = EngineOutput::test(&mut effects);
+    zbus::block_on(WindowInteraction::observe_facts(
+        &mut engine,
+        WindowFactEvent::SurroundingText(fresh),
+        Some(&mut output),
+    ))
+    .unwrap();
+    let fresh_frame = engine.capture_observed_suffix_display_frame().unwrap();
+    assert!(engine.precognition_identity_matches(&fresh_frame));
+    assert!(engine.composition.preedit_dirty);
+    assert!(engine.composition.preedit_display_only_pending);
+    assert!(!engine.composition.preedit_visible);
+    assert!(engine.selected_precognition_suffix().is_none());
+    assert_eq!(
+        engine.composition.preedit_fast.target_surface(),
+        Some(target.as_str())
+    );
+
+    assert!(engine.consume_handled_release(24));
+    zbus::block_on(engine.flush_dirty_preedit(&mut output)).unwrap();
+    assert!(!engine.composition.preedit_dirty);
+    assert!(!engine.composition.preedit_display_only_pending);
+    assert!(engine.composition.preedit_visible);
+    assert_eq!(
+        engine.selected_precognition_suffix().as_deref(),
+        Some(after_suffix.as_str())
+    );
+    assert_eq!(effects.committed_texts, ["в"]);
+}
+
+#[test]
 fn gnome_completion_uses_previous_inline_presentation_without_accepting_text() {
     use crate::output::{EngineOutput, TestEngineOutput};
 
@@ -3616,6 +3908,151 @@ fn hint_cursor_event(
     .expect("complete cursor notification");
 }
 
+fn check_plasma_terminal_late_cell() {
+    use crate::output::TestEngineOutput;
+    use crate::precognition_worker::CANCEL_CALLS;
+
+    for (prefix, letter, suffix) in [("пр", 'и', "шлось"), ("про", 'в', "ести")] {
+        for event in [
+            "current",
+            "tab",
+            "word",
+            "epoch",
+            "focus",
+            "owner",
+            "owner_epoch",
+            "owner_focus",
+        ] {
+            let (mut engine, _adapter) = terminal_shell_view_for_suffix("");
+            engine.config.layout_backend = "kde".into();
+            engine.client_context.gnome_wezterm_serial = None;
+            engine.client_context.cursor_cell_width = 8;
+            let mut output = TestEngineOutput {
+                legacy_transport: true,
+                ..Default::default()
+            };
+            let mut x = 68;
+            engine.remember_hint_geometry(x, 141, 8, 15);
+            for ch in prefix.chars() {
+                engine.observe_kde_native_terminal_input_mode(ch);
+                engine.push_tail_char(ch);
+                x += 8;
+                engine.remember_hint_geometry(x, 141, 8, 15);
+            }
+            // A matching target was visible at the previous insertion point.
+            publish_test_hint(&mut engine, &mut output, &format!("{letter}{suffix}"));
+            assert!(engine.departing_inline_offer().is_some());
+            assert!(engine.composition.preedit_fast.target_surface().is_some());
+
+            engine.observe_kde_native_terminal_input_mode(letter);
+            engine.push_tail_char(letter);
+            let frame = engine
+                .capture_input_frame_identity()
+                .expect("terminal word");
+            zbus::block_on(
+                engine.refresh_precognition_after_visible_input_with_background(
+                    &mut EngineOutput::test(&mut output),
+                    Some(frame.clone()),
+                    true,
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                engine.composition.pending_display_frame.as_ref(),
+                Some(&frame)
+            );
+            assert!(engine.composition.preedit_display_only_pending);
+            assert!(engine.departing_inline_offer().is_none());
+            assert!(engine.selected_precognition_suffix().is_none());
+            assert!(engine.composition.preedit_fast.target_surface().is_none());
+            hint_cursor_event(&mut engine, &mut output, [x, 141, 8, 15]);
+            assert_eq!(
+                engine.composition.pending_display_frame.as_ref(),
+                Some(&frame)
+            );
+            assert!(engine.departing_inline_offer().is_none());
+            let snapshot = |e: &LayIbusEngine| {
+                e.shared
+                    .lock()
+                    .unwrap()
+                    .hint_view
+                    .as_ref()
+                    .unwrap()
+                    .snapshot()
+            };
+            let mut successor = None;
+            match event {
+                "tab" => assert!(!zbus::block_on(
+                    engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+                )
+                .unwrap()),
+                "word" => engine.committed_tail.buffer = "другое".into(),
+                "epoch" => engine.committed_tail.epoch += 1,
+                "focus" => engine.client_context.focus_serial += 1,
+                "owner" | "owner_epoch" | "owner_focus" => {
+                    if event == "owner_epoch" {
+                        engine.committed_tail.epoch += 1;
+                    } else if event == "owner_focus" {
+                        engine.client_context.focus_serial += 1;
+                    }
+                    let mut other = LayIbusEngine::new(
+                        "/test/other".into(),
+                        engine.shared.clone(),
+                        true,
+                        true,
+                        engine.config.clone(),
+                    );
+                    other.context_admission_required = false;
+                    other.shared.lock().unwrap().active_path = Some(other.path.clone());
+                    other.set_client_capabilities(9);
+                    other.committed_tail.buffer = "пол".into();
+                    other.remember_hint_geometry(280, 180, 0, 20);
+                    publish_test_hint(&mut other, &mut output, "е");
+                    assert!(other.departing_inline_offer().is_some());
+                    successor = Some((snapshot(&other), other.departing_inline_offer(), other));
+                }
+                _ => {}
+            }
+            let cancellations = CANCEL_CALLS.get();
+            let cell = [x + 8, 141, 8, 15];
+            hint_cursor_event(&mut engine, &mut output, cell);
+            assert!(
+                engine.composition.pending_display_frame.is_none(),
+                "{event}"
+            );
+            if event == "current" {
+                assert!(engine.precognition_identity_matches(&frame));
+                assert_eq!(engine.current_hint_rect(), Some(cell));
+                // No worker connection in TestEngineOutput. Inject its result
+                // only for the exact still-current frame, as in TD-387.
+                publish_test_hint(&mut engine, &mut output, suffix);
+                assert!(engine.departing_inline_offer().is_some());
+                assert_eq!(
+                    engine.selected_precognition_suffix().as_deref(),
+                    Some(suffix)
+                );
+                let packet: serde_json::Value = serde_json::from_str(&snapshot(&engine)).unwrap();
+                assert_eq!(packet["rect"], serde_json::json!(cell));
+                assert_eq!(packet["text"], suffix);
+            } else {
+                assert!(engine.departing_inline_offer().is_none(), "{event}");
+                assert!(engine.selected_precognition_suffix().is_none(), "{event}");
+            }
+            if let Some((before, revision, other)) = successor {
+                assert_eq!(
+                    CANCEL_CALLS.get(),
+                    cancellations,
+                    "late cancellation: {event}"
+                );
+                assert_eq!(snapshot(&other), before);
+                assert_eq!(other.departing_inline_offer(), revision);
+            }
+            assert!(output.committed_texts.is_empty());
+            assert!(output.surrounding_deletes.is_empty());
+        }
+    }
+}
+
 fn check_plasma_hint_placement(withdraw: bool) {
     use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
     use crate::output::TestEngineOutput;
@@ -3635,7 +4072,14 @@ fn check_plasma_hint_placement(withdraw: bool) {
         );
         return;
     }
-    for (typed, suffix) in [("при", "вет"), ("про", "верка")] {
+    if !withdraw {
+        check_plasma_terminal_late_cell();
+    }
+    for (typed, suffix, letter) in [
+        ("при", "вет", true),
+        ("при", "вет", false),
+        ("про", "верка", false),
+    ] {
         let path = "/test/plasma_entry";
         let (_peer, _grant, connection) = ContextAdmissionAdapter::test_established(
             path,
@@ -3692,8 +4136,109 @@ fn check_plasma_hint_placement(withdraw: bool) {
             engine.departing_inline_offer().is_none(),
             "geometry did not restore authority"
         );
+        // A real rectangle and successful signal still do not mean the
+        // standalone Qt surface actually painted this revision.
         publish_test_hint(&mut engine, &mut output, suffix);
         assert!(engine.departing_inline_offer().is_some());
+        assert!(
+            !zbus::block_on(engine.accept_completion(&mut EngineOutput::test(&mut output), true))
+                .unwrap(),
+            "a delivered frame without a renderer was accepted"
+        );
+        assert!(engine.departing_inline_offer().is_none());
+        assert!(engine.selected_precognition_suffix().is_none());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.committed_tail.buffer, typed);
+        // A second Tab cannot consume the old suffix after auxiliary_visible
+        // has been cleared. The next ordinary managed letter still commits.
+        assert!(!engine.composition.auxiliary_visible);
+        assert!(!zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+        )
+        .unwrap());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        if letter {
+            zbus::block_on(engine.commit_managed_passthrough_char(
+                &mut EngineOutput::test(&mut output),
+                'я',
+                44,
+            ))
+            .unwrap();
+            assert_eq!(output.committed_texts, ["я"]);
+            assert_eq!(engine.committed_tail.buffer, format!("{typed}я"));
+            assert!(output.surrounding_deletes.is_empty());
+            continue;
+        }
+        let receipt = |engine: &LayIbusEngine, mode: &str| {
+            let mut state = engine.shared.lock().unwrap();
+            let view = state.hint_view.as_mut().unwrap();
+            let frame: serde_json::Value = serde_json::from_str(&view.snapshot()).unwrap();
+            let stream = frame["stream"].as_str().unwrap();
+            let owner = frame["owner"].as_str().unwrap();
+            let rev = frame["revision"].as_str().unwrap();
+            match mode {
+                "stream" => view.observe_display(":1.999", owner, rev, true),
+                "field" => view.observe_display(stream, "/test/b", rev, true),
+                "revision" => view.observe_display(stream, owner, "0", true),
+                "hide" | "lost" => {
+                    view.observe_display(stream, owner, rev, true);
+                    if mode == "hide" {
+                        view.observe_display(stream, owner, rev, false);
+                    } else {
+                        view.display_owner_changed(true);
+                        view.display_owner_changed(false);
+                    }
+                    view.observe_display(stream, owner, rev, true);
+                }
+                "current" => {
+                    // First acquisition of the tray name is not a loss.
+                    view.display_owner_changed(false);
+                    view.observe_display(stream, owner, rev, true);
+                    view.observe_display(stream, owner, "0", false);
+                    view.observe_display(":1.999", owner, rev, false);
+                    view.observe_display(stream, "/test/b", rev, false);
+                }
+                _ => panic!("unexpected receipt"),
+            }
+        };
+        for mode in ["stream", "field", "revision", "hide", "lost"] {
+            publish_test_hint(&mut engine, &mut output, suffix);
+            assert!(engine.departing_inline_offer().is_some(), "{mode}");
+            receipt(&engine, mode);
+            for _ in 0..2 {
+                assert!(
+                    !zbus::block_on(
+                        engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+                    )
+                    .unwrap(),
+                    "{mode}"
+                );
+            }
+            assert!(engine.departing_inline_offer().is_none(), "{mode}");
+            assert!(engine.selected_precognition_suffix().is_none(), "{mode}");
+            assert!(output.committed_texts.is_empty(), "{mode}");
+            assert!(output.surrounding_deletes.is_empty(), "{mode}");
+            assert_eq!(engine.committed_tail.buffer, typed, "{mode}");
+        }
+        publish_test_hint(&mut engine, &mut output, suffix);
+        let departing = engine.departing_inline_offer();
+        assert!(departing.is_some());
+        receipt(&engine, "current");
+        engine.shared.lock().unwrap().active_path = Some("/test/b".into());
+        assert!(!zbus::block_on(
+            engine.accept_completion(&mut EngineOutput::test(&mut output), true)
+        )
+        .unwrap());
+        assert!(output.committed_texts.is_empty());
+        assert!(output.surrounding_deletes.is_empty());
+        assert_eq!(engine.departing_inline_offer(), departing);
+        engine.shared.lock().unwrap().active_path = Some(path.into());
+        zbus::block_on(engine.withdraw_departed_inline_offer(departing)).unwrap();
+        publish_test_hint(&mut engine, &mut output, suffix);
+        assert!(engine.departing_inline_offer().is_some());
+        receipt(&engine, "current");
         assert!(zbus::block_on(
             engine.accept_completion(&mut EngineOutput::test(&mut output), true)
         )

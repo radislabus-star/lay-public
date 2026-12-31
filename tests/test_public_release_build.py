@@ -97,7 +97,40 @@ class PublicReleaseBuildTests(unittest.TestCase):
         self.assertEqual(len(logs), 1)
         return logs[0], logs[0].read_text()
 
-    def test_release_build_waits_for_actual_lease_and_resumes_once(self):
+    def dedicated_scope(self):
+        def command(name, body):
+            script = self.fake / name
+            script.write_text("#!/bin/sh\nset -eu\n" + body)
+            script.chmod(0o755)
+            return str(script)
+
+        meminfo = self.work / "meminfo"
+        meminfo.write_text("MemAvailable: 33554432 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+        pressure = self.work / "pressure"
+        pressure.write_text("full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
+        command("nproc", "echo 20\n")
+        scope_log = self.work / "systemd-scope"
+        self.env.update(
+            LAY_RESOURCE_PROFILE="dedicated-20cpu",
+            CARGO_BUILD_JOBS="20",
+            RUST_TEST_THREADS="1",
+            LAY_RESOURCE_GUARD_MODE="scope",
+            LAY_RESOURCE_MEMINFO_PATH=str(meminfo),
+            LAY_RESOURCE_MEMORY_PRESSURE_PATH=str(pressure),
+            LAY_RESOURCE_IO_PRESSURE_PATH=str(pressure),
+            LAY_TEST_SCOPE_LOG=str(scope_log),
+            LAY_RESOURCE_SYSTEMD_RUN=command("systemd-run", (
+                'status=0\nflock -n -E 75 "$LAY_RESOURCE_LOCK_PATH" true || status=$?\n'
+                'test "$status" -eq 75\n'
+                'echo scope >> "$LAY_TEST_SCOPE_LOG"\n'
+                'while [ "$2" != --inside ]; do shift; done\n'
+                'exec "$@"\n'
+            )),
+            LAY_RESOURCE_SYSTEMCTL=command("systemctl", "exit 3\n"),
+        )
+        return scope_log
+
+    def assert_waits_for_lease_and_builds_once(self):
         with (self.work / "guard.lock").open("a") as lease:
             fcntl.flock(lease, fcntl.LOCK_EX)
             with subprocess.Popen([str(BUILDER)], cwd=self.work, env=self.env,
@@ -122,7 +155,15 @@ class PublicReleaseBuildTests(unittest.TestCase):
             self.assertEqual(1, self.transcript()[1].count("Compiling public build fixture"))
             self.assertIn("Сборка продолжена", tail)
 
-    def test_busy_release_timeout_never_compiles_or_steals_the_lease(self):
+    def test_release_build_waits_for_actual_lease_and_resumes_once(self):
+        self.assert_waits_for_lease_and_builds_once()
+
+    def test_dedicated_release_build_waits_for_actual_lease_and_resumes_once(self):
+        scope_log = self.dedicated_scope()
+        self.assert_waits_for_lease_and_builds_once()
+        self.assertEqual(["scope"], scope_log.read_text().splitlines())
+
+    def assert_busy_release_times_out_without_compiling(self):
         self.env["LAY_RELEASE_LOCK_WAIT_SECONDS"] = "1"
         with (self.work / "guard.lock").open("a") as lease:
             fcntl.flock(lease, fcntl.LOCK_EX)
@@ -140,7 +181,15 @@ class PublicReleaseBuildTests(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):
                     fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-    def test_cancel_during_lock_wait_cannot_start_a_late_build(self):
+    def test_busy_release_timeout_never_compiles_or_steals_the_lease(self):
+        self.assert_busy_release_times_out_without_compiling()
+
+    def test_busy_dedicated_release_times_out_before_scope(self):
+        scope_log = self.dedicated_scope()
+        self.assert_busy_release_times_out_without_compiling()
+        self.assertFalse(scope_log.exists())
+
+    def assert_cancelled_wait_cannot_start_a_late_build(self):
         with (self.work / "guard.lock").open("a") as lease:
             fcntl.flock(lease, fcntl.LOCK_EX)
             with subprocess.Popen([str(BUILDER)], cwd=self.work, env=self.env,
@@ -160,6 +209,46 @@ class PublicReleaseBuildTests(unittest.TestCase):
                         process.communicate(timeout=5)
             self.assertEqual(143, process.returncode)
         self.assertFalse((self.work / "cargo.json").exists())
+
+    def test_cancel_during_lock_wait_cannot_start_a_late_build(self):
+        self.assert_cancelled_wait_cannot_start_a_late_build()
+
+    def test_cancel_during_dedicated_lock_wait_never_starts_scope(self):
+        scope_log = self.dedicated_scope()
+        self.assert_cancelled_wait_cannot_start_a_late_build()
+        self.assertFalse(scope_log.exists())
+
+    def test_dedicated_memory_pressure_does_not_wait(self):
+        scope_log = self.dedicated_scope()
+        self.env["LAY_RESOURCE_MAX_MEMORY_FULL_AVG10"] = "1.0"
+        (self.work / "pressure").write_text("full avg10=2.00 avg60=0.00 avg300=0.00 total=0\n")
+        result = self.build()
+        self.assertEqual(75, result.returncode, result.stdout + result.stderr)
+        self.assertIn("reason=memory_pressure", result.stderr)
+        self.assertNotIn("Ожидаю", self.transcript()[1])
+        self.assertFalse(scope_log.exists())
+        self.assertFalse((self.work / "next-install-stage").exists())
+
+    def test_dedicated_lock_error_does_not_wait(self):
+        scope_log = self.dedicated_scope()
+        (self.work / "guard.lock").mkdir()
+        result = self.build()
+        self.assertEqual(75, result.returncode, result.stdout + result.stderr)
+        self.assertIn("reason=lock_error", result.stderr)
+        self.assertNotIn("Ожидаю", self.transcript()[1])
+        self.assertFalse(scope_log.exists())
+        self.assertFalse((self.work / "next-install-stage").exists())
+
+    def test_dedicated_compiler_exit_75_does_not_repeat_build(self):
+        scope_log = self.dedicated_scope()
+        self.env["LAY_TEST_BUILD_RC"] = "75"
+        result = self.build()
+        self.assertEqual(75, result.returncode, result.stdout + result.stderr)
+        self.assertIn("error: compiler fixture", result.stderr)
+        self.assertNotIn("Ожидаю", self.transcript()[1])
+        self.assertEqual(["scope"], scope_log.read_text().splitlines())
+        self.assertEqual(1, self.transcript()[1].count("Compiling public build fixture"))
+        self.assertFalse((self.work / "next-install-stage").exists())
 
     def test_success_reports_warning_count_without_dumping_diagnostics(self):
         self.env['CARGO_TERM_COLOR'] = 'always'
@@ -221,8 +310,9 @@ class PublicReleaseBuildTests(unittest.TestCase):
         self.assertFalse((self.work / "cargo.json").exists())
         request = self.work / "cargo.json.guard"
         self.assertTrue(request.exists(), result.stderr)
-        self.assertEqual(request.read_text().splitlines()[:2],
-                         ["--", str(scripts / "cargo-guard.sh")])
+        self.assertEqual(request.read_text().splitlines()[:4],
+                         ["--wait-for-lock", self.env.get("LAY_RELEASE_LOCK_WAIT_SECONDS") or "900",
+                          "--", str(scripts / "cargo-guard.sh")])
 
     def test_compiler_failure_keeps_diagnostic_exit_status_and_stops_install(self):
         self.env["LAY_TEST_BUILD_RC"] = "101"

@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-29",
+  "tasks": [
+    625,
+    626,
+    627,
+    628
+  ],
+  "scope": "development_only",
+  "profile": "metrics",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "binaries": {
+    "lay": "f1aa42336b342bc460d64f4a6c0764edf5842e30073816f74c7c0623751bf34f",
+    "lay-ibus-engine": "0ee22e2a7f4c3452d63ded83336f86f65d24b225ed405385576b5ebecfd859f8"
+  },
+  "license": {
+    "spdx": "GPL-3.0-or-later",
+    "license_text_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "xml_entries": 3
+  },
+  "dialogue": {
+    "pipewire_server_and_linked_library": "1.6.2",
+    "source": "isolated virtual microphone fed by synthetic Russian speech",
+    "probes": [
+      {
+        "recorder": {
+          "package": "pool/main/p/pipewire/pipewire-bin_1.0.5-1_amd64.deb",
+          "sha256": "e467db2999c37faef1d8bc5e2b88f3b56fc34f5e7597970136fd3e7e0c544c2a",
+          "version": "1.0.5-1"
+        },
+        "start": "035981b6532005ae7c1ec342e0678c9ff490a380863c62827178d1221310bcdf",
+        "result": "03253e8b274fe60dccb3db3f5d3c63afceca2bc5cce5f941eb7a7ce01657d2f2",
+        "copied_text": "26b0b35d719305cf5dd327fc48812e626b2408b6deeb7d661bb7c331c186a198"
+      },
+      {
+        "recorder": {
+          "package": "pool/main/p/pipewire/pipewire-bin_1.4.7-3ubuntu2_amd64.deb",
+          "sha256": "c979eb713ef43c67074db93f4f6b4b82b1241dab0649c48e875e2a4eef133307",
+          "version": "1.4.7-3ubuntu2"
+        },
+        "start": "035981b6532005ae7c1ec342e0678c9ff490a380863c62827178d1221310bcdf",
+        "result": "03253e8b274fe60dccb3db3f5d3c63afceca2bc5cce5f941eb7a7ce01657d2f2",
+        "copied_text": "26b0b35d719305cf5dd327fc48812e626b2408b6deeb7d661bb7c331c186a198"
+      },
+      {
+        "recorder": {
+          "version": "1.6.2",
+          "origin": "installed"
+        },
+        "start": "035981b6532005ae7c1ec342e0678c9ff490a380863c62827178d1221310bcdf",
+        "result": "03253e8b274fe60dccb3db3f5d3c63afceca2bc5cce5f941eb7a7ce01657d2f2",
+        "copied_text": "26b0b35d719305cf5dd327fc48812e626b2408b6deeb7d661bb7c331c186a198"
+      }
+    ],
+    "checks": [
+      "no capture on open",
+      "start, stop, text, external clipboard",
+      "single instance",
+      "cancel without losing prior text",
+      "exit 143 and release capture"
+    ],
+    "failed_variant": "The asynchronous module lookup blocked status completion. Synchronous lookup passed the same launch and exit check."
+  },
+  "tests": {
+    "rust_cli": 4,
+    "rust_profile_and_files": 8,
+    "architecture_check": "pass",
+    "rust_tray_contract": 20,
+    "active_word": 14,
+    "python_voice": 4,
+    "python_tray_and_xml": 30,
+    "python_harness": 51,
+    "overlap": "One XML check is shared by the two Python runs. The active-word result is extracted from a run whose previous tray assertions failed and were fixed under TD-627."
+  },
+  "offline_checks": [
+    "damaged VAD refused before decoding",
+    "explicit setup repaired only VAD",
+    "120 s silence accepted",
+    "one extra byte refused"
+  ],
+  "synthetic_cli": {
+    "ru": {
+      "audio_sha256": "f48dc6e404ed26658c440534228a3dbc90be8149d2dc9ad5fec32e687e30cdf3",
+      "seconds": 11.830625,
+      "wall_s": 0.53,
+      "peak_kib": 96440,
+      "whitespace_tokens": 15,
+      "transcript_sha256": "816f9f25cf82cb409d61e27ea5ff73091a09db3eced88f3bae94293d523217b6"
+    },
+    "en": {
+      "audio_sha256": "17c4a15982aa175ad2322b5bb293b06aa8359c64aed3c7db7395972768498c8e",
+      "seconds": 9.67375,
+      "wall_s": 0.46,
+      "peak_kib": 96700,
+      "whitespace_tokens": 28,
+      "transcript_sha256": "c9b7c8c84fc50e4bf2a05ff9aa02be6fa72daf4f86326bb0ca157584843ed47d"
+    },
+    "uk": {
+      "audio_sha256": "3d441c22c95fc78371227d54db762447499d635dd5997bd8e5074226686db084",
+      "seconds": 13.4238125,
+      "wall_s": 0.52,
+      "peak_kib": 96776,
+      "whitespace_tokens": 29,
+      "transcript_sha256": "d892d144212de7774b2f782d88f47a3d20a21afc9fa1e2a959e33027c460379e"
+    }
+  },
+  "limits": [
+    "One synthetic sample per language. Timings include model loading, with one measured invocation for each language. No recognition accuracy estimate.",
+    "Real recording hardware and user desktops untested. Qt checks ran offscreen, GNOME callbacks with substitutes. No input authority changes or release verification."
+  ],
+  "evidence_inventory_sha256": "d9b416c1e0b21f7d0453657ac5a079b12bc8cecb155298b2831b737bece958f8"
+}

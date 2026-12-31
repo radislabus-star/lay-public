@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "lay"
-version = "1.0.186"
+version = "1.0.187"
 dependencies = [
  "arboard",
  "async-io",
@@ -1009,6 +1009,7 @@ dependencies = [
  "clap",
  "evdev",
  "event-listener",
+ "flate2",
  "futures-lite",
  "libc",
  "libm",
@@ -1019,6 +1020,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tinyasr",
  "ureq",
  "x11rb",
  "zbus",
@@ -1865,6 +1867,12 @@ dependencies = [
  "weezl",
  "zune-jpeg",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "535bb570b41437c9e33f180bcd2a36182c0c6a312b115cfb6cdaa7f48ab85a22"
 
 [[package]]
 name = "tinystr"

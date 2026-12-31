@@ -1231,7 +1231,7 @@ fn xrdp_entry_gtk4_selection_reset_accepts_only_the_new_unknown_scope() {
         if twice {
             fixture.adapter.test_inflight_selection_reset();
         }
-        engine.settle_gtk4_selection_reset(current.clone());
+        engine.settle_gtk_selection_reset(current.clone());
         assert_eq!(
             engine.context_token.as_ref() == Some(&current),
             accepted,
@@ -1254,6 +1254,89 @@ fn xrdp_entry_gtk4_selection_reset_accepts_only_the_new_unknown_scope() {
                 WordCompleteness::UnknownStart
             );
             assert!(fixture.adapter.revalidate_bridge(&current));
+        }
+        engine.complete();
+    }
+
+    // The checked range is exactly one token at the end of the document.
+    for (text, start, end, caret, anchor, tail, accepted) in [
+        ("привет ghbrfpfk ", 7, 16, 16, 16, "ghbrfpfk ", true),
+        ("слово ", 0, 6, 6, 6, "слово ", true),
+        ("слово ", 0, 6, 6, 6, "буква ", false),
+        ("слово ", 0, 6, 6, 3, "слово ", false),
+        ("слово ", 1, 6, 6, 6, "лово ", false),
+        ("слово ", 0, 6, 5, 5, "слово ", false),
+        ("слово x", 0, 6, 6, 6, "слово ", false),
+        ("слово  ", 0, 7, 7, 7, "слово  ", false),
+        ("два слова ", 0, 10, 10, 10, "два слова ", false),
+        ("слово", 0, 5, 5, 5, "слово", false),
+        ("слово\u{a0}", 0, 6, 6, 6, "слово\u{a0}", false),
+    ] {
+        let snapshot = SurroundingTextSnapshot::new(text.into(), caret, anchor);
+        assert_eq!(
+            LayIbusEngine::closed_selection(&snapshot, (start, end), tail),
+            accepted,
+            "exact GTK selection {text:?} {start}..{end}"
+        );
+    }
+    // TD-342. This is post-issuance settlement, not permission to select.
+    for (client, pinned, twice, stale, tail, accepted) in [
+        ("gtk3-im:editor", true, false, false, "ghbrfpfk ", true),
+        ("gtk3-im:editor", true, false, false, "слово ", true),
+        ("gtk3-im:editor", false, false, false, "слово ", false),
+        ("gtk3-im:editor", true, true, false, "слово ", false),
+        ("gtk3-im:editor", true, false, true, "слово ", false),
+        ("gtk3-im:editor", true, false, false, "слово", false),
+        ("gtk3-im:editor", true, false, false, "слово  ", false),
+        ("gtk3-im:editor", true, false, false, "слово\u{a0}", false),
+        ("gtk3-im:firefox", true, false, false, "слово ", false),
+        ("gtk4-im:editor", true, false, false, "слово ", false),
+        ("QIBusInputContext", true, false, false, "слово ", false),
+    ] {
+        let mut fixture = admitted_engine();
+        let engine = &mut fixture.engine;
+        engine.config.layout_backend = "gnome".into();
+        engine.config.trigger = "double-lshift".into();
+        engine.set_client_capabilities(41);
+        engine.client_context.surrounding_text_callback_observed = true;
+        engine.client_context.focus_receipt = Some(format!("/a\u{1f}{client}"));
+        engine.client_context.gtk_word_range =
+            pinned.then(|| Box::new(super::NativeFieldIdentity::gtk_test_entry()));
+        engine.committed_tail.buffer = tail.into();
+        let before = engine.live_context_token().unwrap();
+        let mut engine = engine.begin_context_bridge_output(Some(&before));
+        fixture.adapter.test_inflight_selection_reset();
+        let current = fixture.adapter.selection_result_context(&before).unwrap();
+        assert_ne!(before, current);
+        if twice {
+            fixture.adapter.test_inflight_selection_reset();
+        }
+        if stale {
+            engine.context_bridge_token = None;
+        }
+        engine.settle_gtk_selection_reset(current.clone());
+        assert_eq!(
+            engine.context_token.as_ref() == Some(&current),
+            accepted,
+            "TD342 selection receipt {client}, tail {tail:?} pinned={pinned} twice={twice} stale={stale}"
+        );
+        assert_eq!(
+            engine.context_bridge_token.as_ref() == Some(&current),
+            accepted
+        );
+        assert!(!fixture.adapter.revalidate_bridge(&before));
+        assert!(!engine.context_word_is_known());
+        if accepted {
+            assert!(fixture.adapter.revalidate_bridge(&current));
+            assert_eq!(
+                engine
+                    .context_word_scope
+                    .as_ref()
+                    .unwrap()
+                    .lineage()
+                    .completeness,
+                WordCompleteness::UnknownStart
+            );
         }
         engine.complete();
     }

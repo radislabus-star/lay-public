@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-622. A failed process search or a different profile may be mistaken for an empty session before the controller starts changing the selected input source.",
+  "decision": "Distinguish no matching processes from lookup failures throughout the controller and verify session ownership before handing off active input. Retain repeat checks before stopping a process.",
+  "verification": "Check both launch and stop, the no-match outcome, lookup errors, a mismatched process profile, and the diagnostic path.",
+  "not_tested": "No real service, client or active field is established by isolated command tests.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-session-enumeration-before-handoff.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_runtime_layout_status.py"
+  ]
+}

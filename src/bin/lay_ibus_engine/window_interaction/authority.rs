@@ -204,7 +204,7 @@ impl LayImeBridge {
             .map_err(BridgeAdmissionError::Adapter)
     }
 
-    async fn bridge_admission_token(&self) -> fdo::Result<Option<AdmissionToken>> {
+    pub(crate) async fn bridge_admission_token(&self) -> fdo::Result<Option<AdmissionToken>> {
         self.bridge_admission_token_result()
             .await
             .map_err(BridgeAdmissionError::into_fdo)
@@ -845,7 +845,7 @@ impl LayImeBridge {
             engine.layout_gesture.pending_manual_toggle = false;
             engine.layout_gesture.pending_manual_refresh_at = None;
             let mut engine = engine.begin_context_bridge_output(token.as_ref());
-            let ok = engine.toggle_layout_from_modifier_hotkey();
+            let ok = engine.toggle_layout_with_blank_receipt(blank_observed);
             let target_layout_is_ru = engine.layout_gesture.layout_is_ru;
             engine.complete();
             return Ok(if ok {

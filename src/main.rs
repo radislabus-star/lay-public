@@ -4,6 +4,8 @@
 //! 1. Словарная конвертация US ↔ RU (микросекунды, детерминированно).
 //! 2. Гибридный smart/model-режим включается явно через `--smart`.
 
+mod voice;
+
 use clap::{Parser, ValueEnum};
 use std::io::{self, IsTerminal, Read, Write};
 use std::process;
@@ -18,12 +20,22 @@ use lay::{config, correction_core, dict, llm, typing_assist, typing_context};
     about = "Keyboard layout switcher and typing helper"
 )]
 struct Args {
+    #[command(flatten)]
+    voice: voice::VoiceOptions,
+
     #[arg(
         long,
         exclusive = true,
         help = "Проверить настройки подсказок без ввода текста"
     )]
     hint_status: bool,
+
+    #[arg(
+        long,
+        exclusive = true,
+        help = "Очистить журнал последних действий Lay"
+    )]
+    clear_recent_actions: bool,
 
     /// Текст для конвертации (если пусто — читаем stdin, буфер или выделение).
     text: Vec<String>,
@@ -126,6 +138,22 @@ fn hint_config() -> io::Result<config::LayConfig> {
 
 fn main() {
     let args = Args::parse();
+
+    if args.voice.requested() {
+        if let Err(message) = args.voice.run() {
+            eprintln!("{message}");
+            process::exit(1);
+        }
+        return;
+    }
+
+    if args.clear_recent_actions {
+        if let Err(error) = lay::action_log::clear_recent_actions() {
+            eprintln!("Не удалось очистить журнал Lay ({error})");
+            process::exit(1);
+        }
+        return;
+    }
 
     if args.hint_status {
         let config = hint_config().unwrap_or_else(|error| {

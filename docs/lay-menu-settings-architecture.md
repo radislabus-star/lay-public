@@ -31,6 +31,7 @@ defaults, config normalization, or runtime commands.
 | Input mode | `text_backend`, `nanda_precognition`, `lay-runtime-control channel` | Selects uinput or IME as one coherent route | KEEP |
 | Typing assistance | `typing_assist` | Enables live completion/correction assistance | KEEP |
 | Autocorrection | `auto_replace` | Enables admitted automatic replacements | KEEP |
+| Dictation | Installed `lay --dictate` → `dictation.js` | Opens a separate dialog. Audio capture and copy are explicit. | KEEP |
 | Check updates | Installed `lay-update -> ~/.local/lib/lay/update.sh` | Opens a terminal; checks the public stable release and asks before source build/install | KEEP |
 | Auto-update | Same installed updater, systemd user timer | Enables/disables periodic stable updates; never changes input config or restarts input when toggled | KEEP |
 | Settings | `settings.js -> settings_view.js` | Opens the single settings surface | KEEP |
@@ -348,3 +349,36 @@ check and 10 during a fast one in each palette. With motion off both counts
 were one. See `motion-verify.log` and `ui300motion.log` in the
 [TD-300 handoff](development/lay2-handoff.md). The probes were controlled.
 This changes presentation only. The button never starts or restarts services.
+
+## TD-625 and TD-626 · Local dictation
+
+Both trays launch the installed CLI in their own session. The standalone
+[dialog](../extension/lay@radislabus-star.github.io/dictation.js) owns capture,
+cancellation and preview. An explicit setup action fetches the pinned ASR and
+VAD files. Each recognition runs in a separate process, reads bounded PCM
+from the dialog and returns text through stdout. Neither the daemon nor
+the IME participates. The IME exposes the Cargo license in component XML.
+
+The recorder may exit with status 1 on SIGINT or when it reaches the sample
+limit. Accept those completions only on a requested stop or an exact full
+buffer. Reject a spontaneous partial failure. Preserve previous text on
+cancel, failed recognition or silence. Verify explicit clipboard transfer
+with an independent reader. The isolated UI test covers those controls.
+
+See the [decision](architecture/decisions/2026-12-29-dictation-and-license.json),
+[commands and privacy boundary](dictation.md) and
+[UI test](../tests/dictation_ui.js).
+
+On 2026-12-29, [the isolated run](development/evidence/td625-626-20261229.json)
+checked the real entry point, a virtual microphone, a second clipboard
+client, cancellation and process termination. The three recorder binaries
+used one PipeWire 1.6.2 server. GNOME callbacks and Qt menus were exercised
+separately. The tests cover the dialog and its launch contract. Physical
+microphones, speech accuracy and installed desktops remain unverified.
+The window owns no field mutation, layout change or correction decision.
+
+[TD-628](architecture/decisions/2026-12-29-dictation-private-file-owner.json)
+keeps file operations in `private_file`. The two readers retain different
+link policies. The speech cache rejects a final symlink. The journal
+checks the selected profile after locking and follows profile links as
+the configuration loader does. The original architecture gate passed.

@@ -1,0 +1,19 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": ["C01", "C03", "C04", "C07", "C08", "C09", "C10"],
+  "runtime_authority_changed": false,
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-30-td409-ordered-space-on-w.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/known_failures.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_ibus_engine/context_admission/adapter.rs",
+    "src/bin/lay_ibus_engine/context_admission/adapter/tests/held_replay_boundary.rs"
+  ],
+  "reason": "The ordered Chrome search pair distinguishes an early passive Space release before source seal from the same release after admission. The unpaired classification removes existing first-word evidence before the native range reader. The source and test hunks from 409-final apply unchanged to the two committed W blobs.",
+  "decision": "Reuse the proven observer changes on W. Retain the identity of one settled plain Space press only across its exact factory transfer. A matching early release stays passive and preserves existing word evidence. The source seal, context admission, native range verifier and executor still decide separately.",
+  "impact_analysis": "The observation seam is shared across desktops. A different key, modified or duplicate Space, stale owner, missing focus context, unadvanced epoch or unsettled source cannot use the saved press. The three local Chrome AT-SPI read changes are outside these paths. The controlled ordering probe belongs to the diagnostic builds.",
+  "verification": "Use isolated active-word first. Run the exact nine protected preexisting and TD-409 tests with the original per-test isolation, including the early miss against W with only tests applied. Then compare ordinary and diagnostic binaries in owned Chrome fields in private Plasma XRDP. Verify focus, text, caret, visible observations, both Double Shift directions, the next letter and the Tab control.",
+  "not_tested": "The W source tests and isolated browser runs remain pending. The archive establishes the result on its pinned build. It does not measure frequency in ordinary Chrome, or native acceptance on W with or without the separate AT-SPI owner edits."
+}

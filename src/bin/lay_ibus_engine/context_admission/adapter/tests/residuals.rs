@@ -292,7 +292,10 @@ fn td379_committed_fragment_publishes_the_current_mode_for_a_late_gnome_listener
                     );
                     let body = list.body();
                     let (value,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
-                    assert_eq!(value, crate::text::make_ibus_input_mode_properties(true));
+                    assert_eq!(
+                        value,
+                        crate::text::make_ibus_input_mode_properties(engine.input_mode_label(true))
+                    );
                     assert!(layout.kde_activations.is_empty());
                 } else {
                     assert_eq!(layout.kde_activations, [true]);
@@ -10391,7 +10394,7 @@ fn no_surrounding_owned_preedit_emits_native_ibus_input_mode_signal() {
         // gesture may re-register that list on the same engine transport.
         LayIbusEngine::register_properties(
             &emitter,
-            crate::text::make_ibus_input_mode_properties(false),
+            crate::text::make_ibus_input_mode_properties(engine.input_mode_label(false)),
         )
         .await
         .unwrap();
@@ -19501,6 +19504,17 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
     engine.set_client_capabilities(9);
     engine.config.nanda_precognition = false;
     let expected_ru = engine.layout_gesture.layout_is_ru;
+    // new_engine() starts with the auxiliary KDE fixture. Both FocusIn
+    // callbacks replace this config from the sandbox before registering
+    // the property. Derive the expected desktop before dispatch, without
+    // borrowing the installed engine or trusting the signal under test.
+    let initial_backend = engine.config.active_layout_backend();
+    assert_eq!(initial_backend, lay::desktop::LayoutBackend::Kde);
+    let focus_backend = lay::config::LayConfig::load().active_layout_backend();
+    let expected_label = crate::display::InputModeLabel {
+        is_ru: expected_ru,
+        indicator: focus_backend == lay::desktop::LayoutBackend::Gnome,
+    };
     harness
         .connection
         .object_server()
@@ -19669,7 +19683,7 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
     let (property,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
     assert_eq!(
         property,
-        crate::text::make_ibus_input_mode_property(expected_ru)
+        crate::text::make_ibus_input_mode_property(expected_label)
     );
     signals.push(update);
     signals.extend(super::terminal_delivery::legacy_effects(&mut harness).await);
@@ -19687,7 +19701,27 @@ async fn c09_acquisition_completion_source_free_wire_case(native: bool) {
     assert!(signals.iter().any(|message| {
         message.header().member().unwrap().as_str() == "RequireSurroundingText"
     }));
+    let mut registrations = 0;
+    for signal in &signals {
+        if signal.header().member().unwrap().as_str() == "RegisterProperties" {
+            let body = signal.body();
+            let (list,): (zbus::Variant<'_>,) = body.deserialize().unwrap();
+            assert_eq!(
+                list,
+                crate::text::make_ibus_input_mode_properties(expected_label)
+            );
+            registrations += 1;
+        }
+    }
+    assert_eq!(
+        registrations, 2,
+        "FocusIn and Enable must each register InputMode"
+    );
     let engine = interface.get().await;
+    assert_eq!(engine.config.active_layout_backend(), focus_backend);
+    eprintln!(
+        "TD558 C09 native={native} initial={initial_backend:?} focus={focus_backend:?} ru={expected_ru} lists={registrations} updates=1"
+    );
     assert_eq!(engine.context_owner.as_ref(), Some(&expected_owner));
     let token = engine
         .live_context_token()

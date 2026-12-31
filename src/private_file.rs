@@ -25,9 +25,21 @@ pub fn create_private_file_new(path: &Path) -> std::io::Result<std::fs::File> {
 /// a trusted path and bounds reads from the returned file descriptor.
 #[cfg(unix)]
 pub fn open_regular_file_for_read(path: &Path) -> std::io::Result<std::fs::File> {
+    open_regular_input(path, libc::O_NOFOLLOW)
+}
+
+/// Read the selected profile with the same link semantics as LayConfig::load.
+/// A pipe or other non-regular input cannot authorize a journal entry.
+#[cfg(unix)]
+pub(crate) fn open_selected_profile_for_read(path: &Path) -> std::io::Result<std::fs::File> {
+    open_regular_input(path, 0)
+}
+
+#[cfg(unix)]
+fn open_regular_input(path: &Path, link_flags: i32) -> std::io::Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK | link_flags)
         .open(path)?;
     if !file.metadata()?.is_file() {
         return Err(std::io::Error::new(
@@ -36,6 +48,45 @@ pub fn open_regular_file_for_read(path: &Path) -> std::io::Result<std::fs::File>
         ));
     }
     Ok(file)
+}
+
+/// Clear an existing journal under the writer's verified lock. Never create
+/// or truncate on open. Reject links and require the open descriptor and
+/// the path to still name the same private file after the operation.
+#[cfg(unix)]
+pub(crate) fn truncate_private_journal(path: &Path, guard: &std::fs::File) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::{fs, io};
+
+    let named = path.symlink_metadata()?;
+    if !named.is_file()
+        || named.uid() != guard.metadata()?.uid()
+        || named.nlink() != 1
+        || named.mode() & 0o200 == 0
+    {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)?;
+    let opened = file.metadata()?;
+    if (opened.dev(), opened.ino()) != (named.dev(), named.ino())
+        || opened.nlink() != 1
+        || opened.mode() & 0o200 == 0
+    {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if opened.mode() & 0o7777 != 0o600 {
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.set_len(0)?;
+
+    let current = path.symlink_metadata()?;
+    if (current.dev(), current.ino()) != (opened.dev(), opened.ino()) || current.len() != 0 {
+        return Err(io::Error::other("journal changed during clear"));
+    }
+    Ok(())
 }
 
 /// Open a reusable private lock inode without blocking on a FIFO or following

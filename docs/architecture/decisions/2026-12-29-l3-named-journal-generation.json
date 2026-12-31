@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C02",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-596. Opening a FIFO stalled the L3 learner's single-shot cycle. A settled file descriptor could also belong to a displaced journal generation after atomic rename.",
+  "decision": "Use the existing nonblocking nofollow reader, require a single link, and read up to the sampled length. After the existing settle, check the descriptor and the current journal name, including ctime. Pass the original bytes to the TD-588 complete-prefix and cursor logic.",
+  "alternatives": "A pre-open path check leaves a race with opening a FIFO. Checking only the descriptor does not establish that the current name still belongs to it.",
+  "verification": "The original TD-596 isolated CLI reproduction timed out on a FIFO with an unchanged checkpoint. The port is based on the SHA-pinned journal bytes of the prepared 186 worktree over the declared parent. Its source cases cover FIFO and link refusal with the complete cursor intact, plus a rename during settle and a partial UTF-8 tail excluded from the new generation anchor.",
+  "not_tested": "The port has a static application check. The Rust journal tests and the built CLI on the receiving 187 tree require a new receipt.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-l3-named-journal-generation.json",
+    "src/bin/lay_nanda_wave_train/l3_online/journal.rs"
+  ]
+}

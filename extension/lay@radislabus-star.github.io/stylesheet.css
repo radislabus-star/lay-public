@@ -1,6 +1,25 @@
 /* Only Lay's actors. Shell owns the popup border, focus and switch geometry. */
 .lay-panel { spacing: 4px; padding: 0 2px; }
 .lay-panel .lay-layout { font-weight: 600; }
+.lay-voice-controls { spacing: 6px; }
+.lay-voice-button { padding: 0 5px; border-radius: 6px; }
+.lay-voice-button:hover, .lay-voice-button:active { background-color: rgba(130, 130, 130, 0.28); }
+.lay-voice-recording { color: #ff626c; }
+.lay-voice-marker {
+    background-color: #e83242;
+    border: 1px solid #fff;
+    box-shadow: 0 0 1px 1px #17191d;
+    border-radius: 1px;
+}
+.lay-voice-marker.lay-voice-finishing { background-color: #4a505b; }
+.lay-voice-badge {
+    color: #fff;
+    background-color: #b31b2b;
+    border: 1px solid #fff;
+    box-shadow: 0 0 1px 1px #17191d;
+    border-radius: 11px;
+    padding: 1px;
+}
 .lay-menu.popup-menu-content { padding: 6px; }
 .lay-menu .popup-menu-item {
     padding: 6px 12px;

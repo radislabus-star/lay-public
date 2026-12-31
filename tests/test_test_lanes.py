@@ -111,6 +111,89 @@ class SampleTests(unittest.TestCase):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_embedded_service_is_a_cargo_input_even_when_size_and_time_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            service = root / "systemd/lay-l3-online.service"
+            service.parent.mkdir()
+            service.write_bytes(b"CPUQuota=25%\n")
+            os.utime(service, (1, 1))
+            before = reuse.source_content(root)
+            service.write_bytes(b"CPUQuota=75%\n")
+            os.utime(service, (1, 1))
+            self.assertNotEqual(before[1], reuse.source_content(root)[1])
+
+    @mock.patch.dict(os.environ, LAY_RESOURCE_PROFILE="workstation")
+    def test_discovery_avoids_workstation_debug_and_foreign_builds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            target = root / "target"
+            other = root / "other"
+            other.mkdir()
+            (target / "debug").mkdir(parents=True)
+            ordinary = target / "debug/liblay.rlib"
+            ordinary.write_bytes(b"dev")
+            build = discovery.build_directory(root, target)
+            self.assertEqual(build.parent.parent, target)
+            self.assertNotEqual(build, discovery.build_directory(other, target))
+            (build / "debug").mkdir(parents=True)
+            foreign = build / "debug/liblay.rlib"
+            foreign.write_bytes(b"foreign")
+            with mock.patch.object(discovery, "ROOT", root), \
+                    mock.patch.object(discovery, "cargo_build_environment") as environment:
+                with self.assertRaisesRegex(discovery.DiscoveryError, "unowned"):
+                    discovery.cargo_discovery(target)
+                environment.assert_not_called()
+            self.assertEqual(foreign.read_bytes(), b"foreign")
+            self.assertEqual(ordinary.read_bytes(), b"dev")
+
+    def test_binding_is_consumed_until_successful_listing_under_directory_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory)
+            profile = discovery._private_build(target) / "debug"
+            profile.mkdir(parents=True)
+            stamp = profile / ".lay-test-source-v1"
+            stamp.write_text("a" * 64)
+            exe = profile / "one"
+            exe.write_bytes(b"fixture")
+            commands = []
+            lock = discovery.fcntl.flock
+
+            def nonblocking(fd, flags):
+                self.assertTrue(flags & discovery.fcntl.LOCK_NB)
+                return lock(fd, flags)
+
+            def invoke(command, **kwargs):
+                self.assertFalse(stamp.exists())
+                commands.append("clean" if "clean" in command else "test")
+                return subprocess.CompletedProcess(command, 0)
+
+            def listing(*args):
+                self.assertFalse(stamp.exists())
+                with self.assertRaisesRegex(discovery.DiscoveryError, "busy"):
+                    discovery.cargo_discovery(target)
+                raise discovery.DiscoveryError("listing failed")
+
+            with mock.patch.object(discovery.fcntl, "flock", side_effect=nonblocking), \
+                    mock.patch.object(discovery, "cargo_build_environment", return_value={}), \
+                    mock.patch.object(discovery, "cargo_sandbox_command", side_effect=lambda c, t, **kw: c), \
+                    mock.patch.object(discovery.subprocess, "run", side_effect=invoke), \
+                    mock.patch.object(discovery, "parse_cargo_artifacts", return_value=[{"executable": str(exe)}]), \
+                    mock.patch.object(reuse, "source_content", return_value=(1, "a" * 64)), \
+                    mock.patch.object(discovery, "manifest_payload", return_value={}), \
+                    mock.patch.object(discovery, "discover_from_artifacts", side_effect=listing) as discover:
+                with self.assertRaisesRegex(discovery.DiscoveryError, "listing failed"):
+                    discovery.cargo_discovery(target)
+                self.assertFalse(stamp.exists())
+                discover.side_effect = None
+                discover.return_value = ([], [])
+                discovery.cargo_discovery(target)
+                self.assertEqual(stamp.read_text(), "a" * 64)
+                discovery.cargo_discovery(target)
+                self.assertEqual(commands, ["test", "clean", "test", "test"])
+
+    @mock.patch.object(reuse, "source_content", new=lambda _: (0, "0" * 64))
     def test_shared_target_builds_under_distinct_workspace_directories_with_one_budget(self):
         worker = {"LAY_RESOURCE_PROFILE": "dedicated-20cpu", "LAY_RESOURCE_GUARD_ACTIVE": "1",
                   "LAY_RESOURCE_LEASE_HELD": "1"}
@@ -134,12 +217,13 @@ class DiscoveryTests(unittest.TestCase):
             paths = [pathlib.Path(cmd[cmd.index("--target-dir") + 1]) for cmd, _ in commands]
             self.assertNotEqual(paths[0], paths[1])
             self.assertEqual(paths[0], paths[2])
-            self.assertTrue(all(path.parent == target for path in paths))
+            self.assertTrue(all(path.name == "cargo" and path.parent.parent == target for path in paths))
             self.assertEqual([str(target)] * 3, [budget for _, budget in commands])
             paths[0].symlink_to(paths[1])
             with self.assertRaises(OSError):
                 discovery.build_directory(a, target)
 
+    @mock.patch.object(reuse, "source_content", new=lambda _: (0, "0" * 64))
     def test_failed_cargo_discovery_retains_rendered_error_after_cleanup(self) -> None:
         diagnostic = {
             "reason": "compiler-message",
@@ -161,7 +245,7 @@ class DiscoveryTests(unittest.TestCase):
             with mock.patch.object(discovery, "cargo_build_environment", return_value={}):
                 with mock.patch.object(
                     discovery, "cargo_sandbox_command",
-                    side_effect=lambda command, target: command,
+                    side_effect=lambda command, target, **kw: command,
                 ):
                     with mock.patch.object(
                         discovery.subprocess, "run", side_effect=failed_cargo,
@@ -175,6 +259,78 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn("src/lib.rs:2:12", message)
         self.assertTrue(temporary_paths)
         self.assertTrue(all(not path.exists() for path in temporary_paths))
+
+    def test_consumed_binding_blocks_stale_list_even_after_reverting_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory)
+            profile = discovery._private_build(target) / "debug"
+            profile.mkdir(parents=True)
+            stamp = profile / ".lay-test-source-v1"
+            previous, current = (1, "a" * 64), (1, "b" * 64)
+            stamp.write_text(previous[1])
+            commands = []
+
+            def invoke(command, **kwargs):
+                self.assertFalse(stamp.exists())
+                commands.append(command)
+                if "clean" in command:
+                    self.assertIn("--profile", command)
+                    self.assertEqual("test", command[command.index("--profile") + 1])
+                    self.assertEqual("lay", command[command.index("-p") + 1])
+                    return subprocess.CompletedProcess(command, 0)
+                artifact = {"reason": "compiler-artifact", "fresh": True,
+                            "target": {"kind": ["lib"], "name": "lay"},
+                            "profile": {"test": True}, "executable": "/stale"}
+                for item in (artifact, {"reason": "build-finished", "success": True}):
+                    kwargs["stdout"].write((json.dumps(item) + "\n").encode())
+                return subprocess.CompletedProcess(command, 0)
+
+            with mock.patch.object(discovery, "cargo_build_environment", return_value={}), \
+                    mock.patch.object(discovery, "cargo_sandbox_command", side_effect=lambda c, t, **kw: c), \
+                    mock.patch.object(discovery.subprocess, "run", side_effect=invoke), \
+                    mock.patch.object(discovery, "_harness_names") as listing, \
+                    mock.patch.object(reuse, "source_content", side_effect=[current, previous]):
+                # Even a successful clean cannot authorize an unexpectedly fresh binary.
+                # A return to the original bytes after failure must not trust the old stamp.
+                for iteration in (1, 2):
+                    with self.assertRaisesRegex(discovery.DiscoveryError, "unverified cached"):
+                        discovery.cargo_discovery(target)
+                    self.assertFalse(stamp.exists())
+                    self.assertEqual(len(commands), 2 * iteration)
+                    listing.assert_not_called()
+
+    def test_no_execution_or_binding_after_build_input_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory)
+            profile = discovery._private_build(target) / "debug"
+            profile.mkdir(parents=True)
+            stamp = profile / ".lay-test-source-v1"
+            current = (1, "a" * 64)
+            stamp.write_text(current[1])
+            with mock.patch.object(discovery, "cargo_build_environment", return_value={}), \
+                    mock.patch.object(discovery, "cargo_sandbox_command", side_effect=lambda c, t, **kw: c), \
+                    mock.patch.object(discovery.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+                    mock.patch.object(discovery, "parse_cargo_artifacts", return_value=[]), \
+                    mock.patch.object(discovery, "discover_from_artifacts") as listing, \
+                    mock.patch.object(reuse, "source_content", side_effect=[current, (1, "b" * 64)]):
+                with self.assertRaisesRegex(discovery.DiscoveryError, "source changed"):
+                    discovery.cargo_discovery(target)
+                run.assert_called_once()
+                listing.assert_not_called()
+                self.assertFalse(stamp.exists())
+
+    def test_failure_to_reset_profile_blocks_even_compilation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory)
+            (discovery._private_build(target) / "debug").mkdir(parents=True)
+            with mock.patch.object(discovery, "cargo_build_environment", return_value={}), \
+                    mock.patch.object(discovery, "cargo_sandbox_command", side_effect=lambda c, t, **kw: c), \
+                    mock.patch.object(reuse, "source_content", return_value=(1, "b" * 64)), \
+                    mock.patch.object(discovery.subprocess, "run", return_value=subprocess.CompletedProcess([], 75)) as run:
+                with self.assertRaisesRegex(discovery.DiscoveryError, "preparation exited 75"):
+                    discovery.cargo_discovery(target)
+                run.assert_called_once()
+                self.assertIn("clean", run.call_args.args[0])
 
     def test_failed_cargo_terminal_retains_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

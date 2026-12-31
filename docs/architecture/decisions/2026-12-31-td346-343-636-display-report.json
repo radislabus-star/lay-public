@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C03",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "Qt Wayland may close a parentless hint. A solid surface obscures terminal content. The settings process may exit after startup without a diagnostic.",
+  "decision": "Only the tray projects the current hint. Use a passive surface with existing coordinates when supported, preserve transparent glyph counters, and report a failed settings child through the existing timer. Report the shown or withdrawn revision to the owning IME. The private report gives no input rights. No new input owner, fallback editor, model or global change.",
+  "verification": "Check both patch orders and the full declared path set. Run Qt tests for placement, painting, child completion, menu and profile integrity and display reports. Record the actual platform and field separately.",
+  "not_tested": "The combined code check cannot certify the installed Mint session, end-to-end availability of cursor geometry, terminal-specific glyphs, or every compositor.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-31-td346-343-636-display-report.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay-kde-tray.py",
+    "tests/test_kde_ime_startup.py",
+    "tests/test_kde_menu_persistence.py",
+    "tests/test_kde_tray_resilience.py",
+    "tests/test_qt_hint_wayland.py"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "The daemon and IME can queue rows for the GNOME recent-actions file before the user turns logging off. A writer waiting for the TD-592 lock can open a successfully cleared file after the wait and add that old row. The settings dialog persists the profile independently of each writer's runtime flag.",
+  "decision": "Keep nonblocking enqueue and the cached early check. After obtaining and validating the private journal lock, read the selected LayConfig with no runtime flag publication and require present opt-in before opening the journal. Missing, invalid and non-regular profiles do not authorize a write. Preserve the journal and rotation protocol.",
+  "alternatives": "An atomic flag recheck can still refer to the former profile. Publishing flags from a background disk read would change unrelated runtime policy. Full clear ordering for enabled writers requires coordination with the UI operation and a strategy for already queued rows.",
+  "verification": "The Rust fixture acknowledges an enabled pending writer while its lock is unavailable, saves the disabled profile and atomically clears the journal, then releases the lock. The old row must stay absent. An invalid profile must deny output and a new authorized row must persist. Keep the existing two-writer rotation control.",
+  "not_tested": "Live menu acceptance and process timing are separate. The check covers disable completed before release of the lock. It does not serialize clear with an enabled writer, a later re-enable before the check, or an already admitted rotation.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-diagnostic-log-consent-after-lock.json",
+    "src/debug_log.rs"
+  ]
+}
