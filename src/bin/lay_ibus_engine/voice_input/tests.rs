@@ -127,7 +127,7 @@ fn stale_panel_start_cannot_stop_a_newer_recording_or_displace_a_gesture() {
             gesture: "double-ctrl".into(),
             pointer: 0,
             stop: false,
-            target: None,
+            recipient: None,
         }),
         last_attempt: 20,
         ..Default::default()
@@ -162,7 +162,7 @@ fn delayed_controls_cannot_cancel_a_successor_or_erase_a_later_attempt() {
             gesture: "double-ctrl".into(),
             pointer: 0,
             stop: true,
-            target: None,
+            recipient: None,
         }),
         ..Default::default()
     };
@@ -221,4 +221,21 @@ fn voice_draft_renders_and_clears_only_preedit_at_the_insertion_point() {
             (String::new(), 0, false, 0),
         ]
     );
+}
+
+#[test]
+fn disabling_voice_retires_focus_registration_even_during_an_attempt() {
+    let mut ctl = Control::default();
+    let mut cfg: LayConfig = serde_json::from_str("{}").unwrap();
+    cfg.voice_enabled = true;
+    let pending = Arc::clone(&ctl.registry);
+    ctl.state(&cfg);
+    assert!(Arc::ptr_eq(&pending, &ctl.registry));
+    cfg.voice_enabled = false;
+    ctl.state(&cfg);
+    let next = Arc::clone(&ctl.registry);
+    assert!(!Arc::ptr_eq(&pending, &next));
+    cfg.voice_enabled = true;
+    ctl.state(&cfg);
+    assert!(Arc::ptr_eq(&next, &ctl.registry));
 }

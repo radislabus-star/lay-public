@@ -135,15 +135,24 @@ pub(super) async fn confirm_gnome_empty_field(
     bus::gnome_empty::confirm(desktop, line_break).await
 }
 
-pub(super) use bus::{VoiceEntry, VoiceWatch};
+pub(super) use bus::{VoiceEntry, VoiceRegistry, VoiceWatch, VoiceWitness};
 
 /// Use the same focused editable object checks for a voice insertion. A
 /// fresh accessibility read can corroborate an IBus activation, never grant it.
 pub(super) async fn voice_entry(
     desktop: FocusedWindow,
     subscribe: bool,
+    witness: Option<VoiceWitness>,
+    registry: &VoiceRegistry,
 ) -> NativeResult<VoiceEntry> {
-    bus::voice_entry(desktop, subscribe).await
+    bus::voice_entry(desktop, subscribe, witness, registry).await
+}
+
+pub(super) async fn voice_witness(
+    desktop: FocusedWindow,
+    registry: &VoiceRegistry,
+) -> NativeResult<VoiceWitness> {
+    bus::voice_witness(desktop, registry).await
 }
 
 pub(super) async fn verify_manual_selection(

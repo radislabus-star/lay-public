@@ -2030,3 +2030,30 @@ fn gnome_blank_layout_requires_exactly_one_populated_root_and_verified_break() {
         );
     });
 }
+
+#[test]
+fn voice_registry_lease_ends_on_loss_replacement_and_reacquisition() {
+    let rule = registry_changes().unwrap();
+    let changed = |sender: &str, name: &str, old: &str, new: &str| {
+        let signal = Message::signal(VOICE_DBUS_PATH, VOICE_DBUS, "NameOwnerChanged")
+            .sender(sender)
+            .build(&(name, old, new))
+            .unwrap();
+        rule.matches(&signal).unwrap()
+    };
+    assert!(changed(VOICE_DBUS, REGISTRY, ":1.19", ""));
+    assert!(changed(VOICE_DBUS, REGISTRY, ":1.19", ":1.21"));
+    assert!(changed(VOICE_DBUS, REGISTRY, "", ":1.19"));
+    assert!(!changed(VOICE_DBUS, "org.a11y.Bus", ":1.19", ":1.21"));
+    // A client cannot revoke somebody else's registration.
+    assert!(!changed(":1.42", REGISTRY, ":1.19", ""));
+    let event = Message::signal(
+        "/org/a11y/atspi/accessible/4",
+        "org.a11y.atspi.Event.Object",
+        "TextChanged",
+    )
+    .sender(":1.43")
+    .build(&(0_u32, 1_u32))
+    .unwrap();
+    assert!(!rule.matches(&event).unwrap());
+}

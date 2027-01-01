@@ -11,7 +11,7 @@ use crate::context_admission::AdmissionToken;
 use crate::engine::LayIbusEngine;
 use crate::protocol::{is_key_press, BUS_NAME, BUS_PATH, KEY_LEFT_ALT};
 use crate::window_interaction::SurroundingTextSnapshot;
-use field::Target;
+use field::{GestureRecipient, Target};
 use lay::config::LayConfig;
 use lay::desktop::LayoutBackend;
 use std::io::Write;
@@ -130,7 +130,7 @@ struct Attempt {
     gesture: String,
     pointer: u64,
     stop: bool,
-    target: Option<Result<Target>>,
+    recipient: Option<Result<GestureRecipient>>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +155,7 @@ pub(crate) struct Control {
     controls: u64,
     reset_refill: Option<ResetRefill>,
     pending: Option<Attempt>,
+    registry: Arc<super::native_document::VoiceRegistry>,
     preview: Option<field::Preview>,
     last_attempt: u64,
     serial: u64,
@@ -178,6 +179,10 @@ impl std::fmt::Debug for Control {
 
 impl Control {
     fn state(&mut self, cfg: &LayConfig) -> String {
+        if !cfg.voice_enabled {
+            // A concurrent stale prepare can only retain its own old Arc.
+            self.registry = Arc::default();
+        }
         self.revision += 1;
         let phase = match self.phase {
             Phase::Idle => "idle",
@@ -621,7 +626,7 @@ impl Host {
         if !cfg.voice_enabled {
             return Err("disabled");
         }
-        let target = bounded(400, self.capture(history)).await?;
+        let target = bounded(400, self.capture(history, None)).await?;
         self.launch(target, cfg, when)
     }
     async fn gesture(&self, sender: &str, action: &str, when: u64) -> Result<()> {
@@ -657,10 +662,10 @@ impl Host {
             if changed >= when || (!stop && history.changed_us >= when) {
                 return Err(LOST);
             }
-            let target = if stop {
+            let recipient = if stop {
                 None
             } else {
-                Some(self.capture(history).await)
+                Some(self.gesture_recipient(history).await)
             };
             let mut ctl = self.lock();
             if ctl.last_attempt != when || (!stop && ctl.history != history) {
@@ -686,7 +691,7 @@ impl Host {
                 gesture: trigger.to_owned(),
                 pointer,
                 stop,
-                target,
+                recipient,
             });
             return Ok(());
         }
@@ -705,7 +710,17 @@ impl Host {
             }
             ctl.stop();
         } else {
-            let target = match attempt.target.ok_or(LOST)? {
+            {
+                let ctl = self.lock();
+                if ctl.last_attempt != when || ctl.running {
+                    return Err(LOST);
+                }
+            }
+            let captured = match attempt.recipient.ok_or(LOST)? {
+                Ok(recipient) => self.capture(recipient.history, Some(recipient)).await,
+                Err(reason) => Err(reason),
+            };
+            let target = match captured {
                 Ok(target) => target,
                 Err(reason) => {
                     {
@@ -718,6 +733,9 @@ impl Host {
                     return Err(reason);
                 }
             };
+            if self.pointer().await?.0 != attempt.pointer {
+                return Err(LOST);
+            }
             self.launch(target, &cfg, when)?;
         }
         self.publish().await;

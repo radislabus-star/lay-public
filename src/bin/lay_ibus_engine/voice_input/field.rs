@@ -100,6 +100,37 @@ pub(super) struct Target {
     pub(super) clearance: [i32; 3],
 }
 
+pub(super) struct GestureRecipient {
+    token: AdmissionToken,
+    controls: u64,
+    focus: (u64, u64),
+    engine_rect: Option<[i32; 4]>,
+    window: desktop::FocusedWindow,
+    pub(super) history: History,
+    witness: Option<native_document::VoiceWitness>,
+}
+
+impl GestureRecipient {
+    fn check_same(&self, original: &Self) -> Result<()> {
+        if self.focus != original.focus
+            || self.window != original.window
+            || !self.token.follows_voice_controls(
+                &original.token,
+                self.controls.wrapping_sub(original.controls),
+            )
+        {
+            return Err(trace_failure("changed-recipient"));
+        }
+        if self.engine_rect != original.engine_rect {
+            return Err(trace_failure("caret-history"));
+        }
+        if self.history != original.history {
+            return Err(trace_failure("input-history"));
+        }
+        Ok(())
+    }
+}
+
 impl Target {
     pub(super) fn uninterrupted(&self) -> bool {
         self.watch
@@ -185,6 +216,7 @@ fn native_refusal(reason: &'static str) -> &'static str {
             "unverified-editable-field"
         }
         "native_private_or_terminal" => "private-or-terminal-field",
+        "native-change" => LOST,
         _ => NO_FIELD,
     }
 }
@@ -248,14 +280,33 @@ impl Host {
             .ok_or_else(|| trace_failure("unverified-route"))
     }
 
-    pub(super) async fn capture(&self, history: History) -> Result<Target> {
-        let target = self.read(history, true).await?;
+    pub(super) async fn gesture_recipient(&self, history: History) -> Result<GestureRecipient> {
+        let registry = self.lock().registry.clone();
+        let (mut recipient, _) = self.admit_recipient(history, true).await?;
+        recipient.witness = Some(
+            native_document::voice_witness(recipient.window.clone(), &registry)
+                .await
+                .map_err(native_refusal)?,
+        );
+        Ok(recipient)
+    }
+
+    pub(super) async fn capture(
+        &self,
+        history: History,
+        original: Option<GestureRecipient>,
+    ) -> Result<Target> {
+        let target = self.read(history, true, original).await?;
         insertion_room(&target.before).map_err(trace_failure)?;
         Ok(target)
     }
 
-    async fn read(&self, history: History, subscribe: bool) -> Result<Target> {
-        self.confirm_session(subscribe).await?;
+    async fn admit_recipient(
+        &self,
+        history: History,
+        confirm_compositor: bool,
+    ) -> Result<(GestureRecipient, Instant)> {
+        self.confirm_session(confirm_compositor).await?;
         let started_at = self.lock().controls;
         let mut token = self.token().await?;
         let path = token.owner_path();
@@ -305,13 +356,70 @@ impl Host {
         let window = desktop::focused_window_until(LayoutBackend::Gnome, deadline)
             .await
             .ok_or_else(|| trace_failure("focused-window"))?;
+        if self.lock().history != history {
+            return Err(trace_failure("input-history"));
+        }
+        Ok((
+            GestureRecipient {
+                token,
+                controls,
+                focus: owner,
+                engine_rect,
+                window,
+                history,
+                witness: None,
+            },
+            deadline,
+        ))
+    }
+
+    async fn read(
+        &self,
+        history: History,
+        subscribe: bool,
+        mut original: Option<GestureRecipient>,
+    ) -> Result<Target> {
+        let registry = self.lock().registry.clone();
+        let (mut current, deadline) = self.admit_recipient(history, subscribe).await?;
+        let iface = self
+            .bridge
+            .ibus_connection
+            .object_server()
+            .interface::<_, LayIbusEngine>(current.token.owner_path())
+            .await
+            .map_err(|_| NO_FIELD)?;
+        if let Some(original) = original.as_ref() {
+            let engine = iface.get().await;
+            self.advance_controls(&mut current.token, &mut current.controls, &engine)?;
+            self.check_ibus(
+                &current.token,
+                current.focus,
+                current.history,
+                current.engine_rect,
+                &engine,
+            )?;
+            current.check_same(original)?;
+        }
+        let witness = match original.as_mut() {
+            Some(original) => Some(original.witness.take().ok_or(LOST)?),
+            None => None,
+        };
+        let GestureRecipient {
+            token,
+            controls,
+            focus: owner,
+            engine_rect,
+            window,
+            history,
+            witness: _,
+        } = current;
         let native_document::VoiceEntry {
             identity: field,
             snapshot: before,
             local_rect,
             clearance,
             watch,
-        } = native_document::voice_entry(window.clone(), subscribe)
+        } = native_document::voice_entry(window.clone(), subscribe, witness, &registry)
             .await
             .map_err(native_refusal)?;
         // Confirm native Wayland even if IBus supplies a cursor. Window-
@@ -346,38 +454,72 @@ impl Host {
             clearance,
         };
         self.check(&mut target, &engine)?;
+        if original.as_ref().is_some_and(|original| {
+            !target.token.follows_voice_controls(
+                &original.token,
+                target.controls.wrapping_sub(original.controls),
+            )
+        }) {
+            return Err(trace_failure("changed-recipient"));
+        }
         Ok(target)
     }
 
-    fn check(&self, target: &mut Target, engine: &LayIbusEngine) -> Result<()> {
+    fn advance_controls(
+        &self,
+        token: &mut AdmissionToken,
+        recorded: &mut u64,
+        engine: &LayIbusEngine,
+    ) -> Result<()> {
         // A stop gesture can retire a word while AT-SPI is replying. Compare
-        // the exact callbacks under the engine lock, then require a live,
-        // quiescent bridge and all the original non-word observations.
+        // the exact callbacks under the engine lock.
         let controls = self.lock().controls;
-        if controls != target.controls {
+        if controls != *recorded {
             let current = engine.live_context_token().ok_or(LOST)?;
-            if !current
-                .follows_voice_controls(&target.token, controls.wrapping_sub(target.controls))
-            {
+            if !current.follows_voice_controls(token, controls.wrapping_sub(*recorded)) {
                 return Err(LOST);
             }
-            target.token = current;
-            target.controls = controls;
+            *token = current;
+            *recorded = controls;
         }
-        let failure = if self.bridge.active_path().as_deref() != Some(target.token.owner_path()) {
+        Ok(())
+    }
+
+    fn check_ibus(
+        &self,
+        token: &AdmissionToken,
+        owner: (u64, u64),
+        history: History,
+        engine_rect: Option<[i32; 4]>,
+        engine: &LayIbusEngine,
+    ) -> Result<()> {
+        let failure = if self.bridge.active_path().as_deref() != Some(token.owner_path()) {
             "bridge-path"
-        } else if !self
-            .bridge
-            .bridge_token_is_live(engine, Some(&target.token))
-        {
+        } else if !self.bridge.bridge_token_is_live(engine, Some(token)) {
             "bridge-token"
-        } else if focus(engine) != target.focus {
+        } else if focus(engine) != owner {
             "focus-history"
-        } else if self.lock().history != target.history {
+        } else if self.lock().history != history {
             "input-history"
-        } else if admit(engine, &target.token)? != target.engine_rect {
+        } else if admit(engine, token)? != engine_rect {
             "caret-history"
-        } else if target
+        } else {
+            return Ok(());
+        };
+        trace_failure(failure);
+        Err(LOST)
+    }
+
+    fn check(&self, target: &mut Target, engine: &LayIbusEngine) -> Result<()> {
+        self.advance_controls(&mut target.token, &mut target.controls, engine)?;
+        self.check_ibus(
+            &target.token,
+            target.focus,
+            target.history,
+            target.engine_rect,
+            engine,
+        )?;
+        let failure = if target
             .watch
             .as_ref()
             .is_some_and(|w| w.counts() != target.observed)
@@ -398,7 +540,7 @@ impl Host {
     }
 
     pub(super) async fn verify(&self, original: &mut Target) -> Result<()> {
-        let actual = self.read(original.history, false).await?;
+        let actual = self.read(original.history, false, None).await?;
         original
             .watch
             .as_ref()
@@ -560,7 +702,7 @@ impl Host {
                 if text == old_text || caret == old_caret {
                     continue;
                 }
-                let mut actual = self.read(history, false).await?;
+                let mut actual = self.read(history, false, None).await?;
                 watch.fence(&original.field).await.map_err(trace_failure)?;
                 actual.observed = [text, caret, invalid];
                 if watch.counts() != actual.observed {
@@ -593,6 +735,86 @@ mod tests {
         IBUS_INPUT_HINT_HIDDEN_TEXT, IBUS_INPUT_HINT_PRIVATE, IBUS_INPUT_PURPOSE_PASSWORD,
         IBUS_INPUT_PURPOSE_PIN,
     };
+
+    #[test]
+    fn voice_gesture_recipient_accepts_only_exact_control_retirements() {
+        use crate::context_admission::{
+            ConnectionGeneration, ContextAdmissionReducer, ContextKey, EnginePath, EngineProfile,
+            GlobalEngineMode, GlobalProfile, HeaderKey, KeyWordEffect, SettledWordState,
+            WordCompleteness,
+        };
+
+        let connection = ConnectionGeneration(1);
+        let path = "/engine/voice";
+        let mut admission = ContextAdmissionReducer::<u64>::new(
+            connection,
+            GlobalEngineMode::Verified,
+            GlobalProfile::Lay(EngineProfile::new("lay-us").unwrap()),
+        );
+        let owner = admission
+            .establish_source(
+                EnginePath::new(path).unwrap(),
+                ContextKey::new(connection, "/context/voice").unwrap(),
+                WordCompleteness::KnownStart,
+                0,
+            )
+            .unwrap();
+        let recipient = |token, controls| GestureRecipient {
+            token,
+            controls,
+            focus: (3, 5),
+            engine_rect: Some([10, 20, 1, 16]),
+            window: desktop::FocusedWindow {
+                identity: "window-a".into(),
+                pid: 12,
+            },
+            history: History::default(),
+            witness: None,
+        };
+        let initial = recipient(admission.admission_token().unwrap(), 10);
+        for serial in [30, 31] {
+            let header =
+                HeaderKey::new(connection, ":1.42", serial, path, "ProcessKeyEvent").unwrap();
+            assert!(admission.observe_key_start(
+                &owner,
+                header.clone(),
+                KeyWordEffect::PossibleMutation
+            ));
+            let mut scope = admission.admission_token().unwrap().word_scope();
+            scope.revoke_for_input_gap();
+            assert!(admission.settle_key(&owner, &header, SettledWordState::from_scope(0, &scope)));
+        }
+        let mut confirmed = recipient(admission.admission_token().unwrap(), 12);
+        assert_eq!(confirmed.check_same(&initial), Ok(()));
+        confirmed.controls = 11;
+        assert_eq!(confirmed.check_same(&initial), Err("changed-recipient"));
+        confirmed.controls = 12;
+
+        confirmed.focus.0 += 1;
+        assert_eq!(confirmed.check_same(&initial), Err("changed-recipient"));
+        confirmed.focus = initial.focus;
+        confirmed.window.identity = "window-b".into();
+        assert_eq!(confirmed.check_same(&initial), Err("changed-recipient"));
+        confirmed.window = initial.window.clone();
+        confirmed.engine_rect = Some([11, 20, 1, 16]);
+        assert_eq!(confirmed.check_same(&initial), Err("caret-history"));
+        confirmed.engine_rect = initial.engine_rect;
+        confirmed.history.document += 1;
+        assert_eq!(confirmed.check_same(&initial), Err("input-history"));
+
+        for context in ["/context/other", "/context/voice"] {
+            admission
+                .establish_source(
+                    EnginePath::new(path).unwrap(),
+                    ContextKey::new(connection, context).unwrap(),
+                    WordCompleteness::KnownStart,
+                    0,
+                )
+                .unwrap();
+            let switched = recipient(admission.admission_token().unwrap(), 12);
+            assert_eq!(switched.check_same(&initial), Err("changed-recipient"));
+        }
+    }
 
     #[test]
     fn voice_draft_is_ineligible_after_stop_or_cancel() {
