@@ -755,7 +755,7 @@ pub(crate) fn l2_surface_phase_readout(word: &str) -> L2SurfacePhaseReadout {
             residual_l1_refs: 0,
         };
     };
-    let readout = memory.phase_readout(word);
+    let readout = memory.phase_counts(word);
     L2SurfacePhaseReadout {
         exact_center: readout.exact_center,
         l1_refs: readout.atom_count,

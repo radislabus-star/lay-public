@@ -1,3 +1,10 @@
+## 2027-01-01 · 1.0.188 · TD-664 и TD-665 · прогретый ввод
+Branch codex/lay-e12prefer-20270101 base 2b2a889d7d74b3039f731311db24615be424e6ba in /home/ubu/projects/lay-e12prefer-20270101
+
+A11 сохраняет порядок и оценки на 319 984 шагах. Медиана 0,277 мс,
+P99 0,560 мс на SynTagRus. Регистрация тестов и Clippy проверены.
+[Измерения и границы](../architecture/e12prefer.md). Поле не менялось.
+
 ## 2027-01-01 · 1.0.188 · TD-531 и TD-663 · A10 · ускорение E12prefer
 Branch codex/lay-e12prefer-20270101 base ad3bd370397f5c0d09eb96ba28bbe2264b14f6e0 in /home/ubu/projects/lay-e12prefer-20270101
 

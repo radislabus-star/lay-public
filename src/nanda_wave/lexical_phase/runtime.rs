@@ -11,9 +11,10 @@ use crate::lexical_surface_atoms::{
 use crate::text_metrics::damerau_levenshtein;
 
 use super::format::{
-    atom_center_keys, normalize_surface, phase_coherence_milli, read_arc, read_center,
-    read_decoder_arc, read_decoder_state, read_header, read_node, read_posting, read_terminal,
-    surface_phase, ArtifactHeader, CenterRecord, SurfaceFeatureAccumulator, NO_INDEX,
+    atom_center_keys, atom_count_and_center_keys, normalize_surface, phase_coherence_milli,
+    read_arc, read_center, read_center_key, read_decoder_arc, read_decoder_state, read_header,
+    read_node, read_posting, read_terminal, surface_phase, ArtifactHeader, CenterRecord,
+    SurfaceFeatureAccumulator, NO_INDEX,
 };
 
 const MAX_PHASE_FRONTIER: usize = 768;
@@ -300,7 +301,7 @@ impl LexicalPhaseMemory {
         let mut next_prefix = 0;
         let mut previous_key = None;
         for index in 0..header.center_count {
-            let key = read_center(bytes, header, index)?.key;
+            let key = read_center_key(bytes, header, index)?;
             if previous_key.is_some_and(|previous| key <= previous) {
                 return None;
             }
@@ -438,6 +439,23 @@ impl LexicalPhaseMemory {
         frontier.into_iter().map(|(_, _, prefix)| prefix).collect()
     }
 
+    pub(crate) fn phase_counts(&self, surface: &str) -> LexicalPhaseCounts {
+        let Some(surface) = normalize_surface(surface) else {
+            return LexicalPhaseCounts::default();
+        };
+        let (atom_count, keys) = atom_count_and_center_keys(&surface);
+        let center_hits = keys
+            .into_iter()
+            .filter(|&key| self.center_index_by_key(key).is_some())
+            .count();
+        LexicalPhaseCounts {
+            exact_center: self.terminal_for_normalized_surface(&surface).is_some(),
+            atom_count,
+            center_hits,
+        }
+    }
+
+    #[cfg(any(test, feature = "research-tools"))]
     pub(crate) fn phase_readout(&self, surface: &str) -> LexicalPhaseReadout {
         let Some(surface) = normalize_surface(surface) else {
             return LexicalPhaseReadout::default();
@@ -1658,6 +1676,11 @@ impl LexicalPhaseMemory {
     }
 
     fn center_by_key(&self, key: u64) -> Option<CenterRecord> {
+        let index = self.center_index_by_key(key)?;
+        read_center(self.bytes(), self.header, index)
+    }
+
+    fn center_index_by_key(&self, key: u64) -> Option<u32> {
         let (mut low, mut high) = if let Some(offsets) = &self.center_prefix_offsets {
             let prefix = center_prefix(key);
             (offsets[prefix], offsets[prefix + 1])
@@ -1666,11 +1689,11 @@ impl LexicalPhaseMemory {
         };
         while low < high {
             let mid = low + (high - low) / 2;
-            let center = read_center(self.bytes(), self.header, mid)?;
-            match center.key.cmp(&key) {
+            let center_key = read_center_key(self.bytes(), self.header, mid)?;
+            match center_key.cmp(&key) {
                 Ordering::Less => low = mid + 1,
                 Ordering::Greater => high = mid,
-                Ordering::Equal => return Some(center),
+                Ordering::Equal => return Some(mid),
             }
         }
         None
@@ -1828,6 +1851,14 @@ fn reconstruction_lane_reserve(
     selected
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LexicalPhaseCounts {
+    pub(crate) exact_center: bool,
+    pub(crate) atom_count: usize,
+    pub(crate) center_hits: usize,
+}
+
+#[cfg(any(test, feature = "research-tools"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LexicalPhaseReadout {
     pub(crate) exact_center: bool,
@@ -2106,6 +2137,52 @@ mod tests {
         ])
         .expect("fixture compiles");
         LexicalPhaseMemory::from_bytes(bytes).expect("fixture loads")
+    }
+
+    #[test]
+    fn phase_counts_match_full_readout() {
+        let bytes = compile_words(["и", "сссссс", "ёлка", "проверка-тест", "l'école", "κόσμος"])
+            .expect("fixture compiles");
+        let memory = LexicalPhaseMemory::from_bytes(bytes).expect("fixture loads");
+        let repeated = SurfaceFieldEncoder::encode("сссссс");
+        assert!(atom_center_keys(&repeated).len() < repeated.atoms().len() * 2);
+        let exact = memory.phase_counts("сссссс");
+        assert!(exact.exact_center && exact.center_hits > 0);
+        assert!(!memory.phase_counts("ссссссс").exact_center);
+
+        let limit = "𐐷".repeat(super::super::format::MAX_WORD_CHARS);
+        let over_limit = format!("{limit}𐐷");
+        for surface in [
+            "",
+            "  ",
+            "и",
+            " И  ",
+            "сссссс",
+            "ссссссс",
+            " ЁЛКА  ",
+            "проверка-тест",
+            "l'ÉCOLE",
+            "ΚΌΣΜΟΣ",
+            "𐐏𐐷",
+            "-",
+            "'",
+            "а1",
+            "два слова",
+            &limit,
+            &over_limit,
+        ] {
+            let full = memory.phase_readout(surface);
+            let expected = LexicalPhaseCounts {
+                exact_center: full.exact_center,
+                atom_count: full.atom_count,
+                center_hits: full.center_hits,
+            };
+            assert_eq!(
+                memory.phase_counts(surface),
+                expected,
+                "surface {surface:?}"
+            );
+        }
     }
 
     fn center_fixture(keys: &[u64]) -> LexicalPhaseMemory {

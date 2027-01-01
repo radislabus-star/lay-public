@@ -292,6 +292,28 @@ fn relation_role_schema_expands_tokens_without_changing_legacy_scene_atoms() {
     assert_eq!(relation[1], context_role_hash("Apple"));
     assert_ne!(context_role_hash("Apple"), context_role_hash("wave"));
     assert_ne!(context_role_hash("и"), context_role_hash("слово"));
+
+    for (surface, token, role_letter) in [
+        ("", "", None),
+        ("  …  ", "", None),
+        ("  начало (Я)!   … ", "я", Some('Я')),
+        ("  начало (7) ", "7", None),
+        ("  начало (A-Я) ", "a-я", None),
+        ("  начало (ОС) ", "ос", None),
+        ("  начало (ΟΣ) ", "ος", None),
+        ("  начало (İ) ", "i\u{307}", Some('İ')),
+    ] {
+        for schema in SIGNATURE_SCHEMA_LEGACY..=SIGNATURE_SCHEMA_RELATION_ROLES {
+            let features = CandidateFeatures::new(surface);
+            assert_eq!(features.token_hash, hash_text(token), "{surface:?}");
+            assert_eq!(features.role_letter, role_letter, "{surface:?}");
+            assert_eq!(
+                features.signature(schema),
+                normalized_candidate_l2_signature(token, schema),
+                "{surface:?}, schema={schema}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1081,6 +1103,36 @@ fn signature_profile_strengthens_exact_profile_without_becoming_authority() {
     assert!(signature_only.signature_profile_present);
     assert!(signature_only.positive_micro > 0);
     assert!(signature_only.margin_micro > 0);
+
+    let context = ["новый", "проект"].map(str::to_owned);
+    let exact = ContextCandidateProfile {
+        token_hash: hash_text("k"),
+        positive_examples: 2,
+        negative_examples: 0,
+        threshold_micro: 1,
+        positive: Vec::new(),
+        negative: Vec::new(),
+        hard_negative: Vec::new(),
+    };
+    let mut package = ContextPhasePackage {
+        signature_schema: SIGNATURE_SCHEMA_RELATION_ROLES,
+        profiles: vec![exact.clone()],
+        ..ContextPhasePackage::default()
+    };
+    let scene = package.context_vector_for_relation_roles(&context, ContextPhaseMode::Full, true);
+    package.signature_profiles.push(ContextCandidateProfile {
+        token_hash: package.candidate_signature("k"),
+        negative: vec![PhaseCenter::from_center(scene, 2)],
+        ..exact
+    });
+
+    let candidates = ["начало (K)", "k", "начало (K)", "слово"];
+    let readouts = package.score_candidates(&context, &candidates);
+    assert_eq!(readouts[0], readouts[1]);
+    assert!(readouts[0].profile_present && readouts[0].signature_profile_present);
+    assert!(readouts[0].anti_micro > 0);
+    assert!(readouts[2].profile_present && readouts[2].signature_profile_present);
+    assert_eq!(readouts[2].anti_micro, 0);
 }
 
 #[test]

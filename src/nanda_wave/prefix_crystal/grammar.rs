@@ -6,6 +6,7 @@ use super::{
     format::{cyrillic, Reader, Result},
     Relations,
 };
+use std::sync::RwLock;
 
 const DIM: usize = 48;
 // Representation 2 stores reachable short suffixes in alphabet order. Zero
@@ -119,7 +120,19 @@ pub(super) struct Head<'a, const WIDTH: usize, const FIRST: usize, const SECOND:
     pub(super) scale: f32,
 }
 
-pub(super) type Inflection<'a> = Head<'a, CONTEXT_WIDTH, 320, 192>;
+const INFLECTION_FIRST: usize = 320;
+const INFLECTION_SECOND: usize = 192;
+
+pub(super) struct Inflection<'a> {
+    head: Head<'a, CONTEXT_WIDTH, INFLECTION_FIRST, INFLECTION_SECOND>,
+    last_logits: RwLock<Option<InflectionLogits>>,
+}
+
+struct InflectionLogits {
+    features: [u32; CONTEXT_WIDTH],
+    roles: Vec<f32>,
+}
+
 const RESOLVER_FIRST: usize = 288;
 const RESOLVER_SECOND: usize = 144;
 pub(super) type Resolver<'a> =
@@ -251,14 +264,78 @@ impl<'a, const WIDTH: usize, const FIRST: usize, const SECOND: usize>
             .add(base + suffix_row(4, 37 * pre + last), &mut x[3 * DIM..]);
     }
 }
-impl Inflection<'_> {
+impl<'a> Inflection<'a> {
+    pub(super) fn read(
+        data: &'a [u8],
+        magic: &[u8; 8],
+        relations: &Relations<'_>,
+        max_scale: f32,
+    ) -> Result<Self> {
+        Ok(Self {
+            head: Head::read(data, magic, relations, max_scale)?,
+            last_logits: RwLock::new(None),
+        })
+    }
+
+    pub(super) fn project_left(
+        &self,
+        context: &str,
+        relations: &Relations<'_>,
+        out: &mut Features,
+    ) -> bool {
+        self.head.project_left(context, relations, out)
+    }
+
+    pub(super) fn project(
+        &self,
+        word: &str,
+        surface: Option<usize>,
+        position: usize,
+        features: &mut Features,
+    ) {
+        self.head.project(word, surface, position, features);
+    }
+
+    fn logits(&self, features: &Features, roles: &mut [f32]) {
+        let key = {
+            let Some(last) = self.last_logits.try_read().ok() else {
+                self.head.logits(features, roles);
+                return;
+            };
+            let key = features.map(f32::to_bits);
+            if let Some(entry) = last
+                .as_ref()
+                .filter(|entry| entry.roles.len() == roles.len() && entry.features == key)
+            {
+                roles.copy_from_slice(&entry.roles);
+                return;
+            }
+            key
+        };
+
+        // Dense work happens outside the cache. Contention or poison can
+        // discard reuse without changing the logits for this call.
+        self.head.logits(features, roles);
+        if let Ok(mut last) = self.last_logits.try_write() {
+            if let Some(entry) = last.as_mut() {
+                entry.features = key;
+                entry.roles.copy_from_slice(roles);
+            } else {
+                *last = Some(InflectionLogits {
+                    features: key,
+                    roles: roles.to_vec(),
+                });
+            }
+        }
+    }
+
     pub(super) fn mix(&self, features: &Features, prob: &mut [f32]) {
         let mut role = [0.; ROLE_LIMIT];
         let role = &mut role[..prob.len()];
         self.logits(features, role);
         let mut max = f32::NEG_INFINITY;
         for (v, p) in role.iter_mut().zip(prob.iter()) {
-            *v = self.coefficient * p.max(f32::MIN_POSITIVE).ln() + self.scale * *v;
+            *v = self.head.coefficient * p.max(f32::MIN_POSITIVE).ln() + self.head.scale * *v;
             max = max.max(*v);
         }
         let mut sum = 0.;
@@ -313,5 +390,95 @@ impl Resolver<'_> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_inflection(bias: f32) -> Inflection<'static> {
+        fn pass_one(outputs: usize, inputs: usize, input: usize) -> Layer {
+            let mut weights = vec![0.; outputs * inputs];
+            weights[input] = 1.;
+            Layer {
+                affine: Rows::new(weights, inputs),
+                bias: vec![0.; outputs],
+            }
+        }
+        let mut roles = pass_one(2, INFLECTION_SECOND, 0);
+        roles.bias[0] = bias;
+        Inflection {
+            head: Head {
+                words: 0,
+                embeddings: QuantizedRows {
+                    encoded: &[],
+                    stride: DIM + 4,
+                },
+                first: pass_one(INFLECTION_FIRST, CONTEXT_WIDTH, CONTEXT_WIDTH - 1),
+                second: pass_one(INFLECTION_SECOND, INFLECTION_FIRST, 0),
+                roles,
+                coefficient: 0.5,
+                scale: 1.,
+            },
+            last_logits: RwLock::new(None),
+        }
+    }
+
+    fn assert_dense_logits(model: &Inflection<'_>, features: &Features) -> [u32; 2] {
+        let mut dense = [0.; 2];
+        model.head.logits(features, &mut dense);
+        let mut cached = [0.; 2];
+        model.logits(features, &mut cached);
+        assert_eq!(cached.map(f32::to_bits), dense.map(f32::to_bits));
+        cached.map(f32::to_bits)
+    }
+
+    #[test]
+    fn td665_inflection_reuses_only_exact_features_within_each_model() {
+        let model = test_inflection(0.25);
+        let other = test_inflection(1.25);
+        let mut features = [0.; CONTEXT_WIDTH];
+        let first = assert_dense_logits(&model, &features);
+        assert_eq!(assert_dense_logits(&model, &features), first);
+
+        features[0] = -0.;
+        assert_dense_logits(&model, &features);
+        assert_eq!(
+            model.last_logits.read().unwrap().as_ref().unwrap().features[0],
+            (-0.0_f32).to_bits()
+        );
+
+        features[CONTEXT_WIDTH - 1] = 2.;
+        let changed = assert_dense_logits(&model, &features);
+        assert_ne!(changed, first);
+        assert_ne!(assert_dense_logits(&other, &features), changed);
+        assert_eq!(assert_dense_logits(&model, &features), changed);
+
+        let mut prior = [0.75, 0.25];
+        let mut changed_prior = [0.25, 0.75];
+        model.mix(&features, &mut prior);
+        model.mix(&features, &mut changed_prior);
+        assert_ne!(prior.map(f32::to_bits), changed_prior.map(f32::to_bits));
+    }
+
+    #[test]
+    fn td665_inflection_uses_dense_logits_when_cache_is_busy_or_poisoned() {
+        let model = test_inflection(0.25);
+        let mut features = [0.; CONTEXT_WIDTH];
+        let first = assert_dense_logits(&model, &features);
+        features[CONTEXT_WIDTH - 1] = 2.;
+
+        {
+            let mut busy = model.last_logits.write().unwrap();
+            assert_ne!(assert_dense_logits(&model, &features), first);
+            assert_eq!(busy.take().unwrap().features, [0; CONTEXT_WIDTH]);
+        }
+        let poison = std::panic::catch_unwind(|| {
+            let _guard = model.last_logits.write().unwrap();
+            panic!("intentional inflection cache poison");
+        });
+        assert!(poison.is_err());
+        assert_ne!(assert_dense_logits(&model, &features), first);
     }
 }

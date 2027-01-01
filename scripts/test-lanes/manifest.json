@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4328,
+    "correctness": 4333,
     "ignored": 47,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 570,
-    "target": 3852
+    "target": 3857
   },
   "package_fixtures": [
     {
@@ -10528,6 +10528,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "lexical_phase_format::tests::center_key_read_requires_complete_record",
+      "target": "bin:lay-nanda-wave-train"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "lexical_phase_format::tests::incremental_prefix_summary_matches_complete_surface",
       "target": "bin:lay-nanda-wave-train"
     },
@@ -18018,6 +18025,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::lexical_phase::format::tests::center_key_read_requires_complete_record",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::lexical_phase::format::tests::incremental_prefix_summary_matches_complete_surface",
       "target": "lib:lay"
     },
@@ -18103,6 +18117,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::lexical_phase::runtime::tests::incremental_decoder_completion_preserves_full_candidate_field",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::lexical_phase::runtime::tests::phase_counts_match_full_readout",
       "target": "lib:lay"
     },
     {
@@ -18908,6 +18929,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::format::stripes_preserve_empty_single_and_partial_intervals_in_order",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::grammar::tests::td665_inflection_reuses_only_exact_features_within_each_model",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::grammar::tests::td665_inflection_uses_dense_logits_when_cache_is_busy_or_poisoned",
       "target": "lib:lay"
     },
     {

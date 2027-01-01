@@ -32,6 +32,7 @@ use super::phase_field::{
 };
 use crate::lexical_surface_atoms::{surface_atom_projection, SurfaceFieldEncoder};
 use crate::stable_hash::mix64_golden;
+use crate::word_reader::last_text_word_slice;
 #[cfg(any(test, feature = "research-tools"))]
 use sha2::{Digest, Sha256};
 
@@ -370,25 +371,29 @@ impl ContextPhaseMode {
     }
 }
 
-struct CandidateFeatures<'a> {
-    surface: &'a str,
+struct CandidateFeatures {
+    normalized_token: String,
+    role_letter: Option<char>,
     token_hash: u64,
     signature: std::cell::OnceCell<u64>,
 }
 
-impl<'a> CandidateFeatures<'a> {
-    fn new(surface: &'a str) -> Self {
+impl CandidateFeatures {
+    fn new(surface: &str) -> Self {
+        let token = last_text_word_slice(surface).unwrap_or_default();
+        let normalized_token = token.to_lowercase();
         Self {
-            surface,
-            token_hash: candidate_token_hash(surface),
+            token_hash: normalized_candidate_token_hash(&normalized_token),
+            normalized_token,
+            role_letter: relation_role_letter(token),
             signature: std::cell::OnceCell::new(),
         }
     }
 
-    fn signature(&self, package: &ContextPhasePackage) -> u64 {
+    fn signature(&self, schema: u32) -> u64 {
         *self
             .signature
-            .get_or_init(|| package.candidate_signature(self.surface))
+            .get_or_init(|| normalized_candidate_l2_signature(&self.normalized_token, schema))
     }
 }
 
@@ -643,17 +648,6 @@ impl ContextPhasePackage {
         if self.is_empty() || context_tokens.is_empty() {
             return vec![ContextPhaseReadout::default(); candidates.len()];
         }
-        let relation_competition = self.signature_schema >= SIGNATURE_SCHEMA_RELATION_ROLES
-            && candidates
-                .iter()
-                .any(|candidate| relation_role_candidate(candidate));
-        let scene =
-            self.context_vector_for_relation_roles(context_tokens, mode, relation_competition);
-        let exact_scene = (relation_competition
-            && candidates
-                .iter()
-                .any(|candidate| !relation_role_candidate(candidate)))
-        .then(|| self.context_vector_for_relation_roles(context_tokens, mode, false));
         // Keep features aligned to the input for every pass. A signature is
         // read only when unary or pair evidence requests it in this call.
         let candidate_features = candidates
@@ -661,11 +655,21 @@ impl ContextPhasePackage {
             .copied()
             .map(CandidateFeatures::new)
             .collect::<Vec<_>>();
+        let relation_competition = self.signature_schema >= SIGNATURE_SCHEMA_RELATION_ROLES
+            && candidate_features
+                .iter()
+                .any(|candidate| candidate.role_letter.is_some());
+        let scene =
+            self.context_vector_for_relation_roles(context_tokens, mode, relation_competition);
+        let exact_scene = (relation_competition
+            && candidate_features
+                .iter()
+                .any(|candidate| candidate.role_letter.is_none()))
+        .then(|| self.context_vector_for_relation_roles(context_tokens, mode, false));
         let mut readouts = candidate_features
             .iter()
             .map(|candidate| {
-                let relation_candidate = relation_role_candidate(candidate.surface);
-                let signature_scene = if relation_competition && !relation_candidate {
+                let signature_scene = if relation_competition && candidate.role_letter.is_none() {
                     exact_scene.as_deref().unwrap_or(&scene)
                 } else {
                     &scene
@@ -683,7 +687,7 @@ impl ContextPhasePackage {
                     signature_scene,
                     candidate,
                     mode,
-                    relation_script_mismatch(context_tokens, candidate.surface),
+                    relation_script_mismatch(context_tokens, candidate.role_letter),
                 )
             })
             .collect::<Vec<_>>();
@@ -716,8 +720,8 @@ impl ContextPhasePackage {
                                 self.pair_view_profile_exists(
                                     left.token_hash,
                                     right.token_hash,
-                                    left.signature(self),
-                                    right.signature(self),
+                                    left.signature(self.signature_schema),
+                                    right.signature(self.signature_schema),
                                     view_index,
                                 )
                             })
@@ -764,7 +768,10 @@ impl ContextPhasePackage {
                 pair_candidates
                     .entry(candidate.token_hash)
                     .and_modify(|entry| entry.0 = entry.0.max(readout.margin_micro))
-                    .or_insert((readout.margin_micro, candidate.signature(self)));
+                    .or_insert((
+                        readout.margin_micro,
+                        candidate.signature(self.signature_schema),
+                    ));
             }
             let mut pair_lattice = pair_candidates.into_iter().collect::<Vec<_>>();
             pair_lattice.sort_by(|left, right| {
@@ -1626,7 +1633,7 @@ impl ContextPhasePackage {
         &self,
         vector: &[PhaseCell],
         scene: &[PhaseCell],
-        candidate: &CandidateFeatures<'_>,
+        candidate: &CandidateFeatures,
         mode: ContextPhaseMode,
         relation_script_mismatch: bool,
     ) -> ContextPhaseReadout {
@@ -1634,7 +1641,7 @@ impl ContextPhasePackage {
         let exact_profile = self.profile(token_hash);
         let signature_profile = mode
             .signature_profile_enabled()
-            .then(|| self.signature_profile(candidate.signature(self)))
+            .then(|| self.signature_profile(candidate.signature(self.signature_schema)))
             .flatten();
         if mode == ContextPhaseMode::NoPhase {
             return ContextPhaseReadout {
@@ -1672,7 +1679,10 @@ impl ContextPhasePackage {
                 signature_profile_present: signature_profile.is_some(),
                 signature_positive_micro: signature_margin,
                 signature_center_support: signature_support,
-                relation_class: relation_class(candidate.signature(self), signature_margin),
+                relation_class: relation_class(
+                    candidate.signature(self.signature_schema),
+                    signature_margin,
+                ),
                 ..ContextPhaseReadout::default()
             };
         };
@@ -1866,6 +1876,7 @@ impl ContextPhasePackage {
             .and_then(|index| self.signature_profiles.get(index))
     }
 
+    #[cfg(any(test, feature = "research-tools"))]
     fn candidate_signature(&self, candidate: &str) -> u64 {
         candidate_l2_signature_for_schema(candidate, self.signature_schema)
     }
@@ -2042,7 +2053,7 @@ fn pair_graph_reaches(
 }
 
 fn survivor_ranking(
-    candidates: &[CandidateFeatures<'_>],
+    candidates: &[CandidateFeatures],
     readouts: &[ContextPhaseReadout],
     dominance: &PairwiseDominance,
 ) -> Vec<(usize, i64)> {
@@ -2209,22 +2220,33 @@ fn directional_evidence_margin(
     threshold * (1.0 + 1.0 / evidence)
 }
 
+#[cfg(any(test, feature = "research-tools"))]
 fn candidate_token_hash(candidate: &str) -> u64 {
+    let token = last_text_word_slice(candidate).unwrap_or_default();
+    normalized_candidate_token_hash(&token.to_lowercase())
+}
+
+fn normalized_candidate_token_hash(token: &str) -> u64 {
     #[cfg(test)]
     tests::record_candidate_token_hash();
-    let token = crate::word_reader::last_text_word(candidate).unwrap_or_default();
-    hash_text(&token.to_lowercase())
+    hash_text(token)
 }
 
+#[cfg(any(test, feature = "research-tools"))]
 fn relation_role_candidate(candidate: &str) -> bool {
-    let token = crate::word_reader::last_text_word(candidate).unwrap_or_default();
-    token.chars().count() == 1 && token.chars().all(char::is_alphabetic)
+    relation_role_letter(last_text_word_slice(candidate).unwrap_or_default()).is_some()
 }
 
-fn relation_script_mismatch(context_tokens: &[String], candidate: &str) -> bool {
-    if !relation_role_candidate(candidate) {
+fn relation_role_letter(token: &str) -> Option<char> {
+    let mut characters = token.chars();
+    let letter = characters.next()?;
+    (characters.next().is_none() && letter.is_alphabetic()).then_some(letter)
+}
+
+fn relation_script_mismatch(context_tokens: &[String], role_letter: Option<char>) -> bool {
+    let Some(letter) = role_letter else {
         return false;
-    }
+    };
     let (mut cyrillic, mut latin) = (0_usize, 0_usize);
     for character in context_tokens
         .iter()
@@ -2237,13 +2259,8 @@ fn relation_script_mismatch(context_tokens: &[String], candidate: &str) -> bool 
             latin += 1;
         }
     }
-    let candidate = crate::word_reader::last_text_word(candidate).unwrap_or_default();
-    let candidate_is_cyrillic = candidate
-        .chars()
-        .all(|character| matches!(character, '\u{0400}'..='\u{052f}'));
-    let candidate_is_latin = candidate
-        .chars()
-        .all(|character| character.is_ascii_alphabetic());
+    let candidate_is_cyrillic = matches!(letter, '\u{0400}'..='\u{052f}');
+    let candidate_is_latin = letter.is_ascii_alphabetic();
     (candidate_is_cyrillic && latin > cyrillic) || (candidate_is_latin && cyrillic > latin)
 }
 
@@ -2256,13 +2273,16 @@ pub(super) fn candidate_l2_signature(candidate: &str) -> u64 {
     candidate_l2_signature_for_schema(candidate, SIGNATURE_SCHEMA_MORPHOLOGY_PHASE)
 }
 
+#[cfg(any(test, feature = "research-tools"))]
 fn candidate_l2_signature_for_schema(candidate: &str, schema: u32) -> u64 {
+    let token = last_text_word_slice(candidate).unwrap_or_default();
+    normalized_candidate_l2_signature(&token.to_lowercase(), schema)
+}
+
+fn normalized_candidate_l2_signature(token: &str, schema: u32) -> u64 {
     #[cfg(test)]
     tests::record_candidate_signature();
-    let token = crate::word_reader::last_text_word(candidate)
-        .unwrap_or_default()
-        .to_lowercase();
-    let readout = crate::nanda_wave::l2::l2_surface_phase_readout(&token);
+    let readout = crate::nanda_wave::l2::l2_surface_phase_readout(token);
     let coherence_band = (readout.coherence_milli() / 125).min(8) as u64;
     let packed = u64::from(readout.exact_center)
         | ((readout.l1_refs.min(31) as u64) << 1)
@@ -2271,7 +2291,7 @@ fn candidate_l2_signature_for_schema(candidate: &str, schema: u32) -> u64 {
         | ((readout.residual_l1_refs.min(31) as u64) << 16)
         | (coherence_band << 21);
     if schema == SIGNATURE_SCHEMA_LEGACY {
-        return legacy_candidate_l2_signature(&token, packed);
+        return legacy_candidate_l2_signature(token, packed);
     }
     let ending = token
         .chars()
@@ -2286,7 +2306,7 @@ fn candidate_l2_signature_for_schema(candidate: &str, schema: u32) -> u64 {
     }
     // Ending alone aliases too many unrelated forms. A tiny phase class keeps
     // the transfer morphological while separating incompatible L1/L2 shapes.
-    let surface_class = compact_surface_phase_class(&token);
+    let surface_class = compact_surface_phase_class(token);
     mix64_golden(
         packed
             ^ hash_text(&ending).rotate_left(17)
