@@ -1,5 +1,6 @@
 //! The input worker may start a load or read a completed immutable model.
 //! It must never wait for decompression, validation or index construction.
+use super::spelling::{SpellingSums, Transfer};
 use super::{format::Result, package::Package, Hypothesis, Predictor};
 use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +82,33 @@ impl Model {
         prefix: &str,
         max_suffix_chars: usize,
     ) -> Result<Evidence> {
+        self.read_bounded_using(context, prefix, max_suffix_chars, None, None)
+    }
+
+    pub(crate) fn read_bounded_record_spelling(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+        spelling: &mut SpellingSums<'_>,
+    ) -> Result<Evidence> {
+        self.read_bounded_using(
+            context,
+            prefix,
+            max_suffix_chars,
+            None,
+            spelling.capture(prefix, max_suffix_chars),
+        )
+    }
+
+    fn read_bounded_using(
+        &self,
+        context: &str,
+        prefix: &str,
+        max_suffix_chars: usize,
+        projection: Option<&super::centres::CentreProjection>,
+        transfer: Option<Transfer<'_>>,
+    ) -> Result<Evidence> {
         let support = self.package.lexical.lookup(prefix).unwrap_or_default();
         let mut result = Evidence {
             terminal: support.terminal,
@@ -92,49 +120,54 @@ impl Model {
         // A larger page may also need the ordinary comparison. Only
         // remember the spelling evidence if there is a longer alternative.
         const STANDARD_SUFFIX: usize = 16;
+        let mut transfer = transfer.filter(|_| max_suffix_chars == STANDARD_SUFFIX);
         let edge = prefix.len() + 2 * STANDARD_SUFFIX;
         let mut pages = self
             .package
             .spelling
             .pages(context, prefix, &self.package.relations);
-        result.choices = self
-            .predictor
-            .with_field_previews(context, prefix, |preview| {
-                let mut read = |limit| {
-                    let mut readout = preview(limit);
-                    readout.choices.retain(|candidate| {
-                        candidate.score.is_finite()
-                            && candidate.score > 0.
-                            && candidate.surface.len() > prefix.len()
-                            && candidate.surface.starts_with(prefix)
-                            && self
-                                .package
-                                .lexical
-                                .lookup(&candidate.surface)
-                                .is_some_and(|s| s.terminal)
-                    });
-                    let mut delta = [0.; super::grammar::LIMIT];
-                    self.package.resolver.residual(
-                        context,
-                        &self.package.relations,
-                        &readout.choices,
-                        &mut delta,
-                    );
-                    let remember = limit > STANDARD_SUFFIX
-                        && readout.choices.iter().any(|h| h.surface.len() > edge);
-                    pages.revise(&delta, &mut readout.choices, remember);
-                    readout.choices
-                };
-                let page = read(max_suffix_chars);
-                if max_suffix_chars > STANDARD_SUFFIX
-                    && page.first().is_some_and(|h| h.surface.len() <= edge)
-                    && page.iter().any(|h| h.surface.len() > edge)
-                {
-                    Self::merge_pages(read(STANDARD_SUFFIX), page, edge)
-                } else {
-                    page
-                }
-            })?;
+        result.choices =
+            self.predictor
+                .with_field_previews(context, prefix, projection, |preview| {
+                    let mut read = |limit| {
+                        let mut readout = preview(limit);
+                        readout.choices.retain(|candidate| {
+                            candidate.score.is_finite()
+                                && candidate.score > 0.
+                                && candidate.surface.len() > prefix.len()
+                                && candidate.surface.starts_with(prefix)
+                                && self
+                                    .package
+                                    .lexical
+                                    .lookup(&candidate.surface)
+                                    .is_some_and(|s| s.terminal)
+                        });
+                        let mut delta = [0.; super::grammar::LIMIT];
+                        self.package.resolver.residual(
+                            context,
+                            &self.package.relations,
+                            &readout.choices,
+                            &mut delta,
+                        );
+                        let remember = limit > STANDARD_SUFFIX
+                            && readout.choices.iter().any(|h| h.surface.len() > edge);
+                        if let Some(spelling) = transfer.take() {
+                            pages.revise_with_transfer(&delta, &mut readout.choices, spelling);
+                        } else {
+                            pages.revise(&delta, &mut readout.choices, remember);
+                        }
+                        readout.choices
+                    };
+                    let page = read(max_suffix_chars);
+                    if max_suffix_chars > STANDARD_SUFFIX
+                        && page.first().is_some_and(|h| h.surface.len() <= edge)
+                        && page.iter().any(|h| h.surface.len() > edge)
+                    {
+                        Self::merge_pages(read(STANDARD_SUFFIX), page, edge)
+                    } else {
+                        page
+                    }
+                })?;
         Ok(result)
     }
 
@@ -194,12 +227,14 @@ pub(crate) fn ready() -> Option<&'static Model> {
 
 /// May block. Called only by existing startup workers and explicit warmup.
 pub(crate) fn warm_up() {
-    if let Err(reason) = MODEL.get_or_init(Model::open) {
-        eprintln!("lay: V10/L2.2 prediction unavailable ({reason})");
-    } else {
-        // MODEL is already published. A delayed or failed refresh cannot
-        // hold up ready(), read a key or discard an intervening local write.
-        crate::nanda_wave::usage_prior::bind_pending_ime_addresses();
+    match MODEL.get_or_init(Model::open) {
+        Err(reason) => eprintln!("lay: V10/L2.2 prediction unavailable ({reason})"),
+        Ok(native) => {
+            // MODEL is already published. A delayed or failed refresh cannot
+            // hold up ready(), read a key or discard an intervening local write.
+            crate::nanda_wave::usage_prior::bind_pending_ime_addresses();
+            crate::nanda_wave::candidate_gate::warm_up_e11bare(native);
+        }
     }
 }
 
@@ -454,7 +489,7 @@ mod td60_independent_runtime {
                 td60_counts();
                 let expected = widths.map(|n| p.td60_original_preview(ctx, prefix, n).unwrap());
                 let (old_ctx, old_queries) = td60_counts();
-                p.with_field_previews(ctx, prefix, |read| {
+                p.with_field_previews(ctx, prefix, None, |read| {
                     for (n, want) in widths.into_iter().zip(expected) {
                         let got = read(n);
                         assert_eq!(got.examined, want.examined);
@@ -471,7 +506,11 @@ mod td60_independent_runtime {
             .err()
             .unwrap();
         let result: Result<()> =
-            incomplete.with_field_previews("", "по", |_| panic!("unexpected preview"));
+            incomplete.with_field_previews("", "по", None, |_| panic!("unexpected preview"));
         assert_eq!(result.unwrap_err(), error);
     }
 }
+
+#[path = "r70/mod.rs"]
+mod r70;
+pub(crate) use r70::{Obs, Observation, R70};

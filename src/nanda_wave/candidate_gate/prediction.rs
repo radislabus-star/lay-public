@@ -1,6 +1,6 @@
 //! One source of Russian word extensions. Replacement evidence is requested
 //! separately by the shared gate and can never supply an IME suffix.
-use super::{l2, LiveCompletionRequest, LiveL2Material};
+use super::{e12prefer, l2, LiveCompletionRequest, LiveCompletionScene, LiveL2Material};
 use crate::nanda_wave::lexical_grokking::open_prefix::MAX_LETTERS;
 use crate::nanda_wave::prefix_crystal;
 
@@ -74,8 +74,20 @@ impl LiveCompletionRequest<'_> {
         prefix.len() <= 36 && Self::russian_prefix(prefix)
     }
 
-    /// Cache/polling observation only. No table loading on the input thread.
+    /// Startup readiness for the ordinary General suffix readout. Once true,
+    /// the ranking can use every configured model or its permanent fallback.
+    /// Per-request evidence can still defer a final order. Native suggestions
+    /// are available to callers before optional model startup has completed.
     pub fn prediction_ready(&self) -> bool {
+        self.native_prediction_ready()
+            && !e12prefer::initialization_pending(
+                self,
+                LiveCompletionScene::General,
+                MaterialPlan::new(self, false),
+            )
+    }
+
+    pub(super) fn native_prediction_ready(&self) -> bool {
         !Self::russian_prefix(self.partial) || prefix_crystal::ready().is_some()
     }
 }
@@ -225,6 +237,25 @@ impl Prediction {
     pub(super) fn for_request(request: &LiveCompletionRequest<'_>, prefix: &str) -> Option<Self> {
         let evidence = prefix_crystal::ready()?
             .read_bounded(request.context_prefix, prefix, request.max_suffix_chars)
+            .ok()?;
+        Some(Self::from_choices(evidence.terminal, evidence.choices))
+    }
+
+    pub(super) fn for_request_with_spelling(
+        request: &LiveCompletionRequest<'_>,
+        prefix: &str,
+        spelling: Option<&mut prefix_crystal::SpellingSums<'_>>,
+    ) -> Option<Self> {
+        let Some(spelling) = spelling else {
+            return Self::for_request(request, prefix);
+        };
+        let evidence = prefix_crystal::ready()?
+            .read_bounded_record_spelling(
+                request.context_prefix,
+                prefix,
+                request.max_suffix_chars,
+                spelling,
+            )
             .ok()?;
         Some(Self::from_choices(evidence.terminal, evidence.choices))
     }

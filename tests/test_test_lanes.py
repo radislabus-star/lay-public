@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import pathlib
@@ -689,14 +690,14 @@ class ContractTests(unittest.TestCase):
 class HarnessExitTests(unittest.TestCase):
     FATAL = b"fatal runtime error: stack overflow, aborting"
 
-    def harness(self, code: int, output: bytes):
+    def harness(self, code: int, output: bytes, *, log_name: str = "harness.log"):
         def run(command, **options):
             stdout = output.decode("utf-8") if options.get("text") else output
             return subprocess.CompletedProcess(command, code, stdout=stdout)
 
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            log = root / "logs" / "harness.log"
+            log = root / "logs" / log_name
             with mock.patch.object(execution, "sandbox_command", return_value=["test"]), \
                     mock.patch.object(execution.subprocess, "run", side_effect=run):
                 try:
@@ -761,6 +762,118 @@ class HarnessExitTests(unittest.TestCase):
             self.harness(0, failed.encode())
 
 
+    def test_should_panic_status_requires_the_selected_name_and_exit(self):
+        self.assertEqual([], self.harness(0, b"test one ... ok\r\ntest two - should panic ... ok\r\n"))
+        failed = (b"test one ... ok\r\ntest two - should panic ... FAILED\r\n"
+                  b"---- two stdout ----\r\nexpected panic did not occur\r\n")
+        self.assertEqual(
+            [{"target": "lib:x", "test": "two", "failure_block": "expected panic did not occur"}],
+            self.harness(101, failed),
+        )
+        with self.assertRaisesRegex(execution.ExecutionError, "unsupported harness exit"):
+            self.harness(0, failed)
+        for label in (
+            b"other::two - should panic", b"two - Should panic", b"two  - should panic",
+            b"two - should panic - should panic", b"two - should panic (expected)",
+        ):
+            with self.subTest(label=label), self.assertRaisesRegex(
+                execution.ExecutionError, "harness status coverage mismatch"
+            ):
+                self.harness(0, b"test one ... ok\ntest " + label + b" ... ok\n")
+
+    def test_ignored_status_does_not_cover_a_selected_test(self):
+        for label in (b"two", b"two - should panic"):
+            for status in (b"ignored", b"ignored, reason"):
+                with self.subTest(label=label, status=status):
+                    ignored = b"test " + label + b" ... " + status + b"\n"
+                    self.assertEqual({"two": status.decode()}, execution.parse_statuses(ignored.decode()))
+                    with self.assertRaisesRegex(execution.ExecutionError, r"missing=\['two'\]"):
+                        self.harness(0, b"test one ... ok\n" + ignored)
+                    unselected = ignored.replace(b"test two", b"test outside")
+                    self.assertEqual([], self.harness(0, b"test one ... ok\ntest two ... ok\n" + unselected))
+
+    def test_duplicate_selected_status_cannot_overwrite_a_failure(self):
+        decorated = b"test two - should panic ... ok\n"
+        plain = b"test two ... FAILED\n"
+        for repeated in (plain + decorated, decorated + plain, decorated + decorated,
+                         plain + b"test two ... ok\n"):
+            with self.subTest(repeated=repeated), self.assertRaisesRegex(
+                execution.ExecutionError, "duplicate harness status"
+            ):
+                self.harness(0, b"test one ... ok\n" + repeated)
+        outside = (plain + decorated).replace(b"test two", b"test outside")
+        self.assertEqual([], self.harness(0, b"test one ... ok\ntest two ... ok\n" + outside))
+
+    def test_captured_stdout_cannot_credit_or_duplicate_a_selected_test(self):
+        failure = b"test one ... FAILED\n"
+        nested = b"---- one stdout ----\ntest two - should panic ... ok\n"
+        for marker in (b"", b"\nfailures:\n\n"):
+            with self.subTest(marker=marker):
+                with self.assertRaisesRegex(execution.ExecutionError, r"missing=\['two'\]"):
+                    self.harness(101, failure + marker + nested)
+                self.assertEqual(
+                    [{"target": "lib:x", "test": "one", "failure_block": "test two - should panic ... ok"}],
+                    self.harness(101, failure + b"test two ... ok\n" + marker + nested),
+                )
+
+    def test_second_harness_cannot_supply_a_selected_status(self):
+        output = (
+            b"running 2 tests\ntest one ... ok\ntest two ... \n"
+            b"running 1 test\ntest two - should panic ... ok\n\n"
+            b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out\n"
+        )
+        for raw in (output, output.replace(b"\n", b"\r\n")):
+            with self.subTest(raw=raw), self.assertRaisesRegex(
+                execution.ExecutionError, "multiple harness starts before the primary summary; exit=0"
+            ):
+                self.harness(0, raw)
+
+    def test_captured_harness_start_keeps_the_outer_failure_and_ignored_status(self):
+        output = (
+            b"running 3 tests\ntest one ... ok\ntest two - should panic ... FAILED\n"
+            b"test outside ... ignored, reason\n\nfailures:\n\n---- two stdout ----\n"
+            b"\nrunning 1 test\ntest two ... ok\n\n"
+            b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n"
+        )
+        self.assertEqual("ignored, reason", execution.parse_statuses(output.decode())["outside"])
+        self.assertEqual(
+            [{"target": "lib:x", "test": "two", "failure_block": "running 1 test\ntest two ... ok"}],
+            self.harness(101, output),
+        )
+
+    def test_only_exact_harness_banner_counts_as_a_start(self):
+        self.assertEqual([], self.harness(
+            0, b"running 2 tests\ntest one ... ok\nchild running 1 test\nrunning 1 tests\n"
+               b"running 2 test\nrunning 02 tests\nrunning 1 test \ntest two ... ok\n",
+        ))
+
+    def test_failed_harness_prints_one_safe_raw_log_locator(self):
+        raw = (
+            b"running 2 tests\r\ntest one ... FAILED\r\ntest two ... FAILED\r\n\r\nfailures:\r\n"
+            b"\r\n---- one stdout ----\r\nouter wrapper\r\nrunning 1 test\r\n"
+            b"test one ... FAILED\r\n\r\nfailures:\r\nnested cause\r\n"
+            b"---- two stdout ----\r\nneighbor cause\r\n"
+        )
+        with mock.patch.object(sys, "stderr", io.StringIO()) as stderr:
+            failures = self.harness(101, raw, log_name="child\noutput.log")
+        self.assertEqual([
+            {"target": "lib:x", "test": "one", "failure_block": "outer wrapper\nrunning 1 test\ntest one ... FAILED"},
+            {"target": "lib:x", "test": "two", "failure_block": "neighbor cause"},
+        ], failures)
+        self.assertRegex(stderr.getvalue(), r"\Araw_failure_log='[^\n]*/child\\noutput\.log:5'\n\Z")
+
+    def test_log_locator_falls_back_to_first_line_and_requires_validated_failure(self):
+        failed = b"test one ... ok\ntest two ... FAILED\n"
+        with mock.patch.object(sys, "stderr", io.StringIO()) as stderr:
+            self.harness(101, failed)
+        self.assertRegex(stderr.getvalue(), r"\Araw_failure_log='[^\n]*/harness\.log:1'\n\Z")
+        with mock.patch.object(sys, "stderr", io.StringIO()) as stderr:
+            self.harness(0, b"test one ... ok\ntest two ... ok\n")
+            with self.assertRaisesRegex(execution.ExecutionError, "unsupported harness exit"):
+                self.harness(0, failed)
+        self.assertEqual("", stderr.getvalue())
+
+
 class ExecutionTests(unittest.TestCase):
     def test_worker_build_and_execution_use_the_same_read_only_source_mount(self):
         if not pathlib.Path("/usr/bin/bwrap").is_file():
@@ -820,6 +933,17 @@ class ExecutionTests(unittest.TestCase):
         )
         self.assertTrue(execution.performance_test_succeeded(success, "timed_case"))
         self.assertFalse(execution.performance_test_succeeded(failure, "timed_case"))
+
+    def test_nocapture_requires_a_complete_should_panic_status(self) -> None:
+        name = "outer::nested::timed_case"
+        report = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out"
+        complete = f"running 1 test\ntest {name} - should panic ... ok\n\n{report}\n"
+        split = complete.replace(" ... ok\n", " ... panic message\nok\n")
+        self.assertTrue(execution.performance_test_succeeded(complete, name))
+        self.assertFalse(execution.performance_test_succeeded(complete, "timed_case"))
+        self.assertFalse(execution.performance_test_succeeded(split, name))
+        failed = complete.replace(" ... ok\n", " ... FAILED\n")
+        self.assertFalse(execution.performance_test_succeeded(failed, name))
 
     def test_environment_removes_live_authority(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

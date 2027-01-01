@@ -23,6 +23,31 @@ pub(super) struct LiveCompletionCacheKey {
     pub(super) limit: usize,
 }
 
+impl LiveCompletionCacheKey {
+    fn matches_at_prefix(&self, key: &Self, prefix: &str) -> bool {
+        let Self {
+            identity,
+            scene,
+            plan,
+            context_tail,
+            partial,
+            max_suffix_chars,
+            active_composition,
+            allow_short_lexical,
+            limit,
+        } = self;
+        *identity == key.identity
+            && *scene == key.scene
+            && *plan == key.plan
+            && context_tail == &key.context_tail
+            && partial == prefix
+            && *max_suffix_chars == key.max_suffix_chars
+            && *active_composition == key.active_composition
+            && *allow_short_lexical == key.allow_short_lexical
+            && *limit == key.limit
+    }
+}
+
 #[derive(Debug, Clone)]
 struct LiveCompletionCacheEntry {
     key: LiveCompletionCacheKey,
@@ -57,6 +82,27 @@ impl LiveCompletionCache {
         let candidates = entry.candidates.clone();
         self.entries.push_back(entry);
         Some(candidates)
+    }
+
+    fn head_matches(
+        &self,
+        key: &LiveCompletionCacheKey,
+        prefix: &str,
+        expected: &str,
+    ) -> Option<bool> {
+        if key.identity.revision != self.revision {
+            return None;
+        }
+        let entry = self
+            .entries
+            .iter()
+            .find(|entry| entry.key.matches_at_prefix(key, prefix))?;
+        Some(
+            entry
+                .candidates
+                .first()
+                .is_some_and(|candidate| candidate.surface == expected),
+        )
     }
 
     fn store(&mut self, key: LiveCompletionCacheKey, candidates: &[LiveCompletionCandidate]) {
@@ -97,6 +143,22 @@ pub(super) fn get(key: &LiveCompletionCacheKey) -> Option<Vec<LiveCompletionCand
     }
     let candidates = live_completion_cache().lock().ok()?.get(key)?;
     identity_is_current(key.identity).then_some(candidates)
+}
+
+/// Compare a settled head without copying the list or changing eviction order.
+pub(super) fn head_matches(
+    key: &LiveCompletionCacheKey,
+    prefix: &str,
+    expected: &str,
+) -> Option<bool> {
+    if !identity_is_current(key.identity) {
+        return None;
+    }
+    let matches = live_completion_cache()
+        .lock()
+        .ok()?
+        .head_matches(key, prefix, expected)?;
+    identity_is_current(key.identity).then_some(matches)
 }
 
 pub(super) fn store(key: LiveCompletionCacheKey, candidates: &[LiveCompletionCandidate]) {
@@ -158,6 +220,60 @@ mod tests {
         cache.store(terminal.clone(), &[]);
         assert!(cache.get(&general).is_none());
         assert_eq!(cache.get(&terminal), Some(Vec::new()));
+    }
+
+    #[test]
+    fn replay_heads_observe_the_same_context_and_usage_revision() {
+        let baseline = key();
+        let mut cache = LiveCompletionCache {
+            revision: baseline.identity.revision,
+            ..LiveCompletionCache::default()
+        };
+        let row = |surface: &str| LiveCompletionCandidate {
+            surface: surface.into(),
+            suffix: surface[baseline.partial.len()..].into(),
+            replacement: false,
+            score: 0.6,
+            source: "V10L22Completion",
+            rank_score: 0.6,
+        };
+        cache.store(baseline.clone(), &[row("проём")]);
+
+        let mut unrelated = baseline.clone();
+        unrelated.context_tail = "и ".into();
+        assert_eq!(cache.head_matches(&unrelated, "про", "проём"), None);
+        cache.store(unrelated.clone(), &[row("против")]);
+        assert_eq!(cache.head_matches(&baseline, "про", "проём"), Some(true));
+        let mut longer = baseline.clone();
+        longer.partial = "проё".into();
+        assert_eq!(cache.head_matches(&longer, "про", "проём"), Some(true));
+        assert_eq!(cache.head_matches(&longer, "проё", "проём"), None);
+
+        let mut other_window = longer.clone();
+        other_window.context_tail = "он ".into();
+        assert_eq!(cache.head_matches(&other_window, "про", "проём"), None);
+        let mut stale_material = longer.clone();
+        stale_material.identity.material_generation =
+            stale_material.identity.material_generation.wrapping_add(1);
+        assert_eq!(cache.head_matches(&stale_material, "про", "проём"), None);
+        assert_eq!(cache.entries.back().unwrap().key, unrelated);
+
+        cache.clear();
+        let mut other_profile = baseline.clone();
+        other_profile.identity.revision = cache.revision;
+        cache.store(other_profile.clone(), &[row("против")]);
+        assert_eq!(cache.head_matches(&baseline, "про", "проём"), None);
+        assert_eq!(
+            cache.head_matches(&other_profile, "про", "проём"),
+            Some(false)
+        );
+
+        cache.clear();
+        let mut next = other_profile.clone();
+        next.identity.revision = cache.revision;
+        cache.store(next.clone(), &[row("проём")]);
+        assert_eq!(cache.head_matches(&other_profile, "про", "против"), None);
+        assert_eq!(cache.head_matches(&next, "про", "проём"), Some(true));
     }
 
     #[test]

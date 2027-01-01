@@ -436,3 +436,72 @@ fn td60_independent_guards_precede_reuse() {
     page.revise(&delta, &mut valid.clone(), false);
     assert_eq!(page.saved.capacity(), 0);
 }
+
+#[test]
+fn td531_request_spelling_reuses_only_exact_surface_sums_and_state() {
+    let package = Package::embedded().unwrap();
+    let (spelling, relations) = (&package.spelling, &package.relations);
+    let joined = "мы видели";
+    let tail = "мы  видели ";
+    let prefix = "по";
+    let mut memo = SpellingSums::new(prefix, 16);
+    assert!(memo.matches(prefix, 16));
+    assert!(!memo.matches("п", 16));
+    assert!(!memo.matches(prefix, 24));
+    let native_history = spelling.history(tail, relations).unwrap();
+    assert!(native_history.same_bits(&spelling.history(joined, relations).unwrap()));
+    assert!(spelling.history("мы видели\n", relations).is_none());
+    let distant = "мы не видели";
+    assert!(!native_history.same_bits(&spelling.history(distant, relations).unwrap()));
+    let mut plus = Context {
+        shift: [0.0; WIDTH],
+        gain: [1.0; WIDTH],
+    };
+    let minus = Context {
+        shift: [-0.0; WIDTH],
+        gain: [1.0; WIDTH],
+    };
+    assert!(!plus.same_bits(&minus));
+    plus.shift.fill(-0.0);
+    assert!(plus.same_bits(&minus));
+
+    let delta = std::array::from_fn::<_, LIMIT, _>(|i| -0.02 * i as f32);
+    let other_delta = delta.map(|d| -d);
+    let mut native = alternatives(prefix, &["лёт", "л", "е", "лки"]);
+    let mut alt = alternatives(prefix, &["лки", "лёт", "езд", "е"]);
+    for (i, h) in alt.iter_mut().enumerate() {
+        h.lemma.push('!');
+        h.role.push('!');
+        h.score = (i + 1) as f32 * 0.125;
+    }
+    let mut native_ref = native.clone();
+    spelling.revise(&delta, tail, prefix, relations, &mut native_ref);
+    td60_steps();
+    let page = spelling.pages(tail, prefix, relations);
+    page.revise_with_transfer(&delta, &mut native, memo.capture(prefix, 16).unwrap());
+    assert_same(&native, &native_ref);
+    assert!(td60_steps() > 0);
+    assert_eq!(memo.record.tails.len(), native.len());
+    assert!(memo.reuse("п", 16).is_none());
+    assert!(memo.reuse(prefix, 24).is_none());
+
+    for (context, reuse) in [(joined, true), (distant, false)] {
+        let mut expected = alt.clone();
+        let mut alternate = alt.clone();
+        spelling.revise(&other_delta, context, prefix, relations, &mut expected);
+        let fresh_steps = td60_steps();
+        let page = spelling.pages(context, prefix, relations);
+        page.revise_with_transfer(
+            &other_delta,
+            &mut alternate,
+            memo.reuse(prefix, 16).unwrap(),
+        );
+        assert_same(&alternate, &expected);
+        let steps = td60_steps();
+        if reuse {
+            assert!(steps < fresh_steps);
+        } else {
+            assert_eq!(steps, fresh_steps);
+        }
+    }
+}

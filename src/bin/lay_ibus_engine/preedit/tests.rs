@@ -3908,6 +3908,206 @@ fn hint_cursor_event(
     .expect("complete cursor notification");
 }
 
+#[test]
+fn td651_plasma_cursor_leaves_pending_suffix_at_previous_geometry() {
+    use crate::context_admission::{ContextAdmissionAdapter, WordCompleteness};
+    use crate::output::TestEngineOutput;
+    use crate::protocol::KEY_TAB;
+
+    // Run the placement-loss control without depending on the test host session.
+    const CHILD: &str = "LAY_TEST_TD651_PLASMA";
+    if std::env::var_os(CHILD).is_none() {
+        let own = std::thread::current();
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", own.name().unwrap(), "--nocapture"])
+            .env(CHILD, "1")
+            .env("XDG_SESSION_TYPE", "wayland")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+            "{}\n{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+
+    let path = "/test/plasma_entry_td651";
+    let (_peer, _grant, connection) = ContextAdmissionAdapter::test_established(
+        path,
+        "/org/freedesktop/IBus/InputContext_td651",
+        WordCompleteness::KnownStart,
+        11,
+    );
+    let fixture = || {
+        let mut engine = LayIbusEngine::new(
+            path.into(),
+            Default::default(),
+            true,
+            true,
+            LayConfig {
+                layout_backend: "kde".into(),
+                text_backend: "ime".into(),
+                nanda_precognition: true,
+                ..LayConfig::default()
+            },
+        );
+        engine.context_admission_required = false;
+        assert!(engine.bind_focus_path());
+        engine.set_client_capabilities(9);
+        engine.shared.lock().unwrap().hint_view =
+            Some(crate::hint_view::HintViewBus::new(connection.clone()));
+        let mut output = TestEngineOutput {
+            legacy_transport: true,
+            ..Default::default()
+        };
+        for ch in "пр".chars() {
+            engine.push_tail_char(ch);
+        }
+        hint_cursor_event(&mut engine, &mut output, [100, 40, 10, 22]);
+        publish_test_hint(&mut engine, &mut output, "имер");
+        (engine, output)
+    };
+    let snapshot = |engine: &LayIbusEngine| -> serde_json::Value {
+        let state = engine.shared.lock().unwrap();
+        serde_json::from_str(&state.hint_view.as_ref().unwrap().snapshot()).unwrap()
+    };
+
+    let observe_paint = |engine: &LayIbusEngine, frame: &serde_json::Value| {
+        let mut state = engine.shared.lock().unwrap();
+        state.hint_view.as_mut().unwrap().observe_display(
+            frame["stream"].as_str().unwrap(),
+            frame["owner"].as_str().unwrap(),
+            frame["revision"].as_str().unwrap(),
+            true,
+        );
+    };
+    let press_tab = |engine: &mut LayIbusEngine, output: &mut TestEngineOutput| {
+        zbus::block_on(engine.process_pressed_key(&mut EngineOutput::test(output), KEY_TAB, 0, 0))
+            .unwrap()
+    };
+
+    let (mut engine, mut output) = fixture();
+    let placed = snapshot(&engine);
+    assert_eq!(placed["text"], "имер");
+    assert_eq!(placed["rect"], serde_json::json!([100, 40, 10, 22]));
+
+    hint_cursor_event(&mut engine, &mut output, [110, 40, 10, 22]);
+    let previous = snapshot(&engine);
+    let revision = engine.departing_inline_offer().expect("placed suffix");
+    assert_eq!(previous["text"], placed["text"]);
+    assert_ne!(previous["revision"], placed["revision"]);
+    assert_eq!(previous["rect"], serde_json::json!([110, 40, 10, 22]));
+
+    engine.push_tail_char('о');
+    zbus::block_on(
+        engine.begin_pending_precognition_refresh(&mut EngineOutput::test(&mut output), true),
+    )
+    .unwrap();
+    assert!(engine.composition.preedit_display_only_pending);
+    assert!(engine.selected_precognition_suffix().is_none());
+
+    hint_cursor_event(&mut engine, &mut output, [120, 40, 10, 22]);
+    assert_eq!(engine.current_hint_rect(), Some([120, 40, 10, 22]));
+    assert_eq!(
+        snapshot(&engine),
+        previous,
+        "new cursor must not republish the old suffix while the prefix is pending"
+    );
+
+    hint_cursor_event(&mut engine, &mut output, [0, 0, 0, 0]);
+    assert!(engine.departing_inline_offer().is_none());
+    assert!(!engine.composition.auxiliary_visible);
+    let hidden = snapshot(&engine);
+    assert_eq!(hidden["text"], "");
+    assert!(hidden["rect"].is_null());
+    hint_cursor_event(&mut engine, &mut output, [130, 40, 10, 22]);
+    assert_eq!(snapshot(&engine), hidden);
+
+    publish_test_hint(&mut engine, &mut output, "смотр");
+    let current = snapshot(&engine);
+    assert_eq!(current["text"], "смотр");
+    assert_eq!(current["rect"], serde_json::json!([130, 40, 10, 22]));
+    zbus::block_on(engine.withdraw_departed_inline_offer(Some(revision))).unwrap();
+    assert_eq!(snapshot(&engine), current);
+    assert_eq!(engine.committed_tail.buffer, "про");
+    assert!(output.committed_texts.is_empty());
+    assert!(output.surrounding_deletes.is_empty());
+
+    for early_tab in [true, false] {
+        let (mut engine, mut output) = fixture();
+        let initial_revision = engine.departing_inline_offer().unwrap();
+        engine.push_tail_char('и');
+        zbus::block_on(
+            engine.begin_pending_precognition_refresh(&mut EngineOutput::test(&mut output), true),
+        )
+        .unwrap();
+        assert_eq!(
+            engine.composition.preedit_fast.target_surface(),
+            Some("пример")
+        );
+        assert!(engine.composition.preedit_display_only_pending);
+        assert!(engine.selected_precognition_suffix().is_none());
+        let waiting = snapshot(&engine);
+        let waiting_revision = engine.departing_inline_offer().unwrap();
+        assert_eq!(waiting_revision, initial_revision + 1);
+        assert_eq!(waiting["text"], "мер");
+        assert_eq!(waiting["rect"], serde_json::json!([100, 40, 10, 22]));
+
+        let moved = [110, 40, 10, 22];
+        hint_cursor_event(&mut engine, &mut output, moved);
+        assert_eq!(engine.current_hint_rect(), Some(moved));
+        assert_eq!(snapshot(&engine), waiting);
+        observe_paint(&engine, &waiting);
+        assert_eq!(engine.check_kde_hint_visibility(), Ok(()));
+
+        if early_tab {
+            assert!(engine
+                .context_reset_rereceipt_visible_append_suffix()
+                .is_none());
+            assert!(!press_tab(&mut engine, &mut output));
+            assert_eq!(engine.committed_tail.buffer, "при");
+            assert!(output.committed_texts.is_empty());
+            assert!(!engine.composition.preedit_display_only_pending);
+            assert!(engine.departing_inline_offer().is_none());
+        } else {
+            zbus::block_on(engine.apply_background_precognition(
+                &mut EngineOutput::test(&mut output),
+                vec![display_candidate("клад"), display_candidate("мер")],
+            ))
+            .unwrap();
+            assert!(!engine.composition.preedit_display_only_pending);
+            assert_eq!(engine.composition.preedit_candidate_index, 1);
+            assert_eq!(
+                engine.composition.preedit_fast.target_surface(),
+                Some("пример")
+            );
+            assert_eq!(
+                engine.selected_precognition_suffix().as_deref(),
+                Some("мер")
+            );
+            let current = snapshot(&engine);
+            assert_eq!(current["text"], waiting["text"]);
+            assert_eq!(current["rect"], serde_json::json!(moved));
+            let fresh_revision = waiting_revision + 1;
+            assert_eq!(engine.departing_inline_offer(), Some(fresh_revision));
+
+            observe_paint(&engine, &waiting);
+            assert_eq!(
+                engine.check_kde_hint_visibility(),
+                Err(Some(fresh_revision))
+            );
+            observe_paint(&engine, &current);
+            assert_eq!(engine.check_kde_hint_visibility(), Ok(()));
+            assert!(press_tab(&mut engine, &mut output));
+            assert_eq!(output.committed_texts, ["мер "]);
+            assert_eq!(engine.committed_tail.buffer, "пример ");
+        }
+        assert!(output.surrounding_deletes.is_empty());
+    }
+}
+
 fn check_plasma_terminal_late_cell() {
     use crate::output::TestEngineOutput;
     use crate::precognition_worker::CANCEL_CALLS;

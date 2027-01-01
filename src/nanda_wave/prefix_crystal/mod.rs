@@ -15,10 +15,11 @@ mod relations;
 mod resolver;
 mod runtime;
 mod spelling;
+pub(crate) use spelling::SpellingSums;
 
 #[cfg(test)]
 pub(crate) use runtime::test_model;
-pub(crate) use runtime::{ready, start, warm_up};
+pub(crate) use runtime::{ready, start, warm_up, Model, Obs, Observation, R70};
 
 pub use morphology::Morphology;
 pub use readout::{Hypothesis, PersonalHistory, Predictor};

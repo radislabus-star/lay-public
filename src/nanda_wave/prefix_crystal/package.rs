@@ -45,6 +45,7 @@ fn section<'a>(input: &mut &'a [u8]) -> Result<&'a [u8]> {
 
 pub(super) struct Package<'a> {
     pub(super) lexical: PrefixCrystal,
+    pub(super) payload_id: [u8; 32],
     morphology: Morphology<'a>,
     pub(super) relations: Relations<'a>,
     pub(super) resolver: Resolver<'a>,
@@ -62,10 +63,11 @@ impl<'a> Package<'a> {
     pub(super) fn open(bytes: &'a [u8], manifest: &str) -> Result<Self> {
         let expected: Manifest =
             serde_json::from_str(manifest).map_err(|_| "invalid prediction manifest")?;
+        let payload_id = Sha256::digest(bytes).into();
         if expected.schema.as_bytes() != MAGIC
             || bytes.len() > MAX_SIZE
             || bytes.len() != expected.payload.bytes
-            || crate::sha256_hex::encode(Sha256::digest(bytes).into()) != expected.payload.sha256
+            || crate::sha256_hex::encode(payload_id) != expected.payload.sha256
         {
             return Err("unconfirmed prediction generation");
         }
@@ -105,11 +107,25 @@ impl<'a> Package<'a> {
         Ok(Self {
             lexical: PrefixCrystal::open(dict, inventory).map_err(|_| "invalid V10 index")?,
             morphology: Morphology::open(forms)?,
+            payload_id,
             relations,
             resolver,
             spelling,
             weights,
         })
+    }
+
+    pub(super) fn exact_readings(&self, word: &str) -> Vec<(String, &'a str)> {
+        let m = &self.morphology;
+        let mut out = Vec::new();
+        for index in m.exact_range(word) {
+            let reading = m.at(index);
+            let pair = (m.lemma(reading.root).surface(), m.tags[reading.slot]);
+            if !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+        out
     }
 
     pub(super) fn prepare(&'a self) -> Result<Predictor<'a>> {

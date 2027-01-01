@@ -8,13 +8,18 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import time
 from typing import Any
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HARNESS_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-STATUS = re.compile(r"^test (.+) \.\.\. (ok|FAILED|ignored(?:,.*)?)$")
+STATUS = re.compile(
+    r"^test (?:(\S+) - should panic|(.+)) \.\.\. (ok|FAILED|ignored(?:,.*)?)$"
+)
+CAPTURED_STDOUT = re.compile(r"^---- .+ stdout ----$")
+HARNESS_START = re.compile(r"running (?:1 test|(?:0|[2-9]|[1-9][0-9]+) tests)")
 SUCCESS_SUMMARY = re.compile(
     r"^test result: ok\. 1 passed; 0 failed; 0 ignored;", re.MULTILINE
 )
@@ -121,12 +126,34 @@ def sandbox_command(
     return [*wrapped, *command]
 
 
-def parse_statuses(output: str) -> dict[str, str]:
+def parse_statuses(output: str, *, expected: set[str] | None = None) -> dict[str, str]:
     statuses = {}
+    decorated_names = set()
+    started = False
     for line in output.splitlines():
+        if (line in {"failures:", "successes:"} or line.startswith("test result: ")
+                or CAPTURED_STDOUT.fullmatch(line)):
+            break
+        if HARNESS_START.fullmatch(line):
+            if started:
+                raise ExecutionError("multiple harness starts before the primary summary")
+            started = True
         match = STATUS.fullmatch(line)
-        if match:
-            statuses[match.group(1)] = match.group(2)
+        if not match:
+            continue
+        decorated, plain, status = match.groups()
+        name = decorated or plain
+        # Within a selected run, every expected name needs one status. When
+        # parsing a general log, reject collisions caused by the decoration.
+        duplicate_matters = (
+            name in expected if expected is not None
+            else decorated is not None or name in decorated_names
+        )
+        if name in statuses and duplicate_matters:
+            raise ExecutionError("duplicate harness status")
+        if decorated:
+            decorated_names.add(name)
+        statuses[name] = status
     return statuses
 
 
@@ -194,8 +221,11 @@ def run_harness(
         raise ExecutionError(
             f"{artifact['target']}: invalid UTF-8 in harness output; {_harness_exit(completed)}"
         ) from None
-    statuses = parse_statuses(output)
-    observed = {name for name in statuses if name in expected}
+    try:
+        statuses = parse_statuses(output, expected=expected)
+    except ExecutionError as error:
+        raise ExecutionError(f"{artifact['target']}: {error}; {_harness_exit(completed)}") from None
+    observed = {name for name in expected if statuses.get(name) in {"ok", "FAILED"}}
     if observed != expected:
         missing = sorted(expected - observed)
         raise ExecutionError(
@@ -219,6 +249,11 @@ def run_harness(
         raise ExecutionError(
             f"{artifact['target']}: unsupported harness exit {completed.returncode}"
         )
+    if failures:
+        heading = re.search(rb"^failures:\r?$", completed.stdout, re.MULTILINE)
+        line = completed.stdout.count(b"\n", 0, heading.start()) + 1 if heading else 1
+        locator = f"{os.path.relpath(log_path)}:{line}"
+        print(f"raw_failure_log={locator!r}", file=sys.stderr)
     return failures, elapsed
 
 

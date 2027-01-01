@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4242,
-    "ignored": 46,
+    "correctness": 4284,
+    "ignored": 47,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
-    "process": 569,
-    "target": 3766
+    "process": 570,
+    "target": 3808
   },
   "package_fixtures": [
     {
@@ -3557,6 +3557,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "context_admission::adapter::tests::word_scope::residuals::td379_committed_fragment_publishes_the_current_mode_for_a_late_gnome_listener",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "process",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "context_admission::adapter::tests::word_scope::residuals::td514_dispatcher_rejects_a_reply_to_a_silent_callback",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -11011,7 +11018,273 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::cache::tests::replay_heads_observe_the_same_context_and_usage_revision",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::candidate_gate::cache::tests::terminal_scene_cache_is_disjoint_from_general_scene",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::model::lexicon::tests::global_ids_are_stable_across_sorted_and_unknown_tokens",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::model::lexicon::tests::suffix_retains_missing_unknown_and_yo",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::model::tests::invalid_model_framing_is_rejected",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::tests::equal_or_weaker_joint_evidence_keeps_the_current_head",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::tests::joint_uses_within_for_shared_oov_lemma_and_breaks_ties_by_order",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::tests::malformed_observations_cannot_select_a_slate",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::tests::original_raw_positions_peak_and_oov_lemma_identity_are_independent",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::ballot::tests::protected_and_ineligible_branches_skip_all_inference",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::bundle::tests::checks_compressed_identity_and_exact_raw_payload",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::bundle::tests::rejects_wrong_base_identity_boundaries_and_section_order",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::cues::tests::w3g_abstains_before_morphology_on_missing_or_malformed_frame",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::cues::tests::w3g_gap_suffixes_and_decimal_categories",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::cues::tests::w3g_observes_only_real_left_tokens",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::cues::tests::w3g_preserves_signed_hashes_and_reading_sets",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::integration_tests::embedded_e11_changes_only_the_order",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::lift_bound::tests::a_late_form_can_follow_joint_into_a_different_lemma",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::lift_bound::tests::missing_lemmas_do_not_add_a_family",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::lift_bound::tests::no_native_alternative_or_absent_surfaces_never_lift",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::tests::unavailable_state_is_nonblocking_and_disabled_is_terminal",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::an_unresolved_previous_step_is_distinct_from_a_fresh_sequence",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::cached_and_reconstructed_previous_winner_must_have_the_same_value",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::empty_and_non_russian_or_incomplete_observations_do_not_reorder",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::exhaustive_short_lists_preserve_native_permutation_and_precedence",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::full_list_moves_a_fifth_candidate_with_all_native_fields",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::middle_promotion_preserves_the_tail_and_exact_yo",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::missing_proposal_already_first_near_match_and_duplicate_all_skip_tracking",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::prior_e12_winner_only_keeps_the_native_leader",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::formgate::tests::protects_history_replacement_and_unknown_evidence_anywhere_in_the_list",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::cached_previous_and_cold_sequence_resolve_to_the_same_winner",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::canonical_prefix_is_requested_only_after_an_allowed_lookup",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::cold_alternate_wins_at_a_single_letter",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::earlier_cache_occupancy_cannot_change_a_settled_sequence",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::excluded_routes_never_request_previous_or_e11",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::first_letter_has_no_previous_readout",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::native_readout_remains_available_before_preference_is_initialized",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::proposal_reads_previous_once_and_reuses_the_answer",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::e12prefer::tests::two_profiles_keep_their_own_positive_and_negative_evidence",
       "target": "lib:lay"
     },
     {
@@ -11670,6 +11943,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::context_phase::runtime_refresh::tests::process_label_is_safe_for_runtime_file_name",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::context_phase::runtime_refresh::tests::replay_snapshot_returns_without_waiting_for_a_writer",
       "target": "lib:lay"
     },
     {
@@ -19061,6 +19341,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::prefix_crystal::spelling::tests::td531_request_spelling_reuses_only_exact_surface_sums_and_state",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::prefix_crystal::spelling::tests::td60_independent_all_masks",
       "target": "lib:lay"
     },
@@ -21330,6 +21617,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "preedit::tests::td397_terminal_echo_in_single_update_still_allows_existing_authority",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "preedit::tests::td651_plasma_cursor_leaves_pending_suffix_at_previous_geometry",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -30116,6 +30410,13 @@
       "lane": "ignored",
       "name": "kde_focus::tests::live_kwin_focus_observation_latency",
       "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "ignored",
+      "name": "nanda_wave::candidate_gate::e12prefer::e11bare::cues::tests::w3g_reference_parity",
+      "target": "lib:lay"
     },
     {
       "isolation": "target",

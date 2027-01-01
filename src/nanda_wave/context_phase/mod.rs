@@ -61,7 +61,7 @@ pub(crate) use proof::{
     prove_context_phase_package_path_with_surface_field, prove_context_phase_path,
 };
 pub(crate) use runtime_refresh::{
-    default_memory_is_warm, warm_default_memory, with_default_memory,
+    default_memory_is_warm, ready_default_memory_snapshot, warm_default_memory, with_default_memory,
 };
 #[cfg(any(test, feature = "research-tools"))]
 pub(crate) use runtime_refresh::{default_memory_runtime_status_json, reload_default_memory};

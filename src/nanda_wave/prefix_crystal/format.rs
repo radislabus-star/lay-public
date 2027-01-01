@@ -73,6 +73,10 @@ pub(super) type Result<T> = std::result::Result<T, &'static str>;
 pub(super) struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
+    pub(super) fn slice(data: &'a [u8]) -> Self {
+        Self(data)
+    }
+
     pub fn package(data: &'a [u8], magic: &[u8; 8]) -> Result<Self> {
         if !(52..=64 * 1024 * 1024).contains(&data.len()) {
             return Err("invalid snapshot size");

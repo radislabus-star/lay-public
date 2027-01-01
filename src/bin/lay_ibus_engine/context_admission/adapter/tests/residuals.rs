@@ -59,9 +59,8 @@ pub(super) async fn td121_release_with_order(
     if !observer_first {
         assert!(harness.observer.process_next().await.unwrap());
     }
-    // The established peer reader filters every declared UnknownObject reply
-    // by its serial while retaining actual output signals. Do not assume a
-    // reply arrives ahead of UpdatePreeditText or an earlier callback reply.
+    // The peer reader rejects replies to the recorded NO_REPLY_EXPECTED
+    // callback. Actual output signals still take their ordinary wire route.
     handled
 }
 
@@ -8281,18 +8280,11 @@ fn observed_callback_without_reply(serial: u32, path: &str, member: &str) -> Mes
 }
 
 pub(super) async fn consume_detached_callback_reply(peer: &mut ControlledPeer, serial: u32) {
-    // Registering the real bridge engine starts zbus's object dispatcher.
-    // Later lifecycle callbacks are driven directly while that engine is
-    // detached; zbus replies UnknownObject even with NoReplyExpected. Consume
-    // only that exact transport reply, never a client effect or arbitrary log.
-    let reply = bounded(next_peer_message_raw(peer)).await;
-    assert_eq!(reply.header().message_type(), Type::Error);
-    assert_eq!(reply.header().reply_serial().map(|n| n.get()), Some(serial));
-    assert_eq!(
-        reply.header().error_name().map(|n| n.as_str()),
-        Some("org.freedesktop.DBus.Error.UnknownObject")
-    );
-    peer.detached_callback_reply_serials.remove(&serial);
+    // On zbus 6.12 the detached NO_REPLY_EXPECTED callback is silent. Fence
+    // its actual dispatcher before counting this one emission as complete.
+    assert!(peer.detached_callback_reply_serials.contains(&serial));
+    bounded(fence_absent_manual_dispatch(peer)).await;
+    assert!(peer.detached_callback_reply_serials.remove(&serial));
 }
 
 async fn repeated_terminal_metadata(
@@ -8941,10 +8933,8 @@ fn residual_absent_dispatch_registration_handoff_completes_before_served_callbac
         assert!(!harness.adapter.revalidate(&token));
         assert!(!engine.exact_manual_toggle_handoff_is_live());
         drop(engine);
-        // legacy_key declared this one packet as absent for its usual manual
-        // fixtures. Here registration preceded emission; the raw Ping and
-        // state assertions proved its served completion, not UnknownObject.
-        // Reclassify only this intentional mixed packet, after that proof.
+        // The raw Ping and state assertions prove the served completion of
+        // this one intentional NO_REPLY_EXPECTED packet.
         assert!(harness.peer.detached_callback_reply_serials.remove(&serial));
         assert!(harness
             .peer
@@ -13360,9 +13350,9 @@ async fn firefox_empty_reset_expect_probe_commit(
     expected_text: &str,
     serial: u32,
 ) {
-    // The production handler and detached dispatcher may write in either
-    // order. Keep every client effect and filter only the registered exact
-    // UnknownObject reply, then fence the dispatcher before the next key.
+    // Keep every client effect. The peer may consume an exact solicited
+    // probe reply before or after it, and rejects replies to the real silent
+    // callback. Fence the dispatcher before the next key.
     firefox_empty_reset_expect_commit(harness, engine, expected_mode, expected_text).await;
     bounded(complete_absent_manual_dispatch(&mut harness.peer)).await;
     assert!(!harness
@@ -13382,6 +13372,7 @@ async fn firefox_detached_probe_transport_orders() {
         let engine = new_engine(&harness);
         let serial = 30_900;
         let callback = observed_callback_without_reply(serial, &engine.path, "Reset");
+        let probe_serial = serial + 1;
         let mut reply_observer = MessageStream::from(&harness.peer.connection);
         if signal_first {
             harness
@@ -13403,19 +13394,15 @@ async fn firefox_detached_probe_transport_orders() {
             ENGINE_INTERFACE,
         )
         .await;
+        send_absent_dispatcher_probe(&mut harness.peer, probe_serial).await;
         if !signal_first {
-            // This independent stream fences Error arrival while the primary
-            // peer stream still contains that exact packet for its filter.
+            // This independent stream fences the solicited Error while the
+            // primary stream still contains the exact packet for its filter.
             let reply = bounded(next_ordered_message(Pin::new(&mut reply_observer)))
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(reply.header().message_type(), Type::Error);
-            assert_eq!(reply.header().reply_serial().map(|n| n.get()), Some(serial));
-            assert_eq!(
-                reply.header().error_name().map(|n| n.as_str()),
-                Some("org.freedesktop.DBus.Error.UnknownObject")
-            );
+            assert_absent_dispatcher_probe_reply(&reply, NonZeroU32::new(probe_serial).unwrap());
             harness
                 .connection
                 .emit_signal(
@@ -13824,7 +13811,7 @@ async fn firefox_dispatch_deferred_native_key(
         .await
         .unwrap()
         .handled();
-    // UnknownObject replies were already consumed by exact serial at ingress.
+    // The dispatcher has already proved silence for the recorded callbacks.
     // A validated native replay must not emit CommitText/DeleteSurroundingText.
     cycle09_assert_no_local_text_effect(harness).await;
     handled
@@ -19469,28 +19456,15 @@ fn test29_detached_reset_returns_exact_unknown_object_reply() {
                 .detached_callback_reply_serials
                 .contains(&serial));
 
-            // Literal old helper flag, actual observer ingress and direct
-            // Reset callback: the transport reply has not been consumed.
+            // Keep the real reset's flag and actual wire ingress. Check its
+            // silence and the separate reply-requesting absent-object probe.
             actual_reset(&mut harness, &mut detached, serial, false).await;
-            let reply = bounded(next_peer_message_raw(&mut harness.peer)).await;
-            eprintln!(
-                "C09_TEST29_DETACHED_RESET_WITNESS sent_serial={} type={:?} reply_serial={:?} error_name={:?} member={:?}",
-                serial,
-                reply.header().message_type(),
-                reply.header().reply_serial().map(|value| value.get()),
-                reply.header().error_name().map(|name| name.as_str()),
-                reply.header().member().map(|member| member.as_str()),
-            );
-            assert_eq!(reply.header().message_type(), Type::Error);
-            assert_eq!(
-                reply.header().reply_serial().map(|value| value.get()),
-                Some(serial)
-            );
-            assert_eq!(
-                reply.header().error_name().map(|name| name.as_str()),
-                Some("org.freedesktop.DBus.Error.UnknownObject")
-            );
-            assert!(reply.header().member().is_none());
+            send_absent_dispatcher_probe(&mut harness.peer, serial + 1).await;
+            consume_detached_callback_reply(&mut harness.peer, serial).await;
+            assert!(!harness
+                .peer
+                .detached_callback_reply_serials
+                .contains(&serial));
         }));
     }
 }
@@ -20048,8 +20022,8 @@ fn c09_manual_noreply_repeated_serial_counts_exact_unknown_object() {
                 .get(&serial),
             Some(&2)
         );
-        // Same serial, two actual emissions: no wait or observer step was added
-        // between sends. The existing raw helper proves each exact error name.
+        // Two silent emissions on one serial. Each is counted, and a
+        // dispatcher fence must see no reply for that serial.
         consume_detached_callback_reply(&mut harness.peer, serial).await;
         assert!(harness
             .peer
@@ -20060,6 +20034,21 @@ fn c09_manual_noreply_repeated_serial_counts_exact_unknown_object() {
             .peer
             .detached_callback_reply_serials
             .contains(&serial));
+        // With a reply explicitly requested, the same serial must yield two
+        // exact UnknownObject replies. Neither may be replaced by the Pong.
+        let probe_serial = serial + 1;
+        send_absent_dispatcher_probe(&mut harness.peer, probe_serial).await;
+        send_absent_dispatcher_probe(&mut harness.peer, probe_serial).await;
+        assert_eq!(
+            harness
+                .peer
+                .requested_callback_replies
+                .counts
+                .get(&probe_serial),
+            Some(&2)
+        );
+        bounded(complete_absent_manual_dispatch(&mut harness.peer)).await;
+        assert!(harness.peer.requested_callback_replies.counts.is_empty());
         let proof = Message::signal(CONTEXT_PATH, IBUS_INTERFACE, "ControlledManualReplyProof")
             .sender(ADAPTER_SENDER)
             .build(&())
@@ -20075,6 +20064,21 @@ fn c09_manual_noreply_repeated_serial_counts_exact_unknown_object() {
             received.header().path().map(|path| path.as_str()),
             Some(CONTEXT_PATH)
         );
+    }));
+}
+
+#[test]
+#[should_panic(expected = "unexpected reply to NO_REPLY_EXPECTED callback")]
+fn td514_dispatcher_rejects_a_reply_to_a_silent_callback() {
+    zbus::block_on(bounded(async {
+        let (adapter, mut peer) = controlled_pair().await;
+        let reset = observed_callback_without_reply(47_200, TARGET_PATH, "Reset");
+        send_manually_dispatched_callback(&mut peer, &reset, TARGET_PATH, ENGINE_INTERFACE).await;
+        adapter
+            .reply_error(&reset.header(), UNKNOWN_OBJECT_ERROR, &())
+            .await
+            .unwrap();
+        complete_absent_manual_dispatch(&mut peer).await;
     }));
 }
 

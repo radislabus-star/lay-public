@@ -1,3 +1,4 @@
+use super::centres::CentreProjection;
 use super::condition::{Cond, Signal, Summary};
 use super::format::{cyrillic, Result};
 use super::index::{Index, RunView};
@@ -1210,6 +1211,7 @@ impl<'a> Predictor<'a> {
         &self,
         context: &str,
         prefix: &str,
+        projection: Option<&CentreProjection>,
         read: impl FnOnce(&dyn Fn(usize) -> Readout) -> T,
     ) -> Result<T> {
         let mode = Mode::Field;
@@ -1217,7 +1219,7 @@ impl<'a> Predictor<'a> {
             return Ok(read(&|_| Readout::default()));
         }
         let history = super::PersonalHistory::default();
-        self.with_context(mode, context, prefix, |ctx, signal| {
+        self.with_context(mode, context, prefix, projection, |ctx, signal| {
             let rank = || {
                 self.r
                     .zip(ctx.as_ref())
@@ -1246,7 +1248,7 @@ impl<'a> Predictor<'a> {
         prefix: &str,
         max_suffix_chars: usize,
     ) -> Result<Readout> {
-        self.with_field_previews(context, prefix, |page| page(max_suffix_chars))
+        self.with_field_previews(context, prefix, None, |page| page(max_suffix_chars))
     }
 
     #[cfg(test)]
@@ -1289,7 +1291,7 @@ impl<'a> Predictor<'a> {
         if !self.validate_request(mode, prefix)? {
             return Ok(Readout::default());
         }
-        self.with_context(mode, context, prefix, |ctx, signal| {
+        self.with_context(mode, context, prefix, None, |ctx, signal| {
             let rank = self
                 .r
                 .zip(ctx.as_ref())
@@ -1305,6 +1307,7 @@ impl<'a> Predictor<'a> {
         mode: Mode,
         context: &str,
         prefix: &str,
+        projection: Option<&CentreProjection>,
         apply: impl FnOnce(&mut Option<Context>, &mut Option<Signal<'p>>) -> T,
     ) -> Result<T> {
         let cond = self
@@ -1316,11 +1319,12 @@ impl<'a> Predictor<'a> {
         let mut context = if let Some(r) = source {
             #[cfg(test)]
             TD60_CONTEXTS.with(|x| x.set(x.get() + 1));
-            Some(r.context(
+            Some(r.context_using(
                 context,
                 mode,
                 prior.map(|p| &p.conditional),
                 cond.is_some(),
+                projection,
                 |s| {
                     if mode.observed_only() {
                         vec![]

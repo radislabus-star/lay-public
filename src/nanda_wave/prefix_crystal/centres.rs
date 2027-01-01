@@ -13,13 +13,17 @@ pub(super) struct Centres<'a> {
     ids: ResidualIds<'a>,
     features: Vec<f32>,
     offsets: Offsets<'a>,
+    projection: CentreProjection,
+    conditional: Rows,
+}
+
+pub(super) struct CentreProjection {
     map: Rows,
     bias: Vec<f32>,
     slots: Rows,
     slot_bias: Vec<f32>,
     groups: Rows,
     gate: Option<(Rows, Vec<f32>)>,
-    conditional: Rows,
 }
 
 enum ResidualIds<'a> {
@@ -440,6 +444,26 @@ impl Adjust {
     }
 }
 
+impl CentreProjection {
+    fn read(r: &mut Reader<'_>, slots: usize, centres: usize, gated: bool) -> Result<Self> {
+        Ok(Self {
+            map: Rows::new(floats(r, INPUT * HIDDEN)?, INPUT),
+            bias: floats(r, HIDDEN)?,
+            slots: Rows::new(floats(r, HIDDEN * slots)?, HIDDEN),
+            slot_bias: floats(r, slots)?,
+            groups: Rows::new(floats(r, HIDDEN * centres)?, HIDDEN),
+            gate: if gated {
+                Some((
+                    Rows::new(floats(r, INPUT * HIDDEN)?, INPUT),
+                    floats(r, HIDDEN)?,
+                ))
+            } else {
+                None
+            },
+        })
+    }
+}
+
 impl<'a> Centres<'a> {
     pub fn read(
         r: &mut Reader<'a>,
@@ -461,21 +485,22 @@ impl<'a> Centres<'a> {
             ids,
             features,
             offsets,
-            map: Rows::new(floats(r, INPUT * HIDDEN)?, INPUT),
-            bias: floats(r, HIDDEN)?,
-            slots: Rows::new(floats(r, HIDDEN * slots)?, HIDDEN),
-            slot_bias: floats(r, slots)?,
-            groups: Rows::new(floats(r, HIDDEN * centres)?, HIDDEN),
-            gate: if gated {
-                Some((
-                    Rows::new(floats(r, INPUT * HIDDEN)?, INPUT),
-                    floats(r, HIDDEN)?,
-                ))
-            } else {
-                None
-            },
+            projection: CentreProjection::read(r, slots, centres, gated)?,
             conditional: Rows::new(conditional, centres),
         })
+    }
+
+    pub(super) fn read_projection(&self, bytes: &[u8]) -> Result<CentreProjection> {
+        let mut reader = Reader::slice(bytes);
+        let current = &self.projection;
+        let trained = CentreProjection::read(
+            &mut reader,
+            current.slots.count(),
+            current.groups.count(),
+            current.gate.is_some(),
+        )?;
+        reader.finish()?;
+        Ok(trained)
     }
 
     pub fn evaluate(
@@ -484,7 +509,9 @@ impl<'a> Centres<'a> {
         mode: Mode,
         grammar: &mut [f32],
         adapted: Option<&Rows>,
+        alternate: Option<&CentreProjection>,
     ) -> Option<Adjust> {
+        let projection = alternate.unwrap_or(&self.projection);
         let mut latent = [0.; INPUT];
         for (c, v) in cues.iter().zip(latent.chunks_exact_mut(WIDTH)) {
             if let Some(id) = c.surface {
@@ -500,11 +527,11 @@ impl<'a> Centres<'a> {
         }
         let mut h = [0.; HIDDEN];
         let field = transform(&latent, mode);
-        self.map.scores(&field, &mut h);
-        for (x, b) in h.iter_mut().zip(&self.bias) {
+        projection.map.scores(&field, &mut h);
+        for (x, b) in h.iter_mut().zip(&projection.bias) {
             *x = (*x + b).tanh();
         }
-        if let Some((map, bias)) = &self.gate {
+        if let Some((map, bias)) = &projection.gate {
             let mut gate = [0.; HIDDEN];
             map.scores(&field, &mut gate);
             for ((x, a), b) in h.iter_mut().zip(gate).zip(bias) {
@@ -512,9 +539,9 @@ impl<'a> Centres<'a> {
                 *x /= 1. + (-v).exp();
             }
         }
-        self.slots.scores(&h, grammar);
+        projection.slots.scores(&h, grammar);
         let mut peak = f32::NEG_INFINITY;
-        for (g, b) in grammar.iter_mut().zip(&self.slot_bias) {
+        for (g, b) in grammar.iter_mut().zip(&projection.slot_bias) {
             *g += b;
             peak = peak.max(*g);
         }
@@ -533,8 +560,8 @@ impl<'a> Centres<'a> {
         // P(k|slot,context)/P(k|slot). For each role its expectation under the
         // active lexical prior is exactly one up to float error. The slot itself
         // is not rewarded again even when its lexical centre is distinctive.
-        let mut centres = vec![0.; self.groups.count()];
-        self.groups.scores(&h, &mut centres);
+        let mut centres = vec![0.; projection.groups.count()];
+        projection.groups.scores(&h, &mut centres);
         for x in &mut centres {
             *x = x.clamp(-16., 16.).exp();
         }

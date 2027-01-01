@@ -279,6 +279,7 @@ mod registrations {
                 connection: Connection::from(&incoming),
                 incoming,
                 detached_callback_reply_serials: Default::default(),
+                requested_callback_replies: Default::default(),
             };
             let hello = next_peer_message_raw(&mut peer).await;
             assert_eq!(hello.header().member().unwrap().as_str(), "Hello");
