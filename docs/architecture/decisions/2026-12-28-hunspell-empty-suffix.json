@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C02",
+    "C06",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-567. The numeric header filter drops a bare zero addition even when a suffix rule strips a real ending. Existing continuation handling already accepts zero followed by a slash. The first correction build also exposed the new training forms to the shared test dictionary. Five existing authority checks then refused an otherwise admissible restoration.",
+  "decision": "Permit a bare zero only for explicit offline decoder training and export with lexical-compiler and a valid simple suffix group. The reference dictionary, test authority and attestation always use the legacy set. Do not populate the shared lookup cache with training-only forms. Keep snapshot-only policy, exact terminals and runtime authority unchanged. Non-compiler export continues to borrow the original words instead of copying the dictionary.",
+  "verification": "Reproduce a deletion, a replacement and a continuation before changes. Check bare deletion, short and full strips, rejection by condition or dictionary flags, forbidden words, numeric fields, identity transformations, malformed groups, prefix exclusion and witness isolation. Compare source dictionary sets before and after without building any runtime model. Check both purposes against the same dictionary and run the five unchanged permission controls with and without lexical-compiler.",
+  "not_tested": "No deployment, interaction with user input, runtime authority change or generation of a new shipping model. Full Hunspell interpretation and native field acceptance remain outside this offline proposal.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-28-hunspell-empty-suffix.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test-lanes/manifest.json",
+    "src/bin/lay_nanda_wave_train/lexical_phase_compile.rs",
+    "src/russian_lexicon.rs",
+    "src/russian_lexicon/hunspell.rs"
+  ]
+}

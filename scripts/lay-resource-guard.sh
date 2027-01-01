@@ -31,6 +31,40 @@ resource_failure() {
   exit "$RESOURCE_EXIT"
 }
 
+acquire_resource_lock() {
+  local lock_path="$1" wait_limit="$2" status start elapsed next_report=0
+  [[ ! -L "$lock_path" && ( ! -e "$lock_path" || -f "$lock_path" ) ]] ||
+    resource_failure lock_error "lock=$lock_path"
+  # Keep the same open file description from acquisition to scope cleanup.
+  # Opening in append mode leaves the current owner's lock file intact.
+  exec 9>>"$lock_path" || resource_failure lock_error "lock=$lock_path"
+  if flock -n -E "$RESOURCE_EXIT" 9; then
+    return
+  else
+    status=$?
+  fi
+  (( status == RESOURCE_EXIT )) || resource_failure lock_error "lock=$lock_path status=$status"
+  (( wait_limit > 0 )) || resource_failure lock_busy "lock=$lock_path"
+  start=$SECONDS
+  while (( SECONDS - start < wait_limit )); do
+    elapsed=$((SECONDS - start))
+    if (( elapsed >= next_report )); then
+      echo "Ожидаю завершения другой сборки или проверки Lay ($elapsed из $wait_limit с). Отмена: Ctrl+C." >&2
+      next_report=$((elapsed + 30))
+    fi
+    # Keep cancellation bounded even when only the wrapper receives TERM.
+    if flock -w 1 -E "$RESOURCE_EXIT" 9; then
+      echo "Сборка продолжена." >&2
+      return
+    else
+      status=$?
+    fi
+    (( status == RESOURCE_EXIT )) || resource_failure lock_error "lock=$lock_path status=$status"
+  done
+  echo "Время ожидания сборки истекло. Попробуйте обновить Lay позднее." >&2
+  resource_failure lock_busy "lock=$lock_path"
+}
+
 require_unsigned_integer() {
   local name="$1"
   local value="$2"
@@ -155,11 +189,19 @@ if [[ "${1:-}" == "--inside" ]]; then
   exit $?
 fi
 
+lock_wait=0
+if [[ "${1:-}" == "--wait-for-lock" && "$#" -ge 2 ]]; then
+  lock_wait="$2"
+  shift 2
+fi
 if [[ "${1:-}" != "--" || "$#" -lt 2 ]]; then
-  echo "usage: scripts/lay-resource-guard.sh -- <command> [args...]" >&2
+  echo "usage: scripts/lay-resource-guard.sh [--wait-for-lock <seconds>] -- <command> [args...]" >&2
   exit 2
 fi
 shift
+if [[ ! "$lock_wait" =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( lock_wait > 900 )); then
+  resource_failure invalid_configuration "--wait-for-lock=$lock_wait"
+fi
 
 for command in flock setsid nice ionice nproc timeout; do
   command -v "$command" >/dev/null 2>&1 \
@@ -167,10 +209,7 @@ for command in flock setsid nice ionice nproc timeout; do
 done
 
 lock_path="$(resource_lock_path)"
-exec 9>"$lock_path"
-if ! flock -n 9; then
-  resource_failure lock_busy "lock=$lock_path"
-fi
+acquire_resource_lock "$lock_path" "$lock_wait"
 
 profile="${LAY_RESOURCE_PROFILE:-workstation}"
 case "$profile" in

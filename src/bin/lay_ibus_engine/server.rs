@@ -236,6 +236,8 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
         }
     };
     super::space_autocorrect_prefetch::initialize();
+    let observe_kde =
+        crate::kde::display::requires_direct_placement(startup_config.active_layout_backend());
     complete_startup_warmup(startup_config).await?;
     let bridge = connection::Builder::session().serve_at(
         BUS_PATH,
@@ -247,8 +249,16 @@ pub(crate) async fn run(args: &Args) -> zbus::Result<()> {
         },
     );
     let session_connection = publish_bridge(bridge).await?;
-    shared.lock().expect("lay ime state poisoned").hint_view =
-        Some(super::hint_view::HintViewBus::new(session_connection));
+    shared.lock().expect("lay ime state poisoned").hint_view = Some(
+        super::hint_view::HintViewBus::new(session_connection.clone()),
+    );
+    let _display_observer = observe_kde.then(|| {
+        crate::transport_task::retain(
+            &session_connection,
+            super::hint_view::observe_kde_display(Arc::clone(&shared), session_connection.clone()),
+            "lay-kde-hint-display",
+        )
+    });
     LayIbusFactory::enable(&ibus_connection, admission).await?;
     claim_factory(&ibus_connection).await?;
 

@@ -1,14 +1,641 @@
 #!/usr/bin/env python3
 """Exercise the real shared GTK settings with an isolated config and commands."""
+from contextlib import ExitStack, contextmanager, suppress
+from io import BytesIO
 import json
 import os
 from pathlib import Path
+import select
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+REOPEN_TIMEOUT = ('timeout', '--foreground', '-k', '1s', '4')
+
+
+def _wait_for_runtime_unmount(runtime_dir):
+    root = (os.fsencode(runtime_dir)
+            .replace(b'\\', b'\\134').replace(b' ', b'\\040')
+            .replace(b'\t', b'\\011').replace(b'\n', b'\\012'))
+    prefix = root + b'/'
+    deadline = time.monotonic() + 2
+    with open('/proc/self/mountinfo', 'rb') as mountinfo:
+        changes = select.poll()
+        changes.register(mountinfo, select.POLLPRI)
+        while True:
+            mountinfo.seek(0)
+            paths = (row.split(b' ', 5)[4] for row in mountinfo)
+            mounted = next((path for path in paths if path == root or path.startswith(prefix)), None)
+            if mounted is None:
+                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError(f'Mount still active in {runtime_dir}: {os.fsdecode(mounted)}')
+            changes.poll(remaining * 1000)
+
+
+@contextmanager
+def _private_runtime_dir():
+    # Keep the mount outside the home fixture so a teardown failure cannot
+    # make TemporaryDirectory recurse into the portal filesystem.
+    runtime_dir = Path(tempfile.mkdtemp(prefix='lay-settings-runtime-')).resolve()
+    body_error = None
+    try:
+        yield runtime_dir
+    except BaseException as error:
+        body_error = error
+        raise
+    finally:
+        try:
+            _wait_for_runtime_unmount(runtime_dir)
+            shutil.rmtree(runtime_dir)
+        except (OSError, RuntimeError) as cleanup_error:
+            if body_error is not None:
+                raise body_error from cleanup_error
+            raise
+
+
+def _captured_text(file):
+    # Activated helpers can still write. Read without moving their offset.
+    fd = file.fileno()
+    limit = 64 * 1024
+    size = os.fstat(fd).st_size
+    captured = os.pread(fd, min(size, limit), 0)
+    if size > limit:
+        captured += b'\n[settings output truncated]\n'
+    return captured.decode('utf-8', errors='replace')
+
+
+def _run_settings(command, *, env, timeout, private_bus=False):
+    env = dict(env, LP_NUM_THREADS='2')
+    with ExitStack() as stack:
+        if private_bus:
+            env.update(XDG_RUNTIME_DIR=str(stack.enter_context(_private_runtime_dir())),
+                       GIO_USE_VFS='local')
+            command = ['dbus-run-session', '--', *command]
+        # Activated helpers can hold open stdout and stderr after GJS has
+        # exited. Regular files let us finish without waiting for pipe EOF.
+        out = stack.enter_context(tempfile.TemporaryFile())
+        err = stack.enter_context(tempfile.TemporaryFile())
+        process = stack.enter_context(subprocess.Popen(
+            command, env=env, stdout=out, stderr=err, start_new_session=True))
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            error.output = _captured_text(out)
+            error.stderr = _captured_text(err)
+            raise
+        return subprocess.CompletedProcess(command, process.returncode,
+                                           _captured_text(out), _captured_text(err))
+
+
+class SettingsFixtureTests(unittest.TestCase):
+    def test_process_exits_before_inherited_outputs_close(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pidfile = Path(directory) / 'child.pid'
+            try:
+                result = _run_settings(
+                    ['sh', '-c', 'sleep 30 & echo "$!" >"$1"; echo verified', 'fixture', pidfile],
+                    env=os.environ, timeout=2)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, 'verified\n')
+            finally:
+                if pidfile.exists():
+                    with suppress(ProcessLookupError):
+                        os.kill(int(pidfile.read_text()), signal.SIGTERM)
+
+    @unittest.skipUnless(shutil.which('dbus-run-session') and shutil.which('timeout'),
+                         'requires a private session bus and timeout')
+    def test_printing_verified_does_not_hide_stuck_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            witness = Path(directory) / 'running'
+            release = Path(directory) / 'release'
+            os.mkfifo(witness)
+            os.mkfifo(release)
+            child = r'''
+trap '' TERM
+exec 3>"$1" 4<"$2"
+echo verified
+echo blocked >&2
+read -r line <&4
+'''
+            # Closing the release pipe also frees the child if a regression
+            # lets it escape the outer process group.
+            with ExitStack() as stack:
+                running = os.open(witness, os.O_RDONLY | os.O_NONBLOCK)
+                stack.callback(os.close, running)
+                stack.enter_context(open(release, 'rb+', buffering=0))
+                with self.assertRaises(subprocess.TimeoutExpired) as raised:
+                    _run_settings([*REOPEN_TIMEOUT, 'sh', '-c', child, 'fixture', witness, release],
+                                  env=os.environ, timeout=2, private_bus=True)
+                self.assertEqual(raised.exception.stdout, 'verified\n')
+                self.assertEqual(raised.exception.stderr, 'blocked\n')
+                events = select.poll()
+                events.register(running, select.POLLHUP)
+                self.assertEqual(events.poll(1000), [(running, select.POLLHUP)],
+                                 'The nested settings process outlived the outer timeout')
+
+    def test_keeps_exit_status_and_limits_mesa_workers_in_child(self):
+        env = dict(os.environ, LP_NUM_THREADS='8')
+        result = _run_settings(
+            ['sh', '-c', 'echo "$LP_NUM_THREADS"; echo failed >&2; exit 7'],
+            env=env, timeout=2)
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(result.stdout, '2\n')
+        self.assertEqual(result.stderr, 'failed\n')
+        self.assertEqual(env['LP_NUM_THREADS'], '8')
+
+    def test_private_runtime_cleanup_respects_mount_boundaries(self):
+        runtime = Path('/lay test\rruntime\vdir')
+        for suffix in ('', '/doc', '/gvfs/nested', '-other'):
+            with self.subTest(suffix=suffix):
+                row = f'27 23 0:21 / /lay\\040test\rruntime\vdir{suffix} rw - fuse.portal portal rw\n'
+                with (
+                    mock.patch.object(tempfile, 'mkdtemp', return_value=str(runtime)),
+                    mock.patch(f'{__name__}.open', return_value=BytesIO(row.encode()), create=True),
+                    mock.patch.object(select, 'poll'),
+                    mock.patch.object(time, 'monotonic', side_effect=(0, 3)),
+                    mock.patch.object(shutil, 'rmtree') as remove,
+                ):
+                    if suffix == '-other':
+                        with _private_runtime_dir():
+                            pass
+                        remove.assert_called_once_with(runtime)
+                    else:
+                        timeout = subprocess.TimeoutExpired(['gjs'], 5, 'verified\n', 'blocked\n')
+                        with self.assertRaises(subprocess.TimeoutExpired) as raised:
+                            with _private_runtime_dir():
+                                raise timeout
+                        self.assertIs(raised.exception, timeout)
+                        self.assertIsInstance(timeout.__cause__, RuntimeError)
+                        remove.assert_not_called()
+
+
+@unittest.skipUnless(shutil.which('gjs'), 'requires GJS')
+class TrayProfileTests(unittest.TestCase):
+    def test_dictation_launches_only_from_its_own_action(self):
+        source = (ROOT / 'extension/lay@radislabus-star.github.io/lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        probe = '''
+const PanelMenu = {Button: class {}};
+const GLib = {get_home_dir: () => '/tmp/test home'};
+const layIcon = name => name;
+const PopupMenu = {PopupImageMenuItem: class {
+    constructor(label, icon) {
+        if (label !== 'Диктовка…' || icon !== 'microphone') throw Error('wrong item');
+    }
+    connect(signal, callback) {
+        if (signal !== 'activate') throw Error('wrong signal');
+        this.activate = callback;
+    }
+}};
+let mode = 'ok', calls = 0, errors = 0;
+const Gio = {
+    SubprocessFlags: {NONE: 0},
+    Subprocess: {new(args) {
+        calls++;
+        if (JSON.stringify(args) !== JSON.stringify(['/tmp/test home/.local/lib/lay/bin/lay', '--dictate']))
+            throw Error('wrong command');
+        if (mode === 'absent') throw Error('absent');
+        return {
+            wait_check_async(_cancel, done) { done(this, null); },
+            wait_check_finish() { if (mode === 'exit') throw Error('failed'); },
+        };
+    }},
+};
+''' + indicator + '''
+const instance = new LayIndicator();
+instance._notify = () => errors++;
+const item = instance._dictationItem();
+if (calls !== 0 || errors !== 0) throw Error('premature launch');
+item.activate();
+if (calls !== 1 || errors !== 0) throw Error('launch');
+mode = 'exit';
+item.activate();
+mode = 'absent';
+item.activate();
+if (calls !== 3 || errors !== 2) throw Error('failed launch went unnoticed');
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / 'launch.js'
+            fixture.write_text(probe)
+            result = subprocess.run(['gjs', '-m', fixture], cwd=directory, text=True,
+                                    capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_td616_clear_recent_actions_confirms_an_empty_file_or_reports_failure(self):
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        support = (extension / 'tray_support.js').as_uri()
+        menu = (extension / 'recent_actions_menu.js').read_text()
+        menu_callback = menu[menu.index('function clearRecentActionsItem'):]
+        probe = r'''
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {clearRecentActions, loadRecentActions, RECENT_ACTIONS_PATH} from SUPPORT;
+const home = Gio.File.new_for_path(GLib.get_home_dir());
+const journal = Gio.File.new_for_path(RECENT_ACTIONS_PATH);
+const lay = home.resolve_relative_path('.local/lib/lay/bin/lay');
+const before = '{"n":1}\n';
+const flags = Gio.FileCreateFlags.PRIVATE;
+function check(condition, message) { if (!condition) throw Error(message); }
+function write(file, text) {
+    check(file.replace_contents(new TextEncoder().encode(text), null, false, flags, null)[0],
+        'fixture write failed');
+}
+function read() { return new TextDecoder().decode(journal.load_contents(null)[1]); }
+const notices = [];
+let refreshes = 0;
+const pendingClears = new WeakSet();
+const indicator = {_notify(...args) { notices.push(args); }};
+function layIcon(name) { return name; }
+const PopupMenu = {PopupImageMenuItem: class {
+    connect(signal, callback) {
+        check(signal === 'activate', 'unexpected menu action');
+        this.activate = callback;
+    }
+}};
+function refreshRecentActions() {
+    check(read() === '' && loadRecentActions(5).length === 0, 'refresh preceded clear');
+    refreshes++;
+}
+const delay = () => new Promise(resolve => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    });
+});
+''' + menu_callback + r'''
+journal.get_parent().make_directory_with_parents(null);
+write(journal, before);
+write(home.get_child('mode'), 'success');
+const cleared = clearRecentActionsItem(indicator).activate();
+const started = home.get_child('started');
+for (let checks = 0; !started.query_exists(null) && checks < 200; checks++)
+    await delay();
+check(started.query_exists(null), 'real subprocess did not start or blocked the GJS loop');
+check(notices.length === 0 && refreshes === 0 && read() === before,
+    'clear was acknowledged while child was still waiting');
+await clearRecentActionsItem(indicator).activate();
+write(home.get_child('release'), 'yes');
+await cleared;
+check(refreshes === 1 && notices.length === 1 && notices[0][0] === 'Журнал очищен',
+    'successful clear did not refresh and acknowledge exactly once');
+check(await clearRecentActions() && read() === '', 'second clear did not leave zero bytes');
+for (const mode of ['busy', 'old-cli', 'absent']) {
+    write(journal, before);
+    write(home.get_child('mode'), mode);
+    if (mode === 'absent')
+        lay.delete(null);
+    await clearRecentActionsItem(indicator).activate();
+    check(refreshes === 1 && notices.at(-1)[0] === 'Не удалось очистить' &&
+        notices.at(-1)[2] === true && read() === before && loadRecentActions(5)[0]?.n === 1,
+        'failure acknowledged as success or history changed: ' + mode);
+}
+check(notices.length === 4, 'unexpected duplicate notification');
+'''
+        with tempfile.TemporaryDirectory(prefix='lay-td616-menu-') as directory:
+            home = Path(directory)
+            executable = home / '.local/lib/lay/bin/lay'
+            executable.parent.mkdir(parents=True)
+            executable.write_text(r'''#!/bin/sh
+[ "$#" -eq 1 ] && [ "$1" = "--clear-recent-actions" ] || exit 3
+case "$(cat "$HOME/mode")" in
+    busy) exit 1 ;;
+    old-cli)
+        if [ -n "$LAY_TD616_OLD_LAY" ]; then exec "$LAY_TD616_OLD_LAY" "$@"; fi
+        exit 2 ;;
+    success)
+        touch "$HOME/started"
+        attempts=0
+        while [ ! -e "$HOME/release" ] && [ "$attempts" -lt 150 ]; do
+            sleep .02
+            attempts=$((attempts + 1))
+        done
+        [ -e "$HOME/release" ] || exit 4
+        if [ -n "$LAY_TD616_FIXTURE_LAY" ]; then exec "$LAY_TD616_FIXTURE_LAY" "$@"; fi
+        : >"$HOME/.local/share/lay/recent_actions.jsonl" ;;
+    *) exit 5 ;;
+esac
+''')
+            executable.chmod(0o700)
+            fixture = home / 'clear.mjs'
+            fixture.write_text(probe.replace('SUPPORT', json.dumps(support)))
+            result = _run_settings(['gjs', '-m', fixture], env=dict(os.environ, HOME=str(home)), timeout=5)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_td619_status_preserves_last_confirmed_transition(self):
+        source = (ROOT / 'extension/lay@radislabus-star.github.io/lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        probe = '''
+import GLib from 'gi://GLib';
+const PanelMenu = {Button: class {}};
+const pending = [];
+const commands = [];
+function startDaemon() { commands.push('start'); }
+function stopDaemon() { commands.push('stop'); }
+function persistentSwitchItem(_label, state) {
+    return {
+        state, connect(signal, callback) {
+            if (signal !== 'toggled') throw new Error('bad signal');
+            this.changed = callback;
+        },
+        setToggleState(next) {
+            this.state = next;
+            this.changed(this, next);
+        },
+    };
+}
+let syncs = 0, reject = false;
+function syncIbusEngineForCurrentLayout() { syncs++; }
+const Gio = {
+    SubprocessFlags: {NONE: 0},
+    Subprocess: {new(args) {
+        if (reject) throw new Error('launcher unavailable');
+        const queue = (_cancel, done) => pending.push({args, done});
+        return {wait_async: queue, wait_check_async: queue};
+    }},
+};
+''' + indicator + '''
+const tray = new LayIndicator();
+tray._cfg = {text_backend: 'ime'};
+tray._diagnosticsStatusItem = {_layLabel: {}};
+tray._statusLabel = {};
+tray._statusDot = {};
+const toggles = [];
+tray._enabledSwitch = {setToggleState(state) { toggles.push(state); }};
+const failures = [];
+function reply(status, index = 0) {
+    const {args, done} = pending.splice(index, 1)[0];
+    if (args.length !== 2 || args[1] !== 'daemon-is-active' ||
+        args[0] !== GLib.get_home_dir() + '/.local/bin/lay-runtime-control')
+        failures.push('wrong session controller');
+    done({
+        wait_check_finish() { if (status !== 0) throw new Error('failure'); return true; },
+        wait_finish() { if (status === 'err') throw new Error('wait'); return true; },
+        get_if_exited() { return status !== 'signal'; },
+        get_exit_status() { return status; },
+    }, {});
+}
+function check(active, state, count, label) {
+    if (tray._daemonActive !== active || tray._statusDot.style_class !== state ||
+        toggles.length !== count || toggles[count - 1] !== active ||
+        (state === 'lay-waiting' && (!tray._statusLabel.text.includes('неизвестно') ||
+         !tray._diagnosticsStatusItem._layLabel.text.includes('неизвестно'))))
+        failures.push(label);
+}
+tray._refreshStatus(); reply(0);
+check(true, 'lay-running', 1, 'enabled');
+for (const status of [75, 4, 1, 'err', 'signal']) {
+    tray._refreshStatus(); reply(status);
+    check(true, 'lay-waiting', 1, 'unconfirmed ' + status);
+}
+reject = true; tray._refreshStatus(); reject = false;
+check(true, 'lay-waiting', 1, 'launcher');
+tray._refreshStatus(); tray._refreshStatus(); reply(0, 1); reply(3);
+check(true, 'lay-running', 2, 'late inactive');
+tray._refreshStatus(); reply(3); check(false, 'lay-stopped', 3, 'inactive');
+tray._refreshStatus(); reply(75); check(false, 'lay-waiting', 3, 'unknown after stop');
+tray._refreshStatus(); reply(0); check(true, 'lay-running', 4, 'restarted');
+tray._refreshStatus(); tray._destroyed = true; reply(3);
+check(true, 'lay-running', 4, 'destroyed');
+if (syncs || pending.length || failures.length)
+    throw new Error('TD-619 ' + JSON.stringify({syncs, toggles, failures}));
+const another = new LayIndicator();
+let scheduled = 0;
+another._cfg = {text_backend: 'ime'};
+another._scheduleStatusRefreshes = () => scheduled++;
+const power = another._enabledSwitchItem();
+another._applyDaemonStatus(true);
+function expectConfirmed(active, calls) {
+    if (another._daemonActive !== active || power.state !== active || syncs ||
+        commands.join(',') !== calls || scheduled !== commands.length)
+        throw new Error('TD-619 toggle ' + JSON.stringify({syncs, commands, scheduled,
+            active: another._daemonActive, shown: power.state}));
+}
+another._refreshStatus();
+power.setToggleState(false);
+reply(3); // A query from before the click cannot confirm that click.
+another._applyDaemonStatus(null);
+expectConfirmed(true, 'stop');
+another._applyDaemonStatus(true);
+expectConfirmed(true, 'stop');
+power.setToggleState(false);
+another._applyDaemonStatus(false);
+expectConfirmed(false, 'stop,stop');
+power.setToggleState(true);
+another._applyDaemonStatus(null);
+expectConfirmed(false, 'stop,stop,start');
+another._applyDaemonStatus(false);
+expectConfirmed(false, 'stop,stop,start');
+power.setToggleState(true);
+if (syncs || another._daemonActive !== false)
+    throw new Error('TD-619 premature activation');
+another._applyDaemonStatus(true);
+another._applyDaemonStatus(true);
+expectConfirmed(true, 'stop,stop,start,start');
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / 'probe.mjs'
+            fixture.write_text(probe)
+            result = subprocess.run(
+                ['gjs', '-m', fixture], cwd=directory, encoding='utf-8', capture_output=True, timeout=5,
+                env={'HOME': directory, 'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_td619_status_cannot_interrupt_starting_channel(self):
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        source = (extension / 'lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        source = (extension / 'tray_support.js').read_text()
+        controller = source[source.index('function runtimeControl('):source.index('export function openUri(')]
+        sync = ''
+        if 'syncIbusEngineForCurrentLayout(' in indicator:
+            source = (extension / 'dbus_service.js').read_text()
+            start = source.index('function imeEngineForLayoutKind(')
+            sync = source[start:source.index('export function activateLayoutId(', start)]
+        probe = '''
+const PanelMenu = {Button: class {}};
+const timers = new Map(), pendingStatus = [], actions = [], engineWrites = [];
+const controllerPath = '/private-td619/.local/bin/lay-runtime-control';
+const safeXkb = 'xkb:ru::rus', preferred = 'lay-ime-ru';
+let timerId = 0, engine = preferred;
+const GLib = {
+    PRIORITY_DEFAULT: 0,
+    SOURCE_REMOVE: false,
+    get_home_dir() { return '/private-td619'; },
+    timeout_add(_priority, delay, run) {
+        timers.set(++timerId, {delay, run});
+        return timerId;
+    },
+    Source: {remove(id) { timers.delete(id); }},
+};
+function fire(delay) {
+    for (const [id, timer] of timers) {
+        if (timer.delay !== delay)
+            continue;
+        timers.delete(id);
+        timer.run();
+        return true;
+    }
+    return false;
+}
+function currentLayoutKind() { return 'ru'; }
+function selectEngine(owner, next) {
+    engineWrites.push([owner, next]);
+    engine = next;
+}
+const Gio = {
+    SubprocessFlags: {NONE: 0, STDERR_PIPE: 4},
+    Subprocess: {new(args) {
+        const [program, action, argument] = args;
+        if (program === 'ibus' && action === 'engine') {
+            selectEngine('indicator', argument);
+            return {
+                wait_check_async(_cancel, done) { done(this, {}); },
+                wait_check_finish() { return true; },
+            };
+        }
+        if (program !== controllerPath || args.length !== 2)
+            throw new Error('Unrecognized command ' + JSON.stringify(args));
+        actions.push(action);
+        if (action === 'start')
+            return {};
+        if (action !== 'daemon-is-active')
+            throw new Error('Unrecognized action ' + action);
+        return {wait_async(_cancel, done) { pendingStatus.push(done); }};
+    }},
+};
+function persistentSwitchItem(_label, state) {
+    return {
+        state, connect(_signal, callback) { this.changed = callback; },
+        setToggleState(next) { this.state = next; this.changed(this, next); },
+    };
+}
+function reply(status) {
+    const done = pendingStatus.shift();
+    done({wait_finish() { return true; }, get_if_exited() { return true; },
+        get_exit_status() { return status; }}, {});
+    fire(0); // Any deferred IBus command runs before the controller resumes.
+}
+''' + controller + sync + indicator + '''
+function indicatorForIme() {
+    const tray = new LayIndicator();
+    tray._cfg = {text_backend: 'ime'};
+    tray._statusDot = {};
+    tray._enabledSwitchItem();
+    return tray;
+}
+function expectActive(tray, wantedEngine, writes, label) {
+    if (tray._daemonActive !== true || tray._enabledSwitch.state !== true ||
+        tray._statusDot.style_class !== 'lay-running' || engine !== wantedEngine ||
+        engineWrites.length !== writes)
+        throw new Error('TD-619 ' + label + ' ' + JSON.stringify({engine, engineWrites}));
+}
+
+const starting = indicatorForIme();
+starting._refreshStatus();
+reply(3);
+starting._enabledSwitch.setToggleState(true);
+selectEngine('controller safe_xkb', safeXkb);
+if (!fire(700)) throw new Error('Missing first daemon status timer');
+reply(0); // The unit is active, with start_ime paused before stop_lay_ibus_engine.
+expectActive(starting, safeXkb, 1, 'channel still in flight');
+
+selectEngine('controller preferred', preferred);
+if (!fire(1500)) throw new Error('Missing second daemon status timer');
+reply(0);
+expectActive(starting, preferred, 2, 'channel completed');
+
+selectEngine('controller failed channel', safeXkb);
+const reopened = indicatorForIme();
+reopened._refreshStatus();
+reply(0); // An already active unit does not grant a retry to a new indicator.
+expectActive(reopened, safeXkb, 3, 'channel failed');
+if (pendingStatus.length ||
+    actions.join() !== 'daemon-is-active,start,daemon-is-active,daemon-is-active,daemon-is-active')
+    throw new Error('Unexpected controller calls ' + JSON.stringify(actions));
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / 'channel-race.mjs'
+            fixture.write_text(probe)
+            result = subprocess.run(
+                ['gjs', '-m', fixture], cwd=directory, encoding='utf-8', capture_output=True, timeout=5,
+                env={'HOME': directory, 'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_td620_gnome_mode_menu_matches_backend_aliases(self):
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        source = (extension / 'lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        probe = '''
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {loadConfig, normalizeConfig} from SUPPORT;
+const PanelMenu = {Button: class {}};
+const PopupMenu = {Ornament: {CHECK: 'check', NONE: 'none'}};
+'''.replace('SUPPORT', json.dumps((extension / 'tray_support.js').as_uri())) + indicator + '''
+const cases = [
+    ['uinput', 'uinput'], [' UINPUT ', 'uinput'], ['ime', 'ime'], ['auto', 'ime'],
+    ['IBUS', 'ime'], [' input-method ', 'ime'], [' ImE ', 'ime'], [' AUTO ', 'ime'],
+    ['\\u0085IBUS\\u0085', 'ime'], ['\\u00a0input-method\\u00a0', 'ime'],
+    ['', 'uinput'], ['unrecognised', 'uinput'], ['ime extra', 'uinput'],
+    ['\\u001cime', 'uinput'], ['ime\\u001d', 'uinput'],
+    ['\\u001eauto', 'uinput'], ['IBUS\\u001f', 'uinput'],
+    ['\\ufeffime', 'uinput'], ['ime\\u200b', 'uinput'],
+    [null, 'uinput'], [17, 'uinput'], [false, 'uinput'], [{mode: 'ime'}, 'uinput'],
+];
+const file = Gio.File.new_for_path(GLib.getenv('LAY_CONFIG_PATH'));
+const differences = [];
+for (const [input, expected] of cases) {
+    const original = JSON.stringify({text_backend: input, auto_replace: true, nanda_precognition: false});
+    file.replace_contents(new TextEncoder().encode(original), null, false,
+        Gio.FileCreateFlags.NONE, null);
+    const tray = new LayIndicator();
+    tray._cfg = loadConfig();
+    const loaded = tray._cfg.text_backend;
+    tray._inputModeItem = {label: {}};
+    const ornaments = {};
+    tray._inputModeRows = new Map(['ime', 'uinput'].map(id =>
+        [id, {setOrnament: value => { ornaments[id] = value; }}]));
+    tray._refreshSelections();
+    const label = expected === 'ime' ? 'IME-подсказки' : 'Быстрый ввод';
+    const unchanged = new TextDecoder().decode(file.load_contents(null)[1]) === original;
+    if (loaded !== expected || tray._cfg.text_backend !== expected ||
+        tray._inputModeItem.label.text !== 'Режим ввода: ' + label ||
+        ornaments.ime !== (expected === 'ime' ? 'check' : 'none') ||
+        ornaments.uinput !== (expected === 'uinput' ? 'check' : 'none') ||
+        tray._cfg.auto_replace !== true || tray._cfg.nanda_precognition !== false || !unchanged)
+        differences.push({input, expected, loaded, label: tray._inputModeItem.label.text,
+            ornaments, unchanged});
+}
+if (loadConfig().text_backend !== 'uinput' || normalizeConfig({}).text_backend !== 'uinput')
+    differences.push({error: 'invalid or omitted backend default'});
+if (differences.length > 0)
+    throw new Error('TD-620 menu mismatch ' + JSON.stringify(differences));
+print('TD-620 menu cases: ' + cases.length);
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / 'probe.mjs'
+            fixture.write_text(probe)
+            result = subprocess.run(
+                ['gjs', '-m', fixture], cwd=directory, encoding='utf-8', capture_output=True, timeout=5,
+                env={'HOME': directory, 'XDG_RUNTIME_DIR': directory, 'PATH': '/usr/bin:/bin',
+                     'LC_ALL': 'C.UTF-8', 'GIO_USE_VFS': 'local',
+                     'LAY_CONFIG_PATH': str(Path(directory) / 'config.json')})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('TD-620 menu cases: 23', result.stdout)
 
 
 @unittest.skipUnless(shutil.which('gjs') and os.environ.get('DISPLAY'),
@@ -21,9 +648,7 @@ class SettingsUiTests(unittest.TestCase):
         # Measure actual mapped windows rather than just the child exit code.
         module = ROOT / 'extension/lay@radislabus-star.github.io/settings.js'
         with tempfile.TemporaryDirectory() as directory:
-            # The private bus also needs its own portal and VFS sockets.
-            env = dict(os.environ, HOME=directory, XDG_RUNTIME_DIR=directory,
-                       XDG_CURRENT_DESKTOP='KDE',
+            env = dict(os.environ, HOME=directory, XDG_CURRENT_DESKTOP='KDE',
                        XDG_SESSION_TYPE='x11', GSK_RENDERER='cairo', GTK_A11Y='none')
             env.pop('GDK_BACKEND', None)
             env.pop('WAYLAND_DISPLAY', None)
@@ -44,22 +669,18 @@ open_settings() {
     return 1
 }
 module=$1
+shift
 XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome DESKTOP_SESSION=gnome open_settings old default
 open_settings old default
 open_settings c1 default
 open_settings c1 second
-XDG_SESSION_ID=c1 LAY_CONFIG_PATH="$HOME/second.json" timeout 4 gjs -m "$module"
+XDG_SESSION_ID=c1 LAY_CONFIG_PATH="$HOME/second.json" "$@" gjs -m "$module"
 xdotool search --onlyvisible --all --pid "$child" --name '^Настройки Lay$'
 """
-            # D-Bus helpers can outlive the private bus and inherit its output
-            # descriptors. Wait for the process, without waiting for pipe EOF.
-            with tempfile.TemporaryFile(mode='w+') as out, tempfile.TemporaryFile(mode='w+') as err:
-                result = subprocess.run(['dbus-run-session', '--', 'bash', '-c', case, 'case', module],
-                                        env=env, stdout=out, stderr=err, timeout=22)
-                out.seek(0)
-                err.seek(0)
-                self.assertEqual(result.returncode, 0, err.read())
-                self.assertRegex(out.read(), r'\A[1-9][0-9]*\n\Z')
+            result = _run_settings(['bash', '-c', case, 'case', module, *REOPEN_TIMEOUT],
+                                   env=env, timeout=22, private_bus=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertRegex(result.stdout, r'\A[1-9][0-9]*\n\Z')
 
     def check_widget(self, body, *, before='{}', linked=False, hung=False, transient=False,
                      desktop=None, session_type=None, hint_bus=False):
@@ -262,13 +883,11 @@ function refreshSpinning(button) {
                 (services / 'io.github.radislabus_star.LayIme.service').write_text(
                     '[D-BUS Service]\nName=io.github.radislabus_star.LayIme\n'
                     f'Exec={activation}\n')
-                env.update(XDG_RUNTIME_DIR=directory, XDG_DATA_HOME=str(data), GIO_USE_VFS='local')
-                command = ['dbus-run-session', '--', *command]
+                env['XDG_DATA_HOME'] = str(data)
             try:
-                result = subprocess.run(command, env=env, text=True,
-                                        capture_output=True, timeout=5)
-            except subprocess.TimeoutExpired:
-                self.fail('Settings blocked on an unresponsive helper')
+                result = _run_settings(command, env=env, timeout=5, private_bus=hint_bus)
+            except subprocess.TimeoutExpired as error:
+                self.fail(f'Settings blocked on an unresponsive helper\n{error.stdout}{error.stderr}')
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.strip(), "verified")
             if hint_bus:
@@ -489,6 +1108,36 @@ check(runtimeActions().length === 0, 'Opening styles called the runtime');
 '''.replace('FOREGROUND', json.dumps(foreground)).replace('BACKGROUND', json.dumps(background))
                    .replace('BEFORE', json.dumps(old_flag)), before=old_flag, desktop=desktop,
                                   session_type=session_type)
+
+    def test_td614_tray_input_mode_preserves_an_unrelated_concurrent_edit(self):
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        source = (extension / 'lay-impl.js').read_text()
+        start = source.index('class LayIndicator extends PanelMenu.Button {')
+        indicator = source[start:source.index('\n});', start)] + '\n}'
+        self.check_widget('''
+import * as support from SUPPORT;
+let injected = false;
+const inject = () => {
+    if (!injected) {
+        injected = true;
+        support.saveSettingsChanges({auto_replace: true, revision: 'other window'});
+    }
+};
+const loadConfig = () => { const before = support.loadConfig(); inject(); return before; };
+const saveConfig = support.saveConfig;
+const saveSettingsChanges = patch => { inject(); return support.saveSettingsChanges(patch); };
+const applications = [];
+const applyInputChannel = id => applications.push(id);
+const PanelMenu = {Button: class {}};
+'''.replace('SUPPORT', json.dumps((extension / 'tray_support.js').as_uri())) + indicator + '''
+const tray = new LayIndicator();
+tray._refreshSelections = () => {};
+tray._setInputMode('ime');
+const cfg = read();
+check(cfg.text_backend === 'ime' && cfg.nanda_precognition && cfg.auto_replace &&
+    cfg.revision === 'other window' && applications.join(',') === 'ime',
+    'The tray mode write lost an unrelated edit or changed its activation');
+''', before='{"text_backend":"auto","auto_replace":false,"revision":"before"}')
 
     def test_hint_style_legacy_preview_tracks_saved_backend(self):
         self.check_widget(r'''
@@ -1209,6 +1858,24 @@ check(updated.includes('Демон работает') && updated.includes('Дв�
 window.close();
 ''')
 
+    def test_td615_diagnostics_rechecks_after_a_completed_probe_and_remap(self):
+        self.check_widget('''
+const window = showPreferences();
+const status = row('Состояние служб');
+await waitFor(() => status.activatable_widget.sensitive, 'Initial status never arrived');
+check(status.subtitle.includes('lay-ime-ru'), status.subtitle);
+window.remove(view.page);
+window.close();
+fixture('engine-response', 'lay-ime-en');
+fixture('daemon-exit', '3');
+const reopened = showPreferences(view);
+await waitFor(() => status.subtitle.includes('lay-ime-en') && status.activatable_widget.sensitive,
+    'A previously completed status was kept after reopening');
+check(status.subtitle.includes('Демон остановлен') && !status.subtitle.includes('Обновлено') &&
+    probes('engine').length === 2 && probes('daemon').length === 2, status.subtitle);
+reopened.close();
+''')
+
     def test_diagnostics_close_and_reopen_while_refresh_is_pending(self):
         for reuse_page in (False, True):
             with self.subTest(reuse_page=reuse_page):
@@ -1238,6 +1905,20 @@ check((reusePage || status.subtitle === pending) && newStatus.subtitle === curre
     'Old refresh changed a closed or reopened page or retriggered the probes');
 reopened.close();
 '''.replace('REUSE_PAGE', json.dumps(reuse_page)))
+
+    def test_td613_recent_action_limit_counts_valid_objects(self):
+        support = (ROOT / 'extension/lay@radislabus-star.github.io/tray_support.js').as_uri()
+        self.check_widget('''
+const {loadRecentActions} = await import(SUPPORT);
+const actions = Gio.File.new_for_path(GLib.get_home_dir() + '/.local/share/lay/recent_actions.jsonl');
+actions.get_parent().make_directory_with_parents(null);
+const records = new TextEncoder().encode('{"n":1}\\n{"n":2}\\n[1]\\ntrue\\n{"partial":"');
+actions.replace_contents(new Uint8Array([...records, 0xD0]), null, false,
+    Gio.FileCreateFlags.NONE, null);
+check(JSON.stringify(loadRecentActions(2)) === '[{"n":2},{"n":1}]',
+    'Invalid tail must not hide valid recent actions');
+check(loadRecentActions(0).length === 0, 'A zero limit must display no actions');
+'''.replace('SUPPORT', json.dumps(support)))
 
     def test_enable_force_keys_persists_two_distinct_keys(self):
         self.check_widget('''

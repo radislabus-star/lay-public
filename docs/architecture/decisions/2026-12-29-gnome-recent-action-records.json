@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-613. The GNOME history limits physical rows before parsing. A partial write or nonobject JSON can hide available recent actions or be presented as one. The behavior was reproduced with the original GJS reader and a synthetic journal.",
+  "decision": "Apply the visible limit to valid JSON objects in newest-first order. Skip malformed records, blanks and nonobjects. A zero or invalid limit displays no records. Retain the existing data source, diagnostics opt-in and action presentation.",
+  "alternatives": "Counting the last physical rows masks earlier valid entries. Filling the menu from substrings before UTF-8/JSON decoding can display fragments rather than events.",
+  "verification": "Use the exact GJS reader with two valid events, an array, a boolean and a final partial UTF-8/JSON row. The original shows the boolean and hides the events. The candidate must return both complete events in order and respect the zero limit.",
+  "not_tested": "The synthetic source check does not establish a native Shell window or updated installation. The existing GTK settings suite provides the integration regression.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-gnome-recent-action-records.json",
+    "extension/lay@radislabus-star.github.io/tray_support.js",
+    "tests/test_settings_ui.py"
+  ]
+}

@@ -1,6 +1,5 @@
 use super::feedback::OnlineState;
 use std::borrow::Cow;
-use std::fs::File;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -154,21 +153,37 @@ pub(super) fn read_new_events(path: &Path, state: &mut OnlineState) -> io::Resul
 }
 
 fn read_stable_snapshot(path: &Path) -> io::Result<JournalSnapshot> {
+    read_stable_snapshot_with_settle(path, || thread::sleep(SNAPSHOT_SETTLE))
+}
+
+fn read_stable_snapshot_with_settle(
+    path: &Path,
+    mut settle: impl FnMut(),
+) -> io::Result<JournalSnapshot> {
     for _ in 0..SNAPSHOT_ATTEMPTS {
-        let mut file = match File::open(path) {
+        let file = match lay::private_file::open_regular_file_for_read(path) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(empty_snapshot()),
             Err(error) => return Err(error),
         };
         let before = file.metadata()?;
-        let mut bytes = Vec::with_capacity(before.len() as usize);
-        file.read_to_end(&mut bytes)?;
+        if before.nlink() != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a single-link usage journal",
+            ));
+        }
+        let mut bytes = Vec::new();
+        (&file).take(before.len()).read_to_end(&mut bytes)?;
         let after_read = file.metadata()?;
-        thread::sleep(SNAPSHOT_SETTLE);
+        settle();
         let settled = file.metadata()?;
         if same_stamp(&before, &after_read)
             && same_stamp(&after_read, &settled)
             && bytes.len() as u64 == settled.len()
+            && path
+                .symlink_metadata()
+                .is_ok_and(|named| same_stamp(&settled, &named))
         {
             return Ok(snapshot_from_bytes(&settled, bytes));
         }
@@ -185,6 +200,9 @@ fn same_stamp(left: &std::fs::Metadata, right: &std::fs::Metadata) -> bool {
         && left.len() == right.len()
         && left.mtime() == right.mtime()
         && left.mtime_nsec() == right.mtime_nsec()
+        && left.ctime() == right.ctime()
+        && left.ctime_nsec() == right.ctime_nsec()
+        && left.nlink() == right.nlink()
 }
 
 fn empty_snapshot() -> JournalSnapshot {
@@ -258,6 +276,84 @@ mod tests {
             "lay-l3-journal-{name}-{}-{stamp}.jsonl",
             std::process::id()
         ))
+    }
+
+    #[test]
+    fn td596_unsafe_journal_does_not_block_or_move_the_learner_cursor() {
+        use std::os::unix::fs::symlink;
+        use std::sync::mpsc;
+
+        fn cursor(state: &OnlineState) -> (u64, u64, u64, Vec<u64>) {
+            (
+                state.source_device,
+                state.source_inode,
+                state.source_offset,
+                state.source_tail_hashes.clone(),
+            )
+        }
+
+        let path = temp_path("invalid-source");
+        let stable = path.with_extension("regular");
+        fs::write(&stable, "первый\n").unwrap();
+        let mut state = OnlineState::default();
+        initialize_cursor(&stable, &mut state).unwrap();
+        let expected = cursor(&state);
+        symlink(&stable, &path).unwrap();
+        assert!(read_new_events(&path, &mut state).is_err());
+        assert_eq!(cursor(&state), expected);
+        fs::remove_file(&path).unwrap();
+        fs::hard_link(&stable, &path).unwrap();
+        assert!(read_new_events(&path, &mut state).is_err());
+        assert_eq!(cursor(&state), expected);
+        fs::remove_file(&path).unwrap();
+        assert!(std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        let (send, receive) = mpsc::channel();
+        let fifo = path.clone();
+        let reader = std::thread::spawn(move || {
+            assert!(read_new_events(&fifo, &mut state).is_err());
+            send.send(cursor(&state)).unwrap();
+        });
+        assert_eq!(
+            receive.recv_timeout(Duration::from_secs(3)).unwrap(),
+            expected
+        );
+        reader.join().unwrap();
+        assert_eq!(fs::read_to_string(&stable).unwrap(), "первый\n");
+        fs::remove_file(stable).unwrap();
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn td596_rename_while_settling_uses_the_named_journal_generation() {
+        let path = temp_path("named-generation");
+        let replacement = path.with_extension("replacement");
+        fs::write(&path, "старое\n").unwrap();
+        let old_inode = fs::metadata(&path).unwrap().ino();
+        let complete = "новое\n";
+        fs::write(&replacement, [complete.as_bytes(), &[0xd0]].concat()).unwrap();
+        let mut reads = 0;
+        let snapshot = read_stable_snapshot_with_settle(&path, || {
+            reads += 1;
+            if reads == 1 {
+                fs::rename(&replacement, &path).unwrap();
+            }
+        })
+        .unwrap();
+        assert_eq!(reads, 2);
+        assert_eq!(snapshot.text(), complete);
+        assert_ne!(snapshot.inode, old_inode);
+        let named = fs::metadata(&path).unwrap();
+        let mut state = OnlineState::default();
+        snapshot.anchor(&mut state);
+        assert_eq!(state.source_device, named.dev());
+        assert_eq!(state.source_inode, named.ino());
+        assert_eq!(state.source_offset, complete.len() as u64);
+        assert_eq!(state.source_tail_hashes, [line_hash("новое")]);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

@@ -94,6 +94,8 @@ pub(crate) enum AutocorrectSuppression {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SharedState {
+    // Voice rights are monotonic across speculative engine snapshots.
+    pub(crate) voice: Arc<Mutex<crate::window_interaction::voice_input::Control>>,
     pub(crate) active_path: Option<String>,
     /// TD-121 admission owner generation for `active_path`. Legacy engines
     /// leave this unset and retain their existing path-only behavior.

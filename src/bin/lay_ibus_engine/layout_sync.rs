@@ -244,6 +244,10 @@ impl LayIbusEngine {
     }
 
     pub(super) fn toggle_layout_from_modifier_hotkey(&mut self) -> bool {
+        self.toggle_layout_with_blank_receipt(false)
+    }
+
+    pub(super) fn toggle_layout_with_blank_receipt(&mut self, blank_observed: bool) -> bool {
         self.invalidate_input_frame_background_work();
         let target_is_ru = current_active_ime_layout_is_ru()
             .map(|current_is_ru| !current_is_ru)
@@ -263,19 +267,37 @@ impl LayIbusEngine {
                 });
             return true;
         }
+        let backend = self.config.active_layout_backend();
+        let shell_only = blank_observed && backend == LayoutBackend::Gnome;
         let dispatch = dispatch_direct_layout_switch(
-            self.config.active_layout_backend(),
+            backend,
             target_is_ru,
             target_engine,
             self.context_admission.clone(),
             self.live_layout_intent_token(),
-            |request| request.switch_stack(|| layout_switch_worker().request_is_current(request)),
+            |request| {
+                let current = || layout_switch_worker().request_is_current(request);
+                if !shell_only {
+                    return request.switch_stack(current);
+                }
+                // V3 still holds the engine while Shell asks it to create
+                // the new source. Do not start a competing SetGlobalEngine
+                // from this same callback. No preedit or commit is pending.
+                if !current() || !request.context_is_live() {
+                    return Err("blank layout intent is no longer current".into());
+                }
+                activate_gnome_layout_for_ime(target_is_ru)
+            },
         );
         let ok = dispatch.promotes_decoder();
         if ok {
             self.set_layout_is_ru(target_is_ru);
         }
-        trace::record_layout_sync(target_is_ru, target_engine, ok);
+        if shell_only && ok {
+            trace::record_layout_sync_requested(target_is_ru, target_engine);
+        } else {
+            trace::record_layout_sync(target_is_ru, target_engine, ok);
+        }
         ok
     }
 

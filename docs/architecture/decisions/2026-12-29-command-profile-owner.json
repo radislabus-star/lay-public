@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-611. A matching bus and display can select an IME or tray of a different Lay profile when preparing a session command.",
+  "decision": "Use the existing profile comparison before returning an IME identifier to the controller or sending any command to the IME or tray. Refuse an inconsistent profile on the current desktop without treating it as a stopped service. Preserve the read-only loaded-files report and desktop matching.",
+  "verification": "Fake process files and process descriptors in a private directory. Test shared endpoint, distinct profiles, explicit default profile, another display and same-profile controls.",
+  "not_tested": "No live installation, active field, native key sequence or client outcome is established by component tests.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-command-profile-owner.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay_session.py",
+    "tests/test_kde_profile_report.py"
+  ]
+}

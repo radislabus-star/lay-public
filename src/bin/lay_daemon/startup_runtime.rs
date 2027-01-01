@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use super::voice_gesture::VoiceGestureDispatch;
 use super::{
     active_enter_autocorrect_from_env, active_layout_backend, call_ime_ping, call_ping,
     find_all_keyboards, find_all_pointers, layout_niri, listen_keyboard, listen_pointer, log,
@@ -20,7 +21,8 @@ use super::{
 #[path = "startup_runtime/device_access.rs"]
 mod device_access;
 use device_access::{
-    discover_paths, recover_output, refresh_listeners, DeviceKind, Listeners, OutputState,
+    discover_paths, recover_output, refresh_listeners, DeviceKey, DeviceKind, Listeners,
+    OutputState,
 };
 
 include!("startup_runtime/warmup.rs");
@@ -65,6 +67,7 @@ pub(super) fn run_daemon(
                     epoch,
                     verbose,
                     startup_cfg,
+                    None,
                 );
             }
             Err(error) => {
@@ -180,6 +183,21 @@ fn report_device_access(label: &str, error: Option<&std::io::Error>, warned: &mu
     }
 }
 
+fn one_active_keyboard(desired: &[DeviceKey], listeners: &Listeners) -> bool {
+    let mut discovered = desired
+        .iter()
+        .filter(|(kind, _)| *kind == DeviceKind::Keyboard);
+    let Some(keyboard) = discovered.next() else {
+        return false;
+    };
+    let mut active = listeners
+        .iter()
+        .filter(|((kind, _), handle)| *kind == DeviceKind::Keyboard && !handle.is_finished());
+    discovered.next().is_none()
+        && active.next().is_some_and(|(key, _)| key == keyboard)
+        && active.next().is_none()
+}
+
 fn maintain_input_devices(
     explicit_device: Option<PathBuf>,
     detect_only: bool,
@@ -187,6 +205,16 @@ fn maintain_input_devices(
 ) -> std::io::Result<()> {
     let virtual_kbd = Arc::new(Mutex::new(None));
     let field_context_epoch = Arc::new(AtomicU64::new(0));
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty());
+    let voice_gestures = if !detect_only
+        && explicit_device.is_none()
+        && wayland
+        && active_layout_backend() == LayoutBackend::Gnome
+    {
+        VoiceGestureDispatch::start(Arc::clone(&field_context_epoch)).ok()
+    } else {
+        None
+    };
     let mut listeners = Listeners::new();
     let mut listener_warnings = HashSet::new();
     let (mut output_warning, mut keyboard_warning, mut pointer_warning) = (false, false, false);
@@ -259,6 +287,9 @@ fn maintain_input_devices(
                     .map(|path| (DeviceKind::Pointer, path)),
             )
             .collect();
+        if let Some(voice) = &voice_gestures {
+            voice.set_single_keyboard(one_active_keyboard(&desired, &listeners));
+        }
         listener_warnings.retain(|key| desired.contains(key) || listeners.contains_key(key));
         let attempts = refresh_listeners(
             &mut listeners,
@@ -273,6 +304,7 @@ fn maintain_input_devices(
                 let field_context_epoch = Arc::clone(&field_context_epoch);
                 let path = path.clone();
                 let virtual_kbd = Arc::clone(&virtual_kbd);
+                let voice_gestures = voice_gestures.clone();
                 let kind = kind.clone();
                 let cfg = LayConfig::load();
                 if SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
@@ -291,6 +323,7 @@ fn maintain_input_devices(
                             field_context_epoch,
                             verbose,
                             cfg,
+                            voice_gestures,
                         ),
                         DeviceKind::Pointer => {
                             listen_pointer(path, device, field_context_epoch, verbose)
@@ -304,6 +337,9 @@ fn maintain_input_devices(
                 }))
             },
         );
+        if let Some(voice) = &voice_gestures {
+            voice.set_single_keyboard(one_active_keyboard(&desired, &listeners));
+        }
         for (key, result) in attempts {
             match result {
                 Ok(()) => {
@@ -325,6 +361,9 @@ fn maintain_input_devices(
             // for a timeout even while no keyboard is available.
             wait_for_keyboard_event_or_timeout(-1, std::time::Duration::from_secs(1))?;
         }
+    }
+    if let Some(voice) = &voice_gestures {
+        voice.set_single_keyboard(false);
     }
     for (_, handle) in listeners {
         let _ = handle.join();

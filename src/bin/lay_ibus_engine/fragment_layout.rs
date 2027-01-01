@@ -204,7 +204,9 @@ impl LayIbusEngine {
                 "fragment mode has no current layout intent".into(),
             ));
         }
-        output.register_input_mode(target_is_ru).await?;
+        output
+            .register_input_mode(self.input_mode_label(target_is_ru))
+            .await?;
         self.sync_layout_for_fragment_word_mode(target_is_ru, token)
             .map_err(zbus::fdo::Error::Failed)?;
         if let Some(ticket) = native {

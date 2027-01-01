@@ -1,8 +1,5 @@
 pub(crate) fn component_xml(exec_path: &str) -> String {
-    let license = include_str!("../../../LICENSE")
-        .lines()
-        .next()
-        .expect("software license has a title");
+    let license = env!("CARGO_PKG_LICENSE");
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <component>

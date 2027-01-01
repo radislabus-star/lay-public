@@ -2,6 +2,7 @@
 # Explicit recovery only. Automatic settings reloads keep using ordinary restart.
 set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lay-runtime-control.sh"
+require_channel_profile
 restore_daemon=0
 preferred=""
 
@@ -64,10 +65,14 @@ if user_systemctl is-active --quiet lay-daemon.service; then
 else
     status=$?
     [ "$status" -eq 3 ] || exit "$status"
+    confirmed_inactive lay-daemon.service || exit 75
 fi
 
 backend="$(text_backend)"
 if [[ "$backend" == ime || "$backend" == auto ]]; then
+    # Verify the named endpoint before changing the layout or taking
+    # responsibility for restarting services. Stop rechecks ownership.
+    session_lay_ibus_engines list >/dev/null || exit 75
     preferred="$(preferred_lay_ime)"
     safe_xkb="$(xkb_fallback_for_lay_ime "$preferred")"
     if kde_session; then

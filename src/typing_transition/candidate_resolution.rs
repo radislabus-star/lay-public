@@ -22,7 +22,7 @@ fn resolve_l2_lattice(
             );
         }
     }
-    let decision_batch = if retained_conflict {
+    let mut decision_batch = if retained_conflict {
         CandidateDecisionBatch::no_selection()
     } else {
         TransitionDecisionCore::evaluate_candidates_with_authority_context(
@@ -33,6 +33,15 @@ fn resolve_l2_lattice(
             &lattice.lexical_authority_context,
         )
     };
+    if matches!(mode, DecisionEvidenceMode::FullField(_))
+        && lattice.policy.correction_safety == crate::config::CorrectionSafety::Normal
+    {
+        keep_known_english_source(
+            &lattice.event.original,
+            &mut lattice.candidates,
+            &mut decision_batch,
+        );
+    }
     let selected = decision_batch.selected_candidate.clone();
     let decision = selected.as_ref().map(|candidate| CorrectionDecision {
         replacement: candidate.replacement.clone(),
@@ -56,6 +65,43 @@ fn resolve_l2_lattice(
         },
         timing,
     )
+}
+
+fn keep_known_english_source(
+    original: &str,
+    candidates: &mut [UnifiedCorrectionCandidate],
+    decision: &mut CandidateDecisionBatch,
+) {
+    use crate::candidate_contract::CorrectionSourceRole;
+    use crate::correction_core::{CandidateGateAction, CandidateGateDecision};
+
+    let Some(index) = decision.selected_index.filter(|_| {
+        decision
+            .selected_candidate
+            .as_ref()
+            .is_some_and(|candidate| {
+                candidate.origin.source_role() == CorrectionSourceRole::Layout
+                    && candidate.closed_exact_layout_certificate().is_none()
+                    && candidate
+                        .replacement
+                        .split_whitespace()
+                        .next_back()
+                        .is_some_and(|word| word.chars().any(crate::keyboard::is_cyrillic_letter))
+            })
+            && crate::typing_context::protects_english_layout_in_full_field(original)
+    }) else {
+        return;
+    };
+    // Reject the existing decision once. Do not rank again or promote another
+    // candidate as a consequence of protecting the input.
+    candidates[index].gate = CandidateGateDecision {
+        action: CandidateGateAction::KeepOriginal,
+        reason: "known_english_short_layout_source",
+    };
+    decision.selected_index = None;
+    decision.selected_candidate = None;
+    decision.selected_evaluation = None;
+    decision.selected_transition = None;
 }
 
 #[cfg(test)]
@@ -89,6 +135,137 @@ mod resolution_tests {
 
         let resolution = lattice.into_resolution();
         assert!(resolution.selected.is_some());
+
+        // The narrow known-word case is reachable through the ordinary selection;
+        // the full probe covers the independent canonical producer with real models.
+        let event = TypingErrorEvent {
+            original: "the tot ".to_string(),
+            core: "the tot".to_string(),
+            current_word: "tot".to_string(),
+            input_class: TypingErrorClass::WrongLayout,
+        };
+        let mut lattice = L2CandidateLattice::with_options(
+            event,
+            &crate::nanda_wave::WaveOptions::default(),
+            crate::config::CorrectionSafety::Normal,
+        );
+        lattice.push_source(Some(UnifiedCorrectionCandidate::new(
+            "the еще ",
+            CorrectionDecisionSource::Deterministic,
+            CandidateOrigin::Layout,
+            "contextual_layout_en_to_ru",
+            TypingErrorClass::WrongLayout,
+            CandidateGateDecision {
+                action: CandidateGateAction::Eligible,
+                reason: "class_allows_apply",
+            },
+        )));
+        let result = lattice.into_resolution();
+        assert!(result.selected.is_none());
+        assert!(result.selected_transition.is_none());
+        assert_eq!(result.scoreboard.apply_candidates, 0);
+        assert_eq!(result.scoreboard.keep_original_candidates, 1);
+        let surface = result
+            .candidates
+            .iter()
+            .find(|candidate| candidate.replacement == "the еще ")
+            .unwrap();
+        let trace = result
+            .candidate_scores
+            .iter()
+            .find(|candidate| candidate.replacement == "the еще ")
+            .unwrap();
+        assert_eq!(surface.gate.reason, "known_english_short_layout_source");
+        assert_eq!(trace.gate_reason, surface.gate.reason);
+        assert!(!trace.selected);
+
+        for (original, replacement, protect) in [
+            ("ult ", "где ", true),
+            ("tot ", "еще ", true),
+            ("the tot ", "the еще ", true),
+            ("the ult ", "the где ", true),
+            ("the Tot ", "the Еще ", true),
+            ("I tot ", "I еще ", true),
+            ("open yt ", "open не ", true),
+            ("Open yt ", "Open не ", true),
+            ("find yt ", "find не ", true),
+            ("скажи ult ", "скажи где ", false),
+            ("скажи tot ", "скажи еще ", false),
+            ("вот the tot ", "вот the еще ", false),
+            ("chrome yt ", "chrome не ", false),
+            ("Chrome yt ", "Chrome не ", false),
+            ("wechat yt ", "wechat не ", false),
+            ("yt ", "не ", false),
+            ("rfr ", "как ", false),
+        ] {
+            for source in [
+                CorrectionDecisionSource::Deterministic,
+                CorrectionDecisionSource::Nanda,
+            ] {
+                let selected = UnifiedCorrectionCandidate::new(
+                    replacement,
+                    source,
+                    CandidateOrigin::Layout,
+                    "layout_fixture",
+                    TypingErrorClass::WrongLayout,
+                    CandidateGateDecision {
+                        action: CandidateGateAction::Eligible,
+                        reason: "test",
+                    },
+                );
+                let rival = UnifiedCorrectionCandidate::new(
+                    original,
+                    source,
+                    CandidateOrigin::L2Surface,
+                    "rival_fixture",
+                    TypingErrorClass::LetterSubstitution,
+                    CandidateGateDecision {
+                        action: CandidateGateAction::Eligible,
+                        reason: "test",
+                    },
+                );
+                let mut candidates = [selected.clone(), rival];
+                let mut rejected = CandidateDecisionBatch::no_selection();
+                keep_known_english_source(original, &mut candidates, &mut rejected);
+                assert!(
+                    rejected.selected_index.is_none(),
+                    "{source:?}: {original:?}"
+                );
+                assert!(
+                    rejected.selected_transition.is_none(),
+                    "{source:?}: {original:?}"
+                );
+                assert_eq!(candidates[0].gate.action, CandidateGateAction::Eligible);
+
+                let mut ranked = CandidateDecisionBatch::no_selection();
+                ranked.selected_index = Some(0);
+                ranked.selected_candidate = Some(selected);
+                keep_known_english_source(original, &mut candidates, &mut ranked);
+                assert_eq!(
+                    ranked.selected_index,
+                    (!protect).then_some(0),
+                    "{source:?}: {original:?}"
+                );
+                assert_eq!(
+                    ranked.selected_candidate.is_none(),
+                    protect,
+                    "{source:?}: {original:?}"
+                );
+                assert_eq!(candidates[1].gate.action, CandidateGateAction::Eligible);
+                if protect {
+                    assert!(ranked.selected_transition.is_none());
+                    assert_eq!(candidates[0].gate.action, CandidateGateAction::KeepOriginal);
+                    assert_eq!(
+                        candidates[0].gate.reason,
+                        "known_english_short_layout_source"
+                    );
+                    let scoreboard = CorrectionScoreboard::from_candidates(&candidates, &ranked);
+                    assert_eq!(scoreboard.apply_candidates, 0);
+                    assert_eq!(scoreboard.keep_original_candidates, 1);
+                    assert_eq!(scoreboard.suggest_only_candidates, 1);
+                }
+            }
+        }
     }
 
     #[test]
@@ -152,7 +329,10 @@ mod resolution_tests {
         lattice.push_source(Some(canonical));
 
         let resolution = lattice.into_resolution();
-        let selected = resolution.selected.as_ref().expect("boundary lane selected");
+        let selected = resolution
+            .selected
+            .as_ref()
+            .expect("boundary lane selected");
 
         assert_eq!(selected.origin, CandidateOrigin::Boundary);
         assert_eq!(selected.source_id, "td117_boundary_owner");

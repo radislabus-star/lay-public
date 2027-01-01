@@ -48,6 +48,7 @@ fn parses_x11_layout_tool_output() {
     );
     assert_eq!(normalize_layout_id(" ru\n"), "ru");
     assert_eq!(normalize_layout_id("xkb:ru::rus"), "ru");
+    assert!(is_ru_layout_id("xkb:ru::rus"));
     assert!(is_ru_layout_id("xkb:ru"));
     assert!(is_ru_layout_id("lay-ime-ru"));
     assert!(!is_ru_layout_id("xkb:us"));

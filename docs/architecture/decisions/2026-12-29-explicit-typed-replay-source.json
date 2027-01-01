@@ -1,0 +1,19 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C02",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-597. A missing value for the explicitly requested --input, or the conventional attached syntax --input=archive, can silently use the default profile rather than the selected archive. The baseline invocation returned success and named a different synthetic file.",
+  "decision": "Distinguish absent from explicitly invalid input on the typed replay route. Accept the split and attached path forms, refuse empty or duplicate options, and validate before calling the reader. A deliberately omitted input still uses the default source. Other CLI routes retain their current argument rules. Dispatch typed replay before processing any side-effecting or profile-report options. Only arguments following the executable name are options.",
+  "alternatives": "Passing absence through from the generic option helper cannot distinguish a missing CLI value from a requested default. Making every old diagnostic require an explicit path would remove its documented default.",
+  "verification": "Run both path forms for distinct default and supplied synthetic archives, omitted input, an empty option, a following switch and duplicate options. Check exact source or an argument error on each case. Invoke the binary with --input followed by either a profile-report switch or a packing switch. Require InvalidInput, no standard output and no output file.",
+  "not_tested": "This source preparation does not establish candidate service behavior or a Rust release build.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-explicit-typed-replay-source.json",
+    "src/bin/lay_nanda_wave_eval.rs"
+  ]
+}

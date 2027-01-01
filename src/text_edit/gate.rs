@@ -360,6 +360,28 @@ pub fn plan_ime_manual_toggle_edit(
     )
 }
 
+/// Plan one plain voice insertion after explicit dictation. The IME caller
+/// must still verify the current field, caret and original dictation authority.
+pub fn plan_voice_insertion(text: &str) -> Option<EditAction> {
+    if text.trim().is_empty()
+        || text.chars().any(|ch| {
+            // Unicode line and paragraph separators and bidi controls are
+            // outside the control category recognized by char::is_control.
+            ch.is_control()
+                || matches!(
+                    ch,
+                    '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+    {
+        return None;
+    }
+    let authority = TransitionAuthority::explicit_user_intent("", text);
+    let action = EditAction::planned_voice_insertion(text, authority.transition().clone());
+    let action = seal_ready_action(action, Some(&authority));
+    action.allow_apply().then_some(action)
+}
+
 /// The caller must verify the live editable selection before executing this plan.
 /// The requested text is always the exact physical projection of that selection.
 pub fn plan_manual_selection_layout_edit(selected: &str) -> Option<EditAction> {
@@ -505,12 +527,57 @@ fn seal_ready_action(
 
 #[cfg(test)]
 mod tests {
-    use super::{plan_manual_edit, seal_authorized_action, PlannedReplacementInput};
+    use super::{
+        plan_manual_edit, plan_voice_insertion, seal_authorized_action, PlannedReplacementInput,
+    };
     use crate::text_edit::{
-        plan_committed_tail_full_token_replacement, plan_text_replacement, EditActionKind,
-        TextReplacement, TransitionAudit, TransitionOperator, TransitionProof,
+        authorize_backend_edit, plan_committed_tail_full_token_replacement, plan_text_replacement,
+        EditActionKind, TextEditBackend, TextReplacement, TransitionAudit, TransitionOperator,
+        TransitionProof,
     };
     use crate::typing_transition::decision::DecisionTransitionReceipt;
+
+    #[test]
+    fn voice_insertion_authorizes_the_exact_phrase_without_deletion_or_movement() {
+        for text in [" Привет, мир! ", "Hello world.", " Добрий день, п’ятниця! "]
+        {
+            let action = plan_voice_insertion(text).expect("plain phrase");
+            let edit = authorize_backend_edit(TextEditBackend::Ime, action)
+                .into_authorized()
+                .expect("verified IME insertion");
+            let action = edit.action();
+            assert_eq!(action.kind(), EditActionKind::InsertVoicePhrase);
+            assert_eq!(action.from_text(), "");
+            assert_eq!(action.to_text(), text);
+            assert_eq!(
+                action.plan(),
+                Some(&TextReplacement {
+                    move_left: 0,
+                    backspaces: 0,
+                    insert: text.into(),
+                    move_right: 0,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn voice_insertion_rejects_empty_phrases_and_control_characters() {
+        for text in [
+            "",
+            "  \u{a0}",
+            "a\tb",
+            "a\nb",
+            "a\rb",
+            "a\0b",
+            "a\u{0085}b",
+            "a\u{2028}b",
+            "a\u{2029}b",
+            "a\u{202e}b",
+        ] {
+            assert!(plan_voice_insertion(text).is_none(), "{text:?}");
+        }
+    }
 
     #[test]
     fn td559_recorded_split_inverse_requires_the_exact_forward_proof() {

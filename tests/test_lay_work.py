@@ -141,6 +141,11 @@ class WorkTests(unittest.TestCase):
         file.parent.mkdir(exist_ok=True, parents=True)
         file.write_text(text)
 
+    def put_archives(self, *, register="", handoff="", history=""):
+        self.put(work.CLOSED_REGISTER, register)
+        self.put(work.ARCHIVED_HANDOFF, handoff)
+        self.put(work.ARCHIVED_HISTORY, history)
+
     def commit(self):
         work.git("add", ".")
         work.git("-c", "user.name=Test", "-c", "user.email=t@example.org",
@@ -385,6 +390,162 @@ class WorkTests(unittest.TestCase):
         for task in ("TD-16", "TD-161", "TD-163"):
             with self.subTest(task=task), self.assertRaisesRegex(ValueError, "unknown task"):
                 work.inspect_task(task)
+
+    def test_closed_register_resolves_exact_id_and_source(self):
+        self.put(work.REGISTER, "| TD-171 | Active |\n## Архив\n| TD-1710 | Obsolete |\n")
+        row = "| [TD-1710](1710-task.md) | Closed | Release checked | receipt |"
+        self.put_archives(register=f"# Closed\n\n{row}\n## Архив\n| TD-171 | Obsolete |\n")
+        self.put("tech_debt/history-2026-10-17.md", "| TD-170 | Archived ledger only |\n")
+        active = work.inspect_task("TD-171")
+        self.assertEqual(active["register_source"], dict(file=work.REGISTER, line=1))
+        closed = work.inspect_task("TD-1710")
+        self.assertEqual(closed["register"], row)
+        self.assertEqual(closed["register_source"], dict(file=work.CLOSED_REGISTER, line=3))
+        self.assertEqual(closed["section_count"], 1)
+        self.assertEqual(work.brief("TD-1710")["register"],
+                         dict(file=work.CLOSED_REGISTER, line=3, status="Closed", summary="Release checked"))
+        for task in ("TD-17", "TD-170"):
+            with self.subTest(task=task), self.assertRaisesRegex(ValueError, "unknown task"):
+                work.inspect_task(task, index=True)
+
+    def test_split_register_reports_all_duplicate_locations(self):
+        self.put(work.REGISTER, "# Register\n| TD-171 | Active |\n| [TD-171](171.md) | Active |\n")
+        self.put_archives(register="# Closed\n| TD-171 | Closed |\n")
+        with self.assertRaises(ValueError) as error:
+            work.inspect_task("TD-171", index=True)
+        self.assertEqual(str(error.exception),
+                         f"ambiguous task TD-171: {work.REGISTER}:2, {work.REGISTER}:3, {work.CLOSED_REGISTER}:2")
+
+    def test_split_index_finds_headings_without_register_rows(self):
+        history = "### TD-156 · Historical experiment\n### TD-1560 · Neighbor\n"
+        self.put(work.HISTORY, history)
+        with self.assertRaisesRegex(ValueError, "unknown task TD-156"):
+            work.inspect_task("TD-156", index=True)
+        self.put(work.HISTORY, "")
+        self.put_archives(history=history)
+        self.assertEqual(work.inspect_task("TD-156", index=True), [
+            dict(file=work.ARCHIVED_HISTORY, line=1, title="TD-156 · Historical experiment"),
+        ])
+        for options in ({}, dict(compact=True)):
+            with self.assertRaisesRegex(ValueError, "unknown task TD-156"):
+                work.inspect_task("TD-156", **options)
+        with self.assertRaisesRegex(ValueError, "unknown task TD-15"):
+            work.inspect_task("TD-15", index=True)
+
+    def test_split_evidence_keeps_order_and_current_map_precedence(self):
+        self.put_archives(
+            handoff="# Older handoffs\n\n## TD-171 · Archived handoff\nPAUSED\n",
+            history=("# Older experiments\n\n### TD-171 · Archived first\nresult\n\n"
+                     f"### TD-171 · Archived last\nMap @{self.base} evidence/archived.md\n"),
+        )
+        self.put(work.HANDOFF, f"## TD-100 · Current\nBranch trial base {self.base}\n")
+        self.put(work.HISTORY, "# Current experiments\n")
+        for stage in ("archived", "handoff", "earlier", "experiment"):
+            self.put(f"evidence/{stage}.md", "new receipt\n")
+        task = work.inspect_task("TD-171")
+        self.assertEqual(task["handoff"][0]["file"], work.ARCHIVED_HANDOFF)
+        self.assertEqual(task["inspect_first"], ["evidence/archived.md"])
+        self.assertEqual(work.resume()["note"][0], "## TD-100 · Current")
+        self.assertNotIn("PAUSED", work.brief("TD-171")["warnings"])
+
+        self.put(work.HANDOFF, (f"## TD-171 · Current handoff\nBranch trial base {self.base}\n"
+                                f"Map @{self.base} evidence/handoff.md\n\n"
+                                f"## TD-171 · Earlier handoff\nMap @{self.base} evidence/earlier.md\n"))
+        self.assertEqual(work.inspect_task("TD-171")["inspect_first"], ["evidence/handoff.md"])
+        self.put(work.HISTORY, ("# Current experiments\n\n### TD-171 · Current experiment\n"
+                                f"Map @{self.base} evidence/experiment.md\n"))
+        entries = [
+            dict(file=work.HANDOFF, line=1, title="TD-171 · Current handoff"),
+            dict(file=work.HANDOFF, line=5, title="TD-171 · Earlier handoff"),
+            dict(file=work.ARCHIVED_HANDOFF, line=3, title="TD-171 · Archived handoff"),
+            dict(file=work.ARCHIVED_HISTORY, line=3, title="TD-171 · Archived first"),
+            dict(file=work.ARCHIVED_HISTORY, line=6, title="TD-171 · Archived last"),
+            dict(file=work.HISTORY, line=3, title="TD-171 · Current experiment"),
+        ]
+        self.assertEqual(work.inspect_task("TD-171", index=True), entries)
+        task = work.inspect_task("TD-171")
+        self.assertEqual(task["handoff"][0]["title"], entries[0]["title"])
+        self.assertEqual([item["title"] for item in task["history"]],
+                         [item["title"] for item in entries[-2:]])
+        self.assertEqual(task["inspect_first"], ["evidence/experiment.md"])
+        brief = work.brief("TD-171")
+        self.assertEqual(brief["section_count"], len(entries))
+        self.assertEqual(brief["evidence"], [dict(file=item["file"], line=item["line"])
+                                             for item in entries[:1] + entries[-2:]])
+
+    def test_later_archive_transfer_preserves_lookup_and_maps(self):
+        marker_one = "<!-- lay-history-batch:1 -->\n"
+        marker_two = "<!-- lay-history-batch:2 -->\n"
+        old_handoff = f"## TD-171 · Old handoff\nMap @{self.base} evidence/old-handoff.md\n"
+        old_history = f"### TD-171 · Old experiment\nMap @{self.base} evidence/old-experiment.md\n"
+        handoff = (f"## TD-171 · Newest handoff\nMap @{self.base} evidence/new-handoff.md\n"
+                   f"## TD-171 · Earlier handoff\nMap @{self.base} evidence/earlier-handoff.md\n")
+        new_experiment = f"### TD-171 · New experiment\nMap @{self.base} evidence/new-experiment.md\n"
+        archived_handoff = old_handoff + marker_one + "## TD-172 · Other handoff\n"
+        archived_history = old_history + marker_one + "### TD-172 · Other experiment\n"
+        moved = {
+            work.HANDOFF: (work.ARCHIVED_HANDOFF, (archived_handoff + marker_two).count("\n")),
+            work.HISTORY: (work.ARCHIVED_HISTORY, (archived_history + marker_two).count("\n")),
+        }
+
+        def relocated(item):
+            if item["file"] not in moved:
+                return item
+            path, lines = moved[item["file"]]
+            return dict(item, file=path, line=item["line"] + lines)
+
+        for name in ("old-handoff", "old-experiment", "new-handoff", "earlier-handoff", "new-experiment"):
+            self.put(f"evidence/{name}.md", "receipt\n")
+        for include_experiment in (False, True):
+            with self.subTest(include_experiment=include_experiment):
+                history = new_experiment if include_experiment else ""
+                self.put_archives(handoff=archived_handoff, history=archived_history)
+                self.put(work.HANDOFF, handoff)
+                self.put(work.HISTORY, history)
+                index = work.inspect_task("TD-171", index=True)
+                task = work.inspect_task("TD-171")
+                compact = work.inspect_task("TD-171", compact=True)
+                self.assertEqual(task["handoff"][0]["title"], "TD-171 · Newest handoff")
+                winner = "new-experiment" if include_experiment else "new-handoff"
+                self.assertEqual(task["inspect_first"], [f"evidence/{winner}.md"])
+
+                self.put_archives(handoff=archived_handoff + marker_two + handoff,
+                                  history=archived_history + marker_two + history)
+                self.put(work.HANDOFF, "")
+                self.put(work.HISTORY, "")
+                self.assertEqual(work.inspect_task("TD-171", index=True), [relocated(item) for item in index])
+                for key in ("handoff", "history"):
+                    task[key] = [relocated(item) for item in task[key]]
+                self.assertEqual(work.inspect_task("TD-171"), task)
+                compact["evidence"] = [relocated(item) for item in compact["evidence"]]
+                self.assertEqual(work.inspect_task("TD-171", compact=True), compact)
+
+    def test_history_batch_markers_require_sequence_and_pairing(self):
+        one = "<!-- lay-history-batch:1 -->\n"
+        two = "<!-- lay-history-batch:2 -->\n"
+        cases = ((two, two, "expected history marker " + one.strip()),
+                 (one, one + one, "expected history marker " + two.strip()),
+                 (one + two, one, "history batch mismatch"))
+        for handoff, history, expected in cases:
+            with self.subTest(handoff=handoff, history=history):
+                self.put_archives(handoff=handoff, history=history)
+                with self.assertRaisesRegex(ValueError, expected):
+                    work.inspect_task("TD-171", index=True)
+
+    def test_declared_split_requires_all_archives(self):
+        self.put(work.REGISTER, work.HISTORY_SPLIT_MARKER + "\n| TD-171 | Verified |\n")
+        with self.assertRaises(FileNotFoundError) as error:
+            work.inspect_task("TD-171")
+        self.assertEqual(error.exception.filename, str(self.root / work.CLOSED_REGISTER))
+        self.assertEqual(work.resume()["note"][0], "## TD-171 · work")
+        self.put_archives()
+        for path in (work.ARCHIVED_HANDOFF, work.ARCHIVED_HISTORY):
+            with self.subTest(path=path):
+                (self.root / path).unlink()
+                with self.assertRaises(FileNotFoundError) as error:
+                    work.inspect_task("TD-171", index=True)
+                self.assertEqual(error.exception.filename, str(self.root / path))
+                self.put(path, "")
 
     def test_patch_includes_new_files(self):
         self.put("new file.py", "sample_change\n")

@@ -97,40 +97,44 @@ impl Model {
             .package
             .spelling
             .pages(context, prefix, &self.package.relations);
-        let mut read = |limit| -> Result<_> {
-            let mut readout = self.predictor.field_preview(context, prefix, limit)?;
-            readout.choices.retain(|candidate| {
-                candidate.score.is_finite()
-                    && candidate.score > 0.
-                    && candidate.surface.len() > prefix.len()
-                    && candidate.surface.starts_with(prefix)
-                    && self
-                        .package
-                        .lexical
-                        .lookup(&candidate.surface)
-                        .is_some_and(|s| s.terminal)
-            });
-            let mut delta = [0.; super::grammar::LIMIT];
-            self.package.resolver.residual(
-                context,
-                &self.package.relations,
-                &readout.choices,
-                &mut delta,
-            );
-            let remember =
-                limit > STANDARD_SUFFIX && readout.choices.iter().any(|h| h.surface.len() > edge);
-            pages.revise(&delta, &mut readout.choices, remember);
-            Ok(readout.choices)
-        };
-        let page = read(max_suffix_chars)?;
-        result.choices = if max_suffix_chars > STANDARD_SUFFIX
-            && page.first().is_some_and(|h| h.surface.len() <= edge)
-            && page.iter().any(|h| h.surface.len() > edge)
-        {
-            Self::merge_pages(read(STANDARD_SUFFIX)?, page, edge)
-        } else {
-            page
-        };
+        result.choices = self
+            .predictor
+            .with_field_previews(context, prefix, |preview| {
+                let mut read = |limit| {
+                    let mut readout = preview(limit);
+                    readout.choices.retain(|candidate| {
+                        candidate.score.is_finite()
+                            && candidate.score > 0.
+                            && candidate.surface.len() > prefix.len()
+                            && candidate.surface.starts_with(prefix)
+                            && self
+                                .package
+                                .lexical
+                                .lookup(&candidate.surface)
+                                .is_some_and(|s| s.terminal)
+                    });
+                    let mut delta = [0.; super::grammar::LIMIT];
+                    self.package.resolver.residual(
+                        context,
+                        &self.package.relations,
+                        &readout.choices,
+                        &mut delta,
+                    );
+                    let remember = limit > STANDARD_SUFFIX
+                        && readout.choices.iter().any(|h| h.surface.len() > edge);
+                    pages.revise(&delta, &mut readout.choices, remember);
+                    readout.choices
+                };
+                let page = read(max_suffix_chars);
+                if max_suffix_chars > STANDARD_SUFFIX
+                    && page.first().is_some_and(|h| h.surface.len() <= edge)
+                    && page.iter().any(|h| h.surface.len() > edge)
+                {
+                    Self::merge_pages(read(STANDARD_SUFFIX), page, edge)
+                } else {
+                    page
+                }
+            })?;
         Ok(result)
     }
 
@@ -357,7 +361,7 @@ mod td60_independent_runtime {
     use super::super::{readout::td60_counts, spelling::td60_steps};
     use super::*;
 
-    const SHARE_CONTEXT: bool = false;
+    const SHARE_CONTEXT: bool = true;
 
     fn same(a: &[Hypothesis], b: &[Hypothesis]) {
         assert_eq!(a.len(), b.len());
@@ -440,5 +444,34 @@ mod td60_independent_runtime {
         eprintln!("Q70 [zero, one, two]={count:?} saved_steps={saved}");
         assert!(count.into_iter().all(|n| n > 0), "unexercised branch");
         assert!(saved > 0, "missing two-page spelling reuse");
+    }
+    #[test]
+    fn td60_independent_raw_previews_keep_order_counts_and_errors() {
+        let model = test_model();
+        let p = &model.predictor;
+        for (ctx, prefix) in requests() {
+            for widths in [[16, 24, 0, 1, 32, 17, 16], [32, 17, 24, 16, 0, 1, 32]] {
+                td60_counts();
+                let expected = widths.map(|n| p.td60_original_preview(ctx, prefix, n).unwrap());
+                let (old_ctx, old_queries) = td60_counts();
+                p.with_field_previews(ctx, prefix, |read| {
+                    for (n, want) in widths.into_iter().zip(expected) {
+                        let got = read(n);
+                        assert_eq!(got.examined, want.examined);
+                        same(&got.choices, &want.choices);
+                    }
+                })
+                .unwrap();
+                assert_eq!(td60_counts(), (old_ctx.min(1), old_queries));
+            }
+        }
+        let incomplete = Predictor::new(None, Some(&model.package.relations)).unwrap();
+        let error = incomplete
+            .td60_original_preview("", "по", 24)
+            .err()
+            .unwrap();
+        let result: Result<()> =
+            incomplete.with_field_previews("", "по", |_| panic!("unexpected preview"));
+        assert_eq!(result.unwrap_err(), error);
     }
 }

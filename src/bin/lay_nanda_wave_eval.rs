@@ -52,6 +52,21 @@ const L2_WORD_ATTRACTOR_CELL: &str = "L2WordAttractorCell32";
 
 fn main() -> io::Result<()> {
     let args = env::args().collect::<Vec<_>>();
+    // Validate the requested read-only report before dispatching any other
+    // mode. A missing input path must not become an action or an export.
+    if args[1..]
+        .iter()
+        .any(|arg| arg == "--l4-typed-replay-report")
+    {
+        let input = typed_replay_input(&args[1..])?.map(Path::new);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&lay::nanda_wave::usage_memory_typed_replay_report_json(
+                input
+            ))?
+        );
+        return Ok(());
+    }
     if let Some(path) = arg_value(&args, "--learned") {
         env::set_var("LAY_NANDA_WAVE_MEMORY", path);
     }
@@ -167,16 +182,6 @@ fn main() -> io::Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(&lay::nanda_wave::usage_memory_learned_report_json())?
-        );
-        return Ok(());
-    }
-    if args.iter().any(|arg| arg == "--l4-typed-replay-report") {
-        let input = arg_value(&args, "--input").map(PathBuf::from);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&lay::nanda_wave::usage_memory_typed_replay_report_json(
-                input.as_deref()
-            ))?
         );
         return Ok(());
     }
@@ -2968,6 +2973,31 @@ fn wave_cells() -> &'static [&'static str] {
     ]
 }
 
+fn typed_replay_input(args: &[String]) -> io::Result<Option<&str>> {
+    let mut inputs = args
+        .iter()
+        .enumerate()
+        .filter(|(_, argument)| argument.as_str() == "--input" || argument.starts_with("--input="));
+    let Some((index, option)) = inputs.next() else {
+        return Ok(None);
+    };
+    if inputs.next().is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--input must be specified once",
+        ));
+    }
+    let input = option.strip_prefix("--input=").or_else(|| {
+        args.get(index + 1)
+            .map(String::as_str)
+            .filter(|next| !next.starts_with("--"))
+    });
+    input
+        .filter(|value| !value.is_empty())
+        .map(Some)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--input requires a path"))
+}
+
 fn arg_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2)
         .find(|window| window[0] == name)
@@ -2988,6 +3018,49 @@ fn parse_limit(value: &str, fallback: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn td597_typed_replay_never_uses_default_for_a_bad_explicit_input() {
+        let arguments = |values: &[&str]| {
+            values
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            typed_replay_input(&arguments(&["--l4-typed-replay-report"])).unwrap(),
+            None
+        );
+        for (values, expected) in [
+            (
+                &["--input", "архив событий.jsonl"][..],
+                "архив событий.jsonl",
+            ),
+            (&["--input=архив событий.jsonl"][..], "архив событий.jsonl"),
+            (&["--input=--archive.jsonl"][..], "--archive.jsonl"),
+        ] {
+            assert_eq!(
+                typed_replay_input(&arguments(values)).unwrap(),
+                Some(expected)
+            );
+        }
+        for malformed in [
+            &["--input"][..],
+            &["--input="][..],
+            &["--input", ""][..],
+            &["--input", "--memory-learned-report"][..],
+            &["--input", "--llmwave-pack-live", "--out", "never.bin"][..],
+            &["--input", "--l4-typed-replay-report"][..],
+            &["--input", "one.jsonl", "--input=two.jsonl"][..],
+        ] {
+            assert_eq!(
+                typed_replay_input(&arguments(malformed))
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
+    }
 
     #[test]
     fn llmwave_corpus_report_measures_next_word_hits() {

@@ -1,0 +1,17 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "source_tree": "ce5dc9209cbf687067994cbac1863cd2b7d16f21",
+  "invariants": ["C03", "C05", "C07", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "A painted inactive suffix can stay attached to the document when the next managed literal is inserted. The old suffix then shows a different full word until the existing release-gated publication runs.",
+  "decision": "Before a GNOME Legacy managed alphabetic CommitText, use the existing display withdrawal for an inline suffix with no owned composition, a matching exact snapshot at the caret and a current admitted input frame. Keep the remembered target and reuse the handled-release latch when its post-commit snapshot is in flight. Revalidate the same frame after the withdrawal awaits and before the literal effect. Continue literal delivery on a display error while its frame remains current. Preserve the existing release fence and Tab ownership.",
+  "alternatives": "Clearing after CommitText leaves a frame which can concatenate the old suffix with the new literal. Sending a calculated replacement suffix before release violates the established release ordering. Stock GTK supplies no visible-frame receipt with the physical Tab.",
+  "verification": "Check the actual recorded order of empty invisible update, hide and literal CommitText. Cover a diverging prefix, an exhausted target and a continuing target shortened after release. Cover stale snapshot, foreign focus path before withdrawal and during its first send, active composition, Atomic transport, Tab while the release fence is still pending and failed display output. Check observed short and long post-release gaps on GTK3 before expanding scope.",
+  "not_tested": "The intended stale-frame withdrawal has not yet been executed in the candidate or subjected to installation acceptance. Equivalent GNOME Legacy clients sharing the guarded shape may see a temporary blank suffix. A physical Tab queued before a release publication can still accept the ensuing offer before GTK painted it when no client-visible acknowledgement is available.",
+  "protected_paths": [
+    "src/bin/lay_ibus_engine/composition_commit.rs",
+    "src/bin/lay_ibus_engine/preedit.rs",
+    "src/bin/lay_ibus_engine/preedit/tests.rs",
+    "scripts/test-lanes/manifest.json"
+  ]
+}

@@ -88,6 +88,7 @@ pub(crate) struct HintViewBus {
     frame: HintViewFrame,
     revision: u64,
     publication_failed: bool,
+    displayed: Option<bool>,
     // The paint-only reply can race a focus callback that has captured
     // the previous wire revision. It never replaces the underlying offer.
     gtk_refinement_of: Option<u64>,
@@ -124,6 +125,75 @@ struct PopupObserver {
     task: std::sync::Arc<crate::transport_task::Task>,
 }
 
+// A private observation of an existing projection. No text or edit request
+// crosses this channel. zbus filters the sender against the current owner.
+pub(crate) async fn observe_kde_display(shared: crate::protocol::Shared, bus: Connection) {
+    use futures_lite::StreamExt;
+    const DISPLAY: &str = "io.github.radislabus_star.LayKdeTray.PrivateDisplay";
+    let observe = async {
+        let proxy = zbus::Proxy::new(
+            &bus,
+            DISPLAY,
+            "/io/github/radislabus_star/LayKdeTray/PrivateDisplay",
+            DISPLAY,
+        )
+        .await?;
+        let dbus = zbus::fdo::DBusProxy::new(&bus).await?;
+        let mut owners = dbus
+            .receive_name_owner_changed_with_args(&[(0, DISPLAY)])
+            .await?;
+        let mut painted = proxy.receive_signal("Painted").await?;
+        loop {
+            let Some(message) = futures_lite::future::or(
+                async {
+                    owners.next().await.map(|change| {
+                        Err(change
+                            .args()
+                            .map_or(true, |args| args.old_owner().as_ref().is_some()))
+                    })
+                },
+                async { painted.next().await.map(Ok) },
+            )
+            .await
+            else {
+                break;
+            };
+            let mut state = shared.lock().expect("lay ime state poisoned");
+            let Some(view) = state.hint_view.as_mut() else {
+                break;
+            };
+            let message = match message {
+                Ok(message) => message,
+                Err(had_owner) => {
+                    view.display_owner_changed(had_owner);
+                    continue;
+                }
+            };
+            let header = message.header();
+            if header.destination().map(|name| name.as_str()) != Some(view.frame.stream.as_str()) {
+                continue;
+            }
+            if let Ok((stream, owner, revision, shown)) =
+                message
+                    .body()
+                    .deserialize::<(String, String, String, bool)>()
+            {
+                view.observe_display(&stream, &owner, &revision, shown);
+            }
+        }
+        Ok::<(), zbus::Error>(())
+    };
+    let _ = observe.await;
+    if let Some(view) = shared
+        .lock()
+        .expect("lay ime state poisoned")
+        .hint_view
+        .as_mut()
+    {
+        view.display_owner_changed(true);
+    }
+}
+
 impl HintViewBus {
     pub(crate) fn new(connection: Connection) -> Self {
         let stream = connection
@@ -140,6 +210,7 @@ impl HintViewBus {
             },
             revision: 0,
             publication_failed: false,
+            displayed: None,
             gtk_refinement_of: None,
             gtk_motion_from: None,
             gtk_delivery: None,
@@ -194,9 +265,35 @@ impl HintViewBus {
                 });
             }
         }
+        self.displayed = None;
         self.revision = self.revision.saturating_add(1);
         self.frame.revision = self.revision.to_string();
         Some(())
+    }
+
+    // A clear is final for this revision, even if an old paint follows it.
+    pub(crate) fn display_owner_changed(&mut self, had_owner: bool) {
+        if had_owner {
+            self.displayed = Some(false);
+        }
+    }
+
+    pub(crate) fn observe_display(
+        &mut self,
+        stream: &str,
+        owner: &str,
+        revision: &str,
+        shown: bool,
+    ) {
+        if self.displayed != Some(false)
+            && stream == self.frame.stream
+            && owner == self.frame.owner
+            && revision == self.frame.revision
+            && !self.frame.text.is_empty()
+            && self.frame.rect.is_some()
+        {
+            self.displayed = Some(shown);
+        }
     }
 
     pub(crate) fn snapshot(&self) -> String {
@@ -289,6 +386,7 @@ impl HintViewBus {
             self.gtk_motion_from = None;
             self.observation = None;
         }
+        self.displayed = None;
         self.revision = previous.saturating_add(1);
         self.frame.revision = self.revision.to_string();
         if let Some(watch) = self.popup.as_mut() {
@@ -812,6 +910,29 @@ impl LayIbusEngine {
             }
         }
         Some(result.map(|()| publication))
+    }
+
+    // Only withhold an already admitted KDE offer. The current frame and
+    // word checks remain mandatory independently of a presentation report.
+    pub(crate) fn check_kde_hint_visibility(&self) -> Result<(), Option<u64>> {
+        if !self.composition.auxiliary_visible
+            || !crate::kde::display::requires_direct_placement(self.config.active_layout_backend())
+        {
+            return Ok(());
+        }
+        let state = self.shared.lock().expect("lay ime state poisoned");
+        let Some(view) = state.hint_view.as_ref() else {
+            return Err(None);
+        };
+        if state.active_path.as_deref() != Some(self.path.as_str()) {
+            return Err(None);
+        }
+        let revision = view.offer_revision(&self.path);
+        if revision.is_some() && view.displayed == Some(true) {
+            Ok(())
+        } else {
+            Err(revision)
+        }
     }
 
     /// A cursor update belongs to the new field. Only withdraw the frame

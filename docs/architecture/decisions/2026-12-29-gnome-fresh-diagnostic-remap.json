@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C08",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-615. A finished diagnostics check enables the refresh button. That eligibility flag was then used to skip a new check when the same settings page became visible again, leaving a previous service status displayed.",
+  "decision": "Request a fresh diagnostic check on every map of the existing page. Keep the existing single pending check and map token that gates late results. Preserve manual response wording and the current read-only status commands.",
+  "alternatives": "Button sensitivity describes an actionable control, not the freshness of the observed status. Running two overlapping checks can let a result from the closed page overwrite the current one.",
+  "verification": "Complete one check, hide then show the same page after changing the synthetic engine and daemon replies. Requires a second probe and the current values. Retain the existing old-result and pending-reopen tests.",
+  "not_tested": "The isolated callback check does not establish a working GNOME or Plasma desktop. The candidate GTK test is pending in the integration checkout.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-gnome-fresh-diagnostic-remap.json",
+    "extension/lay@radislabus-star.github.io/settings_view.js",
+    "tests/test_settings_ui.py"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-606. A damaged sibling inventory can hide a remaining valid binary witness before digest checks.",
+  "decision": "Read the final and provisional inventory independently during version identification. Ignore an unreadable inventory in its entirety. Keep the existing per-binary digest requirements and the matching daemon and IME witnesses when the CLI is unavailable. Completion still requires a valid final release and no provisional inventory.",
+  "verification": "Verify both directions of invalid encoding, missing CLI, absence of an independent witness and the separate strict file check.",
+  "not_tested": "No live activation, physical input or installation is certified by an isolated source test.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-independent-release-inventories.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_runtime.py"
+  ]
+}

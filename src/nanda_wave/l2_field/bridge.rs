@@ -2294,7 +2294,7 @@ fn apply_standalone_l2_field(
             surface: surface.clone(),
             kind: seeded_candidate_kind(token, &surface),
             source: crate::nanda_wave::l2::L2ImeWordCandidateSource::LexicalPhase,
-            score: local.local_score.max(0).min(u32::MAX as i32) as u32,
+            score: local.local_score.max(0) as u32,
             l1_overlap: seed_surface_overlap(token, &surface),
             l2_overlap: usize::from(local.slot_phase_milli > 0)
                 + usize::from(local.neighbor_pressure > 0)

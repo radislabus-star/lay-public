@@ -1,0 +1,28 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-619 and TD-620. A manager error appeared as a stop in the GNOME indicator, then a later success retriggered layout sync. The restart worker also accepted a transitional daemon. Python consumed four control codes that Rust retains.",
+  "decision": "Use the session controller for status and preserve the last confirmed state while unavailable. Confirm inactive before assuming responsibility for recovery. Test both direct and sourced uses, including stale replies. Keep the existing channel and restart guards on their shared helper. Match Rust whitespace in both Python readers.",
+  "alternatives": "A second manager query in the indicator would duplicate the controller. Treating every status 3 as inactive loses transitions. Inferring the mode from malformed profile values would disagree with the daemon.",
+  "verification": "Check active, inactive, failed, activating, lookup errors, unknown and stale replies in the controller, sourced worker and GNOME. Assert no mutations after ambiguous preflight. Cross-check Rust whitespace with C0, NEL, NBSP, BOM and valid aliases.",
+  "not_tested": "The isolated peer fixtures do not establish the running desktop status of a specific user.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-observed-daemon-status-and-profiles.json",
+    "scripts/lay-full-restart.sh",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay-kde-tray.py",
+    "extension/lay@radislabus-star.github.io/lay-impl.js",
+    "tests/test_full_restart.py",
+    "tests/test_kde_ime_startup.py",
+    "tests/test_settings_ui.py",
+    "tests/tray_ui_contract.rs",
+    "tests/test_kde_profile_report.py"
+  ]
+}

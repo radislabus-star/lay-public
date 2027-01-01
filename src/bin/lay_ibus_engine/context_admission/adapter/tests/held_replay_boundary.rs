@@ -483,3 +483,322 @@ fn held_replay_boundary_output_failure_drop_and_owner_race_never_publish_source(
         }
     }
 }
+
+// MatchedB: ordering belongs to the wire observer, not to the handlers.
+// The target key can arrive before *either* seal or activation request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpaceOrder {
+    BeforeSeal,
+    AfterReady,
+    NoPress,
+    ModifiedPress,
+    ZeroCode,
+    OtherPress,
+    OtherRelease,
+    OtherCode,
+    Modified,
+    Duplicate,
+    ForeignFocus,
+    MissingContext,
+    StaleOwner,
+    UnchangedEpoch,
+    Unsettled,
+    Blurred,
+}
+
+async fn ordered_space_handoff(order: SpaceOrder, initial: WordCompleteness, code: u32) {
+    use SpaceOrder::*;
+    let mut h = bootstrap_harness_with_profiles_and_budget(
+        "lay-us",
+        vec![profile("lay-us"), profile("lay-ru")],
+        CALLBACK_BUDGET,
+    )
+    .await;
+    let target = engine_path(TARGET_PATH);
+    let (mut owner, mut before) = {
+        let mut r = h.adapter.shared.reducer.lock().unwrap();
+        let owner = r
+            .establish_source(engine_path(SOURCE_PATH), context(CONTEXT_PATH), initial, 7)
+            .unwrap();
+        (owner, r.lineage())
+    };
+    h.adapter.shared.stamps.replace_owner(owner.generation);
+    let epoch = if matches!(order, NoPress | UnchangedEpoch) {
+        7
+    } else {
+        8
+    };
+    if order != NoPress {
+        let val = if order == OtherPress {
+            b'x' as u32
+        } else {
+            KEY_SPACE
+        };
+        let press_state = 8192 | u32::from(order == ModifiedPress);
+        let key = legacy_key_message_at(1651, SOURCE_PATH, val, code, press_state);
+        send_manually_dispatched_callback(&mut h.peer, &key, SOURCE_PATH, ENGINE_INTERFACE).await;
+        assert!(h.observer.process_next().await.unwrap());
+        let callback = h
+            .adapter
+            .begin_key_callback(&owner, &key.header(), Instant::now())
+            .await
+            .unwrap();
+        if order != Unsettled {
+            assert!(h.adapter.settle_key_callback(
+                &callback,
+                SettledWordState {
+                    tail_epoch: epoch,
+                    lineage: before,
+                    content_type: None
+                }
+            ));
+        }
+    }
+    if order == StaleOwner {
+        let mut r = h.adapter.shared.reducer.lock().unwrap();
+        r.revoke();
+        owner = r
+            .establish_source(
+                engine_path(SOURCE_PATH),
+                context(CONTEXT_PATH),
+                initial,
+                epoch + 1,
+            )
+            .unwrap();
+        before = r.lineage();
+        h.adapter.shared.stamps.replace_owner(owner.generation);
+    }
+    let factory_path = "/org/freedesktop/IBus/Factory";
+    let factory = Message::method_call(factory_path, "CreateEngine")
+        .interface(FACTORY_INTERFACE)
+        .sender(DISPATCH_SENDER)
+        .serial(NonZeroU32::new(1652).unwrap())
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+        .build(&"lay-ru")
+        .unwrap();
+    send_manually_dispatched_callback(&mut h.peer, &factory, factory_path, FACTORY_INTERFACE).await;
+    assert!(h.observer.process_next().await.unwrap());
+    let ticket = h
+        .adapter
+        .begin_factory_callback(&factory.header(), Instant::now(), profile("lay-ru"))
+        .await
+        .unwrap();
+    assert!(h.adapter.bind_factory_target(&ticket, target.clone()));
+
+    let out = Message::method_call(SOURCE_PATH, "FocusOutId")
+        .interface(ENGINE_INTERFACE)
+        .sender(DISPATCH_SENDER)
+        .serial(NonZeroU32::new(1654).unwrap())
+        .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+        .build(&CONTEXT_PATH)
+        .unwrap();
+    let disable = method_message(
+        DISPATCH_SENDER,
+        1655,
+        SOURCE_PATH,
+        ENGINE_INTERFACE,
+        "Disable",
+    );
+    let field = if order == ForeignFocus {
+        "/org/freedesktop/IBus/InputContext_99"
+    } else {
+        CONTEXT_PATH
+    };
+    let focus = if order == MissingContext {
+        method_message(
+            DISPATCH_SENDER,
+            1657,
+            TARGET_PATH,
+            ENGINE_INTERFACE,
+            "FocusIn",
+        )
+    } else {
+        Message::method_call(TARGET_PATH, "FocusInId")
+            .interface(ENGINE_INTERFACE)
+            .sender(DISPATCH_SENDER)
+            .serial(NonZeroU32::new(1657).unwrap())
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+            .build(&(field, "fixture"))
+            .unwrap()
+    };
+    let enable = method_message(
+        DISPATCH_SENDER,
+        1658,
+        TARGET_PATH,
+        ENGINE_INTERFACE,
+        "Enable",
+    );
+    for (event, path) in [
+        (&out, SOURCE_PATH),
+        (&disable, SOURCE_PATH),
+        (&focus, TARGET_PATH),
+        (&enable, TARGET_PATH),
+    ] {
+        send_manually_dispatched_callback(&mut h.peer, event, path, ENGINE_INTERFACE).await;
+        assert!(h.observer.process_next().await.unwrap());
+    }
+    if order == Blurred {
+        let blur = method_message(
+            DISPATCH_SENDER,
+            1659,
+            TARGET_PATH,
+            ENGINE_INTERFACE,
+            "FocusOut",
+        );
+        send_manually_dispatched_callback(&mut h.peer, &blur, TARGET_PATH, ENGINE_INTERFACE).await;
+        assert!(h.observer.process_next().await.unwrap());
+    }
+    let signal = Message::signal(IBUS_PATH, IBUS_INTERFACE, "GlobalEngineChanged")
+        .sender(IBUS_SENDER)
+        .build(&"lay-ru")
+        .unwrap();
+    h.peer.connection.send(&signal).await.unwrap();
+    assert!(h.observer.process_next().await.unwrap());
+    let release = |serial| {
+        legacy_key_message_at(
+            serial,
+            TARGET_PATH,
+            if order == OtherRelease {
+                KEY_TAB
+            } else {
+                KEY_SPACE
+            },
+            if order == OtherCode { code + 1 } else { code },
+            RELEASE_MASK | 8192 | u32::from(order == Modified),
+        )
+    };
+    if order != AfterReady {
+        for serial in 1663..=1663 + u32::from(order == Duplicate) {
+            let up = release(serial);
+            send_manually_dispatched_callback(&mut h.peer, &up, TARGET_PATH, ENGINE_INTERFACE)
+                .await;
+            assert!(h.observer.process_next().await.unwrap());
+            let stamp = h
+                .adapter
+                .observe_callback(&up.header(), Instant::now())
+                .await
+                .unwrap();
+            assert!(matches!(stamp.disposition, IngressDisposition::Passive));
+            assert!(h
+                .adapter
+                .pending_literal_input_receipt(TARGET_PATH, &stamp)
+                .is_none());
+        }
+        let r = h.adapter.shared.reducer.lock().unwrap();
+        assert!(r.ticket.as_ref().unwrap().source_seal.is_none() && r.request.is_none());
+        if order != BeforeSeal {
+            assert_ne!(r.lineage().generation, before.generation, "{order:?}");
+            assert_eq!(
+                r.lineage().completeness,
+                WordCompleteness::UnknownStart,
+                "{order:?}"
+            );
+            return;
+        }
+    }
+    let out = h
+        .adapter
+        .observe_callback(&out.header(), Instant::now())
+        .await
+        .unwrap();
+    let disabled = h
+        .adapter
+        .observe_callback(&disable.header(), Instant::now())
+        .await
+        .unwrap();
+    let focused = h
+        .adapter
+        .observe_callback(&focus.header(), Instant::now())
+        .await
+        .unwrap();
+    assert!(h.adapter.seal_source(&owner, epoch, &out));
+    assert!(h.adapter.disable(&owner, &disabled));
+    h.adapter
+        .start_native_activation(target.clone(), context(CONTEXT_PATH), focused.position)
+        .unwrap();
+    forward_marker_bounded(&mut h.peer).await;
+    assert!(h.observer.process_next().await.unwrap());
+    let ActivationOutcome::Transfer(grant) = h
+        .adapter
+        .try_finish_activation_for(&target)
+        .unwrap()
+        .unwrap()
+    else {
+        panic!("expected transfer")
+    };
+    assert_eq!(grant.target_owner.path, target);
+    assert_eq!(grant.source_tail_epoch, epoch);
+    assert_eq!(grant.lineage, before, "{order:?}");
+    if order == AfterReady {
+        let up = release(1663);
+        send_manually_dispatched_callback(&mut h.peer, &up, TARGET_PATH, ENGINE_INTERFACE).await;
+        assert!(h.observer.process_next().await.unwrap());
+        let key = h
+            .adapter
+            .begin_key_callback(&grant.target_owner, &up.header(), Instant::now())
+            .await
+            .unwrap();
+        assert!(h.adapter.settle_key_callback(
+            &key,
+            SettledWordState {
+                tail_epoch: epoch,
+                lineage: before,
+                content_type: None
+            }
+        ));
+        assert_eq!(h.adapter.shared.reducer.lock().unwrap().lineage(), before);
+    }
+}
+
+#[test]
+fn td409_early_space_keeps_only_the_source_evidence() {
+    for initial in [WordCompleteness::KnownStart, WordCompleteness::UnknownStart] {
+        for code in [57, 65] {
+            zbus::block_on(bounded(ordered_space_handoff(
+                SpaceOrder::BeforeSeal,
+                initial,
+                code,
+            )));
+        }
+    }
+}
+
+#[test]
+fn td409_release_after_ready_remains_owned() {
+    for initial in [WordCompleteness::KnownStart, WordCompleteness::UnknownStart] {
+        for code in [57, 65] {
+            zbus::block_on(bounded(ordered_space_handoff(
+                SpaceOrder::AfterReady,
+                initial,
+                code,
+            )));
+        }
+    }
+}
+
+#[test]
+fn td409_unmatched_release_must_invalidate() {
+    use SpaceOrder::*;
+    for order in [
+        NoPress,
+        ModifiedPress,
+        ZeroCode,
+        OtherPress,
+        OtherRelease,
+        OtherCode,
+        Modified,
+        Duplicate,
+        ForeignFocus,
+        MissingContext,
+        StaleOwner,
+        UnchangedEpoch,
+        Unsettled,
+        Blurred,
+    ] {
+        zbus::block_on(bounded(ordered_space_handoff(
+            order,
+            WordCompleteness::KnownStart,
+            if order == ZeroCode { 0 } else { 57 },
+        )));
+    }
+}

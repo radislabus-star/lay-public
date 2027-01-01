@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-609. A successful command can return no engine name. An empty observation was treated as a deliberate third choice, consuming a valid recovery marker.",
+  "decision": "While a recovery marker exists, require both names before comparing them. Unknown status preserves recovery and fails verification. Keep confirmed third-party selections and unrelated sessions untouched.",
+  "alternatives": "Guessing the current engine risks overriding a new selection. Reporting success after an empty read would suppress the next repair.",
+  "verification": "Probe verification and repair on an equivalent endpoint with absent or blank names. Keep the marker until a successful retry. Also check a confirmed external choice and a desktop without a marker.",
+  "not_tested": "The isolated stubs establish the transfer contract, not the current user's IBus state.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-ime-recovery-empty-engine.json",
+    "scripts/lay_update_runtime.py",
+    "tests/test_update_runtime.py"
+  ]
+}

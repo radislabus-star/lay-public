@@ -511,8 +511,9 @@ pub(super) fn assert_input_mode_update(
     assert!(matches!(&fields[0], zbus::Variant::Str(v) if v.as_str() == "IBusProperty"));
     assert!(matches!(&fields[2], zbus::Variant::Str(v) if v.as_str() == "InputMode"));
     assert!(matches!(&fields[3], zbus::Variant::U32(0)));
-    assert!(matches!(&fields[7], zbus::Variant::Bool(true)));
-    assert!(matches!(&fields[8], zbus::Variant::Bool(false)));
+    let gnome = engine.config.active_layout_backend() == lay::desktop::LayoutBackend::Gnome;
+    assert!(matches!(&fields[7], zbus::Variant::Bool(v) if *v != gnome));
+    assert!(matches!(&fields[8], zbus::Variant::Bool(v) if *v == gnome));
     assert!(matches!(&fields[9], zbus::Variant::U32(0)));
     for index in [4, 11] {
         let zbus::Variant::Variant(text) = &fields[index] else {

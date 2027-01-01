@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -281,7 +282,7 @@ def cargo_failure_message(path: pathlib.Path, summary: str) -> str:
     return "\n".join([summary, *diagnostics])
 
 
-def parse_cargo_artifacts(path: pathlib.Path) -> list[dict[str, str]]:
+def parse_cargo_artifacts(path: pathlib.Path, *, require_rebuilt: bool = False) -> list[dict[str, str]]:
     artifacts: dict[str, dict[str, str]] = {}
     build_finished = False
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -303,6 +304,8 @@ def parse_cargo_artifacts(path: pathlib.Path) -> list[dict[str, str]]:
         executable = message.get("executable")
         if not executable or not (message.get("profile") or {}).get("test"):
             continue
+        if require_rebuilt and message.get("fresh") is not False:
+            raise DiscoveryError("unverified cached Cargo test executable")
         identity = target_id(message.get("target") or {})
         row = {"target": identity, "executable": str(executable)}
         previous = artifacts.get(identity)
@@ -534,6 +537,8 @@ def cargo_build_environment(target_dir: pathlib.Path) -> dict[str, str]:
     ).stdout.strip()
     home = target_dir / "discovery-home"
     for path in (home, home / "config", home / "cache", home / "data"):
+        if path.is_symlink():
+            raise DiscoveryError("unexpected symbolic link in Cargo discovery home")
         path.mkdir(parents=True, exist_ok=True)
     real_home = pathlib.Path(os.environ.get("HOME", str(pathlib.Path.home())))
     cargo_home = pathlib.Path(os.environ.get("CARGO_HOME", real_home / ".cargo"))
@@ -568,7 +573,9 @@ def cargo_build_environment(target_dir: pathlib.Path) -> dict[str, str]:
     return environment
 
 
-def cargo_sandbox_command(command: list[str], target_dir: pathlib.Path) -> list[str]:
+def cargo_sandbox_command(
+    command: list[str], target_dir: pathlib.Path, *, budget: pathlib.Path | None = None
+) -> list[str]:
     bubblewrap = shutil.which("bwrap")
     if bubblewrap is None:
         raise DiscoveryError("bubblewrap is required for hermetic Cargo discovery")
@@ -591,6 +598,9 @@ def cargo_sandbox_command(command: list[str], target_dir: pathlib.Path) -> list[
         "--tmpfs",
         "/tmp",
         *source_mount(ROOT),
+        # The guard must see the whole budget, including the caller's debug
+        # profile. Only the private child may be modified by Cargo.
+        *(["--ro-bind", str(budget), str(budget)] if budget is not None else []),
         "--bind",
         str(target_dir),
         str(target_dir),
@@ -638,15 +648,38 @@ def focused_cargo_args(requested_targets: set[str]) -> list[str]:
 
 
 def build_directory(root: pathlib.Path, target: pathlib.Path) -> pathlib.Path:
-    """Keep Cargo's mtime cache private to one physical source mirror."""
-    if sandbox_root(root) == root:
-        return target
+    """Keep discovery separate from ordinary Cargo and other source mounts."""
     directory = root.resolve(strict=True)
     identity = directory.stat()
-    label = hashlib.sha256(os.fsencode(directory) + f":{identity.st_dev}:{identity.st_ino}".encode())
-    build = target / ("lay-source-" + label.hexdigest()[:24])
-    if build.is_symlink():
+    label = hashlib.sha256(b"test-v1\0" + os.fsencode(sandbox_root(root)) + b"\0")
+    label.update(os.fsencode(directory) + f":{identity.st_dev}:{identity.st_ino}".encode())
+    private = target / ("lay-source-" + label.hexdigest()[:24])
+    build = private / "cargo"
+    if private.is_symlink() or build.is_symlink():
         raise OSError("unexpected symbolic link in the Cargo test cache")
+    return build
+
+
+def _private_build(target: pathlib.Path) -> pathlib.Path:
+    """Claim an empty directory once. Never adopt a pre-existing Cargo profile."""
+    build = build_directory(ROOT, target)
+    # Cargo must create its own target directory and CACHEDIR.TAG.
+    private = build.parent
+    owner = private / ".lay-test-owner-v1"
+    try:
+        private.mkdir(mode=0o700)
+    except FileExistsError:
+        created = False
+    else:
+        created = True
+    info = private.stat()
+    expected = f"{private.name}:{info.st_dev}:{info.st_ino}".encode("ascii")
+    if created:
+        with owner.open("xb") as receipt:
+            receipt.write(expected)
+    elif (info.st_uid != os.getuid() or info.st_mode & 0o022 or owner.is_symlink() or not owner.is_file()
+          or owner.stat().st_size != len(expected) or owner.read_bytes() != expected):
+        raise DiscoveryError("unowned Cargo discovery directory")
     return build
 
 
@@ -659,20 +692,59 @@ def cargo_discovery(
         if requested_targets is None
         else focused_cargo_args(requested_targets)
     )
+    target_dir = target_dir.resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
-    build = build_directory(ROOT, target_dir)
+    descriptor = os.open(target_dir, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise DiscoveryError("Cargo discovery directory busy") from error
+        artifacts, stamp, binding = _prepare_tests(target_dir, cargo_args)
+        tests, targets = discover_from_artifacts(artifacts, requested_targets)
+        payload = manifest_payload(tests, targets, cargo_args)
+        with stamp.open("xb") as receipt:
+            receipt.write(binding)
+        return payload, artifacts
+    finally:
+        os.close(descriptor)
+
+
+def _prepare_tests(
+    target_dir: pathlib.Path, cargo_args: list[str]
+) -> tuple[list[dict[str, str]], pathlib.Path, bytes]:
+    # reuse already imports discovery for mirror identity. Use its delivered
+    # inventory here too, before even --list can execute an old program.
+    from .reuse import source_content
+
+    build = _private_build(target_dir)
+    profile = build / "debug"
+    stamp = profile / ".lay-test-source-v1"
+    environment = cargo_build_environment(build.parent)
+    environment["CARGO_TARGET_DIR"] = str(target_dir)
+    guard = str(sandbox_root(ROOT) / "scripts" / "cargo-guard.sh")
+    location = ["--target-dir", str(build)]
+    before = source_content(ROOT)
+    binding = before[1].encode("ascii")
+    if profile.is_symlink() or stamp.is_symlink():
+        raise DiscoveryError("unexpected symbolic link in Cargo test profile")
+    trusted = stamp.is_file() and stamp.stat().st_size == len(binding) and stamp.read_bytes() == binding
+    # Consume before mutation. Failed/interrupted builds cannot bless the
+    # previous source again, even if the caller switches back to it.
+    stamp.unlink(missing_ok=True)
+    if not trusted and profile.exists():
+        clean = [guard, "clean", "--offline", "--locked", "--profile", "test", "-p", "lay"]
+        if (ROOT / "vendor/zbus_utils/Cargo.toml").is_file():
+            clean.extend(["-p", "zbus_utils"])
+        result = subprocess.run(cargo_sandbox_command(clean + location, build.parent, budget=target_dir),
+                                cwd=ROOT, env=environment, check=False)
+        if result.returncode:
+            raise DiscoveryError(f"Cargo test preparation exited {result.returncode}")
+
     with tempfile.NamedTemporaryFile(prefix="lay-test-discovery-", suffix=".jsonl") as output:
-        environment = cargo_build_environment(target_dir)
-        command = [
-            str(sandbox_root(ROOT) / "scripts" / "cargo-guard.sh"),
-            *cargo_args,
-            # Keep CARGO_TARGET_DIR on the parent so the guard charges all
-            # mirrors against one budget, including previously built shards.
-            *(["--target-dir", str(build)] if build != target_dir else []),
-            "--message-format=json",
-        ]
+        command = [guard, *cargo_args, *location, "--message-format=json"]
         completed = subprocess.run(
-            cargo_sandbox_command(command, target_dir),
+            cargo_sandbox_command(command, build.parent, budget=target_dir),
             cwd=ROOT,
             env=environment,
             stdout=output,
@@ -683,6 +755,10 @@ def cargo_discovery(
             raise DiscoveryError(cargo_failure_message(
                 pathlib.Path(output.name), f"Cargo test discovery exited {completed.returncode}"
             ))
-        artifacts = parse_cargo_artifacts(pathlib.Path(output.name))
-    tests, targets = discover_from_artifacts(artifacts, requested_targets)
-    return manifest_payload(tests, targets, cargo_args), artifacts
+        artifacts = parse_cargo_artifacts(pathlib.Path(output.name), require_rebuilt=not trusted)
+    if source_content(ROOT) != before:
+        raise DiscoveryError("source changed during Cargo test discovery")
+    for row in artifacts:
+        if not pathlib.Path(row["executable"]).resolve(strict=True).is_relative_to(profile):
+            raise DiscoveryError("Cargo test executable outside private profile")
+    return artifacts, stamp, binding

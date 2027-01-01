@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-621. Leaving the IME channel can replace an English or unrelated input engine with Russian XKB. A failed transfer can be reported as a successful shutdown.",
+  "decision": "Use the active Lay engine to select the matching XKB language only. Preserve unrelated selections. Verify the observed selection before permitting IME shutdown. Keep inactive sessions without an engine usable.",
+  "verification": "Test English, Russian, third-party, unavailable and rejected transfer cases using temporary state files.",
+  "not_tested": "No real service, client or active field is established by isolated command tests.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-same-language-ime-stop.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_runtime_layout_status.py"
+  ]
+}

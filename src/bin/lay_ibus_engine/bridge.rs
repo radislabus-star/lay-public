@@ -5,6 +5,7 @@ use super::context_admission::ContextAdmissionAdapter;
 use super::protocol::Shared;
 use crate::bridge_policy::should_suppress_next_autocorrect;
 
+#[derive(Clone)]
 pub(crate) struct LayImeBridge {
     pub(crate) ibus_connection: Connection,
     pub(crate) shared: Shared,
@@ -14,6 +15,42 @@ pub(crate) struct LayImeBridge {
 
 #[interface(name = "io.github.radislabus_star.LayIme")]
 impl LayImeBridge {
+    #[zbus(name = "ControlVoiceV1")]
+    async fn control_voice_v1(
+        &self,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] session: &Connection,
+        action: String,
+    ) -> String {
+        self.voice_panel(session, header.sender().map(|name| name.as_str()), &action)
+            .await
+    }
+
+    #[zbus(name = "ControlVoiceGestureV1")]
+    async fn control_voice_gesture_v1(
+        &self,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] session: &Connection,
+        action: String,
+        attempt: u64,
+        desktop: (String, String),
+    ) -> bool {
+        self.voice_gesture(
+            session,
+            header.sender().map(|name| name.as_str()),
+            &action,
+            attempt,
+            desktop,
+        )
+        .await
+    }
+
+    #[zbus(signal, name = "VoiceStateV1")]
+    pub(crate) async fn voice_state_v1(
+        emitter: &zbus::object_server::SignalEmitter<'_>,
+        state: &str,
+    ) -> zbus::Result<()>;
+
     /// Read-only display material, never a field or application receipt.
     #[zbus(name = "InlineHintSnapshotV1")]
     fn inline_hint_snapshot_v1(&self) -> String {

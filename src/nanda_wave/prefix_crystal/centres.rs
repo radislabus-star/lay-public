@@ -148,7 +148,8 @@ const LANES: usize = 16;
 /// Each coordinate is accumulated in the original order, including tails.
 pub(super) struct Rows {
     width: usize,
-    data: Vec<f32>,
+    storage: Vec<f32>,
+    start: usize,
 }
 
 impl Rows {
@@ -163,37 +164,124 @@ impl Rows {
             }
             stripe.copy_from_slice(&tmp);
         }
-        Self { width, data }
+        #[cfg(target_arch = "x86_64")]
+        let start = Self::align_stripes(&mut data, width);
+        #[cfg(not(target_arch = "x86_64"))]
+        let start = 0;
+        Self {
+            width,
+            storage: data,
+            start,
+        }
+    }
+
+    // AVX reads eight floats at a time. Every full stripe has the same
+    // alignment, so an unaligned base can cost a split load in every column.
+    // The unaligned kernel is valid even if the optional padding is unavailable.
+    #[cfg(target_arch = "x86_64")]
+    fn align_stripes(data: &mut Vec<f32>, width: usize) -> usize {
+        const ALIGN: usize = 32;
+        const SLACK: usize = ALIGN / size_of::<f32>() - 1;
+        if data.len() < 2 * LANES * width
+            || !std::is_x86_feature_detected!("avx")
+            || data.as_ptr().align_offset(ALIGN) == 0
+            || data.try_reserve_exact(SLACK).is_err()
+        {
+            return 0;
+        }
+        // Reserving can move the allocation. Recompute the offset and
+        // never grow beyond the reserved capacity after this point.
+        let start = data.as_ptr().align_offset(ALIGN);
+        if start == 0 || start > SLACK {
+            return 0;
+        }
+        let len = data.len();
+        data.resize(len + start, 0.);
+        data.copy_within(..len, start);
+        start
+    }
+
+    fn values(&self) -> &[f32] {
+        &self.storage[self.start..]
     }
     fn count(&self) -> usize {
-        self.data.len() / self.width
+        self.values().len() / self.width
+    }
+
+    /// Gather a single role without evaluating unused rows. Full stripes
+    /// are interleaved by column. The final partial stripe is row-major.
+    pub(super) fn one_row(&self, id: usize, x: &[f32]) -> f32 {
+        assert_eq!(self.width, x.len());
+        assert!(id < self.count());
+        let base = (id / LANES) * LANES;
+        if base + LANES > self.count() {
+            return dot(&self.values()[id * self.width..][..self.width], x);
+        }
+        let row = &self.values()[base * self.width..][..LANES * self.width];
+        row.as_chunks::<LANES>()
+            .0
+            .iter()
+            .zip(x)
+            .map(|(r, &v)| r[id % LANES] * v)
+            .sum()
     }
 
     pub(super) fn scores(&self, x: &[f32], out: &mut [f32]) {
         assert_eq!(self.width, x.len());
+        self.apply_rows::<false>(0, x, out);
+    }
+
+    /// Continue the same dot products across column slices. Seed the first
+    /// part with f32's empty sum and add a bias only after the final part.
+    pub(super) fn continue_rows(&self, offset: usize, x: &[f32], out: &mut [f32]) {
+        assert!(offset <= self.width && x.len() <= self.width - offset);
+        self.apply_rows::<true>(offset, x, out);
+    }
+
+    fn apply_rows<const ADD: bool>(&self, offset: usize, x: &[f32], out: &mut [f32]) {
         assert_eq!(self.count(), out.len());
         #[cfg(target_arch = "x86_64")]
-        if out.len() >= 4 * LANES && std::is_x86_feature_detected!("avx") {
+        if out.len() >= 2 * LANES && std::is_x86_feature_detected!("avx") {
             let rows = out.len() / (4 * LANES) * (4 * LANES);
-            let (body, tail) = self.data.split_at(rows * self.width);
-            let (main, rest) = out.split_at_mut(rows);
-            // SAFETY: the OS and CPU have advertised AVX for this process.
-            unsafe { Self::scores_avx(body, x, main) };
+            let (body, mut tail) = self.values().split_at(rows * self.width);
+            let (main, mut rest) = out.split_at_mut(rows);
+            if !main.is_empty() {
+                // SAFETY: the OS and CPU have advertised AVX for this process.
+                unsafe { Self::scores_avx::<ADD>(body, self.width, offset, x, main) };
+            }
+            if rest.len() >= 2 * LANES {
+                let (pair, next) = tail.split_at(2 * LANES * self.width);
+                let (target, leftover) = rest.split_at_mut(2 * LANES);
+                // SAFETY: the same runtime AVX check dominates this call.
+                unsafe { Self::pair_avx::<ADD>(pair, self.width, offset, x, target) };
+                tail = next;
+                rest = leftover;
+            }
             if !rest.is_empty() {
-                Self::portable(tail, x, rest);
+                Self::portable::<ADD>(tail, self.width, offset, x, rest);
             }
             return;
         }
-        Self::portable(&self.data, x, out);
+        Self::portable::<ADD>(self.values(), self.width, offset, x, out);
     }
 
-    fn portable(data: &[f32], x: &[f32], out: &mut [f32]) {
-        let mut weights = data.chunks_exact(LANES * x.len());
+    fn portable<const ADD: bool>(
+        data: &[f32],
+        width: usize,
+        offset: usize,
+        x: &[f32],
+        out: &mut [f32],
+    ) {
+        let mut weights = data.chunks_exact(LANES * width);
         let mut outputs = out.chunks_exact_mut(LANES);
         for (block, y) in weights.by_ref().zip(outputs.by_ref()) {
             let zero = std::iter::empty::<f32>().sum::<f32>();
-            let mut s = [zero; LANES];
-            for (row, &v) in block.chunks_exact(LANES).zip(x) {
+            let mut s = if ADD {
+                <[f32; LANES]>::try_from(&y[..]).unwrap()
+            } else {
+                [zero; LANES]
+            };
+            for (row, &v) in block.chunks_exact(LANES).skip(offset).zip(x) {
                 for j in 0..LANES {
                     s[j] += row[j] * v;
                 }
@@ -202,10 +290,16 @@ impl Rows {
         }
         for (w, v) in weights
             .remainder()
-            .chunks_exact(x.len())
+            .chunks_exact(width)
             .zip(outputs.into_remainder())
         {
-            *v = dot(w, x);
+            if ADD {
+                for (&a, &b) in w[offset..].iter().zip(x) {
+                    *v += a * b;
+                }
+            } else {
+                *v = dot(w, x);
+            }
         }
     }
 
@@ -213,9 +307,15 @@ impl Rows {
     // Each register is a separate set of outputs, never a partial dot.
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx")]
-    fn scores_avx(data: &[f32], x: &[f32], out: &mut [f32]) {
+    fn scores_avx<const ADD: bool>(
+        data: &[f32],
+        width: usize,
+        offset: usize,
+        x: &[f32],
+        out: &mut [f32],
+    ) {
         const _: () = assert!(LANES == 16);
-        let width = x.len();
+
         let zero = std::iter::empty::<f32>().sum::<f32>();
         for (block, y) in data
             .chunks_exact(4 * LANES * width)
@@ -225,11 +325,33 @@ impl Rows {
             let (a, t) = rows.split_at(width);
             let (b, t) = t.split_at(width);
             let (c, e) = t.split_at(width);
-            let mut s1 = [zero; LANES];
-            let mut s2 = [zero; LANES];
-            let mut s3 = [zero; LANES];
-            let mut s4 = [zero; LANES];
-            for ((((&v, aa), bb), cc), dd) in x.iter().zip(a).zip(b).zip(c).zip(e) {
+            let mut s1 = if ADD {
+                y[0..16].try_into().unwrap()
+            } else {
+                [zero; LANES]
+            };
+            let mut s2 = if ADD {
+                y[16..32].try_into().unwrap()
+            } else {
+                [zero; LANES]
+            };
+            let mut s3 = if ADD {
+                y[32..48].try_into().unwrap()
+            } else {
+                [zero; LANES]
+            };
+            let mut s4 = if ADD {
+                y[48..64].try_into().unwrap()
+            } else {
+                [zero; LANES]
+            };
+            for ((((&v, aa), bb), cc), dd) in x
+                .iter()
+                .zip(&a[offset..])
+                .zip(&b[offset..])
+                .zip(&c[offset..])
+                .zip(&e[offset..])
+            {
                 for i in 0..LANES {
                     s1[i] += v * aa[i];
                     s2[i] += v * bb[i];
@@ -242,6 +364,39 @@ impl Rows {
             y[32..48].copy_from_slice(&s3);
             y[48..].copy_from_slice(&s4);
         }
+    }
+
+    // A pair of complete stripes reuses each input once for both stripes.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx")]
+    fn pair_avx<const ADD: bool>(
+        pair: &[f32],
+        width: usize,
+        offset: usize,
+        x: &[f32],
+        rest: &mut [f32],
+    ) {
+        let zero = std::iter::empty::<f32>().sum::<f32>();
+        let (rows, _) = pair.as_chunks::<16>();
+        let (a, b) = rows.split_at(width);
+        let mut s1 = if ADD {
+            rest[0..16].try_into().unwrap()
+        } else {
+            [zero; LANES]
+        };
+        let mut s2 = if ADD {
+            rest[16..32].try_into().unwrap()
+        } else {
+            [zero; LANES]
+        };
+        for ((&v, aa), bb) in x.iter().zip(&a[offset..]).zip(&b[offset..]) {
+            for i in 0..LANES {
+                s1[i] += v * aa[i];
+                s2[i] += v * bb[i];
+            }
+        }
+        rest[..16].copy_from_slice(&s1);
+        rest[16..].copy_from_slice(&s2);
     }
 }
 
@@ -543,7 +698,7 @@ mod tests {
                     .collect::<Vec<_>>();
                 let rows = Rows::new(matrix.clone(), width);
                 let mut expected = vec![f32::NAN; n];
-                Rows::portable(&rows.data, &input, &mut expected);
+                Rows::portable::<false>(rows.values(), rows.width, 0, &input, &mut expected);
                 let mut got = vec![f32::NAN; n + 2];
                 got[0] = 71.;
                 got[n + 1] = -83.;
@@ -606,6 +761,121 @@ mod tests {
             assert!((dot(&v, &transform(&axis, Mode::Field)) - words[i]).abs() < 1e-5);
             assert_eq!(reverse[i], if i < 2 * WIDTH { v[i] } else { -v[i] });
             assert_eq!(dc[i], if i < WIDTH { v[i] } else { 0. });
+        }
+    }
+
+    fn td604_check(rows: &Rows, flat: &[f32], x: &[f32]) {
+        let n = flat.len() / x.len();
+        assert_eq!(rows.count(), n);
+        assert_eq!(rows.values().len(), flat.len());
+        let mut dst = vec![f32::NAN; n + 2];
+        // Continue through the left-context boundary, including scalar tails.
+        let cut = x.len() * 3 / 4;
+        let mut partial = vec![std::iter::empty::<f32>().sum::<f32>(); n];
+        rows.continue_rows(0, &x[..cut], &mut partial);
+        rows.continue_rows(cut, &x[cut..], &mut partial);
+        for (i, row) in flat.chunks_exact(x.len()).enumerate() {
+            let exact = dot(row, x).to_bits();
+            assert_eq!(rows.one_row(i, x).to_bits(), exact);
+            assert_eq!(partial[i].to_bits(), exact);
+        }
+        for dispatch in [false, true] {
+            dst.fill(f32::NAN);
+            dst[0] = 71.;
+            dst[n + 1] = -83.;
+            let out = &mut dst[1..1 + n];
+            if dispatch {
+                rows.scores(x, out);
+            } else {
+                Rows::portable::<false>(rows.values(), rows.width, 0, x, out);
+            }
+            for (i, row) in flat.chunks_exact(x.len()).enumerate() {
+                assert_eq!(
+                    out[i].to_bits(),
+                    dot(row, x).to_bits(),
+                    "n={n} width={} row={i} dispatch={dispatch}",
+                    x.len()
+                );
+            }
+            assert_eq!((dst[0], dst[n + 1]), (71., -83.));
+        }
+    }
+
+    #[test]
+    fn td604_all_tails_and_live_pair_dimensions() {
+        #[cfg(target_arch = "x86_64")]
+        let avx = std::is_x86_feature_detected!("avx");
+        #[cfg(not(target_arch = "x86_64"))]
+        let avx = false;
+        // All distinct Rows dimensions in the loaded Q70 package and predictor.
+        let shapes = [
+            (64, 72),
+            (193, 64),
+            (97, 64),
+            (193, 97),
+            (320, 576),
+            (192, 320),
+            (193, 192),
+            (288, 768),
+            (144, 288),
+            (193, 144),
+            (96, 576),
+            (128, 96),
+            (34, 64),
+        ];
+        for (n, width) in (0..=200).map(|n| (n, 5)).chain(shapes) {
+            let x = (0..width)
+                .map(|j| (j % 7) as f32 - 3.25)
+                .collect::<Vec<_>>();
+            let flat = (0..n * width)
+                .map(|k| ((k % 257) as f32 - 127.) / ((k % 7 + 1) as f32))
+                .collect::<Vec<_>>();
+            let rows = Rows::new(flat.clone(), width);
+            assert!(rows.start <= 7);
+            assert_eq!(rows.storage.len(), flat.len() + rows.start);
+            if n < 32 || !avx {
+                assert_eq!(rows.start, 0);
+            }
+            if rows.start != 0 {
+                assert_eq!(rows.values().as_ptr() as usize % 32, 0);
+            }
+            td604_check(&rows, &flat, &x);
+        }
+    }
+
+    #[test]
+    fn td604_pair_rounding_and_unaligned_views() {
+        let e = f32::EPSILON;
+        let x = [1., 1., 1., 1. + e];
+        let cases = [
+            [-1., 0., 0., 1. - e],
+            [16_777_216., 1., -16_777_216., 0.],
+            [-0.; 4],
+            [0.; 4],
+        ];
+        assert_ne!(
+            dot(&cases[0], &x).to_bits(),
+            (1. - e).mul_add(1. + e, -1.).to_bits()
+        );
+        assert_ne!(dot(&cases[1], &x), 1.);
+        for n in [32, 34, 48, 63, 96, 97, 160] {
+            let flat = (0..n).flat_map(|i| cases[i % 4]).collect::<Vec<_>>();
+            let packed = Rows::new(flat.clone(), x.len());
+            let mut rows = Rows {
+                width: x.len(),
+                storage: Vec::with_capacity(flat.len() + 7),
+                start: 0,
+            };
+            let mut offsets = 0u8;
+            for start in 0..=7 {
+                rows.storage.clear();
+                rows.storage.resize(start, f32::NAN);
+                rows.storage.extend_from_slice(packed.values());
+                rows.start = start;
+                offsets |= 1 << (rows.values().as_ptr() as usize % 32 / 4);
+                td604_check(&rows, &flat, &x);
+            }
+            assert_eq!(offsets, u8::MAX);
         }
     }
 }

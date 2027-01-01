@@ -16,6 +16,7 @@ mod syntax_guard;
 mod tokens;
 
 pub use context_window::completed_tail_context;
+pub(crate) use layout_signal::protects_english_layout_in_full_field;
 pub use layout_signal::should_enable_ascii_to_ru_layout;
 pub use pipeline::{
     typing_assist_pipeline_for_context, typing_assist_pipeline_for_context_with_layout,

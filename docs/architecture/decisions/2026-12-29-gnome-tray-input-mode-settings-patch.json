@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-614. Changing the GNOME tray input mode saves a full previously loaded settings snapshot. A concurrent change to an unrelated setting can be overwritten by its stale value even though the writer rereads the file.",
+  "decision": "Save only the two existing mode-related properties through the scoped settings writer, which uses a fresh profile and its write token. Read back the profile before updating the menu. Preserve the existing activation and error handling.",
+  "alternatives": "Rereading then merging a full stale snapshot still replaces unrelated values. Adding another runtime owner or bypassing the mode activation would change the established desktop behavior.",
+  "verification": "Schedule an unrelated authorized settings write after the former tray read or before the fresh scoped write. Compare stored mode, unchanged unrelated fields, and one recorded activation. Repeat the existing rejected-write recovery check.",
+  "not_tested": "No physical desktop switching or native field verification is claimed by this isolated GJS test.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-gnome-tray-input-mode-settings-patch.json",
+    "extension/lay@radislabus-star.github.io/lay-impl.js",
+    "tests/test_settings_ui.py"
+  ]
+}

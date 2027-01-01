@@ -110,6 +110,31 @@ class LayoutStatus(unittest.TestCase):
         self.assertNotIn("ActivateLayout", self.calls)
         return p.stdout.splitlines()
 
+    def test_td619_unknown_service_or_failed_stop_never_selects_an_input_engine(self):
+        env = dict(HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
+                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="GNOME")
+        self.stub("pgrep", "exit 1")
+        self.stub("systemctl", """case "$2" in
+            is-active) exit "$ACTIVE_STATUS" ;;
+            show) echo "$STATE" ;;
+            stop) exit 7 ;;
+        esac""")
+        self.stub("ibus", "echo xkb:us::eng")
+        for action, status, state in (
+            ("restart", 1, "inactive"), ("channel", 4, "inactive"),
+            ("restart", 3, "activating"), ("channel", 3, "failed"), ("stop", 0, "active"),
+        ):
+            with self.subTest(action=action, status=status):
+                (self.root / "calls").write_text("")
+                result = self.control(action, dict(env, ACTIVE_STATUS=str(status), STATE=state))
+                self.assertNotEqual(result.returncode, 0)
+                calls = (self.root / "calls").read_text()
+                self.assertNotIn("/ibus ", calls)
+                self.assertNotIn("/pgrep ", calls)
+        for action in ("restart", "channel"):
+            result = self.control(action, dict(env, ACTIVE_STATUS="3", STATE="inactive"))
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_xrdp_diagnostics_use_the_same_session_as_the_tray(self):
         transient = self.root / "systemd/transient"
         transient.mkdir(parents=True)
@@ -255,6 +280,42 @@ class LayoutStatus(unittest.TestCase):
         self.assertNotIn(" lay-daemon.service", (self.root / "calls").read_text())
         self.assertFalse((self.root / "restarts").exists())
 
+    def test_td621_leave_ime_in_the_same_language_and_keep_other_selections(self):
+        env = dict(HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
+                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="GNOME")
+        self.stub("pgrep", "exit 1")
+        self.stub("ibus", """if [[ $# == 1 ]]; then cat "$HOME/current"; else
+            echo "$2" >> "$HOME/changes"
+            echo "$2" > "$HOME/current"
+        fi""")
+        for before, after in (("lay-ime-us", "xkb:us::eng"), ("lay-ime-ru", "xkb:ru::rus"),
+                              ("xkb:de::ger", "xkb:de::ger"), ("other-ime", "other-ime")):
+            with self.subTest(engine=before):
+                (self.root / "current").write_text(before)
+                (self.root / "changes").write_text("")
+                result = self.control("channel", env, "uinput")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.root / "current").read_text().strip(), after)
+                self.assertEqual((self.root / "changes").read_text().splitlines(),
+                                 [after] if before != after else [])
+
+    def test_td621_failed_transfer_preserves_the_active_engine_process(self):
+        env = dict(HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
+                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="GNOME")
+        (self.root / "lay_session.py").write_text(
+            "import sys, pathlib\n"
+            "if sys.argv[1] == 'stop': (pathlib.Path.home() / 'stopped').touch()\n"
+            "else: print(86)\n")
+        for read in ("echo lay-ime-us", "exit 1"):
+            with self.subTest(read=read):
+                self.stub("ibus", 'if [[ $# == 1 ]]; then ' + read + '; fi')
+                result = self.control("channel", env, "uinput")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.root / "stopped").exists())
+        self.stub("pgrep", "exit 1")
+        result = self.control("channel", env, "uinput")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_plasma_reports_its_own_layout_even_when_gnome_is_running(self):
         self.assertIn("kde_layout=lay-ime-us", self.report())
         self.assertNotIn("CurrentLayout", self.calls)
@@ -277,6 +338,30 @@ class LayoutStatus(unittest.TestCase):
         self.assertIn("ibus_engine=lay-ime-us", lines)
 
         self.assertNotEqual(self.returncode, 0)
+
+    def test_td622_lookup_failure_or_an_unowned_ime_blocks_the_first_switch(self):
+        env = dict(HOME=str(self.root), PATH=str(self.root) + ":/usr/bin",
+                   XDG_RUNTIME_DIR=str(self.root), XDG_CURRENT_DESKTOP="GNOME")
+        self.stub("ibus", """if [[ $# == 1 ]]; then cat "$HOME/current"; else
+            echo "$2" >> "$HOME/changes"
+            echo "$2" > "$HOME/current"
+        fi""")
+        (self.root / "lay_session.py").write_text("raise SystemExit(4)\n")
+        for channel in ("ime", "uinput"):
+            for search in ("exit 2", "exit 3", "echo 86", "exit 1"):
+                with self.subTest(channel=channel, search=search):
+                    self.stub("pgrep", search)
+                    (self.root / "current").write_text("lay-ime-us")
+                    (self.root / "changes").write_text("")
+                    result = self.control("channel", env, channel)
+                    changes = (self.root / "changes").read_text().splitlines()
+                    if search == "exit 1":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(changes)
+                    else:
+                        self.assertEqual(changes, [])
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual((self.root / "current").read_text(), "lay-ime-us")
 
     def test_no_engine_is_distinct_from_a_failed_process_search(self):
         for status, value in ((1, "0"), (2, "unknown"), (3, "unknown")):

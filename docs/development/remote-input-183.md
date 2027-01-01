@@ -124,7 +124,7 @@ Double Shift в поиске и редактируемом фрейме. В TAB0
 В `src/bin/lay_daemon/startup_runtime.rs` сверить фактическое устройство.
 В `focus_guard.rs` проверить адресата на каждом переходе. В
 `trigger_dispatch.rs` отделить выполнение команды от подтверждения
-получателя. Прежняя проверка [GNOME RDP](td121-core-experiments.md#td-176-gnome-remote-desktop)
+получателя. Прежняя проверка [GNOME RDP](../history/td121-core-experiments.md#td-176-gnome-remote-desktop)
 не нашла ввода evdev. Полученная в IME команда сама по себе не даёт захвата.
 Пять наблюдений KWin из старого опыта подтвердили цель, но поле B осталось
 прежним. Прямой вызов, сетевой ввод и физический владелец различаются.

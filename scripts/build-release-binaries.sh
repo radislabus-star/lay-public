@@ -81,14 +81,18 @@ show_progress() {
 # Keep the transcript verbatim, including multiline errors. A dedicated build
 # launched from a menu needs the same scope as a development build. Keep the
 # installer and its long-lived desktop processes outside the compiler scope.
+lock_wait="${LAY_RELEASE_LOCK_WAIT_SECONDS:-900}"
 build_command=("$ROOT/scripts/cargo-guard.sh")
 if [[ "${LAY_RESOURCE_PROFILE:-}" == dedicated-20cpu &&
       ( "${LAY_RESOURCE_GUARD_ACTIVE:-0}" != 1 || "${LAY_RESOURCE_LEASE_HELD:-0}" != 1 ) ]]; then
-  build_command=("$ROOT/scripts/lay-resource-guard.sh" -- "${build_command[@]}")
+  # The outer guard acquires the lease on this route. Cargo then inherits
+  # its admission and never starts a second wait.
+  build_command=("$ROOT/scripts/lay-resource-guard.sh" --wait-for-lock "$lock_wait"
+                 -- "${build_command[@]}")
 fi
 exec {build_fd}> >(tee "$build_log" | show_progress)
 logger_pid=$!
-LAY_CARGO_LOCK_WAIT_SECONDS="${LAY_RELEASE_LOCK_WAIT_SECONDS:-900}" \
+LAY_CARGO_LOCK_WAIT_SECONDS="$lock_wait" \
 CARGO_TERM_COLOR=never "${build_command[@]}" "${build_args[@]}" >&"$build_fd" 2>&1 &
 build_pid=$!
 set +e

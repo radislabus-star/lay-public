@@ -1,0 +1,24 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-619. An unknown daemon state and a failed stop can route the user into IME shutdown.",
+  "decision": "Require confirmation that the service is inactive before the inactive branch. Propagate a failed explicit stop without changing input. Retain the active and dedicated XRDP paths.",
+  "verification": "Exercise missing, failed and inactive service states and a failed stop without real systemd.",
+  "not_tested": "No real service, client or active field is established by isolated command tests.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-daemon-command-status.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_runtime_layout_status.py"
+  ]
+}

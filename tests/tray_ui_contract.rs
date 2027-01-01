@@ -28,6 +28,7 @@ fn gnome_tray_is_a_compact_daily_surface() {
         "Режим ввода:",
         "Помощь при наборе",
         "Автозамена",
+        "Диктовка…",
         "Настройки",
         "Проверить обновления",
         "Диагностика",
@@ -55,11 +56,11 @@ fn tray_actions_have_real_runtime_owners() {
         "activateLayoutId(target)",
         "startDaemon();",
         "stopDaemon();",
-        "this._cfg.text_backend = id;",
-        "this._cfg.nanda_precognition = id !== 'uinput';",
+        "saveSettingsChanges({text_backend: id, nanda_precognition: id !== 'uinput'});",
         "applyInputChannel(id);",
-        "saveConfig(this._cfg);",
+        "saveSettingsChanges({[key]: state});",
         "restartDaemon();",
+        "--dictate",
         "openPreferences()",
         "openUpdateCheck(",
         "openDiagnosticsLog()",
@@ -80,6 +81,7 @@ fn both_trays_use_the_installed_updater_and_daily_group_order() {
             "Режим ввода:",
             "Помощь при наборе",
             "Автозамена",
+            "Диктовка…",
             "Настройки",
             "Проверить обновления",
             "Диагностика",
@@ -100,12 +102,15 @@ fn both_trays_use_the_installed_updater_and_daily_group_order() {
         "this._inputModeMenu()",
         "Помощь при наборе",
         "Автозамена",
+        "this._dictationItem()",
         "this._preferencesItem()",
         "this._updateItem()",
         "this._diagnosticsMenu()",
+        "this.menu.addMenuItem(this._recentActionsMenu())",
     ] {
         offset += build[offset..].find(call).unwrap();
     }
+    assert_eq!(tray.matches("this._recentActionsMenu()").count(), 1);
     assert!(read_extension("tray_support.js").contains("/.local/bin/lay-update"));
     assert!(kde.contains(".local/bin/lay-update"));
     assert!(read("install.sh")
@@ -276,8 +281,17 @@ fn input_mode_has_one_channel_contract_everywhere() {
     let settings = read_extension("settings_view.js");
     let kde = read("scripts/lay-kde-tray.py");
 
-    assert!(tray.contains("this._cfg.nanda_precognition = id !== 'uinput';"));
-    assert!(tray.contains("applyInputChannel(id);"));
+    let mode = nearby(&tray, "_setInputMode(id) {", 470);
+    let save = mode
+        .find("saveSettingsChanges({text_backend: id, nanda_precognition: id !== 'uinput'});")
+        .expect("persist both channel keys in one settings update");
+    let apply = mode
+        .find("applyInputChannel(id);")
+        .expect("apply saved channel");
+    assert!(save < apply);
+    assert!(mode[save..apply].contains("this._restoreAfterSaveError(e);\n            return;"));
+    assert!(mode[save..apply].contains("this._cfg = loadConfig();"));
+    assert!(!mode.contains("saveConfig(this._cfg)"));
     assert!(settings.contains("this.cfg.nanda_precognition = id === 'ime';"));
     assert!(settings.contains("applyInputChannel(channel);"));
     assert!(kde.contains("cfg[\"nanda_precognition\"] = value == \"ime\""));
@@ -339,10 +353,33 @@ fn input_source_observation_cannot_reactivate_disabled_lay() {
     assert!(!source_change.contains("startDaemon()"));
 
     let enabled = nearby(&tray, "_enabledSwitchItem() {", 750);
-    assert!(enabled.contains("this._daemonActive = state;"));
     assert!(enabled.contains("startDaemon();"));
     assert!(enabled.contains("stopDaemon();"));
-    assert!(enabled.contains("syncIbusEngineForCurrentLayout();"));
+    assert!(enabled.contains("this._scheduleStatusRefreshes();"));
+    assert!(!enabled.contains("this._daemonActive ="));
+    assert!(!enabled.contains("syncIbusEngineForCurrentLayout();"));
+
+    let observed = nearby(&tray, "_applyDaemonStatus(active) {", 1600);
+    let known = observed
+        .split_once("return;")
+        .expect("unknown exits first")
+        .1;
+    assert!(known.contains("this._setDaemonStatus(active);"));
+    assert!(known.contains("this._daemonActive = active;"));
+    assert!(known.contains("this._showEnabledSwitch(active);"));
+    let status_handler = observed.split_once("\n    _showEnabledSwitch(").unwrap().0;
+    for command in [
+        "syncIbusEngine",
+        "applyInputChannel",
+        "startDaemon",
+        "stopDaemon",
+        "Subprocess",
+    ] {
+        assert!(
+            !status_handler.contains(command),
+            "{command} in status handler"
+        );
+    }
 }
 
 #[test]
@@ -476,15 +513,27 @@ fn changing_input_mode_cannot_reenable_a_disabled_runtime() {
     let runtime = read("scripts/lay-runtime-control.sh");
     let manager = nearby(&runtime, "user_systemctl() {", 450);
     assert!(manager.contains("DBUS_SESSION_BUS_ADDRESS=\"$manager_bus\" systemctl --user \"$@\""));
-    let channel = nearby(&runtime, "channel)", 330);
-    assert!(channel.contains("user_systemctl is-active --quiet lay-daemon.service"));
-    assert!(channel.contains("apply_channel"));
-    assert!(channel.contains("stop_ime"));
+    let probe = nearby(&runtime, "daemon_active_for_channel() {", 450);
+    assert!(probe.contains("user_systemctl is-active --quiet lay-daemon.service"));
+    assert!(probe.contains("(( rc == 3 )) && confirmed_inactive lay-daemon.service"));
+    assert!(probe.contains("return 75"));
+    let inactive = nearby(&runtime, "confirmed_inactive() {", 200);
+    assert!(inactive.contains("user_systemctl show --property=ActiveState --value \"$1\""));
+    assert!(inactive.contains("[[ $state == inactive ]]"));
 
-    let restart = nearby(&runtime, "restart)", 330);
-    assert!(restart.contains("user_systemctl is-active --quiet lay-daemon.service"));
-    assert!(restart.contains("user_systemctl restart lay-daemon.service"));
-    assert!(restart.contains("stop_ime"));
+    for (marker, action) in [
+        ("channel)", "apply_channel"),
+        ("restart)", "user_systemctl restart lay-daemon.service"),
+    ] {
+        let clause = nearby(&runtime, marker, 330);
+        let branch = clause.split_once(";;").expect("complete case").0;
+        let (yes, no) = branch.split_once("else").expect("inactive branch");
+        assert!(yes.contains("if daemon_active_for_channel; then"));
+        assert!(yes.contains(action));
+        assert!(no.contains("[[ $? == 1 ]] || exit 75\n            stop_ime"));
+        assert!(!no.contains("apply_channel"));
+        assert!(!no.contains("user_systemctl restart"));
+    }
 }
 
 #[test]

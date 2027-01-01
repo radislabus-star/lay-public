@@ -23,6 +23,43 @@ Sections that describe `L2FieldShadow`, morphology donors, or near-neighbor
 donors are retained below as dated implementation history. They do not describe
 the current executable owner after 2026-08-01.
 
+## TD-413
+
+Source audit on 2026-12-27 at `b7b59c70`. In
+`src/nanda_wave/l2_field/bridge.rs`, `apply_standalone_l2_field` adds a
+surface missing from the initial list. Casting `u32::MAX` to `i32` gave −1.
+Clipping a nonnegative value against −1 and casting it back therefore
+produced 4,294,967,295 for every such insertion. The bridge now converts
+`local_score.max(0)` directly. Every nonnegative i32 fits in u32.
+
+The bounded list can miss a form expanded from a lemma or a seed outside
+the initial frontier. The local readout has already scored and ordered up
+to 32 forms and issued its verdict. Existing entries skip the conversion.
+The public diagnostic `query_live_canonical_l2` builds unified candidates
+from spellings and takes authority from the readout. Its JSON omits this
+score. The optional L3 probe `cold_probe_surfaces` keeps spellings only.
+The live IME uses `canonical_owned_text_candidates_observed` and projects
+its own scores in `canonical_ime_candidates_observed`.
+
+On Mini with Rust 1.97.1 both builds matched the 1,904 library identities
+in the updated manifest. With the original bridge, the real two-form
+in-memory field failed at −7 with 4,294,967,295 instead of zero. The
+separate projection control passed. With the change, all 26 bridge and
+30 standalone runtime tests passed, including −7, 0, 42, i32::MAX,
+positive ordering, an existing entry and the Winner, Tied and Abstain
+controls. AnTT admitted five arithmetic claims without holes. Substituting
+the old result for 42 rejected only `inserted_42`, with 42 as the witness.
+
+Private evidence under
+`~/.cache/lay/development/route179-183-20261225/td500/resume27/proof/search199/td413/results/`
+includes `stock.json`, `fixed.json`, `summary.json`, `Score.log` and
+`ScoreReject.log`. SHA-256 of `summary.json` is
+`ecf4ed867362e991dcc66118caf5a34d9a77c5b75068d0cb83e616a15dde653b`.
+
+Verdict limited to source correctness. Runtime authority unchanged.
+Real-world frequency, linguistic quality, latency, memory, installed
+clients and release acceptance were outside this check.
+
 ## 0. Canonical Live Owner Closure, 2026-08-01
 
 The current code ownership is:

@@ -996,8 +996,7 @@ export class LaySettingsView {
         refreshButton.sensitive = false;
         this.page.connect('map', () => {
             mapToken = {};
-            if (!refreshButton.sensitive)
-                refreshStatus(false);
+            refreshStatus(false);
         });
         this.page.connect('unmap', () => {
             mapToken = null;

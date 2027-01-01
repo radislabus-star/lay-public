@@ -1,0 +1,25 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-619 and TD-622. A transitional service can report the same exit status as an inactive one. Missing access to an existing process can look like an empty desktop. Full restart had a mutation before the ownership check.",
+  "decision": "Confirm inactive status using ActiveState for the exact requested unit. A candidate that cannot be inspected is an error. Reuse the current session check before layout preparation or full restart of the IME and repeat it when stopping. Do not select any engine on an unconfirmed endpoint.",
+  "alternatives": "Assuming successful access or an inactive state leaves the menu and the controller in disagreement. No new service owner or fallback input route is needed.",
+  "verification": "Exercise active, inactive, failed, activating and missing states, a lookup error and a process that disappeared. Compare full restart on both desktops with direct and aliased IME profiles under search errors and foreign ownership. Check zero modifications before refusal.",
+  "not_tested": "The isolated peer fixtures do not establish the running desktop status of a specific user.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-confirmed-manager-and-ime-preflight.json",
+    "scripts/lay-full-restart.sh",
+    "scripts/lay-runtime-control.sh",
+    "scripts/lay_session.py",
+    "tests/test_full_restart.py",
+    "tests/test_kde_daemon_control.py",
+    "tests/test_kde_profile_report.py"
+  ]
+}

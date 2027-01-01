@@ -28,11 +28,12 @@ CONTROLLER_SHA256 = "d8a8e8b82fc9ec94f7b985e310f5831684461f536a53c0c68ea4d1e4072
 CONTROLLER_DELTA_SHA256 = (
     "e3ec4f97d914c752f00fbff3250bc1be622aa27d7bcbcc1f7cb43f810d587321"
 )
+# TD-633 keeps XRDP selection in both checks. See 2026-12-31-controller-guard-td633.json.
 RUNTIME_CONTROLLER_SHA256 = (
-    "28f6b7e2de30f60ec0f4682c799d75982a9aa5625107f5ad2dbeb8594a097c2a"
+    "a99083e9b158473f744b066b1f42b697b0795c59db3513d3a531e04cee2a11ff"
 )
 PRE_FULL_RESTART_RUNTIME_CONTROLLER_SHA256 = (
-    "dafc03e30a841d53c72d52fedddea9db10cd8a1519631d8eb7889e9542d961f1"
+    "fa481ac1ba85516253bc42dcbac7e53594b3051f05813e370b19a77a2cfce474"
 )
 
 
@@ -1319,7 +1320,10 @@ rollback_abort "ROLLBACK_TEST=FAIL"
         marker = "launch_full_restart() {\n"
         self.assertEqual(source.count(marker), 1)
         start = source.index(marker)
-        end = source.index('case "${1:-status}" in\n', start)
+        # Stop at the function boundary. The first case belongs to XRDP, and
+        # the source guard and session preflight preceding it must stay pinned.
+        terminator = "\n}\n\n"
+        end = source.index(terminator, start) + len(terminator)
         original = source[:start] + source[end:]
         dispatch = "    full-restart)\n        launch_full_restart\n        ;;\n"
         self.assertEqual(original.count(dispatch), 1)
@@ -1330,13 +1334,17 @@ rollback_abort "ROLLBACK_TEST=FAIL"
             PRE_FULL_RESTART_RUNTIME_CONTROLLER_SHA256,
             hashlib.sha256(original.encode("utf-8")).hexdigest(),
         )
-        # A changed legacy dispatch must still fail the original exact pin.
-        changed = original.replace("    restart)\n", "    broken-restart)\n", 1)
-        self.assertNotEqual(original, changed)
-        self.assertNotEqual(
-            PRE_FULL_RESTART_RUNTIME_CONTROLLER_SHA256,
-            hashlib.sha256(changed.encode("utf-8")).hexdigest(),
-        )
+        for before, after in (
+            ("    restart)\n", "    broken-restart)\n"),
+            ('daemon_unit="$(session_daemon_unit)"', 'daemon_unit="lay-daemon.service"'),
+        ):
+            with self.subTest(mutation=before):
+                self.assertEqual(original.count(before), 1)
+                changed = original.replace(before, after, 1)
+                self.assertNotEqual(
+                    PRE_FULL_RESTART_RUNTIME_CONTROLLER_SHA256,
+                    hashlib.sha256(changed.encode("utf-8")).hexdigest(),
+                )
 
     def test_l11_term_requires_exact_executable_hash_and_six_field_argv(self) -> None:
         lifecycle = l11_lifecycle_functions()

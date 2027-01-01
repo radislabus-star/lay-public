@@ -2753,7 +2753,7 @@ impl LayIbusEngine {
         // legacy callback emitter, including clients without surrounding text.
         // Property transport failure does not change key or edit authority.
         let published = output
-            .register_input_mode(self.layout_gesture.layout_is_ru)
+            .register_input_mode(self.input_mode_label(self.layout_gesture.layout_is_ru))
             .await
             .is_ok();
         if published {

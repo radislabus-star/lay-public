@@ -1,9 +1,9 @@
 [package]
 name = "lay"
-version = "1.0.186"
+version = "1.0.187"
 edition = "2021"
 description = "Typing correction and RU/EN layout switching for Linux desktops"
-license-file = "LICENSE"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/radislabus-star/lay-public"
 readme = "README.md"
 rust-version = "1.89"
@@ -94,6 +94,8 @@ ureq = { version = "2", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+flate2 = "1"
+tinyasr = "=0.1.0"
 evdev = "0.13"
 zbus = { version = "=6.10.0", features = ["ibus"] }
 zruntime = { version = "=0.3.0", default-features = false, features = ["helper"] }

@@ -1,0 +1,26 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-610. An opt-in dedicated language key can also be the first modifier of a chord. The second key may be consumed earlier by Alt+Shift or be another dedicated key. A remaining press must not issue a second layout command.",
+  "decision": "Keep the current physical and Alt+Shift owners. Admit only an isolated press in the existing dedicated-key handler and cancel its pending state when Alt+Shift consumes the next edge. An intervening dedicated key also interrupts unfinished manual taps. Do not retain key history, change timing, issue new commands or infer success after a failed layout switch.",
+  "verification": "Check overlap in both orders, held keys, prior taps, Alt+Shift in both release orders, unchanged isolated taps and disabled controls. Native desktop acceptance is separate.",
+  "not_tested": "No live installation, active field, native key sequence or client outcome is established by component tests.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-dedicated-layout-tap.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/desktop-gestures-182.md",
+    "src/bin/lay_daemon/daemon_runtime.rs",
+    "src/bin/lay_daemon/daemon_runtime/force_hotkey_tests.rs",
+    "src/bin/lay_daemon/force_layout_hotkeys.rs",
+    "src/bin/lay_daemon/trigger_fsm.rs"
+  ]
+}

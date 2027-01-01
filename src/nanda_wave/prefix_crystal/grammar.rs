@@ -95,6 +95,11 @@ impl Layer {
     #[inline]
     fn run(&self, x: &[f32], out: &mut [f32], relu: bool) {
         self.affine.scores(x, out);
+        self.activate(out, relu);
+    }
+
+    #[inline]
+    fn activate(&self, out: &mut [f32], relu: bool) {
         for (v, b) in out.iter_mut().zip(&self.bias) {
             *v += b;
             if relu {
@@ -115,7 +120,10 @@ pub(super) struct Head<'a, const WIDTH: usize, const FIRST: usize, const SECOND:
 }
 
 pub(super) type Inflection<'a> = Head<'a, CONTEXT_WIDTH, 320, 192>;
-pub(super) type Resolver<'a> = Head<'a, { CONTEXT_WIDTH + FEATURES }, 288, 144>;
+const RESOLVER_FIRST: usize = 288;
+const RESOLVER_SECOND: usize = 144;
+pub(super) type Resolver<'a> =
+    Head<'a, { CONTEXT_WIDTH + FEATURES }, RESOLVER_FIRST, RESOLVER_SECOND>;
 fn index(code: u32) -> usize {
     (code.wrapping_mul(2_654_435_761) >> 19) as usize
 }
@@ -260,6 +268,50 @@ impl Inflection<'_> {
         }
         for (p, g) in prob.iter_mut().zip(role.iter()) {
             *p = *g / sum;
+        }
+    }
+}
+
+impl Resolver<'_> {
+    /// The caller retains the partial sums only for this candidate list.
+    /// The first three slots are fixed. Continue the dot product with each
+    /// lemma in order, then add bias and apply ReLU exactly once.
+    pub(super) fn project_roles(
+        &self,
+        x: &[f32; CONTEXT_WIDTH + FEATURES],
+        prefix: &mut Option<[f32; RESOLVER_FIRST]>,
+        mass: &[f32; ROLE_LIMIT],
+        role: &mut [f32],
+    ) {
+        let common = prefix.get_or_insert_with(|| {
+            let mut a = [std::iter::empty::<f32>().sum::<f32>(); RESOLVER_FIRST];
+            self.first
+                .affine
+                .continue_rows(0, &x[..CONTEXT_WIDTH], &mut a);
+            a
+        });
+        let mut first = *common;
+        self.first
+            .affine
+            .continue_rows(CONTEXT_WIDTH, &x[CONTEXT_WIDTH..], &mut first);
+        self.first.activate(&mut first, true);
+        let mut second = [0.; RESOLVER_SECOND];
+        self.second.run(&first, &mut second, true);
+        // Only positive-mass roles contribute to the maximum or normalizer.
+        for (i, value) in role.iter_mut().enumerate() {
+            if mass[i] > 0. {
+                *value = self.roles.affine.one_row(i, &second) + self.roles.bias[i];
+            }
+        }
+        #[cfg(test)]
+        {
+            let mut dense = [0.; ROLE_LIMIT];
+            self.logits(x, &mut dense[..role.len()]);
+            for (i, value) in role.iter().enumerate() {
+                if mass[i] > 0. {
+                    assert_eq!(value.to_bits(), dense[i].to_bits(), "resolver role {i}");
+                }
+            }
         }
     }
 }

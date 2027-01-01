@@ -310,7 +310,14 @@ pub(crate) fn schedule(work: PrecognitionWork) {
     worker().schedule(work);
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static CANCEL_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn cancel() {
+    #[cfg(test)]
+    CANCEL_CALLS.set(CANCEL_CALLS.get().wrapping_add(1));
     if let Some(worker) = WORKER.get() {
         worker.cancel();
     }

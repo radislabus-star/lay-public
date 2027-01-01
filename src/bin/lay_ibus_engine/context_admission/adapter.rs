@@ -332,6 +332,7 @@ impl PendingContextAdapter {
             startup_prefix,
             streams: Some(streams),
             adjacent_factories: None,
+            space_press: None,
         };
         Ok((adapter, observer, identity))
     }
@@ -3446,7 +3447,93 @@ impl ContextAdmissionAdapter {
     }
 }
 
+// One wire-observed press, consumed by the very next key. This has no
+// callback authority and never stores text, a grant or a pending literal.
+struct SpacePress {
+    code: u32,
+    owner: OwnerGeneration,
+    activation: ActivationGeneration,
+    revocation: u64,
+    epoch: u64,
+    position: Sequence,
+    focus: Option<(TicketId, Sequence)>,
+}
+
+impl SpacePress {
+    fn observe_focus(
+        mut self,
+        reducer: &ContextAdmissionReducer,
+        message: &Message,
+        stamp: &IngressStamp,
+    ) -> Option<Self> {
+        if self.focus.is_some() {
+            return None;
+        }
+        let ticket = reducer.ticket.as_ref()?;
+        if ticket.kind != TicketKind::Factory
+            || ticket.status != TicketStatus::Pending
+            || ticket.source_owner.generation != self.owner
+            || ticket.source_activation.generation != self.activation
+            || ticket.revocation_at_open != self.revocation
+            || ticket.factory_position <= self.position
+        {
+            return None;
+        }
+        match stamp.header.member.as_str() {
+            "FocusOutId" if ticket.focus_out_position == Some(stamp.position) => Some(self),
+            "FocusInId"
+                if ticket.target_path.as_ref()?.as_str() == stamp.header.path
+                    && ticket
+                        .disable_position
+                        .is_some_and(|disabled| disabled < stamp.position) =>
+            {
+                let body = message.body();
+                let (context, _) = body.deserialize::<(&str, &str)>().ok()?;
+                if ticket.source_activation.context.path.as_str() != context {
+                    return None;
+                }
+                self.focus = Some((ticket.id, stamp.position));
+                Some(self)
+            }
+            _ => None,
+        }
+    }
+
+    fn matches_release(
+        &self,
+        reducer: &ContextAdmissionReducer,
+        stamps: &CallbackStampStore<Sequence>,
+        target: &EnginePath,
+        position: Sequence,
+        key: Option<(u32, u32, u32)>,
+    ) -> bool {
+        let Some((crate::protocol::KEY_SPACE, code, state)) = key else {
+            return false;
+        };
+        let Some((ticket_id, focus)) = self.focus else {
+            return false;
+        };
+        code == self.code
+            && crate::protocol::is_text_inert_legacy_release(crate::protocol::KEY_SPACE, state)
+            && !crate::protocol::has_input_modifier(state)
+            && focus < position
+            && reducer.request.is_none()
+            && reducer.revocation_generation() == self.revocation
+            && reducer.unsettled.is_empty()
+            && reducer.latest_tail_epoch > self.epoch
+            && reducer.ticket.as_ref().is_some_and(|ticket| {
+                ticket.id == ticket_id
+                    && ticket.status == TicketStatus::Pending
+                    && reducer.owner() == Some(&ticket.source_owner)
+                    && reducer.activation() == Some(&ticket.source_activation)
+                    && ticket.target_path.as_ref() == Some(target)
+            })
+            && stamps.is_current_focus(target.as_str(), &focus)
+    }
+}
+
 pub(crate) struct ContextAdmissionObserver {
+    space_press: Option<SpacePress>,
     shared: Arc<AdapterState>,
     adjacent_factories: Option<kde_native_activation::AdjacentFactories>,
     startup_prefix: std::collections::VecDeque<Message>,
@@ -3703,7 +3790,7 @@ impl ContextAdmissionObserver {
     /// handlers later correlate this disposition and settle effects; they do
     /// not recreate ingress order from their execution order.
     fn apply_ingress(
-        &self,
+        &mut self,
         message: &Message,
         interface: &str,
         member: &str,
@@ -3869,6 +3956,10 @@ impl ContextAdmissionObserver {
             // Publish focus provenance under the same reducer lock used by
             // request creation. Reuse the bounded stamp store; no second
             // lifecycle owner, cache, generation or queue is introduced.
+            self.space_press = self
+                .space_press
+                .take()
+                .and_then(|press| press.observe_focus(&reducer, message, stamp));
             let mut focus_stamp = stamp.clone();
             focus_stamp.disposition = disposition.clone();
             if !self.shared.stamps.publish(focus_stamp) {
@@ -3879,6 +3970,7 @@ impl ContextAdmissionObserver {
 
         match member {
             "ProcessKeyEvent" | "ProcessKeyEventAtomicV1" => {
+                let previous_press = self.space_press.take();
                 let legacy_key = if member == "ProcessKeyEvent" {
                     match message.body().deserialize::<(u32, u32, u32)>() {
                         Ok(key) => Some(key),
@@ -3992,6 +4084,24 @@ impl ContextAdmissionObserver {
                 }
                 if let Some(owner) = path_owner {
                     if reducer.observe_key_start(&owner, stamp.header.clone(), word_effect) {
+                        if let Some((crate::protocol::KEY_SPACE, code, state)) = legacy_key {
+                            if code != 0
+                                && crate::protocol::is_key_press(state)
+                                && !crate::protocol::has_input_modifier(state)
+                                && reducer.unsettled.len() == 1
+                            {
+                                self.space_press =
+                                    reducer.activation().map(|activation| SpacePress {
+                                        code,
+                                        owner: owner.generation,
+                                        activation: activation.generation,
+                                        revocation: reducer.revocation_generation(),
+                                        epoch: reducer.latest_tail_epoch,
+                                        position: stamp.position,
+                                        focus: None,
+                                    });
+                            }
+                        }
                         let blur_shortcut_release = reducer.ticket.as_ref().and_then(|ticket| {
                             (ticket.kind == TicketKind::Reflexive
                                 && matches!(
@@ -4025,6 +4135,32 @@ impl ContextAdmissionObserver {
                     // Its observation cannot invalidate the sealed word that
                     // the existing native activation is about to transfer.
                     if pending_target && word_effect == KeyWordEffect::PossibleMutation {
+                        // The observer can see Space up before the source's
+                        // FocusOutId handler seals the word. Keep it passive.
+                        let paired = previous_press.is_some_and(|press| {
+                            press.matches_release(
+                                &reducer,
+                                &self.shared.stamps,
+                                &target,
+                                stamp.position,
+                                legacy_key,
+                            )
+                        });
+                        if paired {
+                            drop(reducer);
+                            if trace::enabled() {
+                                trace::record_context_admission(
+                                    "paired_space_release",
+                                    member,
+                                    stamp.header.serial,
+                                    "passive",
+                                    None,
+                                    None,
+                                    None,
+                                );
+                            }
+                            return Ok(IngressDisposition::Passive);
+                        }
                         let _ = reducer.target_input_before_admission(&target);
                     }
                     Ok(

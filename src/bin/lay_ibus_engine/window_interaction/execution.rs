@@ -227,3 +227,34 @@ impl LayIbusEngine {
         accepted
     }
 }
+
+impl WindowInteraction {
+    /// An admitted, collapsed text range needs exactly one local effect.
+    /// No replacement of preceding text or synthetic key is permitted.
+    pub(super) async fn execute_voice_insertion(
+        engine: &mut LayIbusEngine,
+        edit: lay::text_edit::AuthorizedEdit,
+        output: &mut EngineOutput<'_, '_>,
+    ) -> Result<(), &'static str> {
+        if edit.backend() != lay::text_edit::TextEditBackend::Ime
+            || edit.action().kind() != lay::text_edit::EditActionKind::InsertVoicePhrase
+        {
+            return Err("recognition-failed");
+        }
+        let plan = edit.action().plan().ok_or("recognition-failed")?;
+        if plan.insert.is_empty() || (plan.backspaces, plan.move_left, plan.move_right) != (0, 0, 0)
+        {
+            return Err("recognition-failed");
+        }
+        let result = output
+            .commit_text(crate::text::make_ibus_text(plan.insert.clone()))
+            .await;
+        engine.observe_document_snapshot(None);
+        engine.close_committed_tail_field();
+        result.map_err(|_| "insert-unconfirmed")?;
+        engine
+            .settle_context_bridge_output()
+            .then_some(())
+            .ok_or("insert-unconfirmed")
+    }
+}

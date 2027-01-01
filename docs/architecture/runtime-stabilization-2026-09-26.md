@@ -4696,7 +4696,7 @@ TD-175 G 31e66ae3. 14/14 active-word, two geometry cases, 3723/3723 fresh. On Mi
 
 ### 2026-12-19 · TD-176 · f7583868
 
-Private GNOME Remote Desktop, 0/3 manual, 2/2 automatic Space. One IME confirmed, three direct diagnostic calls delegated to a path without isolated input. Duplicate launcher tracked as TD-218. No authority change or physical claim. [Evidence and constraints](../development/td121-core-experiments.md#td-176-gnome-remote-desktop).
+Private GNOME Remote Desktop, 0/3 manual, 2/2 automatic Space. One IME confirmed, three direct diagnostic calls delegated to a path without isolated input. Duplicate launcher tracked as TD-218. No authority change or physical claim. [Evidence and constraints](../history/td121-core-experiments.md#td-176-gnome-remote-desktop).
 
 ## 2026-12-19 · TD-177 · base 7009c616
 
@@ -4710,7 +4710,7 @@ Preflight [2026-12-19-chrome-search-owned-prefix.json](decisions/2026-12-19-chro
 Trial 1411325a failed two working second-word Space corrections in
 Chrome HTML search despite 14/14 on the Tab matrix. Restored source
 7009c616, including its scope and generated bindings. No new runtime
-authority. [Evidence, controls and excluded clients](../development/td121-core-experiments.md#td-177-decision).
+authority. [Evidence, controls and excluded clients](../history/td121-core-experiments.md#td-177-decision).
 TD-178 six verified field scenarios, TD-179 draft clients still open.
 Independent observations tracked in TD-219, TD-220 and TD-221.
 
@@ -4723,7 +4723,7 @@ Preflight [2026-12-19-gtk4-entry-xrdp-process.json](decisions/2026-12-19-gtk4-en
 
 ### TD-180 and TD-182 · recipient and decoder controls
 
-[Plasma recipient qualification](../development/td121-core-experiments.md#td-180-and-td-182-recipient-qualification).
+[Plasma recipient qualification](../history/td121-core-experiments.md#td-180-and-td-182-recipient-qualification).
 No native delivery change. KWrite and Kate passed twelve controls.
 Neither GTK delivery target received the controlled frame. In GNOME
 Text Editor a Space after the correct Z triggered another operation.
@@ -4731,7 +4731,7 @@ The separate decoder control keeps its own result.
 
 ### TD-181 · explicit Plasma XRDP process environment
 
-[Receipts and limits](../development/td121-core-experiments.md#td-181-process-control).
+[Receipts and limits](../history/td121-core-experiments.md#td-181-process-control).
 The default GTK IBus choice restored accepted-word Backspace in all
 nine isolated TAB03 controls. New opt-in launcher only. No change to
 other running applications, the session, the daemon or IME ownership.
@@ -4744,7 +4744,7 @@ Mini, 7153be7c. The V9-bound V90 productive model pair restored the
 fixed offline score from 11/18 to 16/18 in private trials. A different
 lexical binary did not account for the difference. Compare by hash,
 not by filename. The native substitution and boundary failures remained.
-See [comparison](../development/td121-core-experiments.md#td-183-td-186-and-td-223--isolated-productive-package-comparison).
+See [comparison](../history/td121-core-experiments.md#td-183-td-186-and-td-223--isolated-productive-package-comparison).
 No runtime authority or installed model changed.
 
 ## 2026-12-19 · TD-186 · base 64de13a6
@@ -4759,7 +4759,7 @@ Preflight [2026-12-19-firefox-recorded-pair-reset.json](decisions/2026-12-19-fir
 KDE Firefox can consult the one recorded pair inverse across a matched
 Reset with an exact final snapshot. Neither KnownStart nor cross-field
 or forward authority is granted. No new writer. Mini private results
-and baseline are in [TD-186 C](../development/td121-core-experiments.md#td-186-c--plasma-x11-xrdp).
+and baseline are in [TD-186 C](../history/td121-core-experiments.md#td-186-c--plasma-x11-xrdp).
 A repeat after undo is a separate failure, TD-224. Chrome refuses the
 original replacement earlier. No change to a working install.
 
@@ -4768,7 +4768,7 @@ original replacement earlier. No change to a working install.
 The private Kitty title editor stored all DEL bytes literally in both
 directions. Ordinary Bash controls passed. Keep the one-frame C04
 contract while distinguishing terminal and interactive editor semantics.
-[Scope, facts and private receipts](../development/td121-core-experiments.md#td-194196--private-kitty-on-plasma-x11).
+[Scope, facts and private receipts](../history/td121-core-experiments.md#td-194196--private-kitty-on-plasma-x11).
 No runtime authority or installed process changed.
 
 ## 2026-12-19 · TD-203 · base 4560f6ad
@@ -4900,9 +4900,9 @@ Preflight [2026-12-19-development-evidence-228-237.json](decisions/2026-12-19-de
 
 Baseline 28789b50 with the declared tooling and test changes. On Mini the independent architecture check passed after full graph regeneration. The old and new receipt computations were equal in six comparisons with identical graph input. Five source mutations still produced WATCH. The ordinary changed check ran all 3,726 correctness and package cases in 496.566 s for the Rust lanes, with no failures or reuse. The Python harness ran 186 tests, one skipped by its own system integration condition. The release replay was outside this run because the private worker had no recent actions file.
 
-The development sample ran 458 groups at five and twenty workers. Neither samples nor stress diagnostics authorize release. The forced concurrent IME exercise still had two distinct failures among 282 neighboring cases, tracked by TD-244. See [measurements and receipts](../development/td121-core-experiments.md#td228-results). Local evidence under `/home/ubu/.cache/lay/development/td228-20261219/results` includes `afterwrap-changed.log`, `changed-full.log`, `afterwrap-graph.log` and `parity.json`.
+The development sample ran 458 groups at five and twenty workers. Neither samples nor stress diagnostics authorize release. The forced concurrent IME exercise still had two distinct failures among 282 neighboring cases, tracked by TD-244. See [measurements and receipts](../history/td121-core-experiments.md#td228-results). Local evidence under `/home/ubu/.cache/lay/development/td228-20261219/results` includes `afterwrap-changed.log`, `changed-full.log`, `afterwrap-graph.log` and `parity.json`.
 
-[TD-243](../development/td121-core-experiments.md#td243) reproduces the first-word report in the existing Space decision API with normal correction safety. In the absence of a preceding word there is no candidate for a dictionary overlap. Cyrillic context enables the contextual candidate. This is diagnostic evidence from a bounded isolated driver. Application delivery, a product change and acceptance remain open. No runtime authority, installed bytes, routes, or release policy changed.
+[TD-243](../history/td121-core-experiments.md#td243) reproduces the first-word report in the existing Space decision API with normal correction safety. In the absence of a preceding word there is no candidate for a dictionary overlap. Cyrillic context enables the contextual candidate. This is diagnostic evidence from a bounded isolated driver. Application delivery, a product change and acceptance remain open. No runtime authority, installed bytes, routes, or release policy changed.
 
 ## 2026-12-19 · chrome-spelling-word-after-prefix · preflight 2b7e0230
 
@@ -4918,7 +4918,7 @@ On 2b7e0230 plus this change, the four independent, fresh-profile Chrome
 text trials all passed with IME 5dfa476f6c54c0def389f1fabd747c5eed2486380365a15bc84e65cc8746d756.
 Seven matched Double Shift releases to text in 46.98–62.03 ms, median
 55.25 ms. All four automatic replacements in 41.35–41.67 ms.
-Proof and controls in [the log](../development/td121-core-experiments.md#td-220-a--private-replay).
+Proof and controls in [the log](../history/td121-core-experiments.md#td-220-a--private-replay).
 The same-profile series stays 3/6. The second typing after the successful
 undo and redo stopped at rank. Search instead rejected an inconsistent
 document. TD-221 covers that separate refusal together with TD-177.
@@ -5637,7 +5637,7 @@ support and short Russian projections. It passed 3,729 checks and changed
 had 56 passes, seven failures and one block in 64 rows. Plasma Chrome
 changed text inside an existing word after focus return. Original and
 candidate also missed a new line in Plasma after Enter. See the
-[controls, traces and rejection](../development/td121-core-experiments.md#td-243-c--short-latin-prefix-and-focus-control)
+[controls, traces and rejection](../history/td121-core-experiments.md#td-243-c--short-latin-prefix-and-focus-control)
 and [decision](decisions/2026-12-20-short-layout-lexical-context.json).
 The selector has no separate evidence of the client word boundary.
 The full change was removed from both working trees. Runtime authority
@@ -5654,7 +5654,7 @@ blocked both Russian attempts. Login and service supervision were simulated.
 The working login remains unchanged. This adds evidence to the
 [updater decision](stable-auto-update-2026-10-19.md#td-245--cross-login-recovery-before-checkout)
 without changing any authority. See the
-[procedure and limitations](../development/td121-core-experiments.md#td-245--real-binaries-in-a-private-konsole-on-plasma-x11)
+[procedure and limitations](../history/td121-core-experiments.md#td-245--real-binaries-in-a-private-konsole-on-plasma-x11)
 and /home/ubu/.cache/lay/development/td245-20261220-TNRG3GkH/lab/{result,result-ru}.json.
 
 
@@ -5696,13 +5696,13 @@ The four-case repeat control proved both transitions in Chrome. B (td261-repeat-
 
 The first verified loss was conflating ownership of the preedit with evidence of a separate word. Preserve the completion frame, restrict only automatic Space and live fragment application, and use fresh negative evidence after passive cursor movement and the immediately following edit. No new positive authority. Early native read errors retain the old behavior. Explicit Tab, Double Shift, existing output mechanisms and GNOME remain unchanged. Two initial review findings addressed and the final source review followed by real isolated clients.
 
-Mini on 22d9fb14 plus the scoped diff. 3,728 fresh tests, insertion controls in Plasma 29/29 and GNOME 10/10 by field observations. Plasma Double Shift 239 PASS and one inconclusive Firefox email instant, plus 25/25 supplemental controls. See [measurements and limitations](../development/td121-core-experiments.md#td-261-c--qualification-on-mini) and /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td261c-nMA1ZWai/validation.md for the failed mutation, old B, exact hashes, per-action coverage, timing, trace limitations, and original receipts. Physical acceptance and production bytes are separate.
+Mini on 22d9fb14 plus the scoped diff. 3,728 fresh tests, insertion controls in Plasma 29/29 and GNOME 10/10 by field observations. Plasma Double Shift 239 PASS and one inconclusive Firefox email instant, plus 25/25 supplemental controls. See [measurements and limitations](../history/td121-core-experiments.md#td-261-c--qualification-on-mini) and /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td261c-nMA1ZWai/validation.md for the failed mutation, old B, exact hashes, per-action coverage, timing, trace limitations, and original receipts. Physical acceptance and production bytes are separate.
 
 ### TD-268 · Plasma Chrome search list at hint publication
 
 On bf828919 the existing preedit presenter may decline an offer when the same focused editable Chrome search field has an expanded completion list. [Decision and scope](decisions/2026-12-20-kde-chrome-completion-list.json). The bounded KDE metadata observation grants no authority to alter text. Default yield and explicit opt-in share the existing publisher. No new writer, mutation, layout change, terminal policy or Tab handler.
 
-Mini, private desktops, engine eab84327bea2. 3,734 fresh checks passed. Chrome 10/10 at publication, 10/11 with delayed opening. A list opened after 700 ms left an existing offer active. TD-271 remains open. Browser controls 10 pass, 4 fail, 2 blocked. Terminal controls 25 pass, 5 fail. This is partial source evidence. Physical acceptance, live provider results and a unique address-bar observation remain unverified. No deployment or release. [Experiment](../development/td121-core-experiments.md#td-268--plasma-chrome-publication-decision). Local receipts /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/combined.json and /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/evidence/c268gate/SUMMARY.json.
+Mini, private desktops, engine eab84327bea2. 3,734 fresh checks passed. Chrome 10/10 at publication, 10/11 with delayed opening. A list opened after 700 ms left an existing offer active. TD-271 remains open. Browser controls 10 pass, 4 fail, 2 blocked. Terminal controls 25 pass, 5 fail. This is partial source evidence. Physical acceptance, live provider results and a unique address-bar observation remain unverified. No deployment or release. [Experiment](../history/td121-core-experiments.md#td-268--plasma-chrome-publication-decision). Local receipts /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/combined.json and /home/ubu/.cache/lay/development/td264-20261220-VRnc5sZC/td267-IwPmH2SS/coexist/evidence/c268gate/SUMMARY.json.
 
 
 ### 2026-12-21 · 1.0.176 candidate, verified editor targets and presentation
@@ -5713,7 +5713,23 @@ same control series progressed from 4/8 to 8/8. Writer gained both
 preedit cases. The incomplete surrounding snapshot following Tab still
 blocks the edit. GTK4 is outside this delivery evidence. The read-only
 Plasma editor style cannot select a recipient or authorize an edit.
-See [TD-270 and TD-267](../development/td121-core-experiments.md#td-270--plasma-direct-editor-recipients).
+See [TD-270 and TD-267](../history/td121-core-experiments.md#td-270--plasma-direct-editor-recipients).
 Source records and release checks stay separate. Private receipts in
 /home/ubu/.cache/lay/development/td270-20261221-MiNsxjm0 and
 /home/ubu/.cache/lay/development/release-176-20261221-VB6tc9wm.
+
+## 2026-12-30 · TD-640 и TD-272 после 1.0.186
+
+[Решение](decisions/2026-12-30-after-186-observation.json) и
+[парные проверки](../development/after-186-observation.md). В поисковом
+поле страницы Chrome на Plasma XRDP при повторном жесте следующее чтение
+может завершиться уже после удаления пробной буквы. При переходе
+8 → 8 → 7 сверяем согласованную строку в том же поле один раз. Возврат
+буквы, изменение текста, продолжающаяся смена длины или истечение срока
+останавливают операцию. Область ограничена существующим ручным чтением
+закрытого слова. Владельцы, проверка права записи и исполнение прежние.
+
+Для WezTerm при отмене и возврате автокоррекции проверяем подтверждение
+каждого жеста и два промежуточных состояния текста. В двух повторениях на
+стенде проверка KWin не успела завершиться до истечения 80 мс. Дополнительное
+время на выгрузку скрипта остаётся недоступным для наблюдения и записи.

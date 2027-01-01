@@ -1,0 +1,21 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "base_overlay_sha256": "63ee48b8cc3686a74a644d3cc9e07c3a62dc9eb2913c18496faae0c063b0ec73",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-613. In a private GNOME Shell opening the nested recent actions submenu unmapped both lists. The submenu reported open even though its parent had closed. The separate Plasma menu is independent.",
+  "decision": "Put the same recent actions item immediately after Diagnostics in the main menu. Keep the existing loader, clear operation, selection and text delivery owners.",
+  "alternatives": "A new visibility callback could compete with the shell menu manager. Keeping both copies would introduce two independent refresh targets.",
+  "verification": "Check the single top-level item in the order contract. Reopen diagnostics and history in GNOME Shell, confirm mapped labels and a visible frame, verify history after successful and denied clears, then open the input mode menu. Check Plasma history independently.",
+  "not_tested": "The contract test alone cannot establish visibility. Screen geometry and theme coverage are limited to the captured sessions.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-visible-recent-actions.json",
+    "extension/lay@radislabus-star.github.io/lay-impl.js",
+    "tests/tray_ui_contract.rs"
+  ]
+}

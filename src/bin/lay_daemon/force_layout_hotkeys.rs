@@ -16,7 +16,6 @@ pub(super) struct ForceLayoutHotkeys {
     en_key: Option<KeyCode>,
     ru_pressed_at: Option<Instant>,
     en_pressed_at: Option<Instant>,
-    other_key: bool,
 }
 
 pub(super) struct ForceLayoutHotkeyContext<'a> {
@@ -48,14 +47,21 @@ impl ForceLayoutHotkeys {
             en_key,
             ru_pressed_at: None,
             en_pressed_at: None,
-            other_key: false,
         }
     }
 
     pub(super) fn cancel_pending(&mut self) {
         self.ru_pressed_at = None;
         self.en_pressed_at = None;
-        self.other_key = false;
+    }
+
+    pub(super) fn claims_key(&self, key: KeyCode) -> bool {
+        self.enabled && [self.ru_key, self.en_key].contains(&Some(key))
+    }
+
+    #[cfg(test)]
+    pub(super) fn tap_pending(&self) -> bool {
+        self.ru_pressed_at.is_some() || self.en_pressed_at.is_some()
     }
 
     pub(super) fn handle_event(
@@ -77,12 +83,22 @@ impl ForceLayoutHotkeys {
         };
 
         if let Some(target_is_ru) = force_target {
+            if value == 1 {
+                // This edge is consumed before manual trigger dispatch.
+                ctx.dshift_state.cancel();
+                *ctx.pending_multi_tap = None;
+                *ctx.single_pressed_at = None;
+                if !ctx.shift_state.only_pressed_key(key) {
+                    self.cancel_pending();
+                    return true;
+                }
+            }
             self.handle_force_key(target_is_ru, value, ctx);
             return true;
         }
 
-        if value == 1 && (self.ru_pressed_at.is_some() || self.en_pressed_at.is_some()) {
-            self.other_key = true;
+        if value == 1 {
+            self.cancel_pending();
         }
         false
     }
@@ -102,15 +118,13 @@ impl ForceLayoutHotkeys {
         match value {
             1 => {
                 *pressed_at = Some(Instant::now());
-                self.other_key = false;
             }
             0 => {
                 let Some(t) = pressed_at.take() else {
                     return;
                 };
                 let held = t.elapsed();
-                if self.other_key
-                    || held > ctx.shift_tap_max
+                if held > ctx.shift_tap_max
                     || !ctx
                         .last_double_at
                         .is_none_or(|d| d.elapsed() >= ctx.debounce_window)

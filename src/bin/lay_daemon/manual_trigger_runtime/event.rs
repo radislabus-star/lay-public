@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use super::super::{
     log, log_manual_trigger_cross_check, multi_tap_scope_for_taps, DShiftRelease, DShiftState,
-    MultiTapPending,
+    MultiTapPending, ShiftState,
 };
 use super::context::ManualTriggerEventContext;
 use super::fire::{fire_configured_manual_trigger, fire_scoped_manual_trigger};
@@ -47,6 +47,12 @@ pub(crate) fn handle_manual_trigger_event(mut ctx: ManualTriggerEventContext<'_>
     false
 }
 
+// ShiftState already includes this press. A command or a typing key
+// held before the trigger must disarm the tap even if released first.
+fn single_tap_start(held: &ShiftState, key: KeyCode) -> Option<Instant> {
+    held.only_pressed_key(key).then(Instant::now)
+}
+
 fn handle_single_trigger_event(ctx: &mut ManualTriggerEventContext<'_>) -> bool {
     if !ctx.is_single_trigger {
         return false;
@@ -55,7 +61,7 @@ fn handle_single_trigger_event(ctx: &mut ManualTriggerEventContext<'_>) -> bool 
     if ctx.key == ctx.trigger_key {
         match ctx.value {
             1 => {
-                *ctx.single_pressed_at = Some(Instant::now());
+                *ctx.single_pressed_at = single_tap_start(ctx.shift_state, ctx.key);
                 *ctx.single_other_key = false;
             }
             0 => {
@@ -211,4 +217,48 @@ fn cancel_pending_manual_trigger_on_other_key(ctx: &mut ManualTriggerEventContex
 
 fn trigger_debounce_active(last_double_at: Option<Instant>, debounce_window: Duration) -> bool {
     last_double_at.is_some_and(|last| last.elapsed() < debounce_window)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use KeyCode as K;
+
+    #[test]
+    fn td612_manual_tap_starts_only_without_an_earlier_held_key() {
+        for trigger in [
+            K::KEY_RIGHTSHIFT,
+            K::KEY_RIGHTCTRL,
+            K::KEY_RIGHTALT,
+            K::KEY_PAUSE,
+        ] {
+            for other in [K::KEY_A, K::KEY_LEFTCTRL, K::KEY_LEFTMETA] {
+                let mut held = ShiftState::default();
+                held.update(other, 1);
+                held.update(trigger, 1);
+                let tap = single_tap_start(&held, trigger);
+                held.update(other, 0);
+                assert!(tap.is_none());
+                held.update(trigger, 0);
+                held.update(trigger, 1);
+                assert!(single_tap_start(&held, trigger).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn td612_count_each_side_and_keep_repeat_occupation() {
+        for (first, trigger) in [
+            (K::KEY_LEFTSHIFT, K::KEY_RIGHTSHIFT),
+            (K::KEY_LEFTCTRL, K::KEY_RIGHTCTRL),
+            (K::KEY_LEFTALT, K::KEY_RIGHTALT),
+            (K::KEY_A, K::KEY_PAUSE),
+        ] {
+            let mut held = ShiftState::default();
+            held.update(first, 1);
+            held.update(first, 2);
+            held.update(trigger, 1);
+            assert!(single_tap_start(&held, trigger).is_none());
+        }
+    }
 }

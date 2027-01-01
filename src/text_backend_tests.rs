@@ -48,6 +48,15 @@ fn ime_request_counts_unicode_tail_chars() {
 
 #[test]
 fn ime_request_preserves_stable_context_prefix() {
+    let unchanged = ImeReplaceRequest::committed_tail("мы сами ", "мы сами ");
+    assert_eq!(unchanged.backspaces, 0);
+    assert!(unchanged.text.is_empty());
+    assert!(unchanged.is_noop());
+
+    let changed = ImeReplaceRequest::committed_tail("мы сами ", "мы самы ");
+    assert_eq!(changed.backspaces, 2);
+    assert_eq!(changed.text, "ы ");
+
     let request = ImeReplaceRequest::committed_tail("ри автозамене ", "ри автозаменае ");
     assert_eq!(request.backspaces, 2);
     assert_eq!(request.text, "ае ");
@@ -59,6 +68,10 @@ fn ime_request_preserves_stable_context_prefix() {
 
 #[test]
 fn exposes_backend_capabilities_for_decoder_policy() {
+    assert_eq!(
+        TextBackendCapabilities::uinput().replace,
+        TextReplaceCapability::KeyReplay
+    );
     assert!(!TextBackendCapabilities::uinput().can_atomic_replace());
     assert!(TextBackendCapabilities::uinput().can_switch_layout);
     assert!(TextBackendCapabilities::ime().can_atomic_replace());

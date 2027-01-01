@@ -657,6 +657,22 @@ impl AdmissionToken {
             && self.activation == other.activation
     }
 
+    /// An unhandled Control_L down retires the word, even on a silent
+    /// gesture. Match only the exact sequence of those observed retirements.
+    /// No reset, activation, ownership or other token change is interchangeable.
+    pub(crate) fn follows_voice_controls(&self, source: &Self, controls: u64) -> bool {
+        if controls > 4 {
+            return false;
+        }
+        let mut expected = source.clone();
+        let mut scope = source.word_scope();
+        for _ in 0..controls {
+            scope.revoke_for_input_gap();
+        }
+        expected.lineage = scope.lineage();
+        self == &expected
+    }
+
     pub(crate) fn matches_word_scope(&self, scope: &WordScope) -> bool {
         self.lineage == scope.lineage()
     }

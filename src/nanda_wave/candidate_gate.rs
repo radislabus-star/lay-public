@@ -393,7 +393,8 @@ fn evaluate_request(
     let l2_material_us = l2_started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
 
     let raw_count = raw.len();
-    let unique_layout_repair_target = unique_verified_layout_repair_target(&partial, &raw);
+    let unique_layout_repair_target =
+        unique_verified_layout_repair_target(&raw, || live_exact_layout_projection(&partial));
     let l3_started = Instant::now();
     let context_batch = live_context_batch_readout(&context_tokens, &raw);
     let l3_context_us = l3_started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
@@ -1127,10 +1128,17 @@ fn replacement_target_evidence(
 }
 
 fn unique_verified_layout_repair_target(
-    partial: &str,
     candidates: &[l2::L2ImeWordCandidate],
+    project: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
-    let projected = live_exact_layout_projection(partial)?;
+    let mut repairs = candidates
+        .iter()
+        .filter(|candidate| candidate.source == L2ImeWordCandidateSource::LayoutThenTypoPhase)
+        .peekable();
+    // An empty repair set has no nearest target. Keep the first match and
+    // avoid initializing layout dictionaries for a completion-only request.
+    repairs.peek()?;
+    let projected = project()?;
     if crate::hot_field::HotFieldSnapshot::current()
         .layout_projection_has_phase_authority(&projected)
     {
@@ -1138,10 +1146,7 @@ fn unique_verified_layout_repair_target(
     }
     unique_nearest_verified_target(
         &projected,
-        candidates
-            .iter()
-            .filter(|candidate| candidate.source == L2ImeWordCandidateSource::LayoutThenTypoPhase)
-            .map(|candidate| candidate.surface.to_lowercase()),
+        repairs.map(|candidate| candidate.surface.to_lowercase()),
     )
 }
 
@@ -1900,6 +1905,59 @@ mod tests {
     use crate::typing_transition::live_candidate::{
         live_completion_has_authority, live_suffix_has_display_authority,
     };
+
+    #[test]
+    fn td648_only_real_layout_repair_candidates_request_projection() {
+        let unexpected = || panic!("a missing repair cannot request a projection");
+        assert_eq!(unique_verified_layout_repair_target(&[], unexpected), None);
+        let mut options = vec![layout_word_candidate(
+            "ghbdtn",
+            "привет".into(),
+            L2ImeWordCandidateSource::ExactLayoutPhase,
+            1,
+        )];
+        assert_eq!(
+            unique_verified_layout_repair_target(&options, unexpected),
+            None
+        );
+        let repair = |text: &str| {
+            layout_word_candidate(
+                "ghdbtn",
+                text.into(),
+                L2ImeWordCandidateSource::LayoutThenTypoPhase,
+                1,
+            )
+        };
+        options.push(repair("привет"));
+        let mut called = false;
+        let target = unique_verified_layout_repair_target(&options, || {
+            called = true;
+            None
+        });
+        assert!(called);
+        assert_eq!(target, None);
+
+        // A peek must not consume the first real repair. Cover an unrelated
+        // source, an unrelated repair on either side, and deduplication.
+        super::super::warm_up_l2_for_ime();
+        let observed = "првиет";
+        assert!(!crate::hot_field::HotFieldSnapshot::current()
+            .layout_projection_has_phase_authority(observed));
+        assert!(verified_lexical_replacement_relation(observed, "привет"));
+        let check = |options: &[l2::L2ImeWordCandidate]| {
+            assert_eq!(
+                unique_verified_layout_repair_target(options, || Some(observed.into())).as_deref(),
+                Some("привет")
+            );
+        };
+        check(&options);
+        options.push(repair("дома"));
+        check(&options);
+        options.reverse();
+        check(&options);
+        options.push(repair("привет"));
+        check(&options);
+    }
 
     #[test]
     fn cache_only_readout_preserves_complete_gate_and_does_no_work_on_miss() {

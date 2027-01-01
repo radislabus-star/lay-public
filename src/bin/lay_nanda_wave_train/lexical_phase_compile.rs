@@ -90,6 +90,9 @@ fn compile_lexical_phase_artifact(
             source_files.push(source_digest(Path::new(path), &bytes));
         }
         training.extend(russian_lexicon::russian_tiny_dictionary().iter().cloned());
+        #[cfg(feature = "lexical-compiler")]
+        training.extend(russian_lexicon::generated_decoder_surfaces()?);
+        #[cfg(not(feature = "lexical-compiler"))]
         training.extend(
             russian_lexicon::russian_generated_form_dictionary()
                 .iter()
@@ -232,6 +235,9 @@ fn run_export_generated_russian_forms(args: &[String]) -> io::Result<()> {
             "usage: lay-nanda-wave-train --export-generated-russian-forms --out FORMS.txt",
         )
     })?;
+    #[cfg(feature = "lexical-compiler")]
+    let forms = russian_lexicon::generated_decoder_surfaces()?;
+    #[cfg(not(feature = "lexical-compiler"))]
     let forms = russian_lexicon::russian_generated_form_dictionary()
         .iter()
         .map(String::as_str)

@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,11 +29,14 @@ class KdeCheckboxMenuTests(unittest.TestCase):
             with patch.dict(os.environ, XDG_SESSION_TYPE=session, DISPLAY=display,
                             WAYLAND_DISPLAY=wayland, GDK_BACKEND="wayland,x11"), \
                     patch.object(subprocess, "Popen") as start:
-                start.return_value.wait.side_effect = subprocess.TimeoutExpired("gjs", 0.15)
-                self.assertTrue(tray.open_settings())
-                start.assert_called_once_with(
-                    ["gjs", "-m", str(tray.settings_script())],
-                    env=dict(os.environ, GDK_BACKEND=backend), start_new_session=True)
+                process, diagnostics = tray.open_settings()
+                with diagnostics:
+                    self.assertIs(process, start.return_value)
+                    start.assert_called_once_with(
+                        ["gjs", "-m", str(tray.settings_script())],
+                        env=dict(os.environ, GDK_BACKEND=backend), stderr=diagnostics,
+                        start_new_session=True)
+                    process.wait.assert_not_called()
                 self.assertEqual(os.environ["GDK_BACKEND"], "wayland,x11")
 
     def test_journal_uses_the_same_session_controller_as_settings(self):
@@ -192,6 +196,10 @@ class KdeCheckboxMenuTests(unittest.TestCase):
         button = getattr(QtCore.Qt, "MouseButton", QtCore.Qt)
         commands, failures, opened = [], [], []
         active, auto_update = [True], [False]
+
+        def open_settings():
+            opened.append("settings")
+            return Mock(poll=Mock(return_value=0)), io.BytesIO()
 
         def control(operation):
             commands.append(operation)
@@ -578,7 +586,7 @@ class KdeCheckboxMenuTests(unittest.TestCase):
                     (tray, "auto_update_control", {"side_effect": updates}),
                     (tray, "lay_version", {"return_value": "lay isolated checkbox fixture"}),
                     (tray, "load_recent_actions", {"return_value": []}),
-                    (tray, "open_settings", {"side_effect": lambda: opened.append("settings") or True}),
+                    (tray, "open_settings", {"side_effect": open_settings}),
                     (sys, "argv", {"new": ["lay-kde-tray"]})):
                 stack.enter_context(patch.object(owner, name, **kwargs))
             QtCore.QTimer.singleShot(0, exercise)

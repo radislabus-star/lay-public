@@ -1,0 +1,17 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": ["C01", "C03", "C07", "C08", "C09", "C10"],
+  "runtime_authority_changed": false,
+  "reason": "TD-620, TD-622. In candidate f178f3fc with a separate XDG_CONFIG_HOME, the controller could select uinput from a different profile while the daemon and session owner used the HOME profile.",
+  "decision": "Follow src/config.rs when selecting the default Lay file. Keep explicit paths and their existing detached-worker resolution. Refuse an explicitly empty path before changing the channel. Keep process ownership, engine handoff and explicit daemon-only commands unchanged.",
+  "verification": "Use isolated GNOME and Plasma command peers with opposite profiles, no XDG file, explicit and empty paths. Check the controller and the full restart worker, including rejection before service or layout changes.",
+  "not_tested": "No installed service, desktop, live IBus client, recording device or physical keyboard.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-31-controller-profile-path.json",
+    "docs/architecture/stable-auto-update-2026-10-19.md",
+    "scripts/lay-full-restart.sh",
+    "scripts/lay-runtime-control.sh",
+    "tests/test_full_restart.py"
+  ]
+}

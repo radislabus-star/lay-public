@@ -1,0 +1,23 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "bab756064b4ebff26fea76fa89de43931ec63c0b",
+  "invariants": [
+    "C01",
+    "C03",
+    "C07",
+    "C08",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-612. The manual single-tap correction can fire when the user holds a letter or another modifier before pressing the configured key. The owner only noticed keys arriving later.",
+  "decision": "Arm a manual single tap only when the configured key is the sole occupied position after updating ShiftState. Keep the existing handling of later keys, press duration, debounce, ordinary typing and double taps. Retain the precedence of explicitly dedicated language keys.",
+  "verification": "Compare all configured manual single keys with a preceding letter or modifier, an isolated tap, both release orders and desktop gesture controls.",
+  "not_tested": "Isolated event checks do not prove physical typing or active-field results.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-manual-single-press.json",
+    "docs/development/active-field-integration-scope.json",
+    "docs/development/desktop-gestures-182.md",
+    "src/bin/lay_daemon/manual_trigger_runtime/event.rs"
+  ]
+}

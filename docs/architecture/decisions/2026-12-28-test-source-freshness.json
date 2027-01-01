@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "41b0618cc610d7553247a4bdd24dc0293687c148",
+  "invariants": [
+    "C01",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-536. Within one physical checkout, an older mtime can hide a byte change from Cargo. An unchanged test name and a passing old binary do not prove execution of the new source.",
+  "decision": "Bind test preparation to the delivered Cargo inputs, including embedded files. Isolate each physical source and mount layout under the shared budget. Allow package cleanup only in a directory owned by discovery. Consume the binding before mutation and publish it only after successful discovery. Preserve warm repeats and separate result validation.",
+  "verification": "Check old timestamps at equal size for Rust, vendor and embedded service inputs. Exercise failed preparation and listing, simultaneous writers, independent builds, unchanged repeats, zero selection and missing status. Recheck TD-306 and the architecture rules.",
+  "not_tested": "Test infrastructure only. No claim about release builds, the installed IME or native clients.",
+  "protected_paths": [
+    "DEVELOPMENT.md",
+    "docs/architecture/decisions/2026-12-28-test-source-freshness.json",
+    "docs/development/active-field-integration-scope.json",
+    "scripts/test_lanes/cli.py",
+    "scripts/test_lanes/discovery.py",
+    "scripts/test_lanes/reuse.py",
+    "tests/test_test_lanes.py"
+  ]
+}

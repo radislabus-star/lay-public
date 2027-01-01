@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from . import reuse
 from .reuse import GRAPH_OUTPUTS
 
 
@@ -60,8 +61,37 @@ def commands(paths: list[str]) -> list[list[str]]:
     return checks
 
 
+def needs_rust(paths: list[str]) -> bool:
+    # TD-536 moves the existing closure from cli to reuse. Before that move,
+    # an unclassified input (including systemd) also requires the broad gate.
+    if hasattr(reuse, "SOURCE_ROOTS"):
+        roots = reuse.SOURCE_ROOTS
+    else:
+        from .cli import SOURCE_ROOTS as roots
+    if not roots or not isinstance(roots, tuple) or not all(
+        isinstance(root, str) and root and "/" not in root for root in roots
+    ):
+        raise ValueError("invalid test source roots")
+    for name in paths:
+        top, sep, _ = name.partition("/")
+        if top in roots:
+            return True
+        if name in GRAPH_OUTPUTS or name in reuse.NOTES:
+            continue
+        if name.endswith(".md") and (not sep or top == "docs"):
+            continue
+        return True
+    return False
+
+
 if __name__ == "__main__":
-    paths = os.fsdecode(Path(sys.argv[1]).read_bytes()).rstrip("\0").split("\0")
-    changed = set(paths)
-    print(int(bool(changed & LAY_WORK)), int(bool(changed & NATIVE_DIAGNOSTICS)),
-          int(worktree_only(Path.cwd(), paths)))
+    _, path_file, release = sys.argv
+    names = os.fsdecode(Path(path_file).read_bytes()).split("\0")
+    if release not in ("true", "false") or names.pop() or not names or not all(names):
+        raise ValueError("invalid changed input list or mode")
+    changed = set(names)
+    development = release == "false"
+    print(int(development and bool(changed & LAY_WORK)),
+          int(development and bool(changed & NATIVE_DIAGNOSTICS)),
+          int(development and worktree_only(Path.cwd(), names)),
+          int(needs_rust(names)))

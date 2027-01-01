@@ -3,6 +3,7 @@ mod candidate;
 
 use crate::layout_autoswitch::is_confident_wrong_layout_ascii_pair;
 use crate::word_reader::{split_edge_whitespace, split_ws_segments};
+use crate::word_recognizer::recognize_token;
 
 use candidate::{
     ascii_letter_count, clean_ascii_to_ru_layout_candidate,
@@ -41,6 +42,46 @@ pub fn should_enable_ascii_to_ru_layout(context: &str) -> bool {
     previous_allows_contextual_layout
         || standalone_layout_punctuation
         || signal.standalone_strong_layout(rest)
+}
+
+/// Independent English evidence for retaining the source in a normal Space decision.
+pub(crate) fn protects_english_layout_in_full_field(context: &str) -> bool {
+    let mut tokens = context.split_whitespace().rev();
+    let Some(last) = tokens.next() else {
+        return false;
+    };
+    let previous = tokens.next();
+    preserves_english_layout_token(previous, last, tokens)
+}
+
+fn preserves_english_layout_token<'a>(
+    previous: Option<&str>,
+    last: &str,
+    earlier: impl Iterator<Item = &'a str>,
+) -> bool {
+    if !matches!(last.len(), 2 | 3)
+        || !last.bytes().all(|byte| byte.is_ascii_alphabetic())
+        || !recognize_token(last).known_en
+    {
+        return false;
+    }
+    let Some(previous) = previous else {
+        // A two-letter function-word projection may stand on its exact lane.
+        return last.len() == 3;
+    };
+    let single_latin_letter =
+        matches!(previous.as_bytes(), [letter] if letter.is_ascii_alphabetic());
+    let english_prefix = if last.len() == 2 {
+        // Preserve the established application-name layout path. Ordinary
+        // words such as shell verbs can also occur in natural English.
+        single_latin_letter
+            || (previous.bytes().all(|byte| byte.is_ascii_alphabetic())
+                && ascii_context_can_host_layout_tail(previous)
+                && !crate::lexicon::is_en_application(previous))
+    } else {
+        single_latin_letter || ascii_context_can_host_layout_tail(previous)
+    };
+    english_prefix && !earlier.take(4).any(is_russian_context_token)
 }
 
 fn ascii_context_can_host_layout_tail(token: &str) -> bool {

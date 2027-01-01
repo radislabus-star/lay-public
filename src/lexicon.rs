@@ -217,15 +217,7 @@ pub fn extend_common_ru_words(words: &mut HashSet<String>) {
 pub(crate) fn warm_up_exact_ascii_protection() -> (u64, usize, usize) {
     let technical = common_en_technical_words();
     let user = user_protected_ascii_words();
-    let apps = EN_APPLICATIONS.get_or_init(|| {
-        let (_, start) = COMMON_EN_TECHNICAL_DATA
-            .split_once("# [applications]")
-            .expect("application group");
-        let (names, _) = start
-            .split_once("# [/applications]")
-            .expect("application group end");
-        parse_word_data(names)
-    });
+    let apps = en_applications();
     let fingerprint =
         fingerprint_word_sets(&[technical, user]) ^ fingerprint_word_sets(&[apps]).rotate_left(17);
     let entries = technical.len().saturating_add(user.len());
@@ -263,6 +255,22 @@ pub(crate) fn is_exact_cyrillic_protected_word_if_warm(word: &str) -> Option<boo
         RU_LIVE_PROTECTED_WORDS.get()?.contains(&normalized)
             || USER_PROTECTED_WORDS.get()?.contains(&normalized),
     )
+}
+
+fn en_applications() -> &'static HashSet<String> {
+    EN_APPLICATIONS.get_or_init(|| {
+        let (_, start) = COMMON_EN_TECHNICAL_DATA
+            .split_once("# [applications]")
+            .expect("application group");
+        let (names, _) = start
+            .split_once("# [/applications]")
+            .expect("application group end");
+        parse_word_data(names)
+    })
+}
+
+pub(crate) fn is_en_application(word: &str) -> bool {
+    en_applications().contains(&word.to_ascii_lowercase())
 }
 
 pub(crate) fn is_en_application_if_warm(word: &str) -> Option<bool> {

@@ -26,6 +26,7 @@ impl Resolver<'_> {
         }
         let mut features = [0.; CONTEXT_WIDTH + CONTEXT_WIDTH / LEFT];
         let mut projected = false;
+        let mut common = None;
         // A spelling shared by several maximal readings supplies no exclusive
         // role vote. Keep its lexical evidence and let other readings compete.
         for i in 0..choices.len() {
@@ -60,17 +61,24 @@ impl Resolver<'_> {
             );
             let mut z = [0.; ROLE_LIMIT];
             let role = &mut z[..r.tags.len()];
-            self.logits(&features, role);
+
             let mut by_role = [0.; ROLE_LIMIT];
-            let mut max = f32::NEG_INFINITY;
+
             let mut mass = 0.;
             for c in &choices[i..] {
                 if !c.unique_reading() || c.lemma != h.lemma {
                     continue;
                 }
                 by_role[c.meta.1] += c.score;
-                max = max.max(role[c.meta.1]);
+
                 mass += c.score;
+            }
+            self.project_roles(&features, &mut common, &by_role, role);
+            let mut max = f32::NEG_INFINITY;
+            for c in &choices[i..] {
+                if c.unique_reading() && c.lemma == h.lemma {
+                    max = max.max(role[c.meta.1]);
+                }
             }
             let mut denom = 0.;
             for (p, w) in role.iter_mut().zip(by_role) {

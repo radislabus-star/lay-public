@@ -102,13 +102,12 @@ if [[ "${#files[@]}" == "0" ]]; then
   finish
 fi
 
-work_changes=0
-diagnostic_changes=0
-tooling_only=0
-if ! "$release"; then
-  tooling_selection="$(PYTHONPATH="$ROOT/scripts" python3 -B -m test_lanes.tooling "$paths")"
-  read -r work_changes diagnostic_changes tooling_only <<< "$tooling_selection"
+selection="$(PYTHONPATH="$ROOT/scripts" python3 -B -m test_lanes.tooling "$paths" "$release")"
+if [[ ! "$selection" =~ ^[01]" "[01]" "[01]" "[01]$ ]]; then
+  echo "invalid changed gate selection" >&2
+  exit 2
 fi
+read -r work_changes diagnostic_changes tooling_only rust_changes <<< "$selection"
 
 has_file_matching() {
   local pattern="$1"
@@ -286,7 +285,7 @@ if [[ "$work_changes" == "1" || "$diagnostic_changes" == "1" ]]; then
     echo "== development tooling checks complete =="
     finish
   fi
-elif ! has_file_matching '(^src/|^tests/|^data/|^vendor/|^LICENSE$|^Cargo\.toml$|^Cargo\.lock$)'; then
+elif [[ "$rust_changes" == "0" ]]; then
   echo "== no Rust/data/test changes =="
   finish
 fi

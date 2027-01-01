@@ -1,0 +1,18 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C01",
+    "C07",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-648. A readout can project a token and initialize unrelated lexicons even when no LayoutThenTypoPhase candidate can be returned. The nearest verified repair of an empty subset is None.",
+  "decision": "Filter by the existing source before requesting a layout projection. Peek at the filtered iterator and retain the first item. The caller supplies the same pure projection request lazily. Preserve ordering, spelling, all evidence, structural centre, distance, ties, decision and delivery.",
+  "alternatives": "Moving the dictionary to another worker would still request it for empty input. Skipping verification on actual repair candidates would change the correction contract.",
+  "verification": "Use an isolated first call before warmup, a ready call, empty and unrelated subsets, single and multiple repairs, and identical ranked output for the fixed sequence. Compare the release profile without test-only correctness cross-checks.",
+  "not_tested": "A faster empty readout cannot certify an earlier visible suggestion or a hardware input deadline. The IME also warms dictionaries outside this call.",
+  "protected_paths": [
+    "src/nanda_wave/candidate_gate.rs"
+  ]
+}

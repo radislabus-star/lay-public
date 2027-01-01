@@ -1,0 +1,51 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "fe8fbf0a2139aa272319d9840ecd7204760ba7f7",
+  "invariants": [
+    "C03",
+    "C04",
+    "C07",
+    "C09"
+  ],
+  "runtime_authority_changed": false,
+  "delivery_routes_changed": false,
+  "protected_paths": [
+    "tests/td113_hybrid_source_contract.rs",
+    "docs/architecture/decisions/2026-12-31-voice-edit-contracts.json"
+  ],
+  "predecessor_record": "docs/architecture/decisions/2026-12-28-split-inverse-journal-contracts.json",
+  "predecessor_sha256": "9d17e7a1d1eddc3352f584248fc9a1d00b6b82d08c062997d426bb0148b86b92",
+  "implementation_record": "docs/architecture/decisions/2026-12-30-direct-voice-input.json",
+  "implementation_sha256": "a3f79a92e117a7bf2537ed7772780f22ec1d21c0085824bb4694ff012ed7f513",
+  "protected_successors": {
+    "text-edit-gate": {
+      "predecessor": {
+        "path": "src/text_edit/gate.rs",
+        "mode": "0664",
+        "sha256": "6d4cc9f20a5704283d372a7f4bd7293a4e893f9e938c74d6f5f0c275e36900df"
+      },
+      "successor": {
+        "path": "src/text_edit/gate.rs",
+        "mode": "0664",
+        "sha256": "70ea0e465da6cd5c558cc48aca7d5307b5530ebae20914311f24cce515b6a279"
+      }
+    },
+    "text-edit-action": {
+      "predecessor": {
+        "path": "src/text_edit/action.rs",
+        "mode": "0664",
+        "sha256": "cc019bf2e727d5378f5774ad449631fef41a848ea1d82eb0dad03b075f59448e"
+      },
+      "successor": {
+        "path": "src/text_edit/action.rs",
+        "mode": "0664",
+        "sha256": "21bf57ade6915c69d8415eb8034949ac0a0ff539229eb923b675302678ddf86d"
+      }
+    }
+  },
+  "reason": "The 1.0.186 split-undo pins still match the public parent. TD-626 adds an explicit insertion action and its gate. Combined verification stopped at the former gate hash.",
+  "decision": "Extend the immutable edit contract across both files in the direct voice decision. Preserve all prior links, require the same paths and executable/special mode bits, and pin the one byte-exact successor of each file. The direct voice design owns the new action. This record changes only source verification.",
+  "alternatives": "Reject permissive hash lists and path exemptions. A return to either pre-voice file must fail.",
+  "verification": "Compare the parent bytes with the split decision and both successor files with the independent TD-626 source. Run the TD-113 contract, voice edit tests and negative controls for each protected file and the decision.",
+  "not_tested": "A source pin does not certify microphones, delivery in applications or the physical gesture."
+}

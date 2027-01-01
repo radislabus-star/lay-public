@@ -5,14 +5,14 @@
   <exec></exec>
   <version>candidate-hash-bound-at-run</version>
   <author>radislabus</author>
-  <license>Lay Non-Commercial License v1.0</license>
+  <license>GPL-3.0-or-later</license>
   <homepage>private-proof</homepage>
   <textdomain>lay</textdomain>
   <engines>
     <engine>
       <name>lay-ime-us</name>
       <language>en</language>
-      <license>Lay Non-Commercial License v1.0</license>
+      <license>GPL-3.0-or-later</license>
       <author>radislabus</author>
       <icon>input-keyboard</icon>
       <layout>us</layout>
@@ -23,7 +23,7 @@
     <engine>
       <name>lay-ime-ru</name>
       <language>ru</language>
-      <license>Lay Non-Commercial License v1.0</license>
+      <license>GPL-3.0-or-later</license>
       <author>radislabus</author>
       <icon>input-keyboard</icon>
       <layout>ru</layout>

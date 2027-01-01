@@ -249,8 +249,43 @@ impl LayIbusEngine {
         (source != &current && self.context_token.as_ref() == Some(source)).then_some(current)
     }
 
-    pub(crate) fn settle_gtk4_selection_reset(&mut self, current: AdmissionToken) {
-        if self.gtk4_selection_reset(ManualEntry::Gtk4).as_ref() != Some(&current) {
+    // A Reset cannot grant an edit. These checks are only for a selection
+    // we already issued while the original bridge was current.
+    fn gnome_selected_context(&self) -> Option<AdmissionToken> {
+        let client = self.client_context.focus_receipt.as_deref()?;
+        let program = client.split_once('\u{1f}')?.1.strip_prefix("gtk3-im:")?;
+        if !self.gnome_gtk_completed_word()
+            || !self.stock_gtk3_input_method()
+            || program.is_empty()
+            || super::firefox_hint_geometry::is_firefox_process(std::path::Path::new(program))
+            || self.is_writer_gtk_client()
+            || self.client_context.gtk_word_range.is_none()
+            || self.client_context.writer_pair_view.is_some()
+            || !self
+                .committed_tail
+                .buffer
+                .strip_suffix(' ')?
+                .chars()
+                .last()?
+                .is_alphabetic()
+        {
+            return None;
+        }
+        let source = self.context_bridge_token.as_ref()?;
+        let current = self
+            .context_admission
+            .as_ref()?
+            .selection_result_context(source)?;
+        (source != &current && self.context_token.as_ref() == Some(source)).then_some(current)
+    }
+
+    pub(crate) fn settle_gtk_selection_reset(&mut self, current: AdmissionToken) {
+        if self
+            .gtk4_selection_reset(ManualEntry::Gtk4)
+            .or_else(|| self.gnome_selected_context())
+            .as_ref()
+            != Some(&current)
+        {
             return;
         }
         // Only the post-Reset unknown scope is eligible for settlement.
@@ -362,11 +397,75 @@ impl LayIbusEngine {
                 Some(token) => scope() && self.gtk4_selection_reset(kind).as_ref() == Some(token),
                 None => valid(),
             };
+            if !current
+                && kind == ManualEntry::Gtk3
+                && backend == lay::desktop::LayoutBackend::Gnome
+                && same_window(backend, &identity.desktop, &end)
+                && scope()
+            {
+                let changed = "gtk_selection_changed";
+                let post = self.gnome_selected_context().ok_or(changed)?;
+                let still = || scope() && self.gnome_selected_context().as_ref() == Some(&post);
+                let exe =
+                    std::fs::read_link(format!("/proc/{}/exe", end.pid)).map_err(|_| changed)?;
+                if super::firefox_hint_geometry::is_firefox_process(&exe)
+                    || !Self::closed_selection(expected, range, &self.committed_tail.buffer)
+                    || !still()
+                {
+                    return Err(changed);
+                }
+                // Same field and original deadline. The callback chooses a
+                // strict read mode, so check the new token explicitly too.
+                Box::pin(bus::verify_selected_range(
+                    &connection,
+                    &identity,
+                    expected,
+                    range,
+                    bus::SelectionRead::RecordedPair(&still),
+                ))
+                .await?;
+                if !still() {
+                    return Err(changed);
+                }
+                let final_focus = desktop::focused_window_until(backend, until)
+                    .await
+                    .ok_or("gtk_no_window")?;
+                if !same_window(backend, &identity.desktop, &final_focus) || !still() {
+                    return Err(changed);
+                }
+                return Ok(Some(post));
+            }
             if !current || !same_window(backend, &identity.desktop, &end) {
                 return Err("gtk_selection_changed");
             }
             Ok(reset)
         })
         .await
+    }
+}
+
+impl LayIbusEngine {
+    pub(in crate::window_interaction) fn closed_selection(
+        expected: &SurroundingTextSnapshot,
+        range: (i32, i32),
+        tail: &str,
+    ) -> bool {
+        if expected.has_selection()
+            || range.0 < 0
+            || range.1 <= range.0
+            || expected.text.chars().count() != range.1 as usize
+            || expected.cursor_pos as usize != range.1 as usize
+        {
+            return false;
+        }
+        let mut field = expected.text.chars();
+        if range.0 > 0 && field.nth(range.0 as usize - 1) != Some(' ') {
+            return false;
+        }
+        let selected = field.as_str();
+        tail.ends_with(selected)
+            && selected
+                .strip_suffix(' ')
+                .is_some_and(|word| !word.is_empty() && word.chars().all(char::is_alphabetic))
     }
 }

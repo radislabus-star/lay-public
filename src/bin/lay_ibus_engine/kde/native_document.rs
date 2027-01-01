@@ -135,6 +135,17 @@ pub(super) async fn confirm_gnome_empty_field(
     bus::gnome_empty::confirm(desktop, line_break).await
 }
 
+pub(super) use bus::{VoiceEntry, VoiceWatch};
+
+/// Use the same focused editable object checks for a voice insertion. A
+/// fresh accessibility read can corroborate an IBus activation, never grant it.
+pub(super) async fn voice_entry(
+    desktop: FocusedWindow,
+    subscribe: bool,
+) -> NativeResult<VoiceEntry> {
+    bus::voice_entry(desktop, subscribe).await
+}
+
 pub(super) async fn verify_manual_selection(
     desktop: FocusedWindow,
     expected: &SurroundingTextSnapshot,
@@ -833,12 +844,17 @@ impl LayIbusEngine {
         {
             return !spelling;
         }
-        if spelling && !repeat && !xim_repeat && self.chrome_spelling_dispatch().is_none() {
-            crate::trace::record(
-                r#"{"kind":"ibus_native_document","stage":"closed_manual","reason":"spelling_dispatch"}"#,
-            );
-            return false;
-        }
+        let split_observation = if spelling && !repeat && !xim_repeat {
+            let Some(undo) = self.chrome_native_spelling_dispatch() else {
+                crate::trace::record(
+                    r#"{"kind":"ibus_native_document","stage":"closed_manual","reason":"spelling_dispatch"}"#,
+                );
+                return false;
+            };
+            undo.split_forward_action.is_some()
+        } else {
+            false
+        };
         let deadline = Instant::now() + OBSERVATION_BUDGET;
         let Ok(start) = super::desktop::kde::observe_focused_window_until(deadline) else {
             return !spelling;
@@ -849,7 +865,7 @@ impl LayIbusEngine {
             }
             // The bridge is not open yet. Carry no line or edit authority
             // across this point. Only the guarded observation can acquire it.
-            if !repeat {
+            if !repeat && !split_observation {
                 *xim_spelling = self.xim_spelling_request(start, deadline);
             }
             crate::trace::record(if xim_spelling.is_some() {
@@ -1238,7 +1254,7 @@ impl LayIbusEngine {
             && self.committed_tail.pending_visible_postcondition.is_some()
         {
             let Some(undo) = self
-                .chrome_spelling_dispatch()
+                .chrome_native_spelling_dispatch()
                 .filter(|undo| Self::chrome_inverse_matches_field(&observation.snapshot, undo))
             else {
                 return false;

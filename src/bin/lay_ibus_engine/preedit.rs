@@ -331,7 +331,10 @@ impl LayIbusEngine {
             && !self.layout_gesture.handled_press_keycodes.is_empty()
     }
 
-    fn defer_inactive_completion_until_release(&mut self, emitter: &EngineOutput<'_, '_>) -> bool {
+    pub(super) fn defer_inactive_completion_until_release(
+        &mut self,
+        emitter: &EngineOutput<'_, '_>,
+    ) -> bool {
         if !self.inactive_completion_waits_for_handled_release(emitter) {
             return false;
         }
@@ -403,9 +406,19 @@ impl LayIbusEngine {
             self.composition.preedit_display_only_pending = false;
             return self.update_precognition_preedit(emitter).await;
         }
-        self.begin_pending_precognition_refresh(emitter, background_supported)
-            .await?;
-        if self.preedit_waits_for_cursor_ack() || self.gnome_terminal_awaits_cell() {
+        let waiting_for_cell = self.kde_terminal_awaits_cell();
+        if waiting_for_cell {
+            // Withdraw even a still-matching target at the previous cell.
+            // Retain only the admitted input frame, never a selectable hint.
+            self.clear_preedit(emitter).await?;
+        } else {
+            self.begin_pending_precognition_refresh(emitter, background_supported)
+                .await?;
+        }
+        if waiting_for_cell
+            || self.preedit_waits_for_cursor_ack()
+            || self.gnome_terminal_awaits_cell()
+        {
             self.composition.preedit_display_only_pending = background_supported;
             self.composition.preedit_dirty = true;
             self.composition.pending_display_frame = frame;
@@ -432,15 +445,27 @@ impl LayIbusEngine {
         {
             return Ok(());
         }
-        self.composition.preedit_dirty = false;
-        let frame = self.composition.pending_display_frame.take();
-        if !frame
-            .as_ref()
-            .is_some_and(|identity| self.precognition_computation_identity_matches(identity))
-        {
-            self.cancel_precognition_display_generation();
+        let frame = self.composition.pending_display_frame.as_ref();
+        if !frame.is_some_and(|identity| self.precognition_computation_identity_matches(identity)) {
+            // A delayed cell can outlive its focus, epoch or terminal state.
+            // Retire that unpublished request locally: the global worker
+            // may already be processing the next active field.
+            let departed = self.composition.preedit_display_only_pending
+                && !self.preedit_clear_needed()
+                && crate::kde::display::requires_direct_placement(
+                    self.config.active_layout_backend(),
+                )
+                && frame.is_some_and(|identity| !self.input_frame_authority_matches(identity));
+            if !departed {
+                self.cancel_precognition_display_generation();
+            }
             return self.clear_preedit(emitter).await;
         }
+        if self.kde_terminal_awaits_cell() {
+            return Ok(());
+        }
+        self.composition.preedit_dirty = false;
+        let frame = self.composition.pending_display_frame.take();
         if self.precognition_display_ready()
             && frame
                 .as_ref()
@@ -941,7 +966,9 @@ impl LayIbusEngine {
             original_tail_epoch,
             original.chars().count() as u64,
         );
-        let mode_publication = emitter.register_input_mode(target_layout_is_ru).await;
+        let mode_publication = emitter
+            .register_input_mode(self.input_mode_label(target_layout_is_ru))
+            .await;
         let mode_published = mode_publication.is_ok();
         let layout_completion = mode_publication.and_then(|()| {
             self.sync_layout_for_owned_preedit(target_layout_is_ru)
@@ -952,7 +979,7 @@ impl LayIbusEngine {
             // only while the same exact preedit still owns this context.
             if mode_published && self.context_owns_active_preedit_manual_toggle() {
                 let _ = emitter
-                    .register_input_mode(self.layout_gesture.layout_is_ru)
+                    .register_input_mode(self.input_mode_label(self.layout_gesture.layout_is_ru))
                     .await;
             }
             if self.context_owns_active_preedit_manual_toggle() {
@@ -1823,6 +1850,31 @@ impl LayIbusEngine {
         }
         self.clear_preedit_completion_state();
         true
+    }
+
+    /// A legacy literal CommitText will move an inline suffix to a new
+    /// prefix. Hide the old surface while it still belongs to this field.
+    pub(super) fn capture_managed_inline_suffix_before_literal(
+        &self,
+        emitter: &EngineOutput<'_, '_>,
+    ) -> Option<InputFrameIdentity> {
+        if self.config.active_layout_backend() != lay::desktop::LayoutBackend::Gnome
+            || !emitter.is_legacy()
+            || self.atomic.active
+            || self.context_handoff_sealed
+            || self.uses_native_terminal_input()
+            || !self.client_context.preedit_text_supported
+            || !self.composition.buffer.is_empty()
+            || !self.composition.preedit_visible
+            || self.composition.auxiliary_visible
+            || self.composition.preedit_suffix.is_empty()
+            || !self.current_external_snapshot_agrees_with_owned_tail()
+        {
+            return None;
+        }
+        self.capture_observed_suffix_display_frame()
+            .or_else(|| self.capture_input_frame_identity())
+            .filter(|frame| self.precognition_identity_matches(frame))
     }
 
     /// Withdraw only the channel that contained the previous suffix.

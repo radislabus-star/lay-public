@@ -13,6 +13,8 @@ import {
     summarizeRecentActions,
 } from './tray_support.js';
 
+const pendingClears = new WeakSet();
+
 export function createRecentActionsMenu(indicator) {
     const item = new PopupMenu.PopupSubMenuMenuItem('Последние действия', true);
     item.icon.gicon = layIcon('history');
@@ -72,8 +74,15 @@ function recentActionRow(indicator, action) {
 
 function clearRecentActionsItem(indicator) {
     const item = new PopupMenu.PopupImageMenuItem('Очистить последние действия', layIcon('close'));
-    item.connect('activate', () => {
-        if (clearRecentActions()) {
+    item.connect('activate', async () => {
+        if (pendingClears.has(indicator))
+            return;
+        pendingClears.add(indicator);
+        const cleared = await clearRecentActions();
+        pendingClears.delete(indicator);
+        if (indicator._destroyed)
+            return;
+        if (cleared) {
             refreshRecentActions(indicator);
             indicator._notify('Журнал очищен', 'Последние действия удалены.');
         } else {

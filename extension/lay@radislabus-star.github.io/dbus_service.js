@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -189,6 +190,34 @@ const DBUS_XML = `
     <method name="NextLayout"><arg name="success" direction="out" type="b"/></method>
     <method name="ListLayouts"><arg name="layouts" direction="out" type="s"/></method>
     <method name="FocusedWindowInfo"><arg name="json" direction="out" type="s"/></method>
+    <method name="VoiceSurfaceReadyV1">
+      <arg name="x" direction="in" type="i"/>
+      <arg name="y" direction="in" type="i"/>
+      <arg name="width" direction="in" type="i"/>
+      <arg name="height" direction="in" type="i"/>
+      <arg name="ready" direction="out" type="b"/>
+    </method>
+    <method name="VoicePointerV1">
+      <arg name="allowed" direction="out" type="b"/>
+      <arg name="epoch" direction="out" type="t"/>
+      <arg name="monotonic_usec" direction="out" type="t"/>
+    </method>
+    <method name="VoiceSettingsChangedV1"/>
+    <method name="VoiceSessionV1">
+      <arg name="session" direction="out" type="s"/>
+      <arg name="wayland_display" direction="out" type="s"/>
+    </method>
+    <method name="VoiceCaretV1">
+      <arg name="local_x" direction="in" type="i"/>
+      <arg name="local_y" direction="in" type="i"/>
+      <arg name="width" direction="in" type="i"/>
+      <arg name="height" direction="in" type="i"/>
+      <arg name="ready" direction="out" type="b"/>
+      <arg name="stage_x" direction="out" type="i"/>
+      <arg name="stage_y" direction="out" type="i"/>
+      <arg name="stage_width" direction="out" type="i"/>
+      <arg name="stage_height" direction="out" type="i"/>
+    </method>
   </interface>
 </node>`;
 
@@ -353,5 +382,28 @@ export class LayDaemonService {
         } catch(e) {
             return '{}';
         }
+    }
+
+    VoiceSurfaceReadyV1(x, y, width, height) {
+        return this.voiceSurface?.surfaceReady([x, y, width, height]) ?? false;
+    }
+
+    VoicePointerV1() {
+        return this.voiceSurface?.pointerState() ?? [false, 0, 0];
+    }
+
+    VoiceSettingsChangedV1() {
+        this.voiceSurface?.settingsChanged();
+    }
+
+    VoiceSessionV1() {
+        if (GLib.getenv('XDG_SESSION_TYPE') !== 'wayland' || GLib.getenv('XRDP_SESSION'))
+            return ['', ''];
+        return [GLib.getenv('XDG_SESSION_ID') || '', GLib.getenv('WAYLAND_DISPLAY') || ''];
+    }
+
+    VoiceCaretV1(x, y, width, height) {
+        return this.voiceSurface?.windowCaret([x, y, width, height], Meta.WindowClientType.WAYLAND)
+            ?? [false, 0, 0, 0, 0];
     }
 }

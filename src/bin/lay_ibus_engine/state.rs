@@ -1027,7 +1027,7 @@ impl LayIbusEngine {
             if let Some(pin) = pair_range {
                 self.settle_pair_range_dispatch(pin, current);
             } else {
-                self.settle_gtk4_selection_reset(current);
+                self.settle_gtk_selection_reset(current);
             }
         }
         self.publish_tail_handoff();

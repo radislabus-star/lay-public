@@ -1,0 +1,22 @@
+{
+  "schema": "lay.architecture-decision.v1",
+  "base": "b64eb6ad59bbd62d0c55e9a381d6c1e2c9cf5b61",
+  "invariants": [
+    "C01",
+    "C07",
+    "C09",
+    "C10"
+  ],
+  "runtime_authority_changed": false,
+  "reason": "TD-619. A requested stop was mistaken for a confirmed stop and a later successful query resynchronized an uninterrupted input engine. The on command could also synchronize before the daemon was running.",
+  "decision": "Keep the last confirmed state separate from switch intent. Issue the same start or stop action and invalidate earlier queries. Only a new, successful observation of activation can request the indicator's IME sync. A failed query restores the last confirmed switch, if available, without issuing any command.",
+  "alternatives": "A boolean assigned in the toggle handler cannot distinguish a failed stop from an observed stop. Requiring that old assignment by source string hid this error.",
+  "verification": "Retain source-change prohibitions, event generation and existing start and stop assertions. Assert the sync in the confirmed transition and reject speculative assignment and sync. Exercise toggled, failed observations, late replies and exactly one sync on a confirmed activation in GJS.",
+  "not_tested": "The event probe does not establish a physical keyboard outcome or the state of a running user service.",
+  "protected_paths": [
+    "docs/architecture/decisions/2026-12-29-confirmed-toggle.json",
+    "extension/lay@radislabus-star.github.io/lay-impl.js",
+    "tests/test_settings_ui.py",
+    "tests/tray_ui_contract.rs"
+  ]
+}
