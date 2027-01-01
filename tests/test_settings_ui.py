@@ -181,30 +181,34 @@ read -r line <&4
 
 @unittest.skipUnless(shutil.which('gjs'), 'requires GJS')
 class TrayProfileTests(unittest.TestCase):
-    def test_dictation_launches_only_from_its_own_action(self):
-        source = (ROOT / 'extension/lay@radislabus-star.github.io/lay-impl.js').read_text()
+    def test_voice_settings_action_opens_only_the_settings_window(self):
+        extension = ROOT / 'extension/lay@radislabus-star.github.io'
+        source = (extension / 'lay-impl.js').read_text()
         start = source.index('class LayIndicator extends PanelMenu.Button {')
         indicator = source[start:source.index('\n});', start)] + '\n}'
+        support = (extension / 'tray_support.js').read_text()
+        start = support.index('function openDictationSettings(')
+        launcher = support[start:support.index('\n}', start) + 2]
         probe = '''
 const PanelMenu = {Button: class {}};
 const GLib = {get_home_dir: () => '/tmp/test home'};
 const layIcon = name => name;
-const PopupMenu = {PopupImageMenuItem: class {
-    constructor(label, icon) {
-        if (label !== 'Диктовка…' || icon !== 'microphone') throw Error('wrong item');
-    }
-    connect(signal, callback) {
-        if (signal !== 'activate') throw Error('wrong signal');
-        this.activate = callback;
-    }
-}};
-let mode = 'ok', calls = 0, errors = 0;
+const PopupMenu = {
+    PopupSeparatorMenuItem: class {},
+    PopupImageMenuItem: class {
+        constructor(label, icon) { Object.assign(this, {label, icon}); }
+        connect(signal, callback) {
+            if (signal !== 'activate') throw Error('wrong signal');
+            this.activate = callback;
+        }
+    },
+};
+const launches = [];
+let mode = 'ok', errors = 0;
 const Gio = {
     SubprocessFlags: {NONE: 0},
     Subprocess: {new(args) {
-        calls++;
-        if (JSON.stringify(args) !== JSON.stringify(['/tmp/test home/.local/lib/lay/bin/lay', '--dictate']))
-            throw Error('wrong command');
+        launches.push(args);
         if (mode === 'absent') throw Error('absent');
         return {
             wait_check_async(_cancel, done) { done(this, null); },
@@ -212,18 +216,33 @@ const Gio = {
         };
     }},
 };
-''' + indicator + '''
+''' + launcher + '\n' + indicator + '''
 const instance = new LayIndicator();
+const items = [];
+instance.menu = {
+    addMenuItem: item => items.push(item),
+    addAction: (label, activate) => items.push({label, activate}),
+};
+for (const name of ['_styleMenu', '_headerItem', '_enabledSwitchItem', '_layoutSwitchItem',
+    '_inputModeMenu', '_quickSwitchItem', '_preferencesItem', '_updateItem', '_autoUpdateItem',
+    '_diagnosticsMenu', '_recentActionsMenu', '_refreshSelections', '_refreshStatus'])
+    instance[name] = () => ({});
 instance._notify = () => errors++;
-const item = instance._dictationItem();
-if (calls !== 0 || errors !== 0) throw Error('premature launch');
-item.activate();
-if (calls !== 1 || errors !== 0) throw Error('launch');
+instance._buildMenu();
+if (items.some(item => item.label === 'Диктовка…')) throw Error('standalone editor in menu');
+const settings = items.find(item => item.label === 'Настройки голосового ввода…');
+if (settings?.icon !== 'microphone') throw Error('missing voice settings action');
+if (launches.length || errors) throw Error('premature launch');
+settings.activate();
+if (launches.length !== 1 || errors) throw Error('settings launch');
+const script = '/tmp/test home/.local/share/gnome-shell/extensions/lay@radislabus-star.github.io/dictation.js';
+if (JSON.stringify(launches[0]) !== JSON.stringify(['gjs', '-m', script, '--settings']))
+    throw Error('action did not request settings mode');
 mode = 'exit';
-item.activate();
+settings.activate();
 mode = 'absent';
-item.activate();
-if (calls !== 3 || errors !== 2) throw Error('failed launch went unnoticed');
+settings.activate();
+if (launches.length !== 3 || errors !== 2) throw Error('failed settings launch went unnoticed');
 '''
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory) / 'launch.js'

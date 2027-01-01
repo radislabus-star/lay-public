@@ -31,6 +31,18 @@ const PREEDIT_PROBE_SYMBOL: &str = "*";
 const PREEDIT_MODE_CLEAR: u32 = 0;
 const PREEDIT_MODE_COMMIT: u32 = 1;
 
+pub(super) async fn publish_voice_preedit(
+    emitter: &mut EngineOutput<'_, '_>,
+    text: String,
+) -> fdo::Result<()> {
+    let visible = !text.is_empty();
+    // Keep the physical caret at the insertion point. This frame does not
+    // participate in typed word, completion, or reset publication state.
+    emitter
+        .update_preedit_text(make_ibus_text(text), 0, visible, PREEDIT_MODE_CLEAR)
+        .await
+}
+
 include!("preedit_readout.rs");
 
 #[derive(Clone, Debug, PartialEq)]

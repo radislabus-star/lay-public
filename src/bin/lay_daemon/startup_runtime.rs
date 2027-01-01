@@ -2,14 +2,14 @@ use crate::native_input::VirtualDevice;
 use evdev::Device;
 use lay::config::{CorrectionEngine, LayConfig};
 use lay::desktop::LayoutBackend;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use super::voice_gesture::VoiceGestureDispatch;
+use super::voice_gesture::{VoiceGestureDispatch, VoicePeer};
 use super::{
     active_enter_autocorrect_from_env, active_layout_backend, call_ime_ping, call_ping,
     find_all_keyboards, find_all_pointers, layout_niri, listen_keyboard, listen_pointer, log,
@@ -153,18 +153,33 @@ fn make_ready_virtual_keyboard() -> std::io::Result<VirtualDevice> {
 }
 
 /// A listener's lifetime invalidates existing field/gesture context, including panic exit.
-struct ListenerEpoch(Arc<AtomicU64>);
+struct ListenerEpoch {
+    epoch: Arc<AtomicU64>,
+    voice: Option<VoiceGestureDispatch>,
+}
 
 impl ListenerEpoch {
     fn enter(epoch: Arc<AtomicU64>) -> Self {
-        epoch.fetch_add(1, Ordering::AcqRel);
-        Self(epoch)
+        Self::enter_with_voice(epoch, None)
+    }
+
+    fn enter_with_voice(epoch: Arc<AtomicU64>, voice: Option<VoiceGestureDispatch>) -> Self {
+        let listener = Self { epoch, voice };
+        listener.invalidate();
+        listener
+    }
+
+    fn invalidate(&self) {
+        if let Some(voice) = &self.voice {
+            voice.invalidate_field();
+        }
+        self.epoch.fetch_add(1, Ordering::AcqRel);
     }
 }
 
 impl Drop for ListenerEpoch {
     fn drop(&mut self) {
-        self.0.fetch_add(1, Ordering::AcqRel);
+        self.invalidate();
     }
 }
 
@@ -183,19 +198,28 @@ fn report_device_access(label: &str, error: Option<&std::io::Error>, warned: &mu
     }
 }
 
-fn one_active_keyboard(desired: &[DeviceKey], listeners: &Listeners) -> bool {
-    let mut discovered = desired
+fn active_voice_keyboards(
+    desired: &[DeviceKey],
+    listeners: &Listeners,
+    peers: &HashMap<DeviceKey, Arc<VoicePeer>>,
+) -> Vec<Arc<VoicePeer>> {
+    let discovered: HashSet<_> = desired
         .iter()
-        .filter(|(kind, _)| *kind == DeviceKind::Keyboard);
-    let Some(keyboard) = discovered.next() else {
-        return false;
-    };
-    let mut active = listeners
+        .filter(|(kind, _)| *kind == DeviceKind::Keyboard)
+        .collect();
+    let active: HashSet<_> = listeners
         .iter()
-        .filter(|((kind, _), handle)| *kind == DeviceKind::Keyboard && !handle.is_finished());
-    discovered.next().is_none()
-        && active.next().is_some_and(|(key, _)| key == keyboard)
-        && active.next().is_none()
+        .filter(|((kind, _), handle)| *kind == DeviceKind::Keyboard && !handle.is_finished())
+        .map(|(key, _)| key)
+        .collect();
+    if discovered != active {
+        return Vec::new();
+    }
+    active
+        .into_iter()
+        .map(|key| peers.get(key).cloned())
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
 }
 
 fn maintain_input_devices(
@@ -211,11 +235,12 @@ fn maintain_input_devices(
         && wayland
         && active_layout_backend() == LayoutBackend::Gnome
     {
-        VoiceGestureDispatch::start(Arc::clone(&field_context_epoch)).ok()
+        VoiceGestureDispatch::start().ok()
     } else {
         None
     };
     let mut listeners = Listeners::new();
+    let mut voice_peers = HashMap::new();
     let mut listener_warnings = HashSet::new();
     let (mut output_warning, mut keyboard_warning, mut pointer_warning) = (false, false, false);
     let mut access_prompted = false;
@@ -288,14 +313,19 @@ fn maintain_input_devices(
             )
             .collect();
         if let Some(voice) = &voice_gestures {
-            voice.set_single_keyboard(one_active_keyboard(&desired, &listeners));
+            voice.set_keyboards(active_voice_keyboards(&desired, &listeners, &voice_peers));
         }
         listener_warnings.retain(|key| desired.contains(key) || listeners.contains_key(key));
+        voice_peers.retain(|key, _| {
+            listeners
+                .get(key)
+                .is_some_and(|handle| !handle.is_finished())
+        });
         let attempts = refresh_listeners(
             &mut listeners,
             &desired,
             &SHUTDOWN_REQUESTED,
-            |(kind, path)| {
+            |key @ (kind, path)| {
                 // Pass the actual successfully opened fd to the listener, not a probe followed by a second open.
                 let device = Device::open(path)?;
                 if SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
@@ -304,17 +334,28 @@ fn maintain_input_devices(
                 let field_context_epoch = Arc::clone(&field_context_epoch);
                 let path = path.clone();
                 let virtual_kbd = Arc::clone(&virtual_kbd);
-                let voice_gestures = voice_gestures.clone();
                 let kind = kind.clone();
                 let cfg = LayConfig::load();
                 if SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
                     return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
                 }
+                let voice = voice_gestures
+                    .as_ref()
+                    .filter(|_| kind == DeviceKind::Keyboard)
+                    .and_then(|dispatch| {
+                        let peer = Arc::new(VoicePeer::new(&device).ok()?);
+                        voice_peers.insert(key.clone(), Arc::clone(&peer));
+                        Some((dispatch.clone(), peer))
+                    });
+                let voice_dispatch = voice_gestures.clone();
                 Ok(std::thread::spawn(move || {
                     if SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
                         return;
                     }
-                    let _epoch = ListenerEpoch::enter(Arc::clone(&field_context_epoch));
+                    let _epoch = ListenerEpoch::enter_with_voice(
+                        Arc::clone(&field_context_epoch),
+                        voice_dispatch.clone(),
+                    );
                     let result = match kind {
                         DeviceKind::Keyboard => listen_keyboard(
                             path,
@@ -323,11 +364,15 @@ fn maintain_input_devices(
                             field_context_epoch,
                             verbose,
                             cfg,
-                            voice_gestures,
+                            voice,
                         ),
-                        DeviceKind::Pointer => {
-                            listen_pointer(path, device, field_context_epoch, verbose)
-                        }
+                        DeviceKind::Pointer => listen_pointer(
+                            path,
+                            device,
+                            field_context_epoch,
+                            verbose,
+                            voice_dispatch.as_ref(),
+                        ),
                     };
                     if let Err(error) = result {
                         log(&format!(
@@ -338,7 +383,7 @@ fn maintain_input_devices(
             },
         );
         if let Some(voice) = &voice_gestures {
-            voice.set_single_keyboard(one_active_keyboard(&desired, &listeners));
+            voice.set_keyboards(active_voice_keyboards(&desired, &listeners, &voice_peers));
         }
         for (key, result) in attempts {
             match result {
@@ -363,7 +408,7 @@ fn maintain_input_devices(
         }
     }
     if let Some(voice) = &voice_gestures {
-        voice.set_single_keyboard(false);
+        voice.set_keyboards(Vec::new());
     }
     for (_, handle) in listeners {
         let _ = handle.join();

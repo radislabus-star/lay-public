@@ -373,8 +373,13 @@ pub(super) fn executable_by_all(mode: u32) -> bool {
 
 pub(super) struct EventOutput {
     flags: libc::c_int,
-    lines: VecDeque<Vec<u8>>,
+    lines: VecDeque<OutputLine>,
     offset: usize,
+}
+
+struct OutputLine {
+    bytes: Vec<u8>,
+    draft: bool,
 }
 
 impl EventOutput {
@@ -402,22 +407,29 @@ impl EventOutput {
     }
 
     pub(super) fn publish(&mut self, event: Event<'_>) -> Result<(), Failure> {
+        // A newer draft or authoritative event supersedes pending, unwritten drafts.
+        self.discard_unwritten_drafts();
+        let draft = matches!(event, Event::Draft { .. });
         if self.lines.len() == MAX_PENDING_EVENTS {
-            return Err(Failure::RecognitionFailed);
+            return if draft {
+                Ok(())
+            } else {
+                Err(Failure::RecognitionFailed)
+            };
         }
-        let mut line = serde_json::to_vec(&event).map_err(|_| Failure::RecognitionFailed)?;
-        line.push(b'\n');
-        self.lines.push_back(line);
+        let mut bytes = serde_json::to_vec(&event).map_err(|_| Failure::RecognitionFailed)?;
+        bytes.push(b'\n');
+        self.lines.push_back(OutputLine { bytes, draft });
         self.flush()
     }
 
     pub(super) fn flush(&mut self) -> Result<(), Failure> {
         while let Some(line) = self.lines.front() {
-            let bytes = &line[self.offset..];
+            let bytes = &line.bytes[self.offset..];
             let count = unsafe { libc::write(STDOUT, bytes.as_ptr().cast(), bytes.len()) };
             if count > 0 {
                 self.offset += count as usize;
-                if self.offset == line.len() {
+                if self.offset == line.bytes.len() {
                     self.lines.pop_front();
                     self.offset = 0;
                 }
@@ -439,6 +451,15 @@ impl EventOutput {
     pub(super) fn discard_unwritten(&mut self) {
         // A partially sent line still needs its terminator for JSON framing.
         self.lines.truncate(usize::from(self.offset != 0));
+    }
+
+    pub(super) fn discard_unwritten_drafts(&mut self) {
+        let mut started = self.offset != 0;
+        self.lines.retain(|line| {
+            let keep = started || !line.draft;
+            started = false;
+            keep
+        });
     }
 
     pub(super) fn finish(&mut self, event: Event<'_>) -> Result<(), Failure> {

@@ -355,7 +355,7 @@ class TrayVisuals(unittest.TestCase):
             ["Переключить раскладку RU / EN", "Режим ввода: Быстрый ввод"],
             ["Помощь при наборе", "Подсказки Lay при открытом списке поиска Chrome",
              "Автозамена", "Автопереворот по фрагментам"],
-            ["Диктовка…", "Настройки", "Проверить обновления", "Автообновление", "Диагностика"],
+            ["Настройки", "Проверить обновления", "Автообновление", "Диагностика"],
         ]
 
         def verify_icons(menu):
@@ -486,11 +486,13 @@ class TrayVisuals(unittest.TestCase):
                             else:
                                 rows[-1].append(item.text())
                         self.assertEqual(rows, groups)
-                        action = next(item for item in menu.actions() if item.text() == "Диктовка…")
-                        with patch.object(tray, "start_gtk_dialog") as launch:
-                            launch.return_value.poll.return_value = 0
-                            action.trigger()
-                            launch.assert_called_once_with([str(Path.home() / ".local/lib/lay/bin/lay"), "--dictate"])
+                        settings = next(item for item in menu.actions() if item.text() == "Настройки")
+                        with patch.object(tray, "open_settings") as launch:
+                            process = Mock()
+                            process.poll.return_value = 0
+                            launch.return_value = process, io.BytesIO()
+                            settings.trigger()
+                            launch.assert_called_once_with()
                         enable = next(item for item in menu.actions() if item.text() == "Lay включён")
                         self.assertTrue(enable.isCheckable())
                         self.assertIs(enable.isChecked(), daemon_state is True)

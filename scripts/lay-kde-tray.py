@@ -57,7 +57,6 @@ MENU_ICON_FALLBACKS = {
     "fragments": "edit-select", "hint": "dialog-information", "history": "document-open-recent",
     "info": "dialog-information", "input": "preferences-desktop-keyboard", "keyboard": "input-keyboard",
     "layers": "view-list-details", "layout": "input-keyboard", "log": "utilities-terminal",
-    "microphone": "audio-input-microphone",
     "play": "media-playback-start", "power": "system-shutdown", "replace": "edit-find-replace",
     "restart": "view-refresh", "service": "system-run", "settings": "preferences-system",
     "stop": "media-playback-stop", "update": "system-software-update",
@@ -1735,10 +1734,6 @@ def main() -> int:
             self._add_switch("Автопереворот по фрагментам", "fragment_layout_autoflip", cfg)
             self.menu.addSeparator()
 
-            dictation = QAction(icon("microphone"), "Диктовка…", self.menu)
-            dictation.triggered.connect(self._open_dictation)
-            self.menu.addAction(dictation)
-
             settings = QAction(icon("settings"), "Настройки", self.menu)
             settings.triggered.connect(self._open_settings)
             self.menu.addAction(settings)
@@ -1915,19 +1910,6 @@ def main() -> int:
             except (OSError, ValueError) as error:
                 QMessageBox.warning(None, "Lay", f"Ошибка настроек режима ввода.\n{error}")
             self._build_menu()
-
-        def _open_dictation(self) -> None:
-            try:
-                process = start_gtk_dialog([str(Path.home() / ".local/lib/lay/bin/lay"), "--dictate"])
-            except OSError:
-                QMessageBox.warning(None, "Lay", "Не удалось открыть окно диктовки")
-                return
-
-            def check_launch() -> None:
-                if process.poll() not in (None, 0):
-                    QMessageBox.warning(None, "Lay", "Не удалось открыть окно диктовки")
-
-            QTimer.singleShot(500, check_launch)
 
         def _open_settings(self) -> None:
             try:

@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4284,
+    "correctness": 4323,
     "ignored": 47,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 570,
-    "target": 3808
+    "target": 3847
   },
   "package_fixtures": [
     {
@@ -26355,6 +26355,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "the_standalone_dictation_editor_has_a_cli_entrypoint_only",
+      "target": "test:tray_ui_contract"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "token_language::tests::recognizes_known_ru_and_en_tokens",
       "target": "lib:lay"
     },
@@ -28301,7 +28308,42 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "voice::live::tests::a_commit_in_the_same_batch_supersedes_its_partial",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::a_deferred_commit_requires_the_next_word_to_reappear_in_native_output",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "voice::live::tests::a_pause_yields_one_phrase_and_keeps_the_next_onset",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::a_revised_native_commit_preserves_a_genuine_repetition",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::a_same_length_revision_can_discard_confirmation_from_earlier_growth",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::a_shorter_native_commit_keeps_words_already_inserted_for_the_next_region",
       "target": "bin:lay"
     },
     {
@@ -28329,7 +28371,35 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "voice::live::tests::continuous_pcm_reaches_the_decoder_in_order_before_stop",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "voice::live::tests::decoder_results_wake_the_supervisor",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::draft_is_bounded_and_finalization_cannot_start_a_new_draft",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::draft_is_visible_while_two_hypotheses_still_cannot_insert_a_word",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::drafts_cannot_advance_past_the_unresolved_first_word_after_a_commit",
       "target": "bin:lay"
     },
     {
@@ -28343,7 +28413,49 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "voice::live::tests::finalized_punctuation_and_joining_are_appended_without_a_space",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::long_unpunctuated_dictation_advances_only_after_the_draft_fills",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "voice::live::tests::optional_stdbuf_requires_execute_permission_for_every_class",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::punctuation_alone_does_not_close_the_open_phrase",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::returning_to_an_old_context_leaves_the_phrase_in_draft_until_new_growth",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::same_length_revisions_do_not_confirm_a_phrase_without_context_growth",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::shifted_times_cannot_replay_an_unchanged_open_prefix",
       "target": "bin:lay"
     },
     {
@@ -28386,6 +28498,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "voice::live::tests::stop_keeps_the_existing_ready_and_byte_boundaries",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::successive_native_commits_follow_the_finalized_boundary",
+      "target": "bin:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice::live::tests::three_matching_observations_keep_the_open_phrase_editable",
       "target": "bin:lay"
     },
     {
@@ -28449,6 +28575,69 @@
       "kind": "test",
       "lane": "correctness",
       "name": "voice_gesture::tests::td626_shortcuts_repeats_and_other_modifiers_cannot_complete_a_pair",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::tests::td656_right_ctrl_does_not_claim_a_voice_pair",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::tests::td659_peer_focus_receipt_preserves_the_pending_pair",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::tests::td659_real_focus_changes_and_other_field_invalidations_revoke_voice_scope",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::tests::td659_taps_on_separate_keyboards_never_complete_one_sequence",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::voice_peers::tests::td659_both_listeners_require_all_other_queues_known_clear",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::voice_peers::tests::td659_empty_wakeup_preserves_the_peer_activity_timestamp",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::voice_peers::tests::td659_membership_change_revokes_in_flight_gesture",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::voice_peers::tests::td659_single_keyboard_keeps_its_own_queue",
+      "target": "bin:lay-daemon"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "voice_gesture::voice_peers::tests::td659_unread_or_recent_peer_activity_blocks_confirmation",
       "target": "bin:lay-daemon"
     },
     {
@@ -30093,6 +30282,27 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_draft_clears_before_typing_and_never_clears_a_successor",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_draft_is_ineligible_after_stop_or_cancel",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_field_limit_counts_unicode_and_rejects_before_editing",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::voice_input::field::tests::voice_only_authorizes_plain_single_line_insertions",
       "target": "bin:lay-ibus-engine"
     },
@@ -30100,7 +30310,56 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_preserves_exact_stream_fragment_boundaries",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_reports_actionable_native_refusals",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::field::tests::voice_route_distinguishes_unsupported_clients_and_content",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "window_interaction::voice_input::field::tests::voice_successor_uses_character_offsets_and_preserves_both_sides",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::surrounding_tests::voice_initial_surrounding_receipt_requires_a_current_public_owner",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::surrounding_tests::voice_reset_refill_accepts_one_callback_after_exact_control_retirement",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::surrounding_tests::voice_reset_refill_is_lost_on_capture_revision_change_or_returned_focus",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::surrounding_tests::voice_surrounding_changes_count_even_when_the_document_returns_to_its_old_value",
       "target": "bin:lay-ibus-engine"
     },
     {
@@ -30129,6 +30388,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "window_interaction::voice_input::tests::voice_defaults_require_opt_in_and_never_steal_a_binding",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::tests::voice_draft_renders_and_clears_only_preedit_at_the_insertion_point",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "window_interaction::voice_input::tests::voice_draft_wire_has_a_bounded_prefix_without_a_phrase_sequence",
       "target": "bin:lay-ibus-engine"
     },
     {

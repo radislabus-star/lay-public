@@ -4,11 +4,87 @@ use super::super::{
 };
 use super::*;
 use crate::context_admission::AdmissionToken;
+use crate::engine::IBUS_INPUT_PURPOSE_TERMINAL;
 use crate::output::EngineOutput;
+use crate::preedit::publish_voice_preedit;
 use lay::desktop::LayoutBackend;
 use lay::text_edit::{
     authorize_backend_edit, plan_voice_insertion, AuthorizedEdit, TextEditBackend,
 };
+
+const MAX_VOICE_FIELD_CHARS: usize = 4096;
+const FIELD_TOO_LONG: &str = "field-too-long";
+
+pub(super) struct Preview {
+    serial: u64,
+    token: AdmissionToken,
+    focus: (u64, u64),
+}
+
+impl Preview {
+    fn owns_render(&self, engine: &LayIbusEngine) -> bool {
+        self.focus == focus(engine)
+            && !engine.composition.preedit_visible
+            && engine
+                .context_token
+                .as_ref()
+                .is_some_and(|token| token.shares_input_activation(&self.token))
+            && engine
+                .shared
+                .lock()
+                .expect("ime state")
+                .active_path
+                .as_deref()
+                == Some(self.token.owner_path())
+    }
+}
+
+impl LayIbusEngine {
+    pub(crate) async fn clear_voice_preview_on_key(&self, output: &mut EngineOutput<'_, '_>) {
+        let _ = self.clear_voice_preview(None, output).await;
+    }
+
+    async fn clear_voice_preview(
+        &self,
+        serial: Option<u64>,
+        output: &mut EngineOutput<'_, '_>,
+    ) -> Result<()> {
+        // The engine write guard serializes this with the next publication.
+        // A retired activation relies on IBus clear-on-blur, never on a late
+        // clear sent to its successor.
+        let mut preview = None;
+        self.voice_history(|ctl| {
+            preview = ctl.preview.take_if(|shown| {
+                shown.token.owner_path() == self.path
+                    && serial.is_none_or(|serial| serial == shown.serial)
+            });
+        });
+        if preview.is_some_and(|shown| shown.owns_render(self)) {
+            publish_voice_preedit(output, String::new())
+                .await
+                .map_err(|_| SURFACE)?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn valid_draft_text(text: &str) -> bool {
+    text.chars().count() <= 256
+        && !text.chars().any(|ch| {
+            ch.is_control()
+                || matches!(
+                    ch,
+                    '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+}
+
+fn draft_allowed(ctl: &Control, serial: u64, history: History) -> Result<bool> {
+    if !ctl.live(serial) || ctl.history != history {
+        return Err(LOST);
+    }
+    Ok(ctl.phase == Phase::Recording)
+}
 
 pub(super) struct Target {
     token: AdmissionToken,
@@ -39,17 +115,34 @@ impl Target {
     }
 }
 
+fn admit_route(engine: &LayIbusEngine) -> Result<()> {
+    let purpose = engine.client_context.content_purpose;
+    if engine.config.active_layout_backend() != LayoutBackend::Gnome {
+        return Err("unsupported-desktop");
+    }
+    if !engine.context_admission_required {
+        return Err("unverified-route");
+    }
+    if engine.atomic.active || engine.atomic.speculation {
+        return Err("unsupported-atomic-route");
+    }
+    if !engine.content_allows_text_assistance() {
+        return Err("private-field");
+    }
+    if purpose == IBUS_INPUT_PURPOSE_TERMINAL || engine.has_proven_terminal_input() {
+        return Err("unsupported-terminal");
+    }
+    if !matches!(purpose, 0 | 1 | 6 | 7) {
+        return Err("unsupported-purpose");
+    }
+    Ok(())
+}
+
 fn admit(engine: &LayIbusEngine, token: &AdmissionToken) -> Result<Option<[i32; 4]>> {
+    admit_route(engine).map_err(trace_failure)?;
     let c = &engine.client_context;
-    if engine.config.active_layout_backend() != LayoutBackend::Gnome
-        || !engine.context_admission_required
-        || engine.atomic.active
-        || engine.atomic.speculation
-        || !engine.content_allows_text_assistance()
-        || engine.has_proven_terminal_input()
-        || !matches!(c.content_purpose, 0 | 1 | 6 | 7)
-    {
-        return Err(trace_failure("purpose-or-route"));
+    if !c.surrounding_text_supported {
+        return Err(trace_failure("surrounding-text-unavailable"));
     }
     // A native GTK entry can receive focus without a ContentType
     // notification for ordinary text. No missing or default value alone
@@ -59,8 +152,7 @@ fn admit(engine: &LayIbusEngine, token: &AdmissionToken) -> Result<Option<[i32; 
         .context_admission
         .as_ref()
         .and_then(|a| a.admitted_content_type(token));
-    if !c.surrounding_text_supported
-        || content.is_some_and(|v| v != (c.content_purpose, c.content_hints))
+    if content.is_some_and(|v| v != (c.content_purpose, c.content_hints))
         || (content.is_none() && (c.content_purpose, c.content_hints) != (0, 0))
     {
         return Err(trace_failure("unverified-content-type"));
@@ -83,6 +175,20 @@ fn admit(engine: &LayIbusEngine, token: &AdmissionToken) -> Result<Option<[i32; 
     Ok(engine.current_cursor_rect())
 }
 
+fn native_refusal(reason: &'static str) -> &'static str {
+    trace_failure(reason);
+    match reason {
+        "unsupported-toolkit" => reason,
+        "native_selection_present" => "selection",
+        "native_document_size" => FIELD_TOO_LONG,
+        "native_field_state" | "native_field_invisible" | "gtk_entry_role" => {
+            "unverified-editable-field"
+        }
+        "native_private_or_terminal" => "private-or-terminal-field",
+        _ => NO_FIELD,
+    }
+}
+
 fn focus(engine: &LayIbusEngine) -> (u64, u64) {
     (
         engine.client_context.focus_serial,
@@ -90,37 +196,44 @@ fn focus(engine: &LayIbusEngine) -> (u64, u64) {
     )
 }
 
-fn inserted(before: &Snapshot, text: &str) -> Option<Snapshot> {
-    let n = before.cursor_pos as usize;
-    if before.cursor_pos != before.anchor_pos
-        || n > before.text.chars().count()
-        || before.text.chars().count() + text.chars().count() > 4096
-    {
-        return None;
+fn insertion_room(before: &Snapshot) -> Result<usize> {
+    let field_chars = before.text.chars().count();
+    if before.cursor_pos != before.anchor_pos || before.cursor_pos as usize > field_chars {
+        return Err(LOST);
     }
-    let pos = before.cursor_pos.checked_add(text.chars().count() as u32)?;
+    let room = MAX_VOICE_FIELD_CHARS.saturating_sub(field_chars);
+    if room == 0 {
+        return Err(FIELD_TOO_LONG);
+    }
+    Ok(room)
+}
+
+fn inserted(before: &Snapshot, text: &str) -> Result<Snapshot> {
+    let text_chars = text.chars().count();
+    if text_chars > insertion_room(before)? {
+        return Err(FIELD_TOO_LONG);
+    }
+    let pos = before
+        .cursor_pos
+        .checked_add(text_chars as u32)
+        .ok_or(LOST)?;
     let mut result = before.text.clone();
     let byte = result
         .char_indices()
-        .nth(n)
+        .nth(before.cursor_pos as usize)
         .map_or(result.len(), |(i, _)| i);
     result.insert_str(byte, text);
-    Some(Snapshot::new(result, pos, pos))
+    Ok(Snapshot::new(result, pos, pos))
 }
 
-fn checked_phrase(text: &str, continuation: bool) -> Result<AuthorizedEdit> {
-    let text = text.trim_matches(' ');
-    let phrase = if continuation && text.starts_with(char::is_alphanumeric) {
-        format!(" {text}")
-    } else {
-        text.to_owned()
-    };
-    let action = plan_voice_insertion(&phrase).ok_or("recognition-failed")?;
+fn checked_phrase(text: &str) -> Result<AuthorizedEdit> {
+    // The recognizer provides the exact spacing and punctuation for each fragment.
+    let action = plan_voice_insertion(text).ok_or("recognition-failed")?;
     let edit = authorize_backend_edit(TextEditBackend::Ime, action)
         .into_authorized()
         .ok_or("recognition-failed")?;
     let plan = edit.action().plan().ok_or("recognition-failed")?;
-    if plan.insert != phrase || (plan.move_left, plan.backspaces, plan.move_right) != (0, 0, 0) {
+    if plan.insert != text || (plan.move_left, plan.backspaces, plan.move_right) != (0, 0, 0) {
         return Err("recognition-failed");
     }
     Ok(edit)
@@ -132,11 +245,13 @@ impl Host {
             .bridge_admission_token()
             .await
             .map_err(|_| trace_failure("bridge-fence"))?
-            .ok_or(NO_FIELD)
+            .ok_or_else(|| trace_failure("unverified-route"))
     }
 
     pub(super) async fn capture(&self, history: History) -> Result<Target> {
-        self.read(history, true).await
+        let target = self.read(history, true).await?;
+        insertion_room(&target.before).map_err(trace_failure)?;
+        Ok(target)
     }
 
     async fn read(&self, history: History, subscribe: bool) -> Result<Target> {
@@ -198,10 +313,7 @@ impl Host {
             watch,
         } = native_document::voice_entry(window.clone(), subscribe)
             .await
-            .map_err(|reason| {
-                trace_failure(reason);
-                NO_FIELD
-            })?;
+            .map_err(native_refusal)?;
         // Confirm native Wayland even if IBus supplies a cursor. Window-
         // relative AT-SPI positions on XWayland have different semantics.
         let rect = self.caret(local_rect.ok_or("no-caret")?).await?;
@@ -315,17 +427,89 @@ impl Host {
         Err(LOST)
     }
 
+    pub(super) async fn clear_draft(&self, serial: u64, target: &Target) -> Result<()> {
+        if !self
+            .lock()
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.serial == serial)
+        {
+            return Ok(());
+        }
+        let Ok(iface) = self
+            .bridge
+            .ibus_connection
+            .object_server()
+            .interface::<_, LayIbusEngine>(target.token.owner_path())
+            .await
+        else {
+            self.lock().preview.take_if(|p| p.serial == serial);
+            return Ok(());
+        };
+        let engine = iface.get_mut().await;
+        let mut output = EngineOutput::legacy(iface.signal_emitter());
+        engine.clear_voice_preview(Some(serial), &mut output).await
+    }
+
+    pub(super) async fn show_draft(
+        &self,
+        serial: u64,
+        target: &mut Target,
+        text: String,
+        language: &str,
+    ) -> Result<()> {
+        if text.is_empty() {
+            return self.clear_draft(serial, target).await;
+        }
+        if !draft_allowed(&self.lock(), serial, target.history)? {
+            return Ok(());
+        }
+        if !valid_draft_text(&text) {
+            return Err("recognition-failed");
+        }
+        bounded(300, self.verify(target)).await?;
+        let cfg = preferences();
+        if !cfg.voice_enabled || cfg.voice_language != language {
+            return Err(CANCEL);
+        }
+        let iface = self
+            .bridge
+            .ibus_connection
+            .object_server()
+            .interface::<_, LayIbusEngine>(target.token.owner_path())
+            .await
+            .map_err(|_| LOST)?;
+        let engine = iface.get_mut().await;
+        self.check(target, &engine)?;
+        {
+            let mut ctl = self.lock();
+            if !draft_allowed(&ctl, serial, target.history)? {
+                return Ok(());
+            }
+            ctl.preview = Some(Preview {
+                serial,
+                token: target.token.clone(),
+                focus: target.focus,
+            });
+        }
+        let mut output = EngineOutput::legacy(iface.signal_emitter());
+        publish_voice_preedit(&mut output, text)
+            .await
+            .map_err(|_| SURFACE)
+    }
+
     pub(super) async fn deliver(
         &self,
         serial: u64,
         original: &mut Target,
         text: &str,
-        continuation: bool,
+        _continuation: bool,
         language: &str,
     ) -> Result<()> {
-        let edit = checked_phrase(text, continuation)?;
-        let next =
-            inserted(&original.before, &edit.action().plan().ok_or(LOST)?.insert).ok_or(LOST)?;
+        let edit = checked_phrase(text)?;
+        let next = inserted(&original.before, &edit.action().plan().ok_or(LOST)?.insert)
+            .map_err(trace_failure)?;
+        self.clear_draft(serial, original).await?;
         bounded(300, self.verify(original)).await?;
         let iface = self
             .bridge
@@ -405,6 +589,158 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window_interaction::{
+        IBUS_INPUT_HINT_HIDDEN_TEXT, IBUS_INPUT_HINT_PRIVATE, IBUS_INPUT_PURPOSE_PASSWORD,
+        IBUS_INPUT_PURPOSE_PIN,
+    };
+
+    #[test]
+    fn voice_draft_is_ineligible_after_stop_or_cancel() {
+        let mut ctl = Control {
+            phase: Phase::Recording,
+            serial: 1,
+            running: true,
+            ..Default::default()
+        };
+        let history = ctl.history;
+        assert_eq!(draft_allowed(&ctl, 1, history), Ok(true));
+        ctl.phase = Phase::Finishing;
+        assert_eq!(draft_allowed(&ctl, 1, history), Ok(false));
+        ctl.panel_control(1, 0, "cancel");
+        assert_eq!(draft_allowed(&ctl, 1, history), Err(LOST));
+    }
+
+    #[test]
+    fn voice_draft_clears_before_typing_and_never_clears_a_successor() {
+        use crate::context_admission::{
+            ConnectionGeneration, ContextAdmissionReducer, ContextKey, EnginePath, EngineProfile,
+            GlobalEngineMode, GlobalProfile, WordCompleteness,
+        };
+        use crate::output::TestEngineOutput;
+
+        let path = "/engine/voice";
+        let connection = ConnectionGeneration(1);
+        let mut admission = ContextAdmissionReducer::<u64>::new(
+            connection,
+            GlobalEngineMode::Verified,
+            GlobalProfile::Lay(EngineProfile::new("lay-us").unwrap()),
+        );
+        let mut activate = |context| {
+            admission
+                .establish_source(
+                    EnginePath::new(path).unwrap(),
+                    ContextKey::new(connection, context).unwrap(),
+                    WordCompleteness::KnownStart,
+                    0,
+                )
+                .unwrap();
+            admission.admission_token().unwrap()
+        };
+        let source = activate("/context/voice");
+        let other = activate("/context/other");
+        let returned = activate("/context/voice");
+        let mut engine = LayIbusEngine::new(
+            path.into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            LayConfig::default(),
+        );
+        engine.shared.lock().unwrap().active_path = Some(path.into());
+
+        for (current, ordinary, expected) in [
+            (&source, false, true),
+            (&other, false, false),
+            (&returned, false, false),
+            (&source, true, false),
+        ] {
+            engine.context_token = Some((*current).clone());
+            engine.composition.preedit_visible = ordinary;
+            let focus = focus(&engine);
+            let mut watched = History::default();
+            engine.voice_history(|ctl| {
+                ctl.phase = Phase::Recording;
+                ctl.serial = 1;
+                ctl.running = true;
+                watched = ctl.history;
+                ctl.preview = Some(Preview {
+                    serial: 1,
+                    token: source.clone(),
+                    focus,
+                });
+            });
+            let _ = engine.voice_key(u32::from('a'), 0);
+            engine.voice_history(|ctl| assert_eq!(draft_allowed(ctl, 1, watched), Err(LOST)));
+            let mut effects = TestEngineOutput::default();
+            zbus::block_on(
+                engine.clear_voice_preview_on_key(&mut EngineOutput::test(&mut effects)),
+            );
+            assert_eq!(effects.preedit_updates.is_empty(), !expected);
+            if expected {
+                assert_eq!(effects.preedit_updates, [(String::new(), 0, false, 0)]);
+            }
+            assert_eq!(engine.composition.preedit_visible, ordinary);
+        }
+    }
+
+    #[test]
+    fn voice_route_distinguishes_unsupported_clients_and_content() {
+        let mut engine = LayIbusEngine::new(
+            "/test".into(),
+            Arc::new(Mutex::new(Default::default())),
+            true,
+            true,
+            lay::config::LayConfig {
+                layout_backend: "kde".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(admit_route(&engine), Err("unsupported-desktop"));
+
+        engine.config.layout_backend = "gnome".into();
+        engine.context_admission_required = false;
+        assert_eq!(admit_route(&engine), Err("unverified-route"));
+        engine.context_admission_required = true;
+
+        engine.atomic.active = true;
+        assert_eq!(admit_route(&engine), Err("unsupported-atomic-route"));
+        engine.atomic.active = false;
+        engine.atomic.speculation = true;
+        assert_eq!(admit_route(&engine), Err("unsupported-atomic-route"));
+        engine.atomic.speculation = false;
+
+        for (purpose, hints, expected) in [
+            (0, 0, Ok(())),
+            (1, 0, Ok(())),
+            (6, 0, Ok(())),
+            (7, 0, Ok(())),
+            (0, IBUS_INPUT_HINT_HIDDEN_TEXT, Err("private-field")),
+            (0, IBUS_INPUT_HINT_PRIVATE, Err("private-field")),
+            (IBUS_INPUT_PURPOSE_PASSWORD, 0, Err("private-field")),
+            (IBUS_INPUT_PURPOSE_PIN, 0, Err("private-field")),
+            (IBUS_INPUT_PURPOSE_TERMINAL, 0, Err("unsupported-terminal")),
+            (2, 0, Err("unsupported-purpose")),
+        ] {
+            engine.client_context.content_purpose = purpose;
+            engine.client_context.content_hints = hints;
+            assert_eq!(admit_route(&engine), expected);
+        }
+    }
+
+    #[test]
+    fn voice_reports_actionable_native_refusals() {
+        for (native, public) in [
+            ("unsupported-toolkit", "unsupported-toolkit"),
+            ("native_selection_present", "selection"),
+            ("native_document_size", "field-too-long"),
+            ("native_field_invisible", "unverified-editable-field"),
+            ("native_private_or_terminal", "private-or-terminal-field"),
+            ("native_rpc", NO_FIELD),
+        ] {
+            assert_eq!(native_refusal(native), public);
+        }
+    }
+
     #[test]
     fn voice_successor_uses_character_offsets_and_preserves_both_sides() {
         let middle = Snapshot::new("до 🙂 после".into(), 4, 4);
@@ -415,9 +751,23 @@ mod tests {
             Snapshot::new("і".into(), 1, 1)
         );
         for (c, a) in [(0, 1), (1, 0), (2, 2)] {
-            assert!(inserted(&Snapshot::new("x".into(), c, a), "я").is_none());
+            assert_eq!(inserted(&Snapshot::new("x".into(), c, a), "я"), Err(LOST));
         }
-        assert!(inserted(&Snapshot::new("x".repeat(4096), 0, 0), "я").is_none());
+    }
+
+    #[test]
+    fn voice_field_limit_counts_unicode_and_rejects_before_editing() {
+        let before = Snapshot::new("я".repeat(4095), 4094, 4094);
+        assert_eq!(insertion_room(&before), Ok(1));
+        assert_eq!(inserted(&before, "🙂я"), Err("field-too-long"));
+
+        let full = inserted(&before, "🙂").unwrap();
+        assert_eq!(
+            full,
+            Snapshot::new(format!("{}🙂я", "я".repeat(4094)), 4095, 4095)
+        );
+        assert_eq!(insertion_room(&full), Err("field-too-long"));
+        assert_eq!(inserted(&full, "я"), Err("field-too-long"));
     }
     #[test]
     fn voice_only_authorizes_plain_single_line_insertions() {
@@ -430,20 +780,26 @@ mod tests {
             "Слово\u{2029}хвост",
             "привет\r\n",
         ] {
-            assert!(checked_phrase(text, false).is_err());
+            assert!(checked_phrase(text).is_err());
         }
-        for (input, more, expected) in [
-            ("Слово", false, "Слово"),
-            ("ещё", true, " ещё"),
-            (",", true, ","),
-        ] {
-            let edit = checked_phrase(input, more).unwrap();
+    }
+
+    #[test]
+    fn voice_preserves_exact_stream_fragment_boundaries() {
+        let mut snapshot = Snapshot::new("до [после]".into(), 4, 4);
+        for fragment in ["С", "лово", ",", " ещё", "! "] {
+            let edit = checked_phrase(fragment).unwrap();
             let plan = edit.action().plan().unwrap();
-            assert_eq!(plan.insert, expected);
+            assert_eq!(plan.insert, fragment);
             assert_eq!(
                 (plan.backspaces, plan.move_left, plan.move_right),
                 (0, 0, 0)
             );
+            snapshot = inserted(&snapshot, &plan.insert).unwrap();
         }
+        assert_eq!(
+            snapshot,
+            Snapshot::new("до [Слово, ещё! после]".into(), 16, 16)
+        );
     }
 }

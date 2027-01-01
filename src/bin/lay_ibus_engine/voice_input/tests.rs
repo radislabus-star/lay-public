@@ -180,3 +180,45 @@ fn delayed_controls_cannot_cancel_a_successor_or_erase_a_later_attempt() {
     ctl.panel_control(2, 20, "cancel");
     assert!(!ctl.live(2));
 }
+
+#[test]
+fn voice_draft_wire_has_a_bounded_prefix_without_a_phrase_sequence() {
+    use super::worker::Event;
+    let update = serde_json::from_str::<Event>(r#"{"event":"draft","text":"черно"}"#).unwrap();
+    assert!(matches!(update, Event::Draft { text } if text == "черно"));
+    let clear = serde_json::from_str::<Event>(r#"{"event":"draft","text":""}"#).unwrap();
+    assert!(matches!(clear, Event::Draft { text } if text.is_empty()));
+    assert!(serde_json::from_str::<Event>(r#"{"event":"draft","sequence":1,"text":"я"}"#).is_err());
+
+    assert!(field::valid_draft_text(""));
+    assert!(field::valid_draft_text(&"я".repeat(256)));
+    assert!(!field::valid_draft_text(&"я".repeat(257)));
+    for text in ["x\0", "x\n", "x\u{2028}", "x\u{202e}"] {
+        assert!(!field::valid_draft_text(text));
+    }
+}
+
+#[test]
+fn voice_draft_renders_and_clears_only_preedit_at_the_insertion_point() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::preedit::publish_voice_preedit;
+
+    let mut effects = TestEngineOutput::default();
+    zbus::block_on(async {
+        let mut output = EngineOutput::test(&mut effects);
+        for text in ["черно", "черновик", ""] {
+            publish_voice_preedit(&mut output, text.to_owned())
+                .await
+                .unwrap();
+        }
+    });
+    assert_eq!(effects.effects, ["update-preedit"; 3]);
+    assert_eq!(
+        effects.preedit_updates,
+        [
+            ("черно".into(), 0, true, 0),
+            ("черновик".into(), 0, true, 0),
+            (String::new(), 0, false, 0),
+        ]
+    );
+}

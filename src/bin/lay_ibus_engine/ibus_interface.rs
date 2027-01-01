@@ -14,7 +14,9 @@ use super::protocol::{
     KEY_LEFT_SHIFT,
 };
 use super::trace;
-use super::window_interaction::{WindowFactEvent, WindowInteraction, WindowLifecycleEvent};
+use super::window_interaction::{
+    LifecycleReceipt, WindowFactEvent, WindowInteraction, WindowLifecycleEvent,
+};
 
 // Keys, resets and surrounding receipts mutate one ordered client stream.
 // The independent admission observer still runs while a callback awaits its stamp.
@@ -29,10 +31,13 @@ impl LayIbusEngine {
         keycode: u32,
         state: u32,
     ) -> fdo::Result<KeyEventReply> {
-        self.voice_key(keyval, state);
+        let revoked_voice = self.voice_key(keyval, state);
         let voice_ctrl = keyval == 0xffe3 && is_key_press(state) && self.config.voice_enabled;
         let before = voice_ctrl.then(|| self.live_context_token()).flatten();
         let mut output = EngineOutput::legacy(&emitter);
+        if revoked_voice {
+            self.clear_voice_preview_on_key(&mut output).await;
+        }
         let fragment_release = self.capture_fragment_letter_release(keyval, keycode, state);
         let handled = WindowInteraction::process_legacy_key(
             self,
@@ -206,15 +211,18 @@ impl LayIbusEngine {
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
-        self.voice_revoke();
+        let voice_source = self.voice_begin_reset();
         let previous_mode_is_ru = self.layout_gesture.layout_is_ru;
         let mut output = EngineOutput::legacy(&emitter);
-        WindowInteraction::observe_lifecycle(
+        let receipt = WindowInteraction::observe_lifecycle(
             self,
             WindowLifecycleEvent::Reset { header: &header },
             Some(&mut output),
         )
         .await?;
+        if receipt == LifecycleReceipt::Reset {
+            self.voice_reset_observed(voice_source);
+        }
         if self.layout_gesture.layout_is_ru != previous_mode_is_ru {
             Self::register_properties(
                 &emitter,
@@ -280,9 +288,7 @@ impl LayIbusEngine {
     ) -> fdo::Result<()> {
         let snapshot = ibus_text_value_to_string(&text)
             .map(|text| SurroundingTextSnapshot::new(text, cursor_pos, anchor_pos));
-        if snapshot.is_none() || snapshot != self.client_context.surrounding_text_snapshot {
-            self.voice_motion(true);
-        }
+        self.voice_surrounding_text(snapshot.as_ref());
         let mut output = EngineOutput::legacy(&emitter);
         WindowInteraction::observe_facts(
             self,

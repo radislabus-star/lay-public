@@ -31,7 +31,7 @@ defaults, config normalization, or runtime commands.
 | Input mode | `text_backend`, `nanda_precognition`, `lay-runtime-control channel` | Selects uinput or IME as one coherent route | KEEP |
 | Typing assistance | `typing_assist` | Enables live completion/correction assistance | KEEP |
 | Autocorrection | `auto_replace` | Enables admitted automatic replacements | KEEP |
-| Dictation | Installed `lay --dictate` → `dictation.js` | Opens a separate dialog. Audio capture and copy are explicit. | KEEP |
+| GNOME: Voice input settings | `openDictationSettings` → `dictation.js --settings` | Configures direct input without starting a recording | KEEP |
 | Check updates | Installed `lay-update -> ~/.local/lib/lay/update.sh` | Opens a terminal; checks the public stable release and asks before source build/install | KEEP |
 | Auto-update | Same installed updater, systemd user timer | Enables/disables periodic stable updates; never changes input config or restarts input when toggled | KEEP |
 | Settings | `settings.js -> settings_view.js` | Opens the single settings surface | KEEP |
@@ -352,9 +352,9 @@ This changes presentation only. The button never starts or restarts services.
 
 ## TD-625 and TD-626 · Local dictation
 
-Both trays launch the installed CLI in their own session. The standalone
-[dialog](../extension/lay@radislabus-star.github.io/dictation.js) owns capture,
-cancellation and preview. An explicit setup action fetches the pinned ASR and
+Run `lay --dictate` to open the standalone
+[dialog](../extension/lay@radislabus-star.github.io/dictation.js), which owns
+capture, cancellation and preview. An explicit setup action fetches the pinned ASR and
 VAD files. Each recognition runs in a separate process, reads bounded PCM
 from the dialog and returns text through stdout. Neither the daemon nor
 the IME participates. The IME exposes the Cargo license in component XML.
@@ -376,6 +376,14 @@ used one PipeWire 1.6.2 server. GNOME callbacks and Qt menus were exercised
 separately. The tests cover the dialog and its launch contract. Physical
 microphones, speech accuracy and installed desktops remain unverified.
 The window owns no field mutation, layout change or correction decision.
+
+### TD-655 · Direct dictation on the GNOME panel
+
+The GNOME and KDE tray menus omit the standalone editor. The GNOME tray
+opens the voice settings with `dictation.js --settings`. The separate
+GNOME panel microphone sends `ControlVoiceV1` to the IME for the active
+field. The panel renders fixed Russian descriptions for verified rejection
+codes from the IME.
 
 [TD-628](architecture/decisions/2026-12-29-dictation-private-file-owner.json)
 keeps file operations in `private_file`. The two readers retain different

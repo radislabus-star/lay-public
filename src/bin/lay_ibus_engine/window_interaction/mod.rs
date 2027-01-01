@@ -25,12 +25,12 @@ pub(crate) use native_document::{
     NativeDocumentBinding, NativeFieldIdentity, XimPair, XimSpellingReturn,
 };
 pub(crate) use observation::{
-    ClientContextState, ManagedCommitSnapshotFloor, ManagedWordStartWitness,
+    ClientContextState, LifecycleReceipt, ManagedCommitSnapshotFloor, ManagedWordStartWitness,
     NativeReplayProgressReceipt, PendingContextResetRereceipt, SurroundingTextSnapshot,
     WindowFactEvent, WindowInteraction, WindowLifecycleEvent,
 };
 #[cfg(test)]
-pub(crate) use observation::{ContextRevocationReceipt, LifecycleReceipt, ObservationReceipt};
+pub(crate) use observation::{ContextRevocationReceipt, ObservationReceipt};
 
 pub(crate) const IBUS_CAP_SURROUNDING_TEXT: u32 = 1 << 5;
 pub(crate) const IBUS_CAP_PREEDIT_TEXT: u32 = 1;

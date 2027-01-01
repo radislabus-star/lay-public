@@ -21,7 +21,7 @@ use super::manual_trigger_runtime::{
 use super::text_context_runtime::should_advance_text_context;
 use super::trigger_dispatch::{is_single_trigger_id, trigger_key_from_config};
 use super::typing_key_runtime::{handle_typing_key_press, TypingKeyContext};
-use super::voice_gesture::{VoiceGestureDispatch, VoiceGestureInput};
+use super::voice_gesture::{VoiceGestureDispatch, VoiceGestureInput, VoicePeer};
 use super::{
     active_enter_autocorrect_from_env, active_layout_backend, idle_wait_timeout, log,
     should_skip_buffer_input, switch_to_target_layout, wait_for_keyboard_event_or_timeout,
@@ -41,7 +41,7 @@ pub(super) fn listen_keyboard(
     field_context_epoch: Arc<AtomicU64>,
     verbose: bool,
     cfg: LayConfig,
-    voice_gestures: Option<VoiceGestureDispatch>,
+    voice_gestures: Option<(VoiceGestureDispatch, Arc<VoicePeer>)>,
 ) -> std::io::Result<()> {
     device.set_nonblocking(true)?;
     let device_fd = device.as_raw_fd();
@@ -79,13 +79,21 @@ pub(super) fn listen_keyboard(
     let is_caps_trigger = cfg.trigger == "caps-lock";
     let is_single_trigger = is_single_trigger_id(&cfg.trigger);
     let mut state = DaemonLoopState::new(&cfg, is_caps_trigger, is_single_trigger);
-    let mut voice_gesture = voice_gestures.and_then(|dispatch| {
-        VoiceGestureInput::new(dispatch, &device, trigger_key, &state.force_layout_hotkeys)
+    let voice_dispatch = voice_gestures.as_ref().map(|(dispatch, _)| dispatch);
+    let mut voice_gesture = voice_gestures.as_ref().and_then(|(dispatch, peer)| {
+        VoiceGestureInput::new(
+            dispatch.clone(),
+            Arc::clone(peer),
+            &device,
+            trigger_key,
+            &state.force_layout_hotkeys,
+        )
     });
 
     while !SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
         sync_field_context_epoch(&field_context_epoch, &mut state);
         if let Some(voice) = &mut voice_gesture {
+            voice.begin_read();
             voice.sync_scope();
         }
         let fetched_events = {
@@ -94,9 +102,20 @@ pub(super) fn listen_keyboard(
                 .map(|events| events.collect::<Vec<_>>())
         };
         let events: Vec<InputEvent> = match fetched_events {
-            Ok(events) => events,
+            Ok(events) => {
+                if let Some(voice) = &mut voice_gesture {
+                    // A successful evdev read can also contain a dropped or
+                    // incomplete report hidden by the synchronized iterator.
+                    voice.note_activity();
+                }
+                events
+            }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                update_focus_state(&mut state, field_context_epoch.as_ref());
+                if let Some(voice) = &mut voice_gesture {
+                    // The queue is drained. A focus query does not read it.
+                    voice.settle_peer(&device);
+                }
+                update_focus_state(&mut state, field_context_epoch.as_ref(), voice_dispatch);
                 if state.focus_ignored {
                     if let Some(voice) = &mut voice_gesture {
                         voice.reset(&device);
@@ -111,12 +130,21 @@ pub(super) fn listen_keyboard(
                     )?;
                     continue;
                 }
+                let pending_assist = state.pending_typing_assist_after_space.is_some();
+                if pending_assist {
+                    if let Some(voice) = &voice_gesture {
+                        voice.begin_read();
+                    }
+                }
                 if poll_deferred_typing_assist(
                     &mut state,
                     &mut device,
                     &virtual_kbd,
                     field_context_epoch.as_ref(),
                 ) {
+                    if let Some(voice) = &mut voice_gesture {
+                        voice.note_activity();
+                    }
                     continue;
                 }
                 if state.multi_tap_scope
@@ -124,6 +152,10 @@ pub(super) fn listen_keyboard(
                         .pending_multi_tap
                         .is_some_and(|pending| pending.last_release.elapsed() >= state.shift_window)
                 {
+                    if let Some(voice) = &mut voice_gesture {
+                        voice.begin_read();
+                        voice.note_activity();
+                    }
                     let text_context = state.daemon_text_context();
                     let text_observer = DaemonTextContextObserver::new(
                         state.focused_window_identity.as_deref(),
@@ -150,6 +182,10 @@ pub(super) fn listen_keyboard(
                         events_since_word_start: state.events_since_word_start,
                         text_observation: DaemonTextObservation::new(text_context, text_observer),
                     });
+                } else if pending_assist {
+                    if let Some(voice) = &mut voice_gesture {
+                        voice.settle_peer(&device);
+                    }
                 }
                 wait_for_keyboard_event_or_timeout(
                     device_fd,
@@ -171,7 +207,12 @@ pub(super) fn listen_keyboard(
             Err(e) => return Err(e),
         };
 
-        update_focus_state_for_key_batch(&events, &mut state, field_context_epoch.as_ref());
+        update_focus_state_for_key_batch(
+            &events,
+            &mut state,
+            field_context_epoch.as_ref(),
+            voice_dispatch,
+        );
         sync_field_context_epoch(&field_context_epoch, &mut state);
         if state.focus_ignored {
             if let Some(voice) = &mut voice_gesture {
@@ -243,6 +284,9 @@ pub(super) fn listen_keyboard(
                 continue;
             }
             if should_advance_text_context(key, value, &state.shift_state) {
+                if let Some(voice) = voice_dispatch {
+                    voice.invalidate_field();
+                }
                 let epoch = field_context_epoch.fetch_add(1, Ordering::AcqRel) + 1;
                 if state.switch_field_context_epoch(epoch) && verbose {
                     log("► text context changed: switched field buffer");
