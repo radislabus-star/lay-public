@@ -29,3 +29,28 @@ d12f8d99e1370fad142fdbd5aea387715249bc34bf5494c5d6dd63c795dfa85e  ru_taiga-ud-tr
 07bab379f51eafb3aedc46fd77a1a96a01d3d8931186387a373d8a6c2689b02d  ru_taiga-ud-train-e.conllu
 7512d3f8438d01dcd733767e9e90044b6f89e3b0d709255b8f75652aeb9390d9  OpenCorpora 417150 dictionary file list
 ```
+
+## Visible continuation and number evidence (TD-666)
+
+Lay builds `continuation-roles-v1.lay` from the six training partitions
+listed above for UD Russian GSD and Taiga. Credits and CC BY-SA 4.0
+International terms for those adaptations are in [notice.txt](notice.txt).
+It has no input from a user profile. The two sets represent support for
+a plural genitive dependent after a governor surface and support for
+a dependent lemma in that role. A role requires observations with at least
+two distinct partner lemmas. Counts for the governor also reject marked
+scarcity of plural dependents relative to the overall sample.
+
+Dependent lemmas use a second distribution over all annotated genitive
+nouns. A direct singular example can also block a switch between two
+lemmas, regardless of the governor's inflected surface. No pair grants one.
+
+The file contains strictly sorted 32-byte SHA-256 digests. Inputs are
+zero-separated UTF-8 fields. G includes a lowercase governor surface and
+its lemma, D the dependent lemma, S both lemmas in dependency order.
+A governor form requires one consistent training lemma. The prediction
+dictionary must agree with it. There are 1,042 governor entries, 845
+dependent entries and 1,924 vetoes. Size 121,952 bytes, SHA-256
+`e0c6b9e19df3e6d330bd7e3cd15b9e50c432e074481da981fd612b86f6009c07`.
+See [reproduction](../../scripts/research/prediction/README.md#td-666)
+for the data split and generator.

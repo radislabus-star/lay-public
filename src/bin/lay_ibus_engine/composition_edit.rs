@@ -63,6 +63,7 @@ impl LayIbusEngine {
         self.committed_tail.buffer.pop();
         self.composition.preedit_fast.backspace();
         self.clear_preedit_completion_state();
+        self.composition.preedit_fast.protect_edited_word();
         if self.last_tail_token_text().is_empty() {
             self.composition.word_input_mode = None;
         }
@@ -177,6 +178,7 @@ impl LayIbusEngine {
         for ch in self.composition.buffer.chars() {
             self.composition.preedit_fast.push(ch);
         }
+        self.composition.preedit_fast.protect_edited_word();
         self.refresh_current_word_autocorrect_suppression();
         self.publish_tail_handoff();
     }

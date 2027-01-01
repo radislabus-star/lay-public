@@ -5,7 +5,7 @@ use zbus::Connection;
 
 use super::engine::{InputFrameIdentity, LayIbusEngine};
 use super::preedit::{
-    materialize_precognition_candidates_observed, PrecognitionInput,
+    materialize_precognition_candidates_observed, PrecognitionBatch, PrecognitionInput,
     PrecognitionMaterializationTiming,
 };
 use super::trace;
@@ -109,6 +109,7 @@ fn run_worker(shared: Arc<(Mutex<WorkerState>, Condvar)>) {
         let identity = work.identity.clone();
         let token = identity.observed_token.clone();
         let top = candidates
+            .proposals
             .first()
             .map(|candidate| candidate.display_text().to_string());
         if !generation_is_current(&shared, generation) {
@@ -119,7 +120,7 @@ fn run_worker(shared: Arc<(Mutex<WorkerState>, Condvar)>) {
                 &materialized.timing,
                 material_us,
                 display_age.as_micros(),
-                candidates.len(),
+                candidates.proposals.len(),
                 trace_enabled,
                 candidate_memory_warm_before,
                 candidate_memory_warm_after,
@@ -137,7 +138,7 @@ fn run_worker(shared: Arc<(Mutex<WorkerState>, Condvar)>) {
                 &materialized.timing,
                 material_us,
                 display_age.as_micros(),
-                candidates.len(),
+                candidates.proposals.len(),
                 trace_enabled,
                 candidate_memory_warm_before,
                 candidate_memory_warm_after,
@@ -147,7 +148,7 @@ fn run_worker(shared: Arc<(Mutex<WorkerState>, Condvar)>) {
             continue;
         }
 
-        let candidate_count = candidates.len();
+        let candidate_count = candidates.proposals.len();
         let completion = zbus::block_on(apply_completed(
             Arc::clone(&shared),
             generation,
@@ -202,7 +203,7 @@ async fn apply_completed(
     shared: Arc<(Mutex<WorkerState>, Condvar)>,
     generation: u64,
     work: PrecognitionWork,
-    candidates: Vec<lay::typing_cpu::ImeCandidateProposal>,
+    candidates: PrecognitionBatch,
 ) -> ApplyCompletion {
     if !generation_is_current(&shared, generation) {
         return ApplyCompletion {

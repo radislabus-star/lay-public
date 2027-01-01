@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4333,
+    "correctness": 4349,
     "ignored": 47,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 570,
-    "target": 3857
+    "target": 3873
   },
   "package_fixtures": [
     {
@@ -11032,6 +11032,27 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::cache::tests::td666_pair_reads_decline_on_a_busy_or_poisoned_cache",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::cache::tests::td666_provenance_cannot_follow_identical_overwritten_or_repopulated_material",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::cache::tests::td666_provenance_matches_full_context_and_both_cached_leaders",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::candidate_gate::cache::tests::terminal_scene_cache_is_disjoint_from_general_scene",
       "target": "lib:lay"
     },
@@ -11383,6 +11404,62 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::candidate_gate::prediction::tests::td530_recall_requires_an_exact_model_form_and_never_votes_twice",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::support::tests::td666_embedded_roles_are_aligned_and_strictly_ordered",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::support::tests::td666_support_needs_both_roles_with_boundaries_included",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::support::tests::td666_support_rejects_malformed_or_repeated_rows",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::tests::td666_early_form_requires_a_shared_next_letter_and_strict_majority",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::tests::td666_early_suffix_must_save_strictly_more_letters_than_typed",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::tests::td666_refuses_missing_government_and_an_already_unambiguous_offer",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::tests::td666_selects_only_one_new_genitive_number_from_the_same_lemma",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::candidate_gate::reconsider::tests::td666_uses_the_embedded_morphology_for_the_observed_form",
       "target": "lib:lay"
     },
     {
@@ -13567,6 +13644,13 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::l2_field::cache::tests::simultaneous_requests_execute_one_field_producer",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::l2_field::cache::tests::td666_generation_read_refuses_busy_and_poisoned_material",
       "target": "lib:lay"
     },
     {
@@ -19901,6 +19985,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "nanda_wave::usage_prior::td666_usage_read_refuses_unknown_busy_and_poisoned_profiles",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "nanda_wave::usage_prior::tests::accepted_fix_creates_negative_trace_for_corrected_away_word_only",
       "target": "lib:lay"
     },
@@ -20804,6 +20895,13 @@
       "isolation": "target",
       "kind": "test",
       "lane": "correctness",
+      "name": "preedit::preedit_readout_contract::td666_only_the_trusted_head_retains_its_origin",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
       "name": "preedit::tests::active_ime_does_not_render_a_longer_replacement_after_a_single_prefix_typo",
       "target": "bin:lay-ibus-engine"
     },
@@ -21673,6 +21771,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "preedit::tests::td651_plasma_cursor_leaves_pending_suffix_at_previous_geometry",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "preedit::tests::td666_manual_choice_edits_and_focus_are_not_skipped_offers",
+      "target": "bin:lay-ibus-engine"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "preedit::tests::td666_only_a_settled_visible_offer_and_a_later_manual_key_can_reconsider",
       "target": "bin:lay-ibus-engine"
     },
     {

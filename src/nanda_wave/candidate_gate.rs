@@ -30,6 +30,8 @@ mod cache;
 mod e12prefer;
 pub(crate) use e12prefer::warm_up_e11bare;
 mod prediction;
+mod reconsider;
+pub(crate) use reconsider::continued_inflection;
 
 use prediction::MaterialPlan;
 pub(crate) use prediction::{ensure_warmup as ensure_prediction_warmup, russian_ime_material};
@@ -66,7 +68,17 @@ pub struct LiveCompletionRequest<'a> {
     pub limit: usize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// Identity of one completed cache publication. It carries no text or score.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct LiveCompletionOrigin(std::num::NonZeroU64);
+
+impl std::fmt::Debug for LiveCompletionOrigin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("LiveCompletionOrigin")
+    }
+}
+
+#[derive(Clone)]
 pub struct LiveCompletionCandidate {
     pub surface: String,
     pub suffix: String,
@@ -74,6 +86,39 @@ pub struct LiveCompletionCandidate {
     pub score: f32,
     pub source: &'static str,
     rank_score: f32,
+    completion_origin: Option<LiveCompletionOrigin>,
+}
+
+impl LiveCompletionCandidate {
+    /// Available for the original leader of a completed suffix readout.
+    pub fn completion_origin(&self) -> Option<LiveCompletionOrigin> {
+        self.completion_origin
+    }
+}
+
+impl PartialEq for LiveCompletionCandidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.surface == other.surface
+            && self.suffix == other.suffix
+            && self.replacement == other.replacement
+            && self.score == other.score
+            && self.source == other.source
+            && self.rank_score == other.rank_score
+    }
+}
+
+impl std::fmt::Debug for LiveCompletionCandidate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LiveCompletionCandidate")
+            .field("surface", &self.surface)
+            .field("suffix", &self.suffix)
+            .field("replacement", &self.replacement)
+            .field("score", &self.score)
+            .field("source", &self.source)
+            .field("rank_score", &self.rank_score)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -342,7 +387,7 @@ fn evaluate_request(
         spelling.as_ref(),
     )
     .is_ok();
-    let candidates = selected
+    let mut candidates = selected
         .into_iter()
         .map(|candidate| LiveCompletionCandidate {
             surface: candidate.surface,
@@ -351,6 +396,7 @@ fn evaluate_request(
             score: candidate.score,
             source: candidate.source,
             rank_score: candidate.rank_score,
+            completion_origin: None,
         })
         .collect::<Vec<_>>();
     record.decision_us = record.decision_us.saturating_add(
@@ -362,7 +408,7 @@ fn evaluate_request(
     // A native fallback is usable now. Store only completed decisions for
     // this exact context and material identity, including the shorter replay.
     if cacheable && settled {
-        cache::store(cache_key.clone(), &candidates);
+        cache::store(cache_key.clone(), &mut candidates, !personal_evidence);
     }
     let candidates = if cache::identity_is_current(cache_key.identity) {
         candidates

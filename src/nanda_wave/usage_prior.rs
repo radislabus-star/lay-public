@@ -953,11 +953,11 @@ fn record_typing_memory_episode_if_enabled(events: &[TypingMemoryEvent]) {
 }
 
 pub(crate) fn word_usage_prior(word: &str) -> f32 {
-    ingest_usage_hot_state_if_stale().word_prior(word)
+    ingest_usage_hot_state_if_stale(false).word_prior(word)
 }
 
 pub(crate) fn context_word_usage_prior(context: &[String], word: &str) -> f32 {
-    ingest_usage_hot_state_if_stale().context_word_prior(context, word)
+    ingest_usage_hot_state_if_stale(false).context_word_prior(context, word)
 }
 
 fn usage_learning_enabled() -> bool {
@@ -966,18 +966,61 @@ fn usage_learning_enabled() -> bool {
 
 /// Pure hot-state age check: the inline cache path performs no journal I/O.
 pub(crate) fn usage_prior_refresh_due() -> bool {
-    usage_cache().lock().is_ok_and(|cache| {
-        cache.unpersisted_local_events == 0
-            && (cache
-                .loaded_at
-                .is_none_or(|loaded| loaded.elapsed() >= USAGE_REFRESH_INTERVAL)
-                || (cache.hot.pending_ime_addresses() && super::prefix_crystal::ready().is_some()))
+    usage_cache()
+        .lock()
+        .is_ok_and(|cache| usage_hot_needs_refresh(&cache))
+}
+
+fn usage_hot_needs_refresh(cache: &UsageCache) -> bool {
+    cache.unpersisted_local_events == 0
+        && (cache
+            .loaded_at
+            .is_none_or(|loaded| loaded.elapsed() >= USAGE_REFRESH_INTERVAL)
+            || (cache.hot.pending_ime_addresses() && super::prefix_crystal::ready().is_some()))
+}
+
+/// Read completed material while no profile change can invalidate its cache.
+pub(crate) fn try_with_ready_live_usage<T>(read: impl FnOnce() -> Option<T>) -> Option<T> {
+    try_with_ready_usage(&USAGE_CACHE.get()?.hot, read)
+}
+
+fn try_with_ready_usage<T>(
+    cache: &Mutex<UsageCache>,
+    read: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    let cache = cache.try_lock().ok()?;
+    cache.loaded_at?;
+    if usage_hot_needs_refresh(&cache) {
+        return None;
+    }
+    read()
+}
+
+#[cfg(test)]
+#[test]
+fn td666_usage_read_refuses_unknown_busy_and_poisoned_profiles() {
+    let unknown = Mutex::new(UsageCache::default());
+    assert_eq!(try_with_ready_usage(&unknown, || Some(())), None);
+    let known = Mutex::new(UsageCache {
+        loaded_at: Some(Instant::now()),
+        ..UsageCache::default()
+    });
+    assert_eq!(try_with_ready_usage(&known, || Some(())), Some(()));
+    {
+        let _guard = known.lock().unwrap();
+        assert_eq!(try_with_ready_usage(&known, || Some(())), None);
+    }
+    assert!(std::panic::catch_unwind(|| {
+        let _guard = known.lock().unwrap();
+        panic!("intentional usage cache poison");
     })
+    .is_err());
+    assert_eq!(try_with_ready_usage(&known, || Some(())), None);
 }
 
 /// Called by the existing background materialization worker, never key handling.
 pub(crate) fn refresh_usage_prior_for_live_worker() {
-    let _ = ingest_usage_hot_state_if_stale();
+    let _ = ingest_usage_hot_state_if_stale(true);
     bind_pending_ime_addresses();
 }
 
@@ -1016,6 +1059,11 @@ pub(crate) fn bind_pending_ime_addresses() {
     } else {
         Err(hot)
     };
+    if staged.is_ok() {
+        usage_runtime()
+            .default_profile
+            .store(false, Ordering::Relaxed);
+    }
     drop(cache);
     // In particular, release a losing staged profile outside the hot mutex.
     drop(staged);
@@ -1038,6 +1086,15 @@ fn publish_usage_refresh(
     baseline: &Arc<UsageHotState>,
     hot: Arc<UsageHotState>,
 ) -> Result<(), Arc<UsageHotState>> {
+    publish_usage_refresh_with_policy(cache, baseline, hot, false)
+}
+
+fn publish_usage_refresh_with_policy(
+    cache: &mut UsageCache,
+    baseline: &Arc<UsageHotState>,
+    hot: Arc<UsageHotState>,
+    retain_completed: bool,
+) -> Result<(), Arc<UsageHotState>> {
     // Retaining baseline forces Arc::make_mut to fork on concurrent local writes,
     // including a write that has already persisted by the time staging finishes.
     if cache.unpersisted_local_events != 0 || !Arc::ptr_eq(&cache.hot, baseline) {
@@ -1045,21 +1102,52 @@ fn publish_usage_refresh(
     }
     cache.hot = hot;
     cache.loaded_at = Some(Instant::now());
-    super::candidate_gate::clear_live_completion_cache();
+    if !retain_completed {
+        super::candidate_gate::clear_live_completion_cache();
+    }
     Ok(())
 }
 
-fn ingest_usage_hot_state_if_stale() -> Arc<UsageHotState> {
+fn default_usage_profile(path: Option<&Path>) -> bool {
+    path.is_some_and(Path::is_absolute)
+        && [
+            "LAY_NANDA_WORD_USAGE_EVENTS",
+            "LAY_NANDA_WORD_USAGE_COUNTS",
+            "LAY_NANDA_WORD_USAGE_FEEDBACK_COUNTS",
+            "LAY_NANDA_USAGE_PRIOR",
+        ]
+        .into_iter()
+        .all(|variable| std::env::var_os(variable).is_none())
+}
+
+fn equivalent_default_usage(
+    baseline: &UsageHotState,
+    staged: &UsageHotState,
+    baseline_default: bool,
+    staged_default: bool,
+) -> bool {
+    // The IME address worker can claim a pending baseline without replacing
+    // its Arc. A claimable snapshot cannot support the equality shortcut.
+    baseline_default && staged_default && !baseline.pending_ime_addresses() && baseline == staged
+}
+
+fn ingest_usage_hot_state_if_stale(retain_completed_if_equal: bool) -> Arc<UsageHotState> {
+    let runtime = usage_runtime();
     let path = usage_events_path();
-    let baseline = {
+    let (baseline, baseline_default) = {
         let Ok(cache) = usage_cache().lock() else {
             return Arc::new(UsageHotState::default());
         };
         let Some(baseline) = usage_refresh_baseline(&cache, false) else {
             return Arc::clone(&cache.hot);
         };
-        baseline
+        (
+            baseline,
+            cache.loaded_at.is_some() && runtime.default_profile.load(Ordering::Relaxed),
+        )
     };
+    // Inspect overrides only on a due refresh, never on a warm cache hit.
+    let staged_default = default_usage_profile(path.as_deref());
     // Both file loading and full hot-state construction stay outside the mutex.
     let Some(counts) = stable_usage_counts() else {
         return usage_cache()
@@ -1069,11 +1157,24 @@ fn ingest_usage_hot_state_if_stale() -> Arc<UsageHotState> {
     };
     let hot = Arc::new(UsageHotState::from_counts(&counts));
     drop(counts);
+    let equivalent = retain_completed_if_equal
+        && equivalent_default_usage(&baseline, &hot, baseline_default, staged_default);
     let Ok(mut cache) = usage_cache().lock() else {
         return baseline;
     };
-    let staged = if path == usage_events_path() {
-        publish_usage_refresh(&mut cache, &baseline, hot)
+    let current_path = usage_events_path();
+    let staged = if path == current_path {
+        let known_default = staged_default && default_usage_profile(current_path.as_deref());
+        let retain_completed =
+            equivalent && known_default && runtime.default_profile.load(Ordering::Relaxed);
+        let result =
+            publish_usage_refresh_with_policy(&mut cache, &baseline, hot, retain_completed);
+        if result.is_ok() {
+            runtime
+                .default_profile
+                .store(known_default, Ordering::Relaxed);
+        }
+        result
     } else {
         Err(hot)
     };
@@ -1408,6 +1509,11 @@ fn refresh_usage_counts_from_disk() -> UsageCounts {
             } else {
                 Err(hot)
             };
+            if staged.is_ok() {
+                usage_runtime()
+                    .default_profile
+                    .store(false, Ordering::Relaxed);
+            }
             drop(cache);
             drop(staged);
         }
@@ -1478,16 +1584,33 @@ fn cached_usage_hot_state() -> Arc<UsageHotState> {
     // Returning the default Arc here made L4 depend on an unrelated warmup
     // route and left first-word decisions blind until another action loaded
     // the persisted state.
-    ensure_usage_cache_initialized(&mut cache, load_usage_counts);
+    if cache.loaded_at.is_none() {
+        let path = usage_events_path();
+        let default_before = default_usage_profile(path.as_deref());
+        let loaded = ensure_usage_cache_initialized(&mut cache, load_usage_counts);
+        let known_default = loaded
+            && default_before
+            && path == usage_events_path()
+            && default_usage_profile(path.as_deref());
+        usage_runtime()
+            .default_profile
+            .store(known_default, Ordering::Relaxed);
+    }
     Arc::clone(&cache.hot)
 }
 
-fn ensure_usage_cache_initialized(cache: &mut UsageCache, load: impl FnOnce() -> UsageCounts) {
+/// Returns true only for the first successful load of a readable profile.
+fn ensure_usage_cache_initialized(
+    cache: &mut UsageCache,
+    load: impl FnOnce() -> UsageCounts,
+) -> bool {
     if cache.loaded_at.is_some() {
-        return;
+        return false;
     }
-    set_usage_cache_hot_from_counts(cache, &load());
+    let counts = load();
+    set_usage_cache_hot_from_counts(cache, &counts);
     cache.loaded_at = Some(Instant::now());
+    !counts.journal_unavailable
 }
 
 fn set_usage_cache_hot_from_counts(cache: &mut UsageCache, counts: &UsageCounts) {
@@ -1504,9 +1627,22 @@ fn usage_snapshot_from_counts(counts: UsageCounts) -> UsagePriorSnapshot {
     }
 }
 
+#[derive(Default)]
+struct UsageRuntime {
+    hot: Mutex<UsageCache>,
+    // Used only under the hot mutex. The default profile is scoped to the
+    // process's fixed absolute home, with no usage-path overrides.
+    default_profile: AtomicBool,
+}
+
+static USAGE_CACHE: OnceLock<UsageRuntime> = OnceLock::new();
+
+fn usage_runtime() -> &'static UsageRuntime {
+    USAGE_CACHE.get_or_init(UsageRuntime::default)
+}
+
 fn usage_cache() -> &'static Mutex<UsageCache> {
-    static CACHE: OnceLock<Mutex<UsageCache>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(UsageCache::default()))
+    &usage_runtime().hot
 }
 
 fn load_usage_counts() -> UsageCounts {
@@ -2103,12 +2239,12 @@ fn append_usage_event(event: UsageEvent) {
 }
 
 fn admit_local_usage_event(
-    cache: &Mutex<UsageCache>,
+    hot_cache: &Mutex<UsageCache>,
     event: &UsageEvent,
     send: impl FnOnce(bool) -> bool,
     load: impl FnOnce() -> UsageCounts,
 ) -> bool {
-    let Ok(mut cache) = cache.lock() else {
+    let Ok(mut cache) = hot_cache.lock() else {
         return send(false);
     };
     // Admit the record while holding the hot-state lock. A fast writer
@@ -2118,6 +2254,12 @@ fn admit_local_usage_event(
     }
     cache.unpersisted_local_events = cache.unpersisted_local_events.saturating_add(1);
     apply_usage_event_to_cache(&mut cache, event, load);
+    if let Some(runtime) = USAGE_CACHE
+        .get()
+        .filter(|runtime| std::ptr::eq(hot_cache, &runtime.hot))
+    {
+        runtime.default_profile.store(false, Ordering::Relaxed);
+    }
     true
 }
 

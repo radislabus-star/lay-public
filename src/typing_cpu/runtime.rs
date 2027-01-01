@@ -1,3 +1,4 @@
+use super::candidate::LiveCompletionOrigin;
 use crate::nanda_wave::{candidate_gate, llmwave};
 
 pub use crate::nanda_wave::L11ServiceEnsureReport;
@@ -77,6 +78,18 @@ impl TypingCpu {
         request: LiveCompletionRequest<'_>,
     ) -> Option<Vec<LiveCompletionCandidate>> {
         candidate_gate::cached_live_completion_candidates(request)
+    }
+
+    /// Reconsider a previously displayed form using two settled suffix readouts.
+    /// The caller verifies the display and continuation before asking for a surface.
+    pub fn continued_inflection(
+        request: LiveCompletionRequest<'_>,
+        scene: LiveCompletionScene,
+        shown: &str,
+        shown_origin: LiveCompletionOrigin,
+        current_origin: LiveCompletionOrigin,
+    ) -> Option<String> {
+        candidate_gate::continued_inflection(request, scene, shown, shown_origin, current_origin)
     }
 
     pub fn clear_last_live_completion_timing() {

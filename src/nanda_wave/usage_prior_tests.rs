@@ -2066,6 +2066,41 @@ fn worker_refresh_publishes_foreign_hot_and_invalidates_completed_readouts() {
     );
     assert!(usage_refresh_baseline(&cache, false).is_none());
     assert!(usage_refresh_baseline(&cache, true).is_some());
+
+    cache.loaded_at = Some(Instant::now() - Duration::from_secs(2));
+    let retained = usage_refresh_baseline(&cache, false).expect("stale clean baseline");
+    let identical = worker_refresh_foreign_hot_fixture();
+    assert!(equivalent_default_usage(&retained, &identical, true, true));
+    assert!(!equivalent_default_usage(
+        &retained, &identical, false, true
+    ));
+    assert!(!equivalent_default_usage(
+        &retained, &identical, true, false
+    ));
+    let mut tiny_change = (*identical).clone();
+    tiny_change.apply_event(&worker_refresh_confirmed_event_fixture());
+    assert!(!equivalent_default_usage(
+        &retained,
+        &tiny_change,
+        true,
+        true
+    ));
+
+    let readout_revision = super::super::candidate_gate::live_completion_cache_revision_for_tests();
+    let replacement = Arc::clone(&identical);
+    assert!(publish_usage_refresh_with_policy(&mut cache, &retained, identical, true).is_ok());
+    assert!(Arc::ptr_eq(&cache.hot, &replacement));
+    assert!(!Arc::ptr_eq(&cache.hot, &retained));
+    assert!(usage_refresh_baseline(&cache, false).is_none());
+    assert_eq!(
+        super::super::candidate_gate::live_completion_cache_revision_for_tests(),
+        readout_revision,
+        "an equal refresh from the default profile preserves completed scores"
+    );
+    let identical = worker_refresh_foreign_hot_fixture();
+    assert!(equivalent_default_usage(&retained, &identical, true, true));
+    assert!(publish_usage_refresh_with_policy(&mut cache, &retained, identical, true).is_err());
+    assert!(Arc::ptr_eq(&cache.hot, &replacement));
 }
 
 #[test]

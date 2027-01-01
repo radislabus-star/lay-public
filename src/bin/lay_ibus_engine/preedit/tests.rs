@@ -212,6 +212,7 @@ fn gnome_unknown_start_managed_letter_waits_for_receipt_and_release_after_withdr
     next.push_tail_char('в');
     let after_suffix = next
         .precognition_candidates()
+        .proposals
         .first()
         .unwrap()
         .suffix
@@ -2267,7 +2268,7 @@ fn assert_ordered_russian_endings(engine: &LayIbusEngine, prefix: &str) {
     assert!(!semantic_phrase_readout_applicable(&input));
     let request = word_completion_request(&input).unwrap();
     let gate = TypingCpu::live_completion_readout_for_scene(request, input.scene);
-    let selected = engine.precognition_candidates();
+    let selected = engine.precognition_candidates().proposals;
     let installed = &engine.composition.preedit_candidates;
     assert_eq!(gate.candidates.len(), selected.len());
     assert_eq!(selected.len(), installed.len());
@@ -5961,4 +5962,119 @@ fn prediction_reload_withdraws_only_the_same_native_offer_and_preserves_owned_te
             assert!(effects.auxiliary_updates.is_empty());
         }
     }
+}
+
+fn td666_field() -> LayIbusEngine {
+    let mut engine = display_fixture("gnome");
+    assert!(engine.bind_focus_path());
+    for ch in "про".chars() {
+        engine.push_tail_char(ch);
+    }
+    engine
+        .install_precognition_candidates(vec![display_candidate("верка").with_authority_order(0)]);
+    engine
+}
+
+#[test]
+fn td666_only_a_settled_visible_offer_and_a_later_manual_key_can_reconsider() {
+    let mut engine = td666_field();
+    engine.composition.preedit_suffix = "верка".into();
+    let scope = OfferScope::current(&engine);
+    engine.mark_view_prediction_published();
+    assert_eq!(engine.composition.preedit_fast.form_offer, FormOffer::Idle);
+    engine.composition.preedit_visible = true;
+    engine.composition.preedit_display_only_pending = true;
+    engine.mark_view_prediction_published();
+    assert_eq!(engine.composition.preedit_fast.form_offer, FormOffer::Idle);
+    engine.composition.preedit_display_only_pending = false;
+    engine.mark_view_prediction_published();
+    let FormOffer::Published(offer, since) = engine.composition.preedit_fast.form_offer else {
+        panic!("no visible offer");
+    };
+    assert_eq!(
+        offer,
+        VisibleOffer {
+            field: scope,
+            origin: None
+        }
+    );
+    engine.mark_view_prediction_published();
+    assert_eq!(
+        engine.composition.preedit_fast.form_offer,
+        FormOffer::Published(offer, since)
+    );
+    let ready = since + OFFER_READING_INTERVAL;
+    for (entered, ch, expected) in [
+        (None, 'в', FormOffer::Idle),
+        (Some(since), 'в', FormOffer::Idle),
+        (
+            Some(ready - std::time::Duration::from_nanos(1)),
+            'в',
+            FormOffer::Idle,
+        ),
+        (Some(ready), 'д', FormOffer::Idle),
+        (Some(ready), 'в', FormOffer::Continued(offer)),
+    ] {
+        let mut copy = engine.clone();
+        copy.context_callback_entered = entered;
+        copy.push_tail_char(ch);
+        assert_eq!(scope.after_letter(), OfferScope::current(&copy));
+        let fast = &copy.composition.preedit_fast;
+        assert_eq!(fast.form_offer, expected);
+        assert_eq!(fast.token(), format!("про{ch}"));
+        assert_eq!(fast.target_surface(), (ch == 'в').then_some("проверка"));
+        assert_eq!(fast.observed_prediction_target(), Some("проверка"));
+        assert_eq!(fast.declined_target_surfaces.is_empty(), ch == 'в');
+        copy.push_tail_char('е');
+        assert_eq!(copy.composition.preedit_fast.form_offer, FormOffer::Idle);
+    }
+}
+
+#[test]
+fn td666_manual_choice_edits_and_focus_are_not_skipped_offers() {
+    let mut engine = td666_field();
+    engine.install_precognition_candidates(vec![
+        display_candidate("верка"),
+        display_candidate("ект"),
+    ]);
+    engine.composition.preedit_suffix = "верка".into();
+    engine.composition.preedit_visible = true;
+    engine.mark_view_prediction_published();
+    let scope = OfferScope::current(&engine);
+    let mut other = engine.clone();
+    other.client_context.focus_serial += 1;
+    assert_ne!(scope, OfferScope::current(&other));
+    other.clear_preedit_completion_state();
+    assert_eq!(other.composition.preedit_fast.form_offer, FormOffer::Idle);
+    let mut hidden = engine.clone();
+    hidden.withdraw_competing_hint();
+    assert_eq!(hidden.composition.preedit_fast.form_offer, FormOffer::Idle);
+    let mut edited = engine.clone();
+    edited.backspace_committed_tail_only();
+    assert_eq!(edited.committed_tail.buffer, "пр");
+    assert_eq!(edited.composition.preedit_fast.form_offer, FormOffer::Fixed);
+
+    let mut composition = engine.clone();
+    composition.composition.buffer = "пр".into();
+    composition.composition.cursor = 2;
+    composition.sync_tail_from_composition();
+    assert_eq!(composition.composition.preedit_fast.token(), "пр");
+    assert_eq!(
+        composition.composition.preedit_fast.form_offer,
+        FormOffer::Fixed
+    );
+
+    // Explicit navigation back to the first candidate still pins that choice.
+    assert!(engine.advance_precognition_candidate(1));
+    assert!(engine.advance_precognition_candidate(-1));
+    engine.mark_view_prediction_published();
+    engine.context_callback_entered = Some(Instant::now() + OFFER_READING_INTERVAL);
+    engine.push_tail_char('в');
+    assert_eq!(engine.composition.preedit_fast.form_offer, FormOffer::Fixed);
+    assert_eq!(
+        engine.composition.preedit_fast.target_surface(),
+        Some("проверка")
+    );
+    engine.composition.preedit_fast.push(' ');
+    assert_eq!(engine.composition.preedit_fast.form_offer, FormOffer::Idle);
 }
