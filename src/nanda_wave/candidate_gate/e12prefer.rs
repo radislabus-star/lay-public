@@ -210,7 +210,10 @@ fn previous_matches(
             partial: prefix,
             ..*request
         };
-        let native = evaluate_native(&query, replay_key, usage, Some(snapshot), None);
+        // Reuse spelling sums only between the two reads for this replayed prefix.
+        let mut spelling = (query.max_suffix_chars == 16 && !query.context_prefix.is_empty())
+            .then(|| SpellingSums::new(prefix, query.max_suffix_chars));
+        let native = evaluate_native(&query, replay_key, usage, Some(snapshot), spelling.as_mut());
         if !native.cacheable || !cache::identity_is_current(key.identity) {
             return None;
         }
@@ -220,6 +223,7 @@ fn previous_matches(
             native.personal_evidence,
             &native.selected,
             expected,
+            spelling.as_ref(),
         )
     })
 }
@@ -256,6 +260,7 @@ fn compare_previous(
     personal_evidence: bool,
     native: &[SelectedLiveCompletion],
     expected: &str,
+    spelling: Option<&SpellingSums<'_>>,
 ) -> Option<Previous> {
     if !native.iter().any(|candidate| candidate.surface == expected) {
         return Some(Previous::Known(false));
@@ -271,7 +276,7 @@ fn compare_previous(
             e11_proposal(
                 query,
                 native.iter().skip(1).map(|row| row.surface.as_str()),
-                None,
+                spelling,
             )
         },
     ) {

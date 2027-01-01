@@ -13,14 +13,14 @@
     "project": []
   },
   "counts": {
-    "correctness": 4326,
+    "correctness": 4328,
     "ignored": 47,
     "package": 36,
     "performance": 11
   },
   "isolation_counts": {
     "process": 570,
-    "target": 3850
+    "target": 3852
   },
   "package_fixtures": [
     {
@@ -18026,6 +18026,20 @@
       "kind": "test",
       "lane": "correctness",
       "name": "nanda_wave::lexical_phase::format::tests::streaming_surface_summary_matches_materialized_atoms",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::lexical_phase::runtime::tests::center_prefix_search_keeps_legacy_behavior_on_unsuitable_keys",
+      "target": "lib:lay"
+    },
+    {
+      "isolation": "target",
+      "kind": "test",
+      "lane": "correctness",
+      "name": "nanda_wave::lexical_phase::runtime::tests::center_prefix_search_returns_exact_records_and_misses",
       "target": "lib:lay"
     },
     {

@@ -370,6 +370,28 @@ impl ContextPhaseMode {
     }
 }
 
+struct CandidateFeatures<'a> {
+    surface: &'a str,
+    token_hash: u64,
+    signature: std::cell::OnceCell<u64>,
+}
+
+impl<'a> CandidateFeatures<'a> {
+    fn new(surface: &'a str) -> Self {
+        Self {
+            surface,
+            token_hash: candidate_token_hash(surface),
+            signature: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn signature(&self, package: &ContextPhasePackage) -> u64 {
+        *self
+            .signature
+            .get_or_init(|| package.candidate_signature(self.surface))
+    }
+}
+
 impl ContextPhasePackage {
     /// Deterministically merges cold compiler shards. Positive and both
     /// destructive banks remain separate, so shard merging cannot turn an
@@ -632,10 +654,17 @@ impl ContextPhasePackage {
                 .iter()
                 .any(|candidate| !relation_role_candidate(candidate)))
         .then(|| self.context_vector_for_relation_roles(context_tokens, mode, false));
-        let mut readouts = candidates
+        // Keep features aligned to the input for every pass. A signature is
+        // read only when unary or pair evidence requests it in this call.
+        let candidate_features = candidates
+            .iter()
+            .copied()
+            .map(CandidateFeatures::new)
+            .collect::<Vec<_>>();
+        let mut readouts = candidate_features
             .iter()
             .map(|candidate| {
-                let relation_candidate = relation_role_candidate(candidate);
+                let relation_candidate = relation_role_candidate(candidate.surface);
                 let signature_scene = if relation_competition && !relation_candidate {
                     exact_scene.as_deref().unwrap_or(&scene)
                 } else {
@@ -644,14 +673,17 @@ impl ContextPhasePackage {
                 // The context scene is identical for every candidate in this
                 // lane. Reusing it avoids rebuilding the full L3 scene once
                 // per frontier member on the synchronous IME preedit path.
-                let vector =
-                    self.candidate_relation_vector_from_scene(signature_scene, candidate, mode);
-                self.raw_readout(
+                let vector = self.candidate_relation_vector_with_token_hash(
+                    signature_scene,
+                    candidate.token_hash,
+                    mode,
+                );
+                self.raw_readout_with_features(
                     &vector,
                     signature_scene,
                     candidate,
                     mode,
-                    relation_script_mismatch(context_tokens, candidate),
+                    relation_script_mismatch(context_tokens, candidate.surface),
                 )
             })
             .collect::<Vec<_>>();
@@ -667,18 +699,6 @@ impl ContextPhasePackage {
         // otherwise tied pair. Keep its unary ranking, but defer pairwise
         // authority until the scene has at least two tokens.
         let sentence_pair_views = pair_views.is_some();
-        // Pair comparisons revisit the same immutable L2 feature many times.
-        // Reuse it only within this call; skipped pair routes allocate nothing.
-        let mut pair_features: Option<Vec<Option<(u64, u64)>>> = None;
-        let mut pair_feature = |index: usize| {
-            let features = pair_features.get_or_insert_with(|| vec![None; candidates.len()]);
-            *features[index].get_or_insert_with(|| {
-                (
-                    candidate_token_hash(candidates[index]),
-                    self.candidate_signature(candidates[index]),
-                )
-            })
-        };
         let anchored_sentence_competition = sentence_pair_views
             && direct_pair_view_indices.is_some_and(|indices| {
                 indices
@@ -691,15 +711,13 @@ impl ContextPhasePackage {
                         )
                     })
                     .any(|view_index| {
-                        (0..candidates.len()).any(|left| {
-                            (left + 1..candidates.len()).any(|right| {
-                                let (left_hash, left_signature) = pair_feature(left);
-                                let (right_hash, right_signature) = pair_feature(right);
+                        candidate_features.iter().enumerate().any(|(index, left)| {
+                            candidate_features[index + 1..].iter().any(|right| {
                                 self.pair_view_profile_exists(
-                                    left_hash,
-                                    right_hash,
-                                    left_signature,
-                                    right_signature,
+                                    left.token_hash,
+                                    right.token_hash,
+                                    left.signature(self),
+                                    right.signature(self),
                                     view_index,
                                 )
                             })
@@ -742,12 +760,11 @@ impl ContextPhasePackage {
             PairwiseDominance::default()
         } else {
             let mut pair_candidates = std::collections::BTreeMap::<u64, (i64, u64)>::new();
-            for (index, readout) in readouts.iter().enumerate() {
-                let (hash, signature) = pair_feature(index);
+            for (candidate, readout) in candidate_features.iter().zip(&readouts) {
                 pair_candidates
-                    .entry(hash)
+                    .entry(candidate.token_hash)
                     .and_modify(|entry| entry.0 = entry.0.max(readout.margin_micro))
-                    .or_insert((readout.margin_micro, signature));
+                    .or_insert((readout.margin_micro, candidate.signature(self)));
             }
             let mut pair_lattice = pair_candidates.into_iter().collect::<Vec<_>>();
             pair_lattice.sort_by(|left, right| {
@@ -775,17 +792,21 @@ impl ContextPhasePackage {
         };
         let pairwise_certificate = pairwise.certified_winner();
 
-        let unary_ranked = survivor_ranking(candidates, &readouts, &PairwiseDominance::default());
-        let ranked = survivor_ranking(candidates, &readouts, &pairwise);
+        let unary_ranked = survivor_ranking(
+            &candidate_features,
+            &readouts,
+            &PairwiseDominance::default(),
+        );
+        let ranked = survivor_ranking(&candidate_features, &readouts, &pairwise);
         let best = pairwise_certificate
             .and_then(|winner| {
-                candidates
+                candidate_features
                     .iter()
+                    .zip(&readouts)
                     .enumerate()
-                    .find_map(|(index, candidate)| {
-                        (candidate_token_hash(candidate) == winner
-                            && readouts[index].profile_present)
-                            .then_some((index, readouts[index].margin_micro))
+                    .find_map(|(index, (candidate, readout))| {
+                        (candidate.token_hash == winner && readout.profile_present)
+                            .then_some((index, readout.margin_micro))
                     })
             })
             .or_else(|| ranked.first().copied());
@@ -798,10 +819,10 @@ impl ContextPhasePackage {
             .unwrap_or_default();
         let unary_competition_margin = best
             .map(|(index, score)| {
-                let winner_hash = candidate_token_hash(candidates[index]);
+                let winner_hash = candidate_features[index].token_hash;
                 let runner_up = unary_ranked
                     .iter()
-                    .filter(|(other, _)| candidate_token_hash(candidates[*other]) != winner_hash)
+                    .filter(|(other, _)| candidate_features[*other].token_hash != winner_hash)
                     .map(|(_, margin)| *margin)
                     .max()
                     .unwrap_or(i64::MIN / 2);
@@ -848,7 +869,7 @@ impl ContextPhasePackage {
             // Pairwise may exclude a false competitor, but it must not erase
             // the unary relative evidence that made a survivor admissible.
             let pairwise_certified = pairwise_certificate
-                .is_some_and(|winner| winner == candidate_token_hash(candidates[index]));
+                .is_some_and(|winner| winner == candidate_features[index].token_hash);
             let center_support_ready = readout.positive_center_support
                 >= if sentence_pair_views && pairwise_certified {
                     1
@@ -869,13 +890,13 @@ impl ContextPhasePackage {
                             && readout.positive_micro > readout.anti_micro)))
         });
 
-        for (index, readout) in readouts.iter_mut().enumerate() {
+        for (candidate, readout) in candidate_features.iter().zip(&mut readouts) {
             if !readout.profile_present || mode == ContextPhaseMode::NoPhase {
                 continue;
             }
-            let is_best_token = best.is_some_and(|(best, _)| {
-                candidate_token_hash(candidates[best]) == candidate_token_hash(candidates[index])
-            });
+            let token_hash = candidate.token_hash;
+            let is_best_token =
+                best.is_some_and(|(best, _)| candidate_features[best].token_hash == token_hash);
             readout.competition_margin_micro = if is_best_token {
                 competition_margin
             } else {
@@ -893,9 +914,8 @@ impl ContextPhasePackage {
                 && (!relation_competition || usize::from(readout.context_tokens) >= 2);
             let anti_margin_ready = readout.anti_micro.saturating_sub(readout.positive_micro)
                 >= i64::from(self.competition_threshold_micro.max(1));
-            let pair_blocked = pairwise.blocks(candidate_token_hash(candidates[index]));
-            let pairwise_certified = pairwise_certificate
-                .is_some_and(|winner| winner == candidate_token_hash(candidates[index]));
+            let pair_blocked = pairwise.blocks(token_hash);
+            let pairwise_certified = pairwise_certificate == Some(token_hash);
             // Two active basins always need directional pair evidence. A quiet
             // learned basin also remains unresolved when the exact lexical
             // field is incomplete; signature-only presence is not enough to
@@ -906,9 +926,7 @@ impl ContextPhasePackage {
                     && (exact_candidate_profiles <= 1 || all_exact_candidate_profiles_known));
             readout.pairwise_blocked = pair_blocked;
             readout.pairwise_certified = pairwise_certified;
-            readout.pairwise_conflict = pairwise
-                .conflicts
-                .contains(&candidate_token_hash(candidates[index]));
+            readout.pairwise_conflict = pairwise.conflicts.contains(&token_hash);
             readout.pairwise_known_edges = pairwise.known_edges;
             readout.pairwise_unknown_edges = pairwise.unknown_edges;
             readout.pairwise_cycle_members = pairwise.cycle_members;
@@ -1586,6 +1604,7 @@ impl ContextPhasePackage {
         }
     }
 
+    #[cfg(test)]
     fn raw_readout(
         &self,
         vector: &[PhaseCell],
@@ -1594,12 +1613,28 @@ impl ContextPhasePackage {
         mode: ContextPhaseMode,
         relation_script_mismatch: bool,
     ) -> ContextPhaseReadout {
-        let token = crate::word_reader::last_text_word(candidate).unwrap_or_default();
-        let token_hash = hash_text(&token.to_lowercase());
+        self.raw_readout_with_features(
+            vector,
+            scene,
+            &CandidateFeatures::new(candidate),
+            mode,
+            relation_script_mismatch,
+        )
+    }
+
+    fn raw_readout_with_features(
+        &self,
+        vector: &[PhaseCell],
+        scene: &[PhaseCell],
+        candidate: &CandidateFeatures<'_>,
+        mode: ContextPhaseMode,
+        relation_script_mismatch: bool,
+    ) -> ContextPhaseReadout {
+        let token_hash = candidate.token_hash;
         let exact_profile = self.profile(token_hash);
         let signature_profile = mode
             .signature_profile_enabled()
-            .then(|| self.signature_profile(self.candidate_signature(candidate)))
+            .then(|| self.signature_profile(candidate.signature(self)))
             .flatten();
         if mode == ContextPhaseMode::NoPhase {
             return ContextPhaseReadout {
@@ -1637,10 +1672,7 @@ impl ContextPhasePackage {
                 signature_profile_present: signature_profile.is_some(),
                 signature_positive_micro: signature_margin,
                 signature_center_support: signature_support,
-                relation_class: relation_class(
-                    self.candidate_signature(candidate),
-                    signature_margin,
-                ),
+                relation_class: relation_class(candidate.signature(self), signature_margin),
                 ..ContextPhaseReadout::default()
             };
         };
@@ -1782,16 +1814,24 @@ impl ContextPhasePackage {
         self.candidate_relation_vector_from_scene(&scene, candidate, mode)
     }
 
+    #[cfg(test)]
     fn candidate_relation_vector_from_scene(
         &self,
         scene: &[PhaseCell],
         candidate: &str,
         mode: ContextPhaseMode,
     ) -> Vec<PhaseCell> {
+        self.candidate_relation_vector_with_token_hash(scene, candidate_token_hash(candidate), mode)
+    }
+
+    fn candidate_relation_vector_with_token_hash(
+        &self,
+        scene: &[PhaseCell],
+        token_hash: u64,
+        mode: ContextPhaseMode,
+    ) -> Vec<PhaseCell> {
         let mut vector = scene.to_vec();
         if mode != ContextPhaseMode::NoSemanticState {
-            let token = crate::word_reader::last_text_word(candidate).unwrap_or_default();
-            let token_hash = hash_text(&token.to_lowercase());
             if let Some(state) = self.semantic_state(token_hash) {
                 let semantic_weight = candidate_semantic_relation_weight(state.support);
                 add_rotated_vector(
@@ -1827,8 +1867,6 @@ impl ContextPhasePackage {
     }
 
     fn candidate_signature(&self, candidate: &str) -> u64 {
-        #[cfg(test)]
-        tests::record_candidate_signature();
         candidate_l2_signature_for_schema(candidate, self.signature_schema)
     }
 
@@ -2004,13 +2042,13 @@ fn pair_graph_reaches(
 }
 
 fn survivor_ranking(
-    candidates: &[&str],
+    candidates: &[CandidateFeatures<'_>],
     readouts: &[ContextPhaseReadout],
     dominance: &PairwiseDominance,
 ) -> Vec<(usize, i64)> {
     let mut unique_tokens = std::collections::BTreeMap::<u64, (usize, i64)>::new();
     for (index, (candidate, readout)) in candidates.iter().zip(readouts).enumerate() {
-        let hash = candidate_token_hash(candidate);
+        let hash = candidate.token_hash;
         // A dominated candidate is absent from the survivor ranking. Giving it
         // a synthetic zero would let a vetoed negative-margin candidate win
         // over a valid negative-margin survivor.
@@ -2172,6 +2210,8 @@ fn directional_evidence_margin(
 }
 
 fn candidate_token_hash(candidate: &str) -> u64 {
+    #[cfg(test)]
+    tests::record_candidate_token_hash();
     let token = crate::word_reader::last_text_word(candidate).unwrap_or_default();
     hash_text(&token.to_lowercase())
 }
@@ -2217,6 +2257,8 @@ pub(super) fn candidate_l2_signature(candidate: &str) -> u64 {
 }
 
 fn candidate_l2_signature_for_schema(candidate: &str, schema: u32) -> u64 {
+    #[cfg(test)]
+    tests::record_candidate_signature();
     let token = crate::word_reader::last_text_word(candidate)
         .unwrap_or_default()
         .to_lowercase();

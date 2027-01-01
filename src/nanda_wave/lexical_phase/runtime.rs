@@ -18,6 +18,8 @@ use super::format::{
 
 const MAX_PHASE_FRONTIER: usize = 768;
 const MAX_POSTINGS_PER_QUERY_CENTER: usize = 512;
+const CENTER_PREFIX_BITS: u32 = 14;
+const CENTER_PREFIX_BUCKETS: usize = 1 << CENTER_PREFIX_BITS;
 const MAX_COMPLETION_FRONTIER: usize = 4_096;
 const MAX_FUZZY_PREFIX_FRONTIER: usize = 8_192;
 const MAX_FUZZY_PREFIX_BASINS: usize = 16;
@@ -71,6 +73,7 @@ pub(crate) struct LexicalPhaseMemory {
     bytes: ArtifactBytes,
     header: ArtifactHeader,
     path: PathBuf,
+    center_prefix_offsets: Option<Box<[u32]>>,
     reconstruction_cache: ReconstructionCache,
     #[cfg(test)]
     reconstruction_evaluations: std::sync::atomic::AtomicUsize,
@@ -256,14 +259,30 @@ fn repository_artifact_path() -> PathBuf {
         .join("l2_lexical_phase_v2.bin")
 }
 
+fn center_prefix(key: u64) -> usize {
+    (key >> (u64::BITS - CENTER_PREFIX_BITS)) as usize
+}
+
 impl LexicalPhaseMemory {
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
         let bytes = ArtifactBytes::load(path)?;
+        Self::from_artifact(bytes, path.to_path_buf())
+    }
+
+    #[cfg(any(test, feature = "research-tools"))]
+    pub(crate) fn from_bytes(bytes: Vec<u8>) -> Result<Self, String> {
+        let bytes = ArtifactBytes::Owned(bytes.into_boxed_slice());
+        Self::from_artifact(bytes, PathBuf::from("<memory>"))
+    }
+
+    fn from_artifact(bytes: ArtifactBytes, path: PathBuf) -> Result<Self, String> {
         let header = read_header(bytes.as_slice())?;
+        let center_prefix_offsets = Self::build_center_prefix_offsets(bytes.as_slice(), header);
         Ok(Self {
             bytes,
             header,
-            path: path.to_path_buf(),
+            path,
+            center_prefix_offsets,
             reconstruction_cache: ReconstructionCache::default(),
             #[cfg(test)]
             reconstruction_evaluations: std::sync::atomic::AtomicUsize::new(0),
@@ -272,20 +291,27 @@ impl LexicalPhaseMemory {
         })
     }
 
-    #[cfg(any(test, feature = "research-tools"))]
-    pub(crate) fn from_bytes(bytes: Vec<u8>) -> Result<Self, String> {
-        let bytes = ArtifactBytes::Owned(bytes.into_boxed_slice());
-        let header = read_header(bytes.as_slice())?;
-        Ok(Self {
-            bytes,
-            header,
-            path: PathBuf::from("<memory>"),
-            reconstruction_cache: ReconstructionCache::default(),
-            #[cfg(test)]
-            reconstruction_evaluations: std::sync::atomic::AtomicUsize::new(0),
-            #[cfg(test)]
-            reconstruction_material_us: std::sync::atomic::AtomicU64::new(0),
-        })
+    fn build_center_prefix_offsets(bytes: &[u8], header: ArtifactHeader) -> Option<Box<[u32]>> {
+        if header.center_count < CENTER_PREFIX_BUCKETS as u32 {
+            return None;
+        }
+        // Empty trailing buckets and the final sentinel all start at center_count.
+        let mut offsets = vec![header.center_count; CENTER_PREFIX_BUCKETS + 1];
+        let mut next_prefix = 0;
+        let mut previous_key = None;
+        for index in 0..header.center_count {
+            let key = read_center(bytes, header, index)?.key;
+            if previous_key.is_some_and(|previous| key <= previous) {
+                return None;
+            }
+            let prefix = center_prefix(key);
+            if next_prefix <= prefix {
+                offsets[next_prefix..=prefix].fill(index);
+                next_prefix = prefix + 1;
+            }
+            previous_key = Some(key);
+        }
+        Some(offsets.into_boxed_slice())
     }
 
     pub(crate) fn stats(&self) -> LexicalPhaseStats {
@@ -1632,8 +1658,12 @@ impl LexicalPhaseMemory {
     }
 
     fn center_by_key(&self, key: u64) -> Option<CenterRecord> {
-        let mut low = 0u32;
-        let mut high = self.header.center_count;
+        let (mut low, mut high) = if let Some(offsets) = &self.center_prefix_offsets {
+            let prefix = center_prefix(key);
+            (offsets[prefix], offsets[prefix + 1])
+        } else {
+            (0, self.header.center_count)
+        };
         while low < high {
             let mid = low + (high - low) / 2;
             let center = read_center(self.bytes(), self.header, mid)?;
@@ -2076,6 +2106,89 @@ mod tests {
         ])
         .expect("fixture compiles");
         LexicalPhaseMemory::from_bytes(bytes).expect("fixture loads")
+    }
+
+    fn center_fixture(keys: &[u64]) -> LexicalPhaseMemory {
+        use super::super::format::{
+            checksum, put_u32, put_u64, CENTER_BYTES, HEADER_BYTES, MAGIC, VERSION,
+        };
+
+        let len = HEADER_BYTES + keys.len() * CENTER_BYTES;
+        let mut bytes = vec![0; len];
+        bytes[..MAGIC.len()].copy_from_slice(MAGIC);
+        put_u32(&mut bytes, 8, VERSION);
+        put_u32(&mut bytes, 12, HEADER_BYTES as u32);
+        put_u64(&mut bytes, 16, len as u64);
+        put_u32(&mut bytes, 36, keys.len() as u32);
+        for field in [48, 56, 64, 72] {
+            put_u64(&mut bytes, field, HEADER_BYTES as u64);
+        }
+        for field in [80, 116] {
+            put_u64(&mut bytes, field, len as u64);
+        }
+        for (index, &key) in keys.iter().enumerate() {
+            let offset = HEADER_BYTES + index * CENTER_BYTES;
+            put_u64(&mut bytes, offset, key);
+            put_u32(&mut bytes, offset + 8, index as u32);
+        }
+        let body_checksum = checksum(&bytes[HEADER_BYTES..]);
+        put_u64(&mut bytes, 88, body_checksum);
+        LexicalPhaseMemory::from_bytes(bytes).expect("center fixture loads")
+    }
+
+    #[test]
+    fn center_prefix_search_returns_exact_records_and_misses() {
+        let bucket_width = 1u64 << (u64::BITS - CENTER_PREFIX_BITS);
+        let mut keys: Vec<_> = (0..CENTER_PREFIX_BUCKETS as u64 / 2)
+            .flat_map(|bucket| {
+                let start = 2 * bucket * bucket_width;
+                [start, start + 2]
+            })
+            .collect();
+        *keys.last_mut().unwrap() = u64::MAX;
+        let memory = center_fixture(&keys);
+        let offsets = memory.center_prefix_offsets.as_deref().unwrap();
+        assert_eq!(offsets.len(), CENTER_PREFIX_BUCKETS + 1);
+        assert_eq!(offsets.last().copied(), Some(keys.len() as u32));
+        for (index, &key) in keys.iter().enumerate() {
+            let record = read_center(memory.bytes(), memory.header, index as u32).unwrap();
+            assert_eq!(memory.center_by_key(key), Some(record), "key {key:#018x}");
+        }
+        for key in [
+            1,
+            bucket_width - 1,
+            bucket_width,
+            bucket_width + 1,
+            u64::MAX - 1,
+        ] {
+            assert_eq!(memory.center_by_key(key), None, "key {key:#018x}");
+        }
+    }
+
+    #[test]
+    fn center_prefix_search_keeps_legacy_behavior_on_unsuitable_keys() {
+        let mut keys: Vec<_> = (0..CENTER_PREFIX_BUCKETS as u64).collect();
+        let small = center_fixture(&keys[..keys.len() - 1]);
+        assert!(small.center_prefix_offsets.is_none());
+        assert_eq!(small.center_by_key(0).unwrap().posting_start, 0);
+
+        let mid = keys.len() / 2;
+        keys.swap(mid, mid + 1);
+        let unordered = center_fixture(&keys);
+        assert!(unordered.center_prefix_offsets.is_none());
+        assert_eq!(
+            unordered.center_by_key(keys[mid]).unwrap().posting_start,
+            mid as u32
+        );
+
+        keys.swap(mid, mid + 1);
+        keys[mid] = keys[mid - 1];
+        let duplicate = center_fixture(&keys);
+        assert!(duplicate.center_prefix_offsets.is_none());
+        assert_eq!(
+            duplicate.center_by_key(keys[mid]).unwrap().posting_start,
+            mid as u32
+        );
     }
 
     fn reconstruction_count(memory: &LexicalPhaseMemory) -> usize {

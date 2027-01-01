@@ -1,26 +1,45 @@
 use super::*;
 use std::time::Instant;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CandidateWork {
+    signatures: usize,
+    token_hashes: usize,
+}
+
 thread_local! {
-    static SIGNATURE_READS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static CANDIDATE_WORK: std::cell::Cell<Option<CandidateWork>> = const { std::cell::Cell::new(None) };
 }
 
 pub(super) fn record_candidate_signature() {
-    SIGNATURE_READS.with(|count| count.set(count.get().map(|value| value + 1)));
+    record_candidate_work(|work| work.signatures += 1);
 }
 
-fn measure_signatures<T>(read: impl FnOnce() -> T) -> (T, usize) {
+pub(super) fn record_candidate_token_hash() {
+    record_candidate_work(|work| work.token_hashes += 1);
+}
+
+fn record_candidate_work(record: impl FnOnce(&mut CandidateWork)) {
+    CANDIDATE_WORK.with(|counts| {
+        if let Some(mut work) = counts.get() {
+            record(&mut work);
+            counts.set(Some(work));
+        }
+    });
+}
+
+fn measure_candidate_work<T>(read: impl FnOnce() -> T) -> (T, CandidateWork) {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
-            SIGNATURE_READS.with(|count| count.set(None));
+            CANDIDATE_WORK.with(|count| count.set(None));
         }
     }
-    SIGNATURE_READS.with(|count| assert_eq!(count.replace(Some(0)), None));
+    CANDIDATE_WORK.with(|count| assert_eq!(count.replace(Some(CandidateWork::default())), None));
     let _reset = Reset;
     let result = read();
-    let calls = SIGNATURE_READS.with(|count| count.get().unwrap());
-    (result, calls)
+    let work = CANDIDATE_WORK.with(|count| count.get().unwrap());
+    (result, work)
 }
 
 fn readout_digest(readouts: &[ContextPhaseReadout]) -> String {
@@ -62,7 +81,7 @@ fn sentence_pair_signature_work_scales_with_candidates_without_authority() {
             })
             .collect::<Vec<_>>();
         let candidates = surfaces.iter().map(String::as_str).collect::<Vec<_>>();
-        let (readouts, calls) = measure_signatures(|| {
+        let (readouts, work) = measure_candidate_work(|| {
             package.score_candidates_with_mode_and_pair_views(
                 &context,
                 &candidates,
@@ -80,13 +99,15 @@ fn sentence_pair_signature_work_scales_with_candidates_without_authority() {
         }));
         eprintln!(
             "L3_PAIR_SIGNATURE_WORK {}",
-            serde_json::json!({"candidates": size, "calls": calls, "readout_sha256": readout_digest(&readouts)})
+            serde_json::json!({"candidates": size, "calls": work.signatures, "token_hashes": work.token_hashes, "readout_sha256": readout_digest(&readouts)})
         );
-        measurements.push((candidates.len(), calls));
+        measurements.push((candidates.len(), work));
     }
     assert!(
-        measurements.iter().all(|(size, calls)| *calls <= 3 * size),
-        "pair features must be reused within one scoring call: {measurements:?}"
+        measurements
+            .iter()
+            .all(|(size, work)| work.signatures == *size && work.token_hashes == *size),
+        "each candidate position needs one signature and one hash in Full: {measurements:?}"
     );
 }
 
@@ -159,14 +180,17 @@ fn sentence_pair_scoring_preserves_all_fields_across_modes_order_and_duplicates(
                         Some(&direct),
                     )
                 };
-                let (forward, calls) = measure_signatures(|| score(&candidates));
-                let (backward, repeated_calls) = measure_signatures(|| score(&reverse));
+                let (forward, work) = measure_candidate_work(|| score(&candidates));
+                let (backward, repeated_work) = measure_candidate_work(|| score(&reverse));
                 assert_eq!(forward, backward.into_iter().rev().collect::<Vec<_>>());
                 assert_eq!(forward[0], forward[3]);
-                assert!(
-                    calls > 0 && repeated_calls > 0,
-                    "each call reads its package"
-                );
+                for work in [work, repeated_work] {
+                    assert!(
+                        (1..=candidates.len()).contains(&work.signatures),
+                        "each call reads its package without recomputing signatures: {work:?}"
+                    );
+                    assert_eq!(work.token_hashes, candidates.len());
+                }
                 if mode == ContextPhaseMode::NoPhase {
                     assert!(forward.iter().all(|readout| {
                         readout.disposition == ContextPhaseDisposition::Unavailable
@@ -188,18 +212,45 @@ fn sentence_pair_scoring_preserves_all_fields_across_modes_order_and_duplicates(
         }
     }
     let empty = ContextPhasePackage::default();
-    let (readouts, calls) = measure_signatures(|| empty.score_candidates(&context, &candidates));
+    let (readouts, work) = measure_candidate_work(|| empty.score_candidates(&context, &candidates));
     assert_eq!(
         readouts,
         vec![ContextPhaseReadout::default(); candidates.len()]
     );
-    assert_eq!(calls, 0);
-    let (readouts, calls) = measure_signatures(|| package.score_candidates(&[], &candidates));
+    assert_eq!(work, CandidateWork::default());
+    let (readouts, work) = measure_candidate_work(|| package.score_candidates(&[], &candidates));
     assert_eq!(
         readouts,
         vec![ContextPhaseReadout::default(); candidates.len()]
     );
-    assert_eq!(calls, 0);
+    assert_eq!(work, CandidateWork::default());
+
+    let short_candidates = [candidates[0], candidates[2]];
+    let short_context = &context[..1];
+    let (_, work) = measure_candidate_work(|| {
+        package.score_candidates_with_mode(
+            short_context,
+            &short_candidates,
+            ContextPhaseMode::NoPhase,
+        )
+    });
+    assert_eq!(work.signatures, 0);
+    let (readouts, work) = measure_candidate_work(|| {
+        package.score_candidates_with_mode(
+            short_context,
+            &short_candidates,
+            ContextPhaseMode::NoSignatureProfile,
+        )
+    });
+    assert_eq!(work.signatures, 1);
+    assert_eq!(work.token_hashes, short_candidates.len());
+    assert!(readouts[0].profile_present);
+    assert!(!readouts[1].profile_present && !readouts[1].signature_profile_present);
+    assert_eq!(readouts[1].disposition, ContextPhaseDisposition::Neutral);
+    assert_eq!(
+        readouts[1].relation_class,
+        relation_class(package.candidate_signature(short_candidates[1]), 0)
+    );
 }
 
 #[test]
@@ -908,7 +959,7 @@ fn surface_consensus_merge_keeps_only_cross_surface_profiles_and_pairs() {
 
 #[test]
 fn dominated_negative_margin_candidate_cannot_reenter_as_synthetic_zero() {
-    let candidates = ["цель", "ложный"];
+    let candidates = ["цель", "ложный"].map(CandidateFeatures::new);
     let mut dominance = PairwiseDominance::default();
     dominance.losses.insert(candidate_token_hash("ложный"));
     let readouts = [

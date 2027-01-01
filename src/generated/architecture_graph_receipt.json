@@ -70,7 +70,7 @@
     },
     {
       "evidence": [
-        "src/nanda_wave/lexical_phase/runtime.rs:L70:LexicalPhaseMemory",
+        "src/nanda_wave/lexical_phase/runtime.rs:L72:LexicalPhaseMemory",
         "src/typing_transition/candidate.rs:L12:L2CandidateLattice"
       ],
       "id": "hot-field-memory",
@@ -108,8 +108,8 @@
     },
     {
       "evidence": [
-        "graph_links:91028",
-        "graph_nodes:36421"
+        "graph_links:91087",
+        "graph_nodes:36440"
       ],
       "id": "fast-verifiable",
       "status": "PASS",
@@ -123,11 +123,11 @@
       "src/nanda_wave/lexical_phase/format.rs:L109:normalize_surface()"
     ]
   },
-  "graph_binding_fingerprint": "d2c6b4311638e471f73894e36cfb3ce457366fb4ae79fd4c82bf7e077b8a90dd",
-  "graph_fingerprint": "22b987f87f85d534e061626e548ae9ed579aa3507fceef84efd14ab4fe40f40b",
-  "graph_links": 91028,
-  "graph_nodes": 36421,
+  "graph_binding_fingerprint": "f269a03ae2cc66ed903752a0e613f7317141797a48e12325c3134b4b250711a2",
+  "graph_fingerprint": "bd266271d1ed3b53c73418291bb2b8920cedef5c25a4fa0da5fed2bda4249b0e",
+  "graph_links": 91087,
+  "graph_nodes": 36440,
   "schema": "lay.architecture-graph-receipt.v1",
-  "source_fingerprint": "508d8de7e3ce85b218f80ef52878d8d3f768aadef6c2051b4a292adb928f574e",
+  "source_fingerprint": "0c5f0a4f117377922f481f22a06188abb6aeb04cc637867a8c22da5baed62b2b",
   "verdict": "PASS"
 }
