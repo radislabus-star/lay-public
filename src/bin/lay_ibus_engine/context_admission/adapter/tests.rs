@@ -47,8 +47,8 @@ const SOURCE_PATH: &str = "/io/github/radislabus_star/LayIme/engine/source";
 const TARGET_PATH: &str = "/io/github/radislabus_star/LayIme/engine/target";
 const CONTEXT_PATH: &str = "/org/freedesktop/IBus/InputContext_1";
 
-// Test transport bookkeeping: one count per actual manual packet. A repeated
-// serial is a separate emission; it must not be collapsed or registered twice.
+// Test transport bookkeeping: one count per wire emission, even when a
+// fixture deliberately repeats a serial.
 #[derive(Default)]
 struct DetachedCallbackReplyCounts {
     counts: BTreeMap<u32, usize>,
@@ -82,6 +82,7 @@ struct ControlledPeer {
     connection: Connection,
     incoming: MessageStream,
     detached_callback_reply_serials: DetachedCallbackReplyCounts,
+    requested_callback_replies: DetachedCallbackReplyCounts,
 }
 
 struct Harness {
@@ -125,28 +126,64 @@ async fn controlled_pair() -> (Connection, ControlledPeer) {
             connection: peer_connection,
             incoming,
             detached_callback_reply_serials: DetachedCallbackReplyCounts::default(),
+            requested_callback_replies: DetachedCallbackReplyCounts::default(),
         },
     )
 }
 
+const UNKNOWN_OBJECT_ERROR: &str = "org.freedesktop.DBus.Error.UnknownObject";
+
 async fn next_peer_message_raw(peer: &mut ControlledPeer) -> Message {
-    next_ordered_message(Pin::new(&mut peer.incoming))
+    let message = next_ordered_message(Pin::new(&mut peer.incoming))
         .await
         .expect("controlled peer stream remains open")
-        .expect("controlled peer message")
+        .expect("controlled peer message");
+    let header = message.header();
+    if matches!(header.message_type(), Type::Error | Type::MethodReturn) {
+        if let Some(serial) = header.reply_serial() {
+            assert!(
+                !peer.detached_callback_reply_serials.contains(&serial.get()),
+                "unexpected reply to NO_REPLY_EXPECTED callback {serial}"
+            );
+        }
+    }
+    message
+}
+
+fn assert_absent_dispatcher_probe_reply(reply: &Message, serial: NonZeroU32) {
+    let header = reply.header();
+    assert_eq!(header.message_type(), Type::Error);
+    assert_eq!(header.reply_serial(), Some(serial));
+    assert_eq!(
+        header.error_name().map(|name| name.as_str()),
+        Some(UNKNOWN_OBJECT_ERROR)
+    );
+    // reply_dbus_error sends the generated error without a Sender on this
+    // private peer connection. The error builder copies the caller to Destination.
+    assert!(header.sender().is_none());
+    assert_eq!(
+        header.destination().map(|name| name.as_str()),
+        Some(IBUS_SENDER)
+    );
+}
+
+fn take_requested_callback_reply(peer: &mut ControlledPeer, message: &Message) -> bool {
+    let header = message.header();
+    let Some(serial) = header.reply_serial() else {
+        return false;
+    };
+    if !peer.requested_callback_replies.contains(&serial.get()) {
+        return false;
+    }
+    assert_absent_dispatcher_probe_reply(message, serial);
+    assert!(peer.requested_callback_replies.remove(&serial.get()));
+    true
 }
 
 async fn next_peer_message(peer: &mut ControlledPeer) -> Message {
     loop {
         let message = next_peer_message_raw(peer).await;
-        let detached_reply = message.header().message_type() == Type::Error
-            && message.header().error_name().map(|name| name.as_str())
-                == Some("org.freedesktop.DBus.Error.UnknownObject")
-            && message
-                .header()
-                .reply_serial()
-                .is_some_and(|serial| peer.detached_callback_reply_serials.remove(&serial.get()));
-        if !detached_reply {
+        if !take_requested_callback_reply(peer, &message) {
             return message;
         }
     }
@@ -217,9 +254,24 @@ fn global_engine_value(name: &str) -> OwnedValue {
     OwnedValue::try_from(descriptor).unwrap()
 }
 
+// Explicitly request UnknownObject outside the observed IBus interfaces.
+// This probe is separate from the real NO_REPLY_EXPECTED fixture packet.
+async fn send_absent_dispatcher_probe(peer: &mut ControlledPeer, serial: u32) {
+    assert!(!peer.detached_callback_reply_serials.contains(&serial));
+    let call = Message::method_call("/org/lay/TestDispatcherMissing", "Probe")
+        .interface("org.lay.TestDispatcherProbe")
+        .destination(ADAPTER_SENDER)
+        .sender(IBUS_SENDER)
+        .serial(NonZeroU32::new(serial).unwrap())
+        .build(&())
+        .unwrap();
+    peer.requested_callback_replies.insert(serial);
+    peer.connection.send(&call).await.unwrap();
+}
+
 // The standard Peer interface is outside the adapter's observed IBus rules.
-// Builder::serve_at below starts its dispatcher before the socket reader; an
-// exact Ping reply then fences all prior absent-path manual callback errors.
+// The socket dispatcher handles absent-object lookup before dispatching this
+// later Ping. zbus 6.12 sends no error for these NO_REPLY_EXPECTED packets.
 fn standard_dispatcher_ping() -> Message {
     Message::method_call("/org/lay/TestDispatcherReady", "Ping")
         .interface("org.freedesktop.DBus.Peer")
@@ -246,19 +298,30 @@ fn assert_standard_dispatcher_ping_reply(reply: &Message, serial: NonZeroU32) {
     reply.body().deserialize::<()>().unwrap();
 }
 
-async fn complete_absent_manual_dispatch(peer: &mut ControlledPeer) {
+async fn fence_absent_manual_dispatch(peer: &mut ControlledPeer) {
     let ping = standard_dispatcher_ping();
     let serial = ping.primary_header().serial_num();
     assert!(!peer.detached_callback_reply_serials.contains(&serial.get()));
+    assert!(!peer.requested_callback_replies.contains(&serial.get()));
     peer.connection.send(&ping).await.unwrap();
-    // Only the existing exact UnknownObject+registered-serial filter applies.
-    // Any other signal, error or return fails the strict Ping assertion.
-    let reply = next_peer_message(peer).await;
-    assert_standard_dispatcher_ping_reply(&reply, serial);
-    assert!(
-        peer.detached_callback_reply_serials.counts.is_empty(),
-        "every emitted absent-path manual callback must have its exact reply"
-    );
+    // The Pong and every solicited reply must arrive. Neither can discharge
+    // the other obligation. Any other signal, error or return fails.
+    let mut pong_seen = false;
+    while !pong_seen || !peer.requested_callback_replies.counts.is_empty() {
+        let reply = next_peer_message_raw(peer).await;
+        if take_requested_callback_reply(peer, &reply) {
+            continue;
+        }
+        assert!(!pong_seen, "unexpected message after dispatcher Pong");
+        assert_standard_dispatcher_ping_reply(&reply, serial);
+        pong_seen = true;
+    }
+}
+
+async fn complete_absent_manual_dispatch(peer: &mut ControlledPeer) {
+    fence_absent_manual_dispatch(peer).await;
+    // All recorded NO_REPLY_EXPECTED dispatches preceded the checked Pong.
+    peer.detached_callback_reply_serials.counts.clear();
 }
 
 async fn serve_bootstrap(peer: &mut ControlledPeer, profile_name: &str) {

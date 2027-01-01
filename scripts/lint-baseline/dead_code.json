@@ -56,37 +56,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 10376,
-          "byte_start": 10367,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_node` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn read_node(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<NodeRecord> {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 1038,
           "byte_start": 1016,
           "file": "src/nanda_wave/lexical_grokking/typed_basin/package_dependencies.rs"
@@ -274,6 +243,37 @@
       "code": "dead_code",
       "locations": [
         {
+          "byte_end": 10889,
+          "byte_start": 10880,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_node` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn read_node(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<NodeRecord> {"
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
           "byte_end": 1101,
           "byte_start": 1087,
           "file": "src/nanda_wave/lexical_grokking/posting_bounds/epoch.rs"
@@ -378,37 +378,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 11016,
-          "byte_start": 11008,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_arc` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn read_arc(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<ArcRecord> {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 11214,
           "byte_start": 11185,
           "file": "src/nanda_wave/lexical_grokking/posting_bounds.rs"
@@ -440,8 +409,39 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 11378,
-          "byte_start": 11365,
+          "byte_end": 11529,
+          "byte_start": 11521,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_arc` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn read_arc(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<ArcRecord> {"
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 11891,
+          "byte_start": 11878,
           "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
         }
       ],
@@ -585,68 +585,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 12158,
-          "byte_start": 12147,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_center` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn read_center("
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
-          "byte_end": 12668,
-          "byte_start": 12656,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_posting` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn read_posting(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<u32> {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 12742,
           "byte_start": 12732,
           "file": "src/nanda_wave/lexical_grokking/typed_basin/quality/metrics.rs"
@@ -730,37 +668,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 12956,
-          "byte_start": 12938,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_decoder_state` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn read_decoder_state("
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 12990,
           "byte_start": 12983,
           "file": "src/nanda_wave/lexical_grokking/typed_basin/quality/metrics.rs"
@@ -823,12 +730,12 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 13443,
-          "byte_start": 13427,
+          "byte_end": 13108,
+          "byte_start": 13097,
           "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
         }
       ],
-      "message": "function `read_decoder_arc` is never used",
+      "message": "function `read_center` is never used",
       "occurrence": 1,
       "subjects": [
         {
@@ -836,7 +743,38 @@
           "is_primary": true,
           "label": "",
           "text": [
-            "pub(super) fn read_decoder_arc("
+            "pub(super) fn read_center("
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 13498,
+          "byte_start": 13486,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_posting` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn read_posting(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<u32> {"
           ]
         }
       ],
@@ -924,6 +862,37 @@
       "code": "dead_code",
       "locations": [
         {
+          "byte_end": 13786,
+          "byte_start": 13768,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_decoder_state` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn read_decoder_state("
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
           "byte_end": 1389,
           "byte_start": 1369,
           "file": "src/nanda_wave/lexical_grokking/posting_bounds.rs"
@@ -949,6 +918,37 @@
           "lib"
         ],
         "name": "lay"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 14273,
+          "byte_start": 14257,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_decoder_arc` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn read_decoder_arc("
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
       }
     },
     {
@@ -1017,37 +1017,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 14510,
-          "byte_start": 14502,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `read_u16` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, String> {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 14676,
           "byte_start": 14653,
           "file": "src/nanda_wave/lexical_grokking/typed_edit_traversal.rs"
@@ -1104,6 +1073,37 @@
           "lib"
         ],
         "name": "lay"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 15340,
+          "byte_start": 15332,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `read_u16` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, String> {"
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
       }
     },
     {
@@ -2301,8 +2301,8 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 2750,
-          "byte_start": 2742,
+          "byte_end": 2710,
+          "byte_start": 2702,
           "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
         }
       ],
@@ -3079,8 +3079,8 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 40390,
-          "byte_start": 40380,
+          "byte_end": 40897,
+          "byte_start": 40887,
           "file": "src/nanda_wave/context_phase/mod.rs"
         }
       ],
@@ -3354,37 +3354,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 4811,
-          "byte_start": 4787,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "type alias `SurfaceFeatureCheckpoint` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) type SurfaceFeatureCheckpoint = ([i16; PHASE_CELLS], usize, usize);"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 48848,
           "byte_start": 48819,
           "file": "src/nanda_wave/context_phase/online.rs"
@@ -3541,54 +3510,20 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 5423,
-          "byte_start": 5413,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        },
-        {
-          "byte_end": 5547,
-          "byte_start": 5540,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        },
-        {
-          "byte_end": 6381,
-          "byte_start": 6367,
+          "byte_end": 5413,
+          "byte_start": 5389,
           "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
         }
       ],
-      "message": "methods `checkpoint`, `restore`, and `unique_overlap` are never used",
+      "message": "type alias `SurfaceFeatureCheckpoint` is never used",
       "occurrence": 1,
       "subjects": [
         {
           "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": false,
-          "label": "methods in this implementation",
-          "text": [
-            "impl SurfaceFeatureAccumulator {"
-          ]
-        },
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
           "is_primary": true,
           "label": "",
           "text": [
-            "pub(super) fn checkpoint(&self) -> SurfaceFeatureCheckpoint {"
-          ]
-        },
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn restore(&mut self, checkpoint: SurfaceFeatureCheckpoint) {"
-          ]
-        },
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn unique_overlap(&self, sorted_query_keys: &[u64]) -> usize {"
+            "pub(super) type SurfaceFeatureCheckpoint = ([i16; PHASE_CELLS], usize, usize);"
           ]
         }
       ],
@@ -3691,6 +3626,71 @@
           "lib"
         ],
         "name": "lay"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 5936,
+          "byte_start": 5926,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        },
+        {
+          "byte_end": 6060,
+          "byte_start": 6053,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        },
+        {
+          "byte_end": 6894,
+          "byte_start": 6880,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "methods `checkpoint`, `restore`, and `unique_overlap` are never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": false,
+          "label": "methods in this implementation",
+          "text": [
+            "impl SurfaceFeatureAccumulator {"
+          ]
+        },
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn checkpoint(&self) -> SurfaceFeatureCheckpoint {"
+          ]
+        },
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn restore(&mut self, checkpoint: SurfaceFeatureCheckpoint) {"
+          ]
+        },
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn unique_overlap(&self, sorted_query_keys: &[u64]) -> usize {"
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
       }
     },
     {
@@ -4101,37 +4101,6 @@
       "code": "dead_code",
       "locations": [
         {
-          "byte_end": 6752,
-          "byte_start": 6731,
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
-        }
-      ],
-      "message": "function `phase_coherence_milli` is never used",
-      "occurrence": 1,
-      "subjects": [
-        {
-          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
-          "is_primary": true,
-          "label": "",
-          "text": [
-            "pub(super) fn phase_coherence_milli(left: &[i8; PHASE_CELLS], right: &[i8; PHASE_CELLS]) -> u16 {"
-          ]
-        }
-      ],
-      "target": {
-        "crate_types": [
-          "bin"
-        ],
-        "kind": [
-          "bin"
-        ],
-        "name": "lay-nanda-wave-train"
-      }
-    },
-    {
-      "code": "dead_code",
-      "locations": [
-        {
           "byte_end": 67849,
           "byte_start": 67824,
           "file": "src/nanda_wave/lexical_grokking/typed_edit_traversal.rs"
@@ -4297,6 +4266,37 @@
           "lib"
         ],
         "name": "lay"
+      }
+    },
+    {
+      "code": "dead_code",
+      "locations": [
+        {
+          "byte_end": 7265,
+          "byte_start": 7244,
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs"
+        }
+      ],
+      "message": "function `phase_coherence_milli` is never used",
+      "occurrence": 1,
+      "subjects": [
+        {
+          "file": "src/bin/../nanda_wave/lexical_phase/format.rs",
+          "is_primary": true,
+          "label": "",
+          "text": [
+            "pub(super) fn phase_coherence_milli(left: &[i8; PHASE_CELLS], right: &[i8; PHASE_CELLS]) -> u16 {"
+          ]
+        }
+      ],
+      "target": {
+        "crate_types": [
+          "bin"
+        ],
+        "kind": [
+          "bin"
+        ],
+        "name": "lay-nanda-wave-train"
       }
     },
     {

@@ -8,7 +8,7 @@ use std::mem;
 
 use winnow::{
     Parser,
-    combinator::{delimited, empty, eof, fail, opt, peek, repeat, repeat_till, terminated},
+    combinator::{alt, delimited, empty, eof, fail, opt, peek, repeat, repeat_till, terminated},
     dispatch,
     token::any,
 };
@@ -22,9 +22,10 @@ pub(super) fn parse(mut bytes: &[u8]) -> Result<Signature, Error> {
         .map_err(|()| Error::InvalidSignature)
 }
 
-/// Parse the signature string of a message body.
+/// Parse the signature string of a message body. GVariant's types are an error.
 pub(super) fn parse_body(mut bytes: &[u8]) -> Result<Signature, Error> {
-    body.parse_next(&mut bytes)
+    body.verify(|signature: &Signature| !signature.contains_gvariant_type())
+        .parse_next(&mut bytes)
         .map_err(|()| Error::InvalidSignature)
 }
 
@@ -35,8 +36,8 @@ pub(super) fn validate(mut bytes: &[u8]) -> Result<(), Error> {
         .map_err(|()| Error::InvalidSignature)
 }
 
-/// A signature: no type at all, which is the unit type, a single type, or more than one, which
-/// are the fields of a structure, written without its parentheses, so they end with the input.
+/// A signature: no type at all ([`Signature::Unit`]), a single type, or more than one, which are
+/// the fields of a structure, written without its parentheses, so they end with the input.
 fn signature<T>(input: &mut &[u8]) -> PResult<T>
 where
     T: Output,
@@ -72,7 +73,7 @@ fn body(input: &mut &[u8]) -> PResult<Signature> {
 
 /// What the parser makes of each type that it parses.
 trait Output: Sized {
-    /// The unit type, which an empty signature is.
+    /// No type at all, as in an empty signature.
     fn unit() -> Self;
 
     /// A basic type, or a variant.
@@ -87,6 +88,10 @@ trait Output: Sized {
     /// A maybe of `child`.
     #[cfg(feature = "gvariant")]
     fn maybe(child: Self) -> Self;
+
+    /// A structure without fields.
+    #[cfg(feature = "gvariant")]
+    fn empty_structure() -> Self;
 
     /// A structure whose first field is `first`, parsing the rest of its fields from `input`, at
     /// the depth `depth`, up to `end`, which ends them.
@@ -118,6 +123,11 @@ impl Output for Signature {
     #[cfg(feature = "gvariant")]
     fn maybe(child: Self) -> Self {
         Signature::Maybe(into_child(child))
+    }
+
+    #[cfg(feature = "gvariant")]
+    fn empty_structure() -> Self {
+        Signature::static_structure(&[])
     }
 
     fn structure<'i, E>(
@@ -168,6 +178,9 @@ impl Output for () {
 
     #[cfg(feature = "gvariant")]
     fn maybe(_child: Self) -> Self {}
+
+    #[cfg(feature = "gvariant")]
+    fn empty_structure() -> Self {}
 
     fn structure<'i, E>(_first: Self, input: &mut &'i [u8], depth: Depth, end: E) -> PResult<Self>
     where
@@ -280,21 +293,35 @@ fn structure<'i, T>(depth: Depth) -> impl Parser<&'i [u8], T, ()>
 where
     T: Output,
 {
-    move |input: &mut &'i [u8]| {
-        let first = single_type(depth).parse_next(input)?;
+    alt((
+        #[cfg(feature = "gvariant")]
+        empty_structure(depth),
+        move |input: &mut &'i [u8]| {
+            let first = single_type(depth).parse_next(input)?;
 
-        T::structure(first, input, depth, b')'.void())
-    }
+            T::structure(first, input, depth, b')'.void())
+        },
+    ))
 }
 
-/// What follows the `m` of a maybe: its child, at the same depth, as a maybe does not count toward
-/// the depth limits (see `Depth`).
+/// What follows the `(` of a structure without fields, at the depth `depth`: the `)` that ends it.
+#[cfg(feature = "gvariant")]
+fn empty_structure<'i, T>(depth: Depth) -> impl Parser<&'i [u8], T, ()>
+where
+    T: Output,
+{
+    // For any other structure, the parser of its fields checks the limits of nesting.
+    b')'.verify(move |_| !depth.exceeded())
+        .map(|_| T::empty_structure())
+}
+
+/// What follows the `m` of a maybe at the depth `depth`: its child.
 #[cfg(feature = "gvariant")]
 fn maybe<'i, T>(depth: Depth) -> impl Parser<&'i [u8], T, ()>
 where
     T: Output,
 {
-    single_type(depth).map(T::maybe)
+    single_type(depth.inc_maybe()).map(T::maybe)
 }
 
 /// A maybe, which isn't a type but with GVariant.
@@ -333,11 +360,13 @@ fn into_child(signature: Signature) -> Child {
 /// A parser result. Its error is `()`, as there's only one way for a signature to be invalid.
 type PResult<T> = Result<T, ()>;
 
-/// The struct- and array-nesting depth at a point in a signature, used to bound the recursion.
+/// The nesting depth at a point in a signature, used to bound the recursion.
 #[derive(Debug, Default, Clone, Copy)]
 struct Depth {
     structure: u8,
     array: u8,
+    #[cfg(feature = "gvariant")]
+    maybe: u8,
 }
 
 impl Depth {
@@ -351,16 +380,29 @@ impl Depth {
         self
     }
 
-    /// Whether either nesting limit has been exceeded.
+    #[cfg(feature = "gvariant")]
+    fn inc_maybe(mut self) -> Self {
+        self.maybe += 1;
+        self
+    }
+
+    /// Whether any of the nesting limits has been exceeded.
     fn exceeded(self) -> bool {
+        #[cfg(feature = "gvariant")]
+        if self.structure + self.array + self.maybe > MAX_TOTAL_DEPTH {
+            return true;
+        }
+
         self.structure > MAX_STRUCT_DEPTH || self.array > MAX_ARRAY_DEPTH
     }
 }
 
-// The maximum struct- and array-nesting depths a signature may use, matching the limits zbus
-// enforces when (de)serializing (see its `wire::container_depths` module). This also bounds the
-// recursion of the parser, so a hostile signature string — e.g. tens of thousands of `(` — cannot
-// exhaust the stack. `maybe` (gvariant) is deliberately not bounded, to stay no stricter than
-// what the (de)serializer accepts.
+// The maximum nesting depths a signature may use, matching the limits zbus and zgvariant enforce
+// when (de)serializing (see their `container_depths` modules). This also bounds the recursion of
+// the parser, so a hostile signature string — e.g. tens of thousands of `(` — cannot exhaust the
+// stack.
 const MAX_STRUCT_DEPTH: u8 = 32;
 const MAX_ARRAY_DEPTH: u8 = 32;
+// Only maybes can exceed the total. They have no limit of their own.
+#[cfg(feature = "gvariant")]
+const MAX_TOTAL_DEPTH: u8 = 64;

@@ -3,6 +3,7 @@ use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::super::daemon_state::DaemonLoopState;
+use super::super::voice_gesture::VoiceGestureDispatch;
 use super::super::{
     log, poll_focused_window_state, poll_focused_window_state_for_key_event,
     wait_for_keyboard_event_or_timeout, DShiftState, SHUTDOWN_REQUESTED,
@@ -13,6 +14,7 @@ pub(in super::super) fn listen_pointer(
     mut device: Device,
     field_context_epoch: std::sync::Arc<AtomicU64>,
     verbose: bool,
+    voice: Option<&VoiceGestureDispatch>,
 ) -> std::io::Result<()> {
     device.set_nonblocking(true)?;
     let device_fd = device.as_raw_fd();
@@ -55,6 +57,9 @@ pub(in super::super) fn listen_pointer(
                     | KeyCode::BTN_BACK
                     | KeyCode::BTN_TASK
             ) {
+                if let Some(voice) = voice {
+                    voice.invalidate_field();
+                }
                 let epoch = field_context_epoch.fetch_add(1, Ordering::AcqRel) + 1;
                 if verbose {
                     log(&format!("► pointer context changed: field epoch {epoch}"));
@@ -65,15 +70,20 @@ pub(in super::super) fn listen_pointer(
     Ok(())
 }
 
-pub(super) fn update_focus_state(state: &mut DaemonLoopState, field_context_epoch: &AtomicU64) {
+pub(super) fn update_focus_state(
+    state: &mut DaemonLoopState,
+    field_context_epoch: &AtomicU64,
+    voice: Option<&VoiceGestureDispatch>,
+) {
     let focus = poll_focused_window_state(&mut state.last_focus_ignore_poll);
-    apply_focus_state(state, focus, field_context_epoch);
+    apply_observed_focus(state, focus, field_context_epoch, voice);
 }
 
 pub(super) fn update_focus_state_for_key_batch(
     events: &[InputEvent],
     state: &mut DaemonLoopState,
     field_context_epoch: &AtomicU64,
+    voice: Option<&VoiceGestureDispatch>,
 ) {
     let has_key_event = events
         .iter()
@@ -83,6 +93,18 @@ pub(super) fn update_focus_state_for_key_batch(
     } else {
         poll_focused_window_state(&mut state.last_focus_ignore_poll)
     };
+    apply_observed_focus(state, focus, field_context_epoch, voice);
+}
+
+fn apply_observed_focus(
+    state: &mut DaemonLoopState,
+    focus: Option<super::super::FocusedWindowState>,
+    field_context_epoch: &AtomicU64,
+    voice: Option<&VoiceGestureDispatch>,
+) {
+    if let Some((voice, focus)) = voice.zip(focus.as_ref()) {
+        voice.observe_focus(focus.identity.as_deref(), focus.ignored);
+    }
     apply_focus_state(state, focus, field_context_epoch);
 }
 

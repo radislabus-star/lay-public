@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use zbus::fdo;
 
+use lay::typing_cpu::candidate::LiveCompletionOrigin;
 use lay::typing_cpu::{
     is_command_like_long_tail, preedit_suffix_context_and_word, select_ime_candidate_proposals,
     ImeCandidateProposal, ImeCandidateReadoutRequest,
@@ -30,6 +31,18 @@ const PREEDIT_VISIBLE_PREFIX_MIN_CHARS: usize = 1;
 const PREEDIT_PROBE_SYMBOL: &str = "*";
 const PREEDIT_MODE_CLEAR: u32 = 0;
 const PREEDIT_MODE_COMMIT: u32 = 1;
+
+pub(super) async fn publish_voice_preedit(
+    emitter: &mut EngineOutput<'_, '_>,
+    text: String,
+) -> fdo::Result<()> {
+    let visible = !text.is_empty();
+    // Keep the physical caret at the insertion point. This frame does not
+    // participate in typed word, completion, or reset publication state.
+    emitter
+        .update_preedit_text(make_ibus_text(text), 0, visible, PREEDIT_MODE_CLEAR)
+        .await
+}
 
 include!("preedit_readout.rs");
 
@@ -150,9 +163,89 @@ impl RetiredOffer {
     }
 }
 
+// A matching letter alone is not a rejection. Only a settled, published
+// completion followed by a later key in this field can invite one alternative.
+// Check elapsed time on the input event itself. Never delay publication or Tab.
+const OFFER_READING_INTERVAL: std::time::Duration = std::time::Duration::from_millis(180);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct OfferScope {
+    focus: u64,
+    owner: u64,
+    epoch: u64,
+    layout: u64,
+}
+
+impl OfferScope {
+    // Appending a literal publishes one handoff. An unchanged epoch means
+    // ownership was not established. Any further handoff is unrelated.
+    fn after_letter(self) -> Self {
+        Self {
+            epoch: self.epoch.wrapping_add(1),
+            ..self
+        }
+    }
+
+    fn current(engine: &LayIbusEngine) -> Self {
+        Self {
+            focus: engine.client_context.focus_serial,
+            owner: engine.client_context.runtime_owner_lease_identity,
+            epoch: engine.committed_tail.epoch,
+            layout: engine.layout_gesture.layout_generation,
+        }
+    }
+}
+
+// Keep the identity of the list which actually reached the view. A later
+// result with the same spelling may belong to another context or profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct VisibleOffer {
+    field: OfferScope,
+    origin: Option<LiveCompletionOrigin>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum FormOffer {
+    #[default]
+    Idle,
+    Published(VisibleOffer, Instant),
+    Continued(VisibleOffer),
+    Fixed,
+}
+
+impl FormOffer {
+    fn published(&mut self, offer: VisibleOffer, now: Instant) {
+        match *self {
+            Self::Fixed => {}
+            Self::Published(same, _) if same == offer => {}
+            _ => *self = Self::Published(offer, now),
+        }
+    }
+
+    fn typed(&mut self, entered: Option<Instant>, matching: bool) {
+        *self = match (*self, entered) {
+            (Self::Fixed, _) => Self::Fixed,
+            (Self::Published(offer, since), Some(key))
+                if matching && key.saturating_duration_since(since) >= OFFER_READING_INTERVAL =>
+            {
+                Self::Continued(offer)
+            }
+            _ => Self::Idle,
+        };
+    }
+
+    fn forget(&mut self) {
+        if *self != Self::Fixed {
+            *self = Self::Idle;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PreeditFastState {
     token: String,
+    form_offer: FormOffer,
+    installed_origin: Option<LiveCompletionOrigin>,
     target_surface: Option<String>,
     declined_target_surfaces: Vec<String>,
     observed_prediction: Option<ObservedPrediction>,
@@ -162,6 +255,8 @@ pub(crate) struct PreeditFastState {
 impl PreeditFastState {
     pub(crate) fn reset(&mut self) {
         self.token.clear();
+        self.form_offer = FormOffer::Idle;
+        self.installed_origin = None;
         self.retired_offer = None;
         self.target_surface = None;
         self.declined_target_surfaces.clear();
@@ -169,6 +264,10 @@ impl PreeditFastState {
     }
 
     pub(crate) fn push(&mut self, ch: char) {
+        self.push_at(ch, None);
+    }
+
+    fn push_at(&mut self, ch: char, entered: Option<Instant>) {
         if fast_token_boundary(
             ch,
             self.token.is_empty(),
@@ -184,8 +283,10 @@ impl PreeditFastState {
                 .to_lowercase()
                 .starts_with(&continued_token.to_lowercase())
         });
-        // Typing the next suggested character confirms the same target and
-        // only shortens its visible suffix. A divergent character declines it.
+        // Keep the full target for ordinary continuations. A deliberate
+        // continuation may ask the shared gate about the next settled list.
+        self.form_offer
+            .typed(entered, target_still_matches && ch.is_lowercase());
         if !target_still_matches {
             if let Some(target) = self.target_surface.take() {
                 if !self
@@ -208,6 +309,14 @@ impl PreeditFastState {
         self.token.pop();
     }
 
+    pub(super) fn protect_edited_word(&mut self) {
+        self.form_offer = if self.token.is_empty() {
+            FormOffer::Idle
+        } else {
+            FormOffer::Fixed
+        };
+    }
+
     pub(crate) fn has_open_token(&self) -> bool {
         !self.token.is_empty()
     }
@@ -217,6 +326,9 @@ impl PreeditFastState {
     }
 
     fn remember_target(&mut self, target: Option<String>) {
+        if self.target_surface != target {
+            self.form_offer.forget();
+        }
         self.target_surface = target;
     }
 
@@ -244,6 +356,8 @@ impl PreeditFastState {
     }
 
     fn clear_target(&mut self) {
+        self.form_offer.forget();
+        self.installed_origin = None;
         self.target_surface = None;
     }
 
@@ -264,6 +378,8 @@ impl PreeditFastState {
     }
 
     pub(crate) fn clear_candidate_tracking(&mut self) {
+        self.form_offer = FormOffer::Idle;
+        self.installed_origin = None;
         self.retired_offer = None;
         self.target_surface = None;
         self.declined_target_surfaces.clear();
@@ -1115,7 +1231,62 @@ impl LayIbusEngine {
         self.install_precognition_candidates(proposals);
     }
 
-    fn install_precognition_candidates(&mut self, proposals: Vec<ImeCandidateProposal>) {
+    // The shared gate can identify another form only in its settled material.
+    // The field may select that same admitted suffix, never introduce one or
+    // change the order used for manual navigation.
+    fn continued_form_index(
+        &self,
+        partial: &str,
+        proposals: &[ImeCandidateProposal],
+        head_origin: Option<LiveCompletionOrigin>,
+    ) -> Option<usize> {
+        let fast = &self.composition.preedit_fast;
+        let FormOffer::Continued(VisibleOffer {
+            field,
+            origin: Some(previous_origin),
+        }) = fast.form_offer
+        else {
+            return None;
+        };
+        if field.after_letter() != OfferScope::current(self)
+            || fast.token != partial
+            || proposals.len() < 2
+        {
+            return None;
+        }
+        let shown = fast.target_surface()?;
+        let ordinary = |p: &ImeCandidateProposal| {
+            p.source == ImeCandidateSource::L2Completion
+                && p.authority_order.is_some()
+                && !p.is_replacement()
+        };
+        let head = proposals.first()?;
+        if !ordinary(head) || shown.strip_prefix(partial)? != head.suffix {
+            return None;
+        }
+        let current_origin = head_origin?;
+        let input = self.precognition_input()?;
+        let replacement = TypingCpu::continued_inflection(
+            word_completion_request(&input)?,
+            input.scene,
+            shown,
+            previous_origin,
+            current_origin,
+        )?;
+        let suffix = replacement.strip_prefix(partial)?;
+        if replacement == shown || suffix.is_empty() {
+            return None;
+        }
+        proposals
+            .iter()
+            .position(|p| ordinary(p) && p.suffix == suffix)
+    }
+
+    fn install_precognition_candidates(&mut self, batch: impl Into<PrecognitionBatch>) {
+        let PrecognitionBatch {
+            proposals,
+            head_origin,
+        } = batch.into();
         self.composition.preedit_fast.retired_offer = None;
         self.composition.preedit_display_only_pending = false;
         let proposals = proposals
@@ -1123,6 +1294,8 @@ impl LayIbusEngine {
             .filter(|proposal| !proposal.is_replacement())
             .collect::<Vec<_>>();
         let partial = self.live_candidate_partial();
+        let alternative = self.continued_form_index(&partial, &proposals, head_origin);
+        self.composition.preedit_fast.installed_origin = head_origin;
         self.composition.preedit_replacement_targets = proposals
             .iter()
             .map(|proposal| proposal.replacement.clone())
@@ -1131,12 +1304,21 @@ impl LayIbusEngine {
             .into_iter()
             .map(|proposal| proposal.suffix)
             .collect();
-        self.composition.preedit_candidate_index = stable_candidate_index(
-            self.composition.preedit_fast.target_surface(),
-            &partial,
-            &self.composition.preedit_candidates,
-            &self.composition.preedit_replacement_targets,
-        );
+        let fast = &mut self.composition.preedit_fast;
+        self.composition.preedit_candidate_index = if let Some(index) = alternative {
+            fast.form_offer = FormOffer::Fixed;
+            index
+        } else {
+            if matches!(fast.form_offer, FormOffer::Continued(_)) {
+                fast.form_offer = FormOffer::Idle;
+            }
+            stable_candidate_index(
+                fast.target_surface(),
+                &partial,
+                &self.composition.preedit_candidates,
+                &self.composition.preedit_replacement_targets,
+            )
+        };
         self.remember_selected_target(&partial);
     }
 
@@ -1164,6 +1346,7 @@ impl LayIbusEngine {
     }
 
     fn clear_visible_precognition_candidates(&mut self) {
+        self.composition.preedit_fast.installed_origin = None;
         self.composition.preedit_suffix.clear();
         self.composition.preedit_candidates.clear();
         self.composition.preedit_replacement_targets.clear();
@@ -1172,6 +1355,28 @@ impl LayIbusEngine {
     }
 
     fn mark_view_prediction_published(&mut self) {
+        // A provisional frame may just shorten the last offer during refresh.
+        // Do not start a fresh reading interval or consume the pending choice.
+        if !self.composition.preedit_display_only_pending
+            && self.composition.suggestion_display_visible()
+            && self.composition.preedit_candidate_index == 0
+            && !self.composition.preedit_candidates.is_empty()
+            && !self.composition.preedit_suffix.is_empty()
+        {
+            let field = OfferScope::current(self);
+            let fast = &mut self.composition.preedit_fast;
+            if fast
+                .target_surface()
+                .and_then(|s| s.strip_prefix(fast.token.as_str()))
+                == Some(self.composition.preedit_suffix.as_str())
+            {
+                let offer = VisibleOffer {
+                    field,
+                    origin: fast.installed_origin,
+                };
+                fast.form_offer.published(offer, Instant::now());
+            }
+        }
         let fast = &mut self.composition.preedit_fast;
         let (Some(first), Some(selected)) = (&mut fast.observed_prediction, &fast.target_surface)
         else {
@@ -1670,7 +1875,7 @@ impl LayIbusEngine {
     pub(crate) async fn apply_background_precognition(
         &mut self,
         emitter: &mut EngineOutput<'_, '_>,
-        proposals: Vec<ImeCandidateProposal>,
+        proposals: impl Into<PrecognitionBatch>,
     ) -> fdo::Result<bool> {
         if !completion_token_is_letters_only(&self.committed_tail.buffer) {
             return self
@@ -1803,6 +2008,7 @@ impl LayIbusEngine {
             return false;
         }
         let len = len as isize;
+        self.composition.preedit_fast.form_offer = FormOffer::Fixed;
         self.composition.preedit_candidate_index =
             (self.composition.preedit_candidate_index as isize + step).rem_euclid(len) as usize;
         let partial = self.live_candidate_partial();
@@ -1973,7 +2179,7 @@ impl LayIbusEngine {
         })
     }
 
-    fn precognition_candidates(&self) -> Vec<ImeCandidateProposal> {
+    fn precognition_candidates(&self) -> PrecognitionBatch {
         self.precognition_input()
             .map(|input| materialize_precognition_candidates(&input))
             .unwrap_or_default()
@@ -1982,6 +2188,7 @@ impl LayIbusEngine {
     #[cfg(test)]
     fn precognition_suffix_candidates(&self) -> Vec<String> {
         self.precognition_candidates()
+            .proposals
             .into_iter()
             .filter(|proposal| !proposal.is_replacement())
             .map(|proposal| proposal.suffix)
@@ -2033,7 +2240,9 @@ impl LayIbusEngine {
             self.client_context.managed_word_start = None;
         }
         self.committed_tail.buffer.push(ch);
-        self.composition.preedit_fast.push(ch);
+        self.composition
+            .preedit_fast
+            .push_at(ch, self.context_callback_entered);
         self.committed_tail.last_input_at = Some(Instant::now());
         if is_boundary {
             let completion_edit_finalized = tail_before_boundary
@@ -2061,7 +2270,9 @@ impl LayIbusEngine {
         } else {
             self.refresh_current_word_autocorrect_suppression();
         }
-        self.publish_tail_handoff();
+        if !self.publish_tail_handoff() {
+            self.composition.preedit_fast.form_offer.forget();
+        }
     }
 
     fn record_precognition_outcome_at_boundary(

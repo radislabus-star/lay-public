@@ -28,7 +28,7 @@ fn gnome_tray_is_a_compact_daily_surface() {
         "Режим ввода:",
         "Помощь при наборе",
         "Автозамена",
-        "Диктовка…",
+        "Настройки голосового ввода…",
         "Настройки",
         "Проверить обновления",
         "Диагностика",
@@ -60,7 +60,7 @@ fn tray_actions_have_real_runtime_owners() {
         "applyInputChannel(id);",
         "saveSettingsChanges({[key]: state});",
         "restartDaemon();",
-        "--dictate",
+        "openDictationSettings(",
         "openPreferences()",
         "openUpdateCheck(",
         "openDiagnosticsLog()",
@@ -68,6 +68,24 @@ fn tray_actions_have_real_runtime_owners() {
     ] {
         assert!(tray.contains(owner), "tray action has no owner: {owner}");
     }
+}
+
+#[test]
+fn the_standalone_dictation_editor_has_a_cli_entrypoint_only() {
+    for tray in [
+        read_extension("lay-impl.js"),
+        read("scripts/lay-kde-tray.py"),
+        read_extension("tray_support.js"),
+    ] {
+        assert!(!tray.contains("Диктовка…"));
+        assert!(!tray.contains("--dictate"));
+    }
+    let cli = read("src/voice.rs");
+    assert!(cli.contains("if self.dictate {"));
+    assert!(cli.contains("dictation.js"));
+    let gnome = read_extension("lay-impl.js");
+    assert!(gnome.contains("new voiceModule.VoiceIndicator("));
+    assert!(read_extension("voice_indicator.js").contains("ControlVoiceV1"));
 }
 
 #[test]
@@ -81,7 +99,6 @@ fn both_trays_use_the_installed_updater_and_daily_group_order() {
             "Режим ввода:",
             "Помощь при наборе",
             "Автозамена",
-            "Диктовка…",
             "Настройки",
             "Проверить обновления",
             "Диагностика",
@@ -102,7 +119,7 @@ fn both_trays_use_the_installed_updater_and_daily_group_order() {
         "this._inputModeMenu()",
         "Помощь при наборе",
         "Автозамена",
-        "this._dictationItem()",
+        "this._dictationSettingsItem()",
         "this._preferencesItem()",
         "this._updateItem()",
         "this._diagnosticsMenu()",

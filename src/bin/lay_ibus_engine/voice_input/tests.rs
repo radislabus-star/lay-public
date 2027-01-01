@@ -127,7 +127,7 @@ fn stale_panel_start_cannot_stop_a_newer_recording_or_displace_a_gesture() {
             gesture: "double-ctrl".into(),
             pointer: 0,
             stop: false,
-            target: None,
+            recipient: None,
         }),
         last_attempt: 20,
         ..Default::default()
@@ -162,7 +162,7 @@ fn delayed_controls_cannot_cancel_a_successor_or_erase_a_later_attempt() {
             gesture: "double-ctrl".into(),
             pointer: 0,
             stop: true,
-            target: None,
+            recipient: None,
         }),
         ..Default::default()
     };
@@ -179,4 +179,63 @@ fn delayed_controls_cannot_cancel_a_successor_or_erase_a_later_attempt() {
     ctl.phase = Phase::Recording;
     ctl.panel_control(2, 20, "cancel");
     assert!(!ctl.live(2));
+}
+
+#[test]
+fn voice_draft_wire_has_a_bounded_prefix_without_a_phrase_sequence() {
+    use super::worker::Event;
+    let update = serde_json::from_str::<Event>(r#"{"event":"draft","text":"черно"}"#).unwrap();
+    assert!(matches!(update, Event::Draft { text } if text == "черно"));
+    let clear = serde_json::from_str::<Event>(r#"{"event":"draft","text":""}"#).unwrap();
+    assert!(matches!(clear, Event::Draft { text } if text.is_empty()));
+    assert!(serde_json::from_str::<Event>(r#"{"event":"draft","sequence":1,"text":"я"}"#).is_err());
+
+    assert!(field::valid_draft_text(""));
+    assert!(field::valid_draft_text(&"я".repeat(256)));
+    assert!(!field::valid_draft_text(&"я".repeat(257)));
+    for text in ["x\0", "x\n", "x\u{2028}", "x\u{202e}"] {
+        assert!(!field::valid_draft_text(text));
+    }
+}
+
+#[test]
+fn voice_draft_renders_and_clears_only_preedit_at_the_insertion_point() {
+    use crate::output::{EngineOutput, TestEngineOutput};
+    use crate::preedit::publish_voice_preedit;
+
+    let mut effects = TestEngineOutput::default();
+    zbus::block_on(async {
+        let mut output = EngineOutput::test(&mut effects);
+        for text in ["черно", "черновик", ""] {
+            publish_voice_preedit(&mut output, text.to_owned())
+                .await
+                .unwrap();
+        }
+    });
+    assert_eq!(effects.effects, ["update-preedit"; 3]);
+    assert_eq!(
+        effects.preedit_updates,
+        [
+            ("черно".into(), 0, true, 0),
+            ("черновик".into(), 0, true, 0),
+            (String::new(), 0, false, 0),
+        ]
+    );
+}
+
+#[test]
+fn disabling_voice_retires_focus_registration_even_during_an_attempt() {
+    let mut ctl = Control::default();
+    let mut cfg: LayConfig = serde_json::from_str("{}").unwrap();
+    cfg.voice_enabled = true;
+    let pending = Arc::clone(&ctl.registry);
+    ctl.state(&cfg);
+    assert!(Arc::ptr_eq(&pending, &ctl.registry));
+    cfg.voice_enabled = false;
+    ctl.state(&cfg);
+    let next = Arc::clone(&ctl.registry);
+    assert!(!Arc::ptr_eq(&pending, &next));
+    cfg.voice_enabled = true;
+    ctl.state(&cfg);
+    assert!(Arc::ptr_eq(&next, &ctl.registry));
 }

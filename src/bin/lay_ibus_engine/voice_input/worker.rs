@@ -7,11 +7,12 @@ const FAILURE: &str = "recognition-failed";
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
-enum Event {
+pub(super) enum Event {
     Prepared,
     Ready,
     Finishing,
     Phrase { sequence: u32, text: String },
+    Draft { text: String },
     Error { reason: String },
     Done,
 }
@@ -66,13 +67,9 @@ impl Host {
             .await;
         {
             let mut ctl = self.lock();
-            if ctl.live(serial) {
-                if let Err(reason) = result {
-                    ctl.revoke(trace_failure(reason));
-                } else {
-                    ctl.reject(CANCEL);
-                    ctl.reason = "";
-                }
+            // End capture before preview cleanup can wait on IBus.
+            if let (true, Err(reason)) = (ctl.live(serial), result) {
+                ctl.revoke(trace_failure(reason));
             }
             ctl.pipe = None;
         }
@@ -87,8 +84,17 @@ impl Host {
             }
         }
         drop(process);
+        let cleared = self.clear_draft(serial, &target).await;
         {
             let mut ctl = self.lock();
+            if ctl.live(serial) {
+                if let Err(reason) = cleared {
+                    ctl.revoke(trace_failure(reason));
+                } else {
+                    ctl.reject(CANCEL);
+                    ctl.reason = "";
+                }
+            }
             ctl.running = false;
             ctl.last_attempt = ctl.last_attempt.max(now_us());
             ctl.pending = None;
@@ -134,11 +140,15 @@ impl Host {
         let mut sequence = 0;
         let mut inserted = false;
         loop {
-            {
+            let finishing = {
                 let ctl = self.lock();
                 if !ctl.live(serial) || ctl.history != target.history {
                     return Err(LOST);
                 }
+                ctl.phase == Phase::Finishing
+            };
+            if finishing {
+                self.clear_draft(serial, target).await?;
             }
             if created.elapsed() > Duration::from_secs(155) {
                 return Err(FAILURE);
@@ -195,7 +205,11 @@ impl Host {
                         }
                         ctl.phase = Phase::Finishing;
                     }
+                    self.clear_draft(serial, target).await?;
                     self.publish().await;
+                }
+                Ok(Event::Draft { text }) if ready => {
+                    self.show_draft(serial, target, text, language).await?;
                 }
                 Ok(Event::Phrase {
                     sequence: number,
@@ -206,6 +220,8 @@ impl Host {
                         self.deliver(serial, target, &text, inserted, language)
                             .await?;
                         inserted = true;
+                    } else {
+                        self.clear_draft(serial, target).await?;
                     }
                 }
                 Ok(Event::Done) if ready => return Ok(()),

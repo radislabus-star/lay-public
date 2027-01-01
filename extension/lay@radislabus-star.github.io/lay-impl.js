@@ -166,7 +166,6 @@ class LayIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(this._quickSwitchItem('Автопереворот по фрагментам', 'fragment_layout_autoflip', true));
         this.menu.addMenuItem(this._quickSwitchItem('Автозамена', 'auto_replace', true));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this.menu.addMenuItem(this._dictationItem());
         this.menu.addMenuItem(this._dictationSettingsItem());
         this.menu.addMenuItem(this._preferencesItem());
         this.menu.addMenuItem(this._updateItem());
@@ -372,23 +371,6 @@ class LayIndicator extends PanelMenu.Button {
                 this._notify('Журнал не открыт', 'Не найден терминал для journalctl', true);
         });
         item.menu.addMenuItem(logs);
-        return item;
-    }
-
-    _dictationItem() {
-        const item = new PopupMenu.PopupImageMenuItem('Диктовка…', layIcon('microphone'));
-        item.connect('activate', () => {
-            const command = GLib.get_home_dir() + '/.local/lib/lay/bin/lay';
-            const failed = () => this._notify('Диктовка Lay', 'Не удалось открыть окно диктовки', true);
-            try {
-                const child = Gio.Subprocess.new([command, '--dictate'], Gio.SubprocessFlags.NONE);
-                child.wait_check_async(null, (process, result) => {
-                    try { process.wait_check_finish(result); } catch (e) { failed(); }
-                });
-            } catch (e) {
-                failed();
-            }
-        });
         return item;
     }
 

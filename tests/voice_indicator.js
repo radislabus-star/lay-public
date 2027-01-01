@@ -35,6 +35,27 @@ test('malformed bus frames and arbitrary bus text cannot become controls', () =>
     assert.equal(voicePanelText(RECORDING, 62000), '1:02 · Стоп');
 });
 
+test('field admission reasons are described without exposing raw bus text', () => {
+    const reasons = {
+        'purpose-or-route': 'Тип поля или способ ввода не поддерживает диктовку',
+        'unsupported-desktop': 'Прямая диктовка доступна в GNOME Wayland',
+        'unverified-route': 'Lay не подтвердил способ ввода в это поле',
+        'unsupported-atomic-route': 'Текущий режим ввода не поддерживает диктовку',
+        'private-field': 'Диктовка отключена в защищённых полях',
+        'unsupported-terminal': 'Диктовка в терминале отключена',
+        'unsupported-purpose': 'Тип активного поля не поддерживает диктовку',
+        'unverified-content-type': 'Lay не подтвердил тип активного поля',
+        'surrounding-text-unavailable': 'Приложение не предоставляет текст вокруг каретки',
+        'unsupported-toolkit': 'Способ ввода этого приложения не поддерживает диктовку',
+        'field-too-long': 'Лимит диктовки — 4096 символов',
+        'unverified-editable-field': 'Lay не подтвердил доступность поля для редактирования',
+        'private-or-terminal-field': 'Диктовка отключена в защищённых полях и терминалах',
+        'focused-window': 'Lay не подтвердил активное окно',
+    };
+    for (const [reason, expected] of Object.entries(reasons))
+        assert.equal(voicePanelText({...IDLE, phase: 'error', reason}, 0), expected, reason);
+});
+
 class EventSource {
     handlers = new Map();
     serial = 0;
@@ -204,6 +225,20 @@ test('panel interaction keeps the focused window and paints only confirmed recor
     assert.deepEqual(commands(), ['cancel']);
     reply('cancel', IDLE);
     assert.equal(view._marker.visible, false);
+    assert.equal(display.focus_window, win);
+    view.destroy();
+});
+
+test('a refused in-place microphone request shows its reason without recording', () => {
+    const {view, display, win, commands, reply, clock} = fixture();
+    clock(200123);
+    view._toggle.emit('clicked');
+    assert.deepEqual(commands(), ['toggle@200123']);
+    reply('toggle@200123', {...IDLE, phase: 'error', reason: 'private-field'});
+    assert.equal(view._panelText.text, 'Диктовка отключена в защищённых полях');
+    assert.equal(view._toggle.accessible_name, view._panelText.text);
+    assert.equal(view._marker.visible, false);
+    assert.equal(view._cancel.visible, false);
     assert.equal(display.focus_window, win);
     view.destroy();
 });

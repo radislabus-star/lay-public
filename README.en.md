@@ -86,8 +86,8 @@ require active input through Lay/IBus.
 
 - **Complete a word.** Lay shows a continuation; **Tab** accepts the current suggestion and adds a space. Requires active input through Lay/IBus.
 
-- **Dictate text.** Open **Диктовка…** in the tray or run `lay --dictate`. Choose Russian, English or Ukrainian. Click **Начать** to record, then **Стоп** to transcribe. Edit the text and click **Скопировать** to copy it. [Voice commands and model sources](docs/dictation.md).
-- **Dictate into a field.** In GNOME Wayland, open [voice input settings](docs/dictation.md), download the model and enable direct input. Tap left Ctrl twice to start or stop recording. This experimental mode is off by default. Insertion requires a verified field and caret.
+- **Dictate into a field.** In GNOME Wayland, open **Настройки голосового ввода…** in the Lay menu, download the model and enable direct input. Click the panel microphone or tap left Ctrl twice to start or stop recording. This experimental mode is off by default. Insertion requires a verified field and caret. [Voice commands and model sources](docs/dictation.md).
+- **Standalone dictation window.** Run `lay --dictate` in a terminal. Choose Russian, English or Ukrainian. Click **Начать** to record, then **Стоп** to transcribe. Edit the text and click **Скопировать** to copy it.
 
 - **Keep mixed-language text.** **Smart** mode considers both layouts: `good ntrcn` → `good текст`. Select it in the menu.
 

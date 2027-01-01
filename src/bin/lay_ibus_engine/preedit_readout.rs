@@ -112,19 +112,28 @@ impl PrecognitionInput {
 
 fn word_candidate_readout_for_input(
     input: &PrecognitionInput,
-) -> (Vec<ImeCandidateProposal>, LiveCompletionTiming) {
+) -> (
+    Vec<ImeCandidateProposal>,
+    LiveCompletionTiming,
+    Option<LiveCompletionOrigin>,
+) {
     if input.correction_safety != lay::config::CorrectionSafety::Strict && input.needs_ime_warmup()
     {
         TypingCpu::ensure_ime_warmup_started();
     }
     let Some(request) = word_completion_request(input) else {
-        return (Vec::new(), LiveCompletionTiming::default());
+        return (Vec::new(), LiveCompletionTiming::default(), None);
     };
     let readout = TypingCpu::live_completion_readout_for_scene(request, input.scene);
     let timing = readout.timing;
+    let origin = readout
+        .candidates
+        .first()
+        .and_then(|row| row.completion_origin());
     (
         project_word_completion_candidates(readout.candidates),
         timing,
+        origin,
     )
 }
 
@@ -199,9 +208,38 @@ fn llmwave_phrase_candidates_for_input(
         .collect()
 }
 
-pub(crate) fn materialize_precognition_candidates(
-    input: &PrecognitionInput,
-) -> Vec<ImeCandidateProposal> {
+// One witness for the settled native head. A semantic phrase, replacement
+// or filtered leader cannot inherit it, even when its text happens to match.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PrecognitionBatch {
+    pub(crate) proposals: Vec<ImeCandidateProposal>,
+    head_origin: Option<LiveCompletionOrigin>,
+}
+
+impl PrecognitionBatch {
+    fn new(proposals: Vec<ImeCandidateProposal>, origin: Option<LiveCompletionOrigin>) -> Self {
+        let head_origin = origin.filter(|_| {
+            proposals.first().is_some_and(|p| {
+                p.source == ImeCandidateSource::L2Completion
+                    && p.authority_order == Some(0)
+                    && !p.is_replacement()
+            })
+        });
+        Self {
+            proposals,
+            head_origin,
+        }
+    }
+}
+
+#[cfg(test)]
+impl From<Vec<ImeCandidateProposal>> for PrecognitionBatch {
+    fn from(proposals: Vec<ImeCandidateProposal>) -> Self {
+        Self::new(proposals, None)
+    }
+}
+
+pub(crate) fn materialize_precognition_candidates(input: &PrecognitionInput) -> PrecognitionBatch {
     materialize_precognition_candidates_observed(input).candidates
 }
 
@@ -213,7 +251,7 @@ pub(crate) struct PrecognitionMaterializationTiming {
 }
 
 pub(crate) struct PrecognitionMaterialization {
-    pub(crate) candidates: Vec<ImeCandidateProposal>,
+    pub(crate) candidates: PrecognitionBatch,
     pub(crate) timing: PrecognitionMaterializationTiming,
 }
 
@@ -227,13 +265,13 @@ pub(crate) fn materialize_precognition_candidates_observed(
     let semantic_us = elapsed_us(semantic_started);
 
     let word_started = timing_enabled.then(Instant::now);
-    let (word_candidates, word_timing) = word_candidate_readout_for_input(input);
+    let (word_candidates, word_timing, origin) = word_candidate_readout_for_input(input);
     let word_us = elapsed_us(word_started);
 
     let mut proposals = Vec::with_capacity(semantic_candidates.len() + word_candidates.len());
     proposals.extend(semantic_candidates);
     proposals.extend(word_candidates);
-    let candidates = select_precognition_material(input, proposals);
+    let candidates = PrecognitionBatch::new(select_precognition_material(input, proposals), origin);
 
     PrecognitionMaterialization {
         candidates,
@@ -259,7 +297,7 @@ fn select_precognition_material(
     })
 }
 
-fn cached_precognition_candidates(input: &PrecognitionInput) -> Option<Vec<ImeCandidateProposal>> {
+fn cached_precognition_candidates(input: &PrecognitionInput) -> Option<PrecognitionBatch> {
     // This cache contains the entire shared word gate, but not the additional
     // experimental phrase source. Never omit that source on the inline route.
     if semantic_phrase_readout_applicable(input) {
@@ -267,9 +305,10 @@ fn cached_precognition_candidates(input: &PrecognitionInput) -> Option<Vec<ImeCa
     }
     let candidates =
         TypingCpu::cached_live_readout_for_scene(word_completion_request(input)?, input.scene)?;
-    Some(select_precognition_material(
-        input,
-        project_word_completion_candidates(candidates),
+    let origin = candidates.first().and_then(|row| row.completion_origin());
+    Some(PrecognitionBatch::new(
+        select_precognition_material(input, project_word_completion_candidates(candidates)),
+        origin,
     ))
 }
 
@@ -311,7 +350,7 @@ pub(crate) mod preedit_readout_contract {
             .precognition_input()
             .expect("actual current computation input");
         let material = materialize_precognition_candidates_observed(&input);
-        assert!(!material.candidates.is_empty());
+        assert!(!material.candidates.proposals.is_empty());
         assert_eq!(engine.precognition_input(), Some(input.clone()));
         assert_eq!(engine.composition.pending_display_frame, stored_frame);
         assert_eq!(
@@ -322,7 +361,7 @@ pub(crate) mod preedit_readout_contract {
 
     pub(crate) fn current_pending_readout(
         engine: &LayIbusEngine,
-    ) -> (PrecognitionInput, Option<Vec<ImeCandidateProposal>>) {
+    ) -> (PrecognitionInput, Option<PrecognitionBatch>) {
         let frame = engine
             .composition
             .pending_display_frame
@@ -387,23 +426,55 @@ pub(crate) mod preedit_readout_contract {
     }
 
     #[test]
+    fn td666_only_the_trusted_head_retains_its_origin() {
+        assert!(TypingCpu::warm_l2_for_ime());
+        TypingCpu::refresh_usage_memory_for_live_worker();
+        let input = completion_input("Покажи план де", "Покажи план ", "де");
+        let ordinary = materialize_precognition_candidates(&input);
+        assert!(ordinary.head_origin.is_some());
+        // Provenance is private to the batch. A public proposal stays usable
+        // by consumers which construct the full original record.
+        let other = ImeCandidateProposal {
+            suffix: ordinary.proposals[0].suffix.clone(),
+            replacement: None,
+            confidence: ordinary.proposals[0].confidence,
+            source: ImeCandidateSource::L2Completion,
+            authority_order: Some(1),
+        };
+        assert_eq!(
+            PrecognitionBatch::new(vec![other], ordinary.head_origin).head_origin,
+            None
+        );
+        assert_eq!(cached_precognition_candidates(&input), Some(ordinary));
+    }
+
+    #[test]
     fn cached_projection_preserves_shared_order_and_declined_targets() {
         assert!(TypingCpu::warm_l2_for_ime());
         TypingCpu::refresh_usage_memory_for_live_worker();
         let mut input = completion_input("про", "", "про");
         let ordinary = materialize_precognition_candidates(&input);
-        assert!(!ordinary.is_empty());
+        assert!(!ordinary.proposals.is_empty());
+        // A previous personalised completion may legitimately withhold the origin.
+        let raw = TypingCpu::cached_live_readout_for_scene(
+            word_completion_request(&input).unwrap(),
+            input.scene,
+        )
+        .unwrap();
+        assert_eq!(ordinary.head_origin, raw[0].completion_origin());
         assert_eq!(
             cached_precognition_candidates(&input),
             Some(ordinary.clone())
         );
         input
             .declined_target_surfaces
-            .push(format!("{}{}", input.partial, ordinary[0].suffix));
+            .push(format!("{}{}", input.partial, ordinary.proposals[0].suffix));
         let filtered = materialize_precognition_candidates(&input);
         assert!(!filtered
+            .proposals
             .iter()
-            .any(|candidate| candidate.suffix == ordinary[0].suffix));
+            .any(|candidate| candidate.suffix == ordinary.proposals[0].suffix));
+        assert_eq!(filtered.head_origin, None);
         assert_eq!(cached_precognition_candidates(&input), Some(filtered));
         input.correction_safety = lay::config::CorrectionSafety::Strict;
         assert_eq!(cached_precognition_candidates(&input), None);

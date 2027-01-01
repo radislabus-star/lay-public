@@ -70,8 +70,70 @@ struct Context {
     gain: [f32; WIDTH],
 }
 
+impl Context {
+    fn same_bits(&self, other: &Self) -> bool {
+        self.shift
+            .iter()
+            .zip(&other.shift)
+            .chain(self.gain.iter().zip(&other.gain))
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+    }
+}
+
 type Distribution = [[f32; ALPHABET]; 2];
 type Sums = [f32; 2];
+
+/// The native and alternate passes each prepare their own spelling context.
+/// Only exact surface sums may cross between them within this request.
+pub(crate) struct SpellingSums<'a> {
+    prefix: &'a str,
+    max_suffix_chars: usize,
+    record: RecordedSpelling,
+}
+
+#[derive(Default)]
+pub(super) struct RecordedSpelling {
+    history: Option<Context>,
+    tails: Vec<(String, Sums)>,
+}
+
+pub(super) enum Transfer<'a> {
+    Local(&'a mut Vec<(String, Sums)>),
+    Capture(&'a mut RecordedSpelling),
+    Reuse(&'a RecordedSpelling),
+}
+
+impl<'a> SpellingSums<'a> {
+    pub(crate) fn new(prefix: &'a str, max_suffix_chars: usize) -> Self {
+        Self {
+            prefix,
+            max_suffix_chars,
+            record: RecordedSpelling::default(),
+        }
+    }
+
+    fn matches(&self, prefix: &str, max_suffix_chars: usize) -> bool {
+        self.prefix == prefix && self.max_suffix_chars == max_suffix_chars
+    }
+
+    pub(super) fn capture(
+        &mut self,
+        prefix: &str,
+        max_suffix_chars: usize,
+    ) -> Option<Transfer<'_>> {
+        if !self.matches(prefix, max_suffix_chars) {
+            return None;
+        }
+        self.record.history = None;
+        self.record.tails.clear();
+        Some(Transfer::Capture(&mut self.record))
+    }
+
+    pub(super) fn reuse(&self, prefix: &str, max_suffix_chars: usize) -> Option<Transfer<'_>> {
+        (self.matches(prefix, max_suffix_chars) && self.record.history.is_some())
+            .then_some(Transfer::Reuse(&self.record))
+    }
+}
 
 // One page pair borrows one model, one left context and one prefix.
 // Only raw spelling sums can cross the page boundary. Role evidence,
@@ -91,7 +153,8 @@ impl Pages<'_, '_> {
         items: &mut [Hypothesis],
         remember: bool,
     ) {
-        let saved = (remember || !self.saved.is_empty()).then_some(&mut self.saved);
+        let saved =
+            (remember || !self.saved.is_empty()).then_some(Transfer::Local(&mut self.saved));
         self.spelling.revise_page(
             delta,
             self.context,
@@ -99,6 +162,21 @@ impl Pages<'_, '_> {
             self.relations,
             items,
             saved,
+        );
+    }
+    pub(super) fn revise_with_transfer(
+        &self,
+        delta: &[f32; LIMIT],
+        items: &mut [Hypothesis],
+        transfer: Transfer<'_>,
+    ) {
+        self.spelling.revise_page(
+            delta,
+            self.context,
+            self.prefix,
+            self.relations,
+            items,
+            Some(transfer),
         );
     }
 }
@@ -426,7 +504,7 @@ impl<'a> Spelling<'a> {
         prefix: &str,
         r: &Relations<'_>,
         items: &mut [Hypothesis],
-        related: Option<&mut Vec<(String, Sums)>>,
+        transfer: Option<Transfer<'_>>,
     ) {
         let [a, b, g] = self.weights;
         if context.is_empty()
@@ -449,19 +527,35 @@ impl<'a> Spelling<'a> {
             start.push(number(c));
         }
         let step = |trace| self.step(trace, &h);
-        let tails = match related {
-            Some(page) if !page.is_empty() => resume_tails(items, start, prefix.len(), page, step),
-            Some(page) => {
+        let tails = match transfer {
+            Some(Transfer::Reuse(record))
+                if record.history.as_ref().is_some_and(|v| v.same_bits(&h)) =>
+            {
+                resume_tails(items, start, prefix.len(), &record.tails, step)
+            }
+            Some(Transfer::Local(page)) if !page.is_empty() => {
+                resume_tails(items, start, prefix.len(), page, step)
+            }
+            target => {
                 let result = score_tails(items, start, prefix.len(), validated, step);
-                page.extend(
-                    items
-                        .iter()
-                        .zip(result)
-                        .map(|(item, pair)| (item.surface.clone(), pair)),
-                );
+                let save = match target {
+                    Some(Transfer::Local(page)) => Some(page),
+                    Some(Transfer::Capture(record)) => {
+                        record.history = Some(h);
+                        Some(&mut record.tails)
+                    }
+                    _ => None,
+                };
+                if let Some(page) = save {
+                    page.extend(
+                        items
+                            .iter()
+                            .zip(result)
+                            .map(|(item, pair)| (item.surface.clone(), pair)),
+                    );
+                }
                 result
             }
-            None => score_tails(items, start, prefix.len(), validated, step),
         };
         let mut scores = [0.; LIMIT];
         let mut largest = f32::NEG_INFINITY;

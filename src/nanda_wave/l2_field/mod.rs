@@ -279,6 +279,13 @@ pub fn candidate_material_generation() -> u64 {
     cache::stats().generation
 }
 
+/// Keep the current generation steady while reading its completed proposals.
+pub(crate) fn try_with_candidate_material_generation<T>(
+    read: impl FnOnce(u64) -> Option<T>,
+) -> Option<T> {
+    cache::try_with_generation(read)
+}
+
 pub fn reload_productive_l2_v1() -> serde_json::Value {
     match reload_productive_l2_v1_inner() {
         Ok(runtime) => serde_json::json!({

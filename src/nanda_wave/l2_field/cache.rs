@@ -148,9 +148,15 @@ pub(super) fn generation_is_current(generation: u64) -> bool {
     canonical_field_cache().generation_is_current(generation)
 }
 
+static CANONICAL_FIELD_CACHE: OnceLock<SingleFlightCache<PreparedCanonicalTokenField>> =
+    OnceLock::new();
+
+pub(super) fn try_with_generation<T>(read: impl FnOnce(u64) -> Option<T>) -> Option<T> {
+    CANONICAL_FIELD_CACHE.get()?.try_with_generation(read)
+}
+
 fn canonical_field_cache() -> &'static SingleFlightCache<PreparedCanonicalTokenField> {
-    static CACHE: OnceLock<SingleFlightCache<PreparedCanonicalTokenField>> = OnceLock::new();
-    CACHE.get_or_init(|| {
+    CANONICAL_FIELD_CACHE.get_or_init(|| {
         SingleFlightCache::new(
             CANONICAL_FIELD_READY_LIMIT,
             CANONICAL_FIELD_IN_FLIGHT_LIMIT,
@@ -419,6 +425,11 @@ impl<T> SingleFlightCache<T> {
         }
     }
 
+    fn try_with_generation<R>(&self, read: impl FnOnce(u64) -> Option<R>) -> Option<R> {
+        let state = self.state.try_lock().ok()?;
+        read(state.generation)
+    }
+
     fn generation_is_current(&self, generation: u64) -> bool {
         self.state
             .lock()
@@ -492,6 +503,24 @@ mod tests {
     use std::thread;
 
     use super::*;
+
+    #[test]
+    fn td666_generation_read_refuses_busy_and_poisoned_material() {
+        let cache = SingleFlightCache::<()>::new(1, 1, 1);
+        let generation = cache.try_with_generation(Some).unwrap();
+        {
+            let _guard = cache.state.lock().unwrap();
+            assert_eq!(cache.try_with_generation(Some), None);
+        }
+        cache.invalidate();
+        assert_ne!(cache.try_with_generation(Some), Some(generation));
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let _guard = cache.state.lock().unwrap();
+            panic!("intentional field cache poison");
+        }))
+        .is_err());
+        assert_eq!(cache.try_with_generation(Some), None);
+    }
 
     fn key(id: u8) -> CanonicalTokenKey {
         CanonicalTokenKey {

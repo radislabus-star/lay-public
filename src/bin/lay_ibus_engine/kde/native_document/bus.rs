@@ -725,7 +725,17 @@ impl VoiceWatch {
     }
 }
 
-async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
+// GTK3 may remove the last accessibility key hook while it dispatches
+// Ctrl+C if a cancelled tap disconnects the last registry client. Keep one
+// focus registration while voice is enabled. This separate connection has
+// no signal match, event reader, application identity or text. Only the
+// short-lived, sender-and-path-bound VoiceWatch below receives field events.
+#[derive(Default)]
+pub(in crate::window_interaction) struct VoiceRegistry {
+    focus: Mutex<Option<(Connection, Option<String>)>>,
+}
+
+async fn voice_connection(field: &NativeFieldIdentity) -> NativeResult<Connection> {
     let address = accessibility_address().await?;
     let connection = crate::bus_transport::open(zbus::connection::Builder::address(
         zbus::Address::try_from(address.as_str()).map_err(|_| "native_bus_address")?,
@@ -735,6 +745,89 @@ async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
     if connection.server_guid().as_str() != field.bus {
         return Err("native_field_peer");
     }
+    Ok(connection)
+}
+
+const VOICE_DBUS: &str = "org.freedesktop.DBus";
+const VOICE_DBUS_PATH: &str = "/org/freedesktop/DBus";
+
+fn registry_changes() -> NativeResult<zbus::MatchRule<'static>> {
+    zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(VOICE_DBUS)
+        .path(VOICE_DBUS_PATH)
+        .interface(VOICE_DBUS)
+        .member("NameOwnerChanged")
+        .arg(0, REGISTRY)
+        .build()
+        .map_err(|_| "native_registry_rule")
+}
+
+async fn register_voice_event(
+    bus: &Connection,
+    owner: &str,
+    name: &'static str,
+) -> NativeResult<()> {
+    let reply = call(
+        bus,
+        REGISTRY,
+        "/org/a11y/atspi/registry",
+        REGISTRY,
+        "RegisterEvent",
+        &text_event_registration(name),
+    )
+    .await?;
+    if reply.header().sender().map(|name| name.as_str()) != Some(owner) {
+        return Err("native_registry_peer");
+    }
+    Ok(())
+}
+
+impl VoiceRegistry {
+    async fn ensure(&self, field: &NativeFieldIdentity, owner: &str) -> NativeResult<()> {
+        // Retain the socket before awaiting RegisterEvent. A cancelled call
+        // may already have registered, but cannot certify a later attempt.
+        let connected = |(bus, _): &&(Connection, Option<String>)| {
+            !bus.is_closed() && bus.server_guid().as_str() == field.bus
+        };
+        let existing = self
+            .focus
+            .lock()
+            .map_err(|_| "native_registry")?
+            .as_ref()
+            .filter(connected)
+            .cloned();
+        let bus = match existing {
+            Some((_, Some(registered))) if registered == owner => return Ok(()),
+            Some((bus, _)) => bus,
+            None => {
+                let fresh = voice_connection(field).await?;
+                let mut slot = self.focus.lock().map_err(|_| "native_registry")?;
+                if let Some((other, _)) = slot.as_ref().filter(connected) {
+                    other.clone()
+                } else {
+                    *slot = Some((fresh.clone(), None));
+                    fresh
+                }
+            }
+        };
+        register_voice_event(&bus, owner, "object:state-changed:focused").await?;
+        let mut slot = self.focus.lock().map_err(|_| "native_registry")?;
+        let (current, active) = slot.as_mut().ok_or("native_registry")?;
+        if current.server_guid() != bus.server_guid() || current.unique_name() != bus.unique_name()
+        {
+            return Err("native_registry_peer");
+        }
+        *active = Some(owner.to_owned());
+        Ok(())
+    }
+}
+
+async fn watch_voice(
+    field: &NativeFieldIdentity,
+    registry: &VoiceRegistry,
+) -> NativeResult<VoiceWatch> {
+    let connection = voice_connection(field).await?;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(
@@ -747,15 +840,33 @@ async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
         .map_err(|_| "native_signal_rule")?;
     let mut stream = zbus::MessageStream::from(&connection);
     let rule = rule.to_owned();
-    call(
+    // Arm both matches before the first registration. An owner transition,
+    // including release and reacquisition, breaks the original lease. A
+    // fresh registry can be used only for a new attempt.
+    let registry_rule = registry_changes()?;
+    for filter in [&rule, &registry_rule] {
+        call(
+            &connection,
+            VOICE_DBUS,
+            VOICE_DBUS_PATH,
+            VOICE_DBUS,
+            "AddMatch",
+            &(filter.to_string(),),
+        )
+        .await?;
+    }
+    let owner: String = call(
         &connection,
-        "org.freedesktop.DBus",
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "AddMatch",
-        &(rule.to_string(),),
+        VOICE_DBUS,
+        VOICE_DBUS_PATH,
+        VOICE_DBUS,
+        "GetNameOwner",
+        &(REGISTRY,),
     )
-    .await?;
+    .await?
+    .body()
+    .deserialize()
+    .map_err(|_| "native_registry_peer")?;
     let drained = std::sync::Arc::new(Mutex::new(None));
     let handled = drained.clone();
     let counters = std::sync::Arc::new(std::array::from_fn(|_| {
@@ -766,12 +877,18 @@ async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
         &connection,
         async move {
             use std::sync::atomic::Ordering;
-            // Retain no event body, which can include a copy of the user's text.
+            // Do not decode object payloads. Only the bus name in the
+            // registry notification is relevant to the second filter.
             while let Some(Ok(message)) =
                 crate::context_admission::next_ordered_message(std::pin::Pin::new(&mut stream))
                     .await
             {
                 let position = message.recv_position();
+                if registry_rule.matches(&message).unwrap_or(true) {
+                    // Reader termination invalidates the event stream and
+                    // prevents subsequent fences from appearing complete.
+                    break;
+                }
                 if rule.matches(&message).unwrap_or(false) {
                     let which = match message.header().member().map(|m| m.as_str()) {
                         Some("TextChanged") => Some(0),
@@ -789,21 +906,14 @@ async fn watch_voice(field: &NativeFieldIdentity) -> NativeResult<VoiceWatch> {
         },
         "lay-voice-field-events",
     );
+    registry.ensure(field, &owner).await?;
     for name in [
         "object:text-changed",
         "object:text-caret-moved",
         "object:text-selection-changed",
         "object:state-changed:focused",
     ] {
-        call(
-            &connection,
-            REGISTRY,
-            "/org/a11y/atspi/registry",
-            REGISTRY,
-            "RegisterEvent",
-            &text_event_registration(name),
-        )
-        .await?;
+        register_voice_event(&connection, &owner, name).await?;
     }
     Ok(VoiceWatch {
         counters,
@@ -819,6 +929,75 @@ pub(in crate::window_interaction) struct VoiceEntry {
     pub(in crate::window_interaction) local_rect: Option<[i32; 4]>,
     pub(in crate::window_interaction) clearance: [i32; 3],
     pub(in crate::window_interaction) watch: Option<VoiceWatch>,
+}
+
+pub(in crate::window_interaction) struct VoiceWitness {
+    field: NativeFieldIdentity,
+    watch: VoiceWatch,
+}
+
+async fn voice_toolkit(connection: &Connection, field: &NativeFieldIdentity) -> NativeResult<()> {
+    let toolkit = manual_application_property(connection, field, "ToolkitName").await?;
+    let version = manual_application_property(connection, field, "Version").await?;
+    // Only the independently exercised native GTK3 entry route is enabled.
+    if !matches!(toolkit.as_str(), "gtk" | "GTK") || version.split('.').next() != Some("3") {
+        return Err("unsupported-toolkit");
+    }
+    Ok(())
+}
+
+async fn voice_entry_state(
+    connection: &Connection,
+    field: &NativeFieldIdentity,
+) -> NativeResult<()> {
+    DocumentRead::ToolkitEntry
+        .recheck_state(connection, &field.owner, field.field.as_str())
+        .await?;
+    voice_visible(
+        &call(
+            connection,
+            &field.owner,
+            field.field.as_str(),
+            ACCESSIBLE,
+            "GetState",
+            &(),
+        )
+        .await?,
+    )
+}
+
+async fn unchanged_voice_watch(
+    watch: &VoiceWatch,
+    field: &NativeFieldIdentity,
+) -> NativeResult<()> {
+    watch.fence(field).await?;
+    if watch.counts() != [0; 3] {
+        return Err("native-change");
+    }
+    Ok(())
+}
+
+pub(super) async fn voice_witness(
+    desktop: FocusedWindow,
+    registry: &VoiceRegistry,
+) -> NativeResult<VoiceWitness> {
+    // A speculative gesture can observe an accessible entry that already
+    // exists. Leave accessibility activation and text reads to confirmation.
+    let (connection, field) =
+        read_focused_identity_with_activation(desktop, FieldQuery::ToolkitEntry, false).await?;
+    voice_toolkit(&connection, &field).await?;
+    voice_entry_state(&connection, &field).await?;
+    let watch = watch_voice(&field, registry).await?;
+    if DocumentRead::ToolkitEntry
+        .recheck_focus(&connection, &field)
+        .await?
+        != field.field
+    {
+        return Err("native-change");
+    }
+    voice_entry_state(&connection, &field).await?;
+    unchanged_voice_watch(&watch, &field).await?;
+    Ok(VoiceWitness { field, watch })
 }
 
 async fn voice_caret(
@@ -890,34 +1069,28 @@ async fn voice_clearance(
 pub(super) async fn voice_entry(
     desktop: FocusedWindow,
     subscribe: bool,
+    witness: Option<VoiceWitness>,
+    registry: &VoiceRegistry,
 ) -> NativeResult<VoiceEntry> {
-    let (connection, field) = read_focused_identity(desktop, FieldQuery::ToolkitEntry).await?;
-    let toolkit = manual_application_property(&connection, &field, "ToolkitName").await?;
-    let version = manual_application_property(&connection, &field, "Version").await?;
-    // Only the independently exercised native GTK3 entry route is enabled.
-    // Other toolkits need their own focus and event-history receipts first.
-    if !matches!(toolkit.as_str(), "gtk" | "GTK") || version.split('.').next() != Some("3") {
-        return Err("unsupported-toolkit");
+    if let Some(witness) = &witness {
+        unchanged_voice_watch(&witness.watch, &witness.field).await?;
     }
+    let (connection, field) = read_focused_identity(desktop, FieldQuery::ToolkitEntry).await?;
+    if witness
+        .as_ref()
+        .is_some_and(|witness| witness.field != field)
+    {
+        return Err("native-change");
+    }
+    voice_toolkit(&connection, &field).await?;
+    voice_entry_state(&connection, &field).await?;
     let read = DocumentRead::ToolkitEntry;
-    let check = || async {
-        read.recheck_state(&connection, &field.owner, field.field.as_str())
-            .await?;
-        voice_visible(
-            &call(
-                &connection,
-                &field.owner,
-                field.field.as_str(),
-                ACCESSIBLE,
-                "GetState",
-                &(),
-            )
-            .await?,
-        )
-    };
-    check().await?;
-    let watch = if subscribe {
-        Some(watch_voice(&field).await?)
+    let early = witness.is_some();
+    let watch = if let Some(witness) = witness {
+        unchanged_voice_watch(&witness.watch, &field).await?;
+        Some(witness.watch)
+    } else if subscribe {
+        Some(watch_voice(&field, registry).await?)
     } else {
         None
     };
@@ -932,9 +1105,13 @@ pub(super) async fn voice_entry(
     if read.recheck_focus(&connection, &field).await? != field.field {
         return Err("native_field_changed");
     }
-    check().await?;
+    voice_entry_state(&connection, &field).await?;
     if let Some(w) = &watch {
-        w.fence(&field).await?;
+        if early {
+            unchanged_voice_watch(w, &field).await?;
+        } else {
+            w.fence(&field).await?;
+        }
     }
     Ok(VoiceEntry {
         identity: field,
@@ -1190,6 +1367,14 @@ async fn read_focused_identity(
     desktop: FocusedWindow,
     query: FieldQuery,
 ) -> NativeResult<(Connection, NativeFieldIdentity)> {
+    read_focused_identity_with_activation(desktop, query, true).await
+}
+
+async fn read_focused_identity_with_activation(
+    desktop: FocusedWindow,
+    query: FieldQuery,
+    activate: bool,
+) -> NativeResult<(Connection, NativeFieldIdentity)> {
     let address = accessibility_address().await?;
     let connection = native_bus_cache()
         .connect(&address, || async {
@@ -1202,15 +1387,17 @@ async fn read_focused_identity(
         .await?;
     let (owner, application) = application_for_pid(&connection, desktop.pid).await?;
     // A real application request enables lazy native accessibility bridges.
-    let _ = call(
-        &connection,
-        &owner,
-        application.as_str(),
-        ACCESSIBLE,
-        "GetAttributes",
-        &(),
-    )
-    .await?;
+    if activate {
+        let _ = call(
+            &connection,
+            &owner,
+            application.as_str(),
+            ACCESSIBLE,
+            "GetAttributes",
+            &(),
+        )
+        .await?;
+    }
     let mut writer_document = None;
     let field = match query {
         FieldQuery::Document => focused_field(&connection, &owner, &application).await?,

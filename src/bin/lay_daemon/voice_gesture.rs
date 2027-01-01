@@ -2,11 +2,16 @@ use evdev::{AttributeSet, EventType, InputEvent, KeyCode};
 use std::os::fd::{AsRawFd, RawFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::layout_controller::{call_voice_gesture, voice_gesture_connection};
 use super::{DShiftRelease, DShiftState, Device, ForceLayoutHotkeys, ShiftState};
+
+#[path = "voice_peers.rs"]
+mod voice_peers;
+use voice_peers::VoiceKeyboards;
+pub(super) use voice_peers::VoicePeer;
 
 const TAP_MAX: Duration = Duration::from_millis(200);
 const SECOND_TAP_WINDOW: Duration = Duration::from_millis(250);
@@ -148,21 +153,57 @@ impl GestureScope {
     }
 }
 
+#[derive(Default)]
+struct GestureFieldContext {
+    revision: AtomicU64,
+    focus: Mutex<Option<(Option<String>, bool)>>,
+}
+
+impl GestureFieldContext {
+    fn observe_focus(&self, identity: Option<&str>, ignored: bool) {
+        let Ok(mut focus) = self.focus.lock() else {
+            self.invalidate();
+            return;
+        };
+        if focus
+            .as_ref()
+            .is_some_and(|(previous, previously_ignored)| {
+                previous.as_deref() == identity && *previously_ignored == ignored
+            })
+        {
+            return;
+        }
+        // Every input listener receives the same desktop focus separately.
+        // Consecutive identical receipts describe one transition for voice.
+        self.invalidate();
+        *focus = Some((identity.map(str::to_owned), ignored));
+    }
+
+    fn invalidate(&self) {
+        self.revision.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Acquire)
+    }
+}
+
 struct GestureSession {
-    source: AtomicU64,
-    field: Arc<AtomicU64>,
+    keyboards: VoiceKeyboards,
+    field: GestureFieldContext,
 }
 
 impl GestureSession {
     fn scope(&self) -> GestureScope {
         GestureScope {
-            source: self.source.load(Ordering::Acquire),
-            field: self.field.load(Ordering::Acquire),
+            source: self.keyboards.revision(),
+            field: self.field.revision(),
         }
     }
 }
 
 struct GestureRequest {
+    owner: Arc<VoicePeer>,
     action: GestureAction,
     attempt: u64,
     scope: GestureScope,
@@ -175,11 +216,11 @@ pub(super) struct VoiceGestureDispatch {
 }
 
 impl VoiceGestureDispatch {
-    pub(super) fn start(field_context_epoch: Arc<AtomicU64>) -> std::io::Result<Self> {
+    pub(super) fn start() -> std::io::Result<Self> {
         let (requests, receiver) = mpsc::sync_channel(4);
         let session = Arc::new(GestureSession {
-            source: AtomicU64::new(0),
-            field: field_context_epoch,
+            keyboards: VoiceKeyboards::default(),
+            field: GestureFieldContext::default(),
         });
         let worker_session = Arc::clone(&session);
         std::thread::Builder::new()
@@ -188,24 +229,38 @@ impl VoiceGestureDispatch {
         Ok(Self { requests, session })
     }
 
-    // Independent evdev listener queues cannot attest one ordered keyboard stream.
-    // The device supervisor is the sole writer and bumps the revision on each change.
-    pub(super) fn set_single_keyboard(&self, available: bool) {
-        let source = self.session.source.load(Ordering::Relaxed);
-        if (source % 2 == 1) != available {
-            self.session
-                .source
-                .store(source.wrapping_add(1), Ordering::Release);
-        }
+    pub(super) fn set_keyboards(&self, keyboards: Vec<Arc<VoicePeer>>) {
+        self.session.keyboards.set(keyboards);
     }
 
-    fn submit(&self, action: GestureAction, attempt: u64, scope: GestureScope) {
+    pub(super) fn observe_focus(&self, identity: Option<&str>, ignored: bool) {
+        self.session.field.observe_focus(identity, ignored);
+    }
+
+    pub(super) fn invalidate_field(&self) {
+        self.session.field.invalidate();
+    }
+
+    fn submit(
+        &self,
+        owner: &Arc<VoicePeer>,
+        action: GestureAction,
+        attempt: u64,
+        scope: GestureScope,
+    ) {
         let _ = self.requests.try_send(GestureRequest {
+            owner: Arc::clone(owner),
             action,
             attempt,
             scope,
         });
     }
+}
+
+struct PendingGesture {
+    attempt: u64,
+    owner: Arc<VoicePeer>,
+    connection: zbus::Connection,
 }
 
 fn dispatch_requests(receiver: Receiver<GestureRequest>, session: Arc<GestureSession>) {
@@ -218,28 +273,45 @@ fn dispatch_requests(receiver: Receiver<GestureRequest>, session: Arc<GestureSes
                 && monotonic_micros()
                     .and_then(|now| now.checked_sub(id))
                     .is_some_and(|age| Duration::from_micros(age) <= MAX_DISPATCH_AGE)
+                && session
+                    .keyboards
+                    .admits(request.scope.source, &request.owner, id)
+                && request.scope == session.scope()
         };
         match request.action {
             GestureAction::Begin(trigger) => {
-                cancel_pending(pending.take());
                 if scope_current() {
+                    cancel_pending(pending.take());
                     if let Ok(connection) = voice_gesture_connection() {
-                        match call_voice_gesture(&connection, trigger.begin_action(), id) {
-                            Ok(true) => pending = Some((id, connection)),
-                            Ok(false) => {}
-                            Err(_) => cancel_pending(Some((id, connection))),
+                        let prepared = PendingGesture {
+                            attempt: id,
+                            owner: Arc::clone(&request.owner),
+                            connection,
+                        };
+                        if scope_current() {
+                            match call_voice_gesture(
+                                &prepared.connection,
+                                trigger.begin_action(),
+                                id,
+                            ) {
+                                Ok(true) => pending = Some(prepared),
+                                Ok(false) => {}
+                                Err(_) => cancel_pending(Some(prepared)),
+                            }
                         }
                     }
                 }
             }
             GestureAction::Confirm | GestureAction::Cancel => {
-                let Some((id, connection)) = pending.take_if(|(active, _)| *active == id) else {
+                let Some(prepared) = pending.take_if(|active| {
+                    active.attempt == id && Arc::ptr_eq(&active.owner, &request.owner)
+                }) else {
                     continue;
                 };
                 if request.action == GestureAction::Confirm && scope_current() {
-                    let _ = call_voice_gesture(&connection, "confirm", id);
+                    let _ = call_voice_gesture(&prepared.connection, "confirm", id);
                 } else {
-                    cancel_pending(Some((id, connection)));
+                    cancel_pending(Some(prepared));
                 }
             }
         }
@@ -247,14 +319,17 @@ fn dispatch_requests(receiver: Receiver<GestureRequest>, session: Arc<GestureSes
     cancel_pending(pending);
 }
 
-fn cancel_pending(pending: Option<(u64, zbus::Connection)>) {
-    if let Some((id, connection)) = pending {
-        let _ = call_voice_gesture(&connection, "cancel", id);
+fn cancel_pending(pending: Option<PendingGesture>) {
+    if let Some(pending) = pending {
+        let _ = call_voice_gesture(&pending.connection, "cancel", pending.attempt);
     }
 }
 
 pub(super) struct VoiceGestureInput {
     dispatch: VoiceGestureDispatch,
+    peer: Arc<VoicePeer>,
+    peer_activity: Option<u64>,
+    peer_needs_stamp: bool,
     scope: GestureScope,
     permitted: [Option<VoiceTrigger>; 2],
     sequence: VoiceSequence,
@@ -266,6 +341,7 @@ pub(super) struct VoiceGestureInput {
 impl VoiceGestureInput {
     pub(super) fn new(
         dispatch: VoiceGestureDispatch,
+        peer: Arc<VoicePeer>,
         device: &Device,
         manual_trigger: KeyCode,
         force_hotkeys: &ForceLayoutHotkeys,
@@ -277,25 +353,63 @@ impl VoiceGestureInput {
         if permitted == [None, None] || !use_monotonic_evdev_clock(device.as_raw_fd()) {
             return None;
         }
+        let clock_origin = (Instant::now(), monotonic_micros()?);
+        let initially_held = device.get_key_state().ok();
+        peer.activate();
         Some(Self {
             scope: dispatch.session.scope(),
             dispatch,
+            peer,
+            peer_activity: None,
+            peer_needs_stamp: true,
             permitted,
             sequence: VoiceSequence::default(),
-            clock_origin: (Instant::now(), monotonic_micros()?),
+            clock_origin,
             last_timestamp: 0,
-            initially_held: device.get_key_state().ok(),
+            initially_held,
         })
+    }
+
+    pub(super) fn begin_read(&self) {
+        self.peer.busy();
+    }
+
+    pub(super) fn note_activity(&mut self) {
+        self.peer_needs_stamp = true;
+    }
+
+    pub(super) fn settle_peer(&mut self, device: &Device) {
+        if self.peer_needs_stamp {
+            self.peer_activity = monotonic_micros();
+            self.peer_needs_stamp = self.peer_activity.is_none();
+        }
+        // evdev tracks occupied keys through the normal reader. Also require
+        // the initial key snapshot to be known and its keys released.
+        let Device::Evdev(device) = device else {
+            return;
+        };
+        let initial_clear = self
+            .initially_held
+            .as_ref()
+            .is_some_and(|held| held.iter().next().is_none());
+        let clear = initial_clear
+            && device
+                .cached_state()
+                .key_vals()
+                .is_some_and(|keys| keys.iter().next().is_none());
+        self.peer.idle(self.peer_activity.filter(|_| clear));
     }
 
     fn invalidate(&mut self) {
         let scope = self.scope;
         let dispatch = &self.dispatch;
         self.sequence
-            .cancel(|action, attempt| dispatch.submit(action, attempt, scope));
+            .cancel(|action, attempt| dispatch.submit(&self.peer, action, attempt, scope));
     }
 
     pub(super) fn reset(&mut self, device: &Device) {
+        self.peer.busy();
+        self.note_activity();
         self.invalidate();
         self.sequence = VoiceSequence::default();
         if let Some(now) = monotonic_micros() {
@@ -364,7 +478,7 @@ impl VoiceGestureInput {
         let dispatch = &self.dispatch;
         self.sequence
             .observe(key, trigger, value, standalone, stamp, |action, attempt| {
-                dispatch.submit(action, attempt, scope);
+                dispatch.submit(&self.peer, action, attempt, scope);
             });
     }
 
@@ -384,6 +498,7 @@ impl VoiceGestureInput {
 
 impl Drop for VoiceGestureInput {
     fn drop(&mut self) {
+        self.peer.deactivate();
         self.invalidate();
     }
 }
@@ -442,6 +557,75 @@ mod tests {
     }
 
     #[test]
+    fn td659_peer_focus_receipt_preserves_the_pending_pair() {
+        use std::os::unix::net::UnixStream;
+
+        let (keyboard_fd, _keyboard_events) = UnixStream::pair().unwrap();
+        let (receiver_fd, _receiver_events) = UnixStream::pair().unwrap();
+        let keyboard = Arc::new(VoicePeer::new(&keyboard_fd).unwrap());
+        let receiver = Arc::new(VoicePeer::new(&receiver_fd).unwrap());
+        keyboard.activate();
+        receiver.activate();
+        receiver.idle(Some(0));
+        let session = GestureSession {
+            keyboards: VoiceKeyboards::default(),
+            field: GestureFieldContext::default(),
+        };
+        session.keyboards.set(vec![Arc::clone(&keyboard), receiver]);
+        session.field.observe_focus(Some("previous-window"), false);
+        session.field.observe_focus(Some("focused-window"), false);
+        let armed = session.scope();
+        assert!(armed.available());
+        assert!(session.keyboards.admits(armed.source, &keyboard, 1));
+        let mut sequence = VoiceSequence::default();
+        let mut actions = Vec::new();
+        let start = Instant::now();
+        for (millis, value) in [(0, 1), (20, 0), (40, 1), (60, 0)] {
+            if millis == 40 {
+                // The idle receiver reaches the same focus after the first tap.
+                session.field.observe_focus(Some("focused-window"), false);
+                assert!(session.scope() == armed);
+                assert!(session.keyboards.admits(armed.source, &keyboard, 1));
+            }
+            sequence.observe(
+                LEFT,
+                Some(VoiceTrigger::Ctrl),
+                value,
+                true,
+                (start + Duration::from_millis(millis), 1 + millis * 1_000),
+                |action, attempt| actions.push((action, attempt)),
+            );
+        }
+        assert_eq!(
+            actions,
+            [
+                (GestureAction::Begin(VoiceTrigger::Ctrl), 1),
+                (GestureAction::Confirm, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn td659_real_focus_changes_and_other_field_invalidations_revoke_voice_scope() {
+        let field = GestureFieldContext::default();
+        field.observe_focus(Some("a"), false);
+        let original = field.revision();
+        field.observe_focus(Some("b"), false);
+        let second = field.revision();
+        assert_eq!(second, original + 1);
+        field.observe_focus(Some("a"), false);
+        let returned = field.revision();
+        assert_eq!(returned, second + 1);
+        field.observe_focus(Some("a"), true);
+        let ignored = field.revision();
+        assert_eq!(ignored, returned + 1);
+        field.observe_focus(Some("a"), true);
+        assert_eq!(field.revision(), ignored);
+        field.invalidate();
+        assert_eq!(field.revision(), ignored + 1);
+    }
+
+    #[test]
     fn td626_each_pair_is_consumed_on_the_second_release() {
         let taps = [
             (0, LEFT, 1),
@@ -469,6 +653,25 @@ mod tests {
                 (GestureAction::Confirm, 80_001)
             ]
         );
+    }
+
+    #[test]
+    fn td656_right_ctrl_does_not_claim_a_voice_pair() {
+        let right = [
+            (0, RIGHT, 1),
+            (20, RIGHT, 0),
+            (40, RIGHT, 1),
+            (60, RIGHT, 0),
+        ];
+        assert!(actions(&right).is_empty());
+    }
+
+    #[test]
+    fn td659_taps_on_separate_keyboards_never_complete_one_sequence() {
+        let first = actions(&[(0, LEFT, 1), (20, LEFT, 0)]);
+        let second = actions(&[(40, LEFT, 1), (60, LEFT, 0)]);
+        assert_eq!(first, [(GestureAction::Begin(VoiceTrigger::Ctrl), 1)]);
+        assert_eq!(second, [(GestureAction::Begin(VoiceTrigger::Ctrl), 40_001)]);
     }
 
     #[test]

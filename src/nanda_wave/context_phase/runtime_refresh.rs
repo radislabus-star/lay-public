@@ -38,6 +38,11 @@ impl DefaultMemoryRuntime {
         }
     }
 
+    fn try_snapshot(&self) -> Option<Arc<L3CompositeMemory>> {
+        let memory = self.memory.try_read().ok()?;
+        Some(Arc::clone(&memory))
+    }
+
     fn ensure_watcher(&'static self) {
         if self
             .watcher_started
@@ -191,6 +196,11 @@ pub(crate) fn default_memory_is_warm() -> bool {
     DEFAULT_RUNTIME.get().is_some()
 }
 
+/// Read the installed package if it is available without waiting for a writer.
+pub(crate) fn ready_default_memory_snapshot() -> Option<Arc<L3CompositeMemory>> {
+    DEFAULT_RUNTIME.get()?.try_snapshot()
+}
+
 pub(crate) fn with_default_memory<T>(read: impl FnOnce(&ContextPhasePackage) -> T) -> T {
     let runtime = default_runtime();
     runtime.ensure_watcher();
@@ -281,6 +291,22 @@ fn unix_time_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_snapshot_returns_without_waiting_for_a_writer() {
+        let runtime =
+            DefaultMemoryRuntime::new(L3CompositeMemory::empty(PathBuf::from("first.nwpc")));
+        std::thread::scope(|scope| {
+            let writer = runtime.memory.write().unwrap();
+            let (send, receive) = std::sync::mpsc::channel();
+            let runtime = &runtime;
+            scope.spawn(move || send.send(runtime.try_snapshot().is_none()).unwrap());
+            let result = receive.recv_timeout(Duration::from_secs(2));
+            drop(writer);
+            assert_eq!(result, Ok(true));
+        });
+        assert!(runtime.try_snapshot().is_some());
+    }
 
     #[test]
     fn arc_load_generation_changes_only_after_install() {

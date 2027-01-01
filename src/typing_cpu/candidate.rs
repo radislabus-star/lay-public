@@ -3,6 +3,7 @@
 //! IBus supplies typed candidate material here and receives the one ordered
 //! readout selected by `TransitionDecisionCore`.
 
+pub use crate::nanda_wave::candidate_gate::LiveCompletionOrigin;
 use crate::word_reader::split_last_alphabetic_token;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

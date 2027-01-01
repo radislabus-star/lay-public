@@ -17,7 +17,7 @@ integer metadata version remains monotonic and is encoded as
 
 Current source version:
 
-- `1.0.187`
+- `1.0.188`
 
 1.0.187 combines the desktop fixes and the prediction speedups. The engine reuses left context and scores the last partial group on AVX processors. Input handling preserves ordinary key chords and improves correction in browsers. GNOME refreshes settings and keeps unrelated preferences. The updater verifies component identities and waits for a busy build. Training follows the current journal and explicit replay checks its input before dispatch.
 

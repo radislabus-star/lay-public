@@ -5,17 +5,22 @@
 
 mod pcm;
 mod pipes;
+mod progress;
 
-use super::{models, render, MAX_BYTES, MAX_SECONDS};
-use pcm::Phrases;
+use super::{models, MAX_BYTES, MAX_SECONDS};
+use pcm::{AudioChunk, Phrases};
 use pipes::{Control, EventOutput, Recorder, Request};
+use progress::Progress;
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::Duration;
 
-const QUEUED_PHRASES: usize = 4;
+const QUEUED_RESULTS: usize = 4;
+// Let capture continue through model loading, with about five seconds of queued audio.
+const QUEUED_AUDIO: usize = 16;
 const POLL_MS: i32 = 25;
 
 #[derive(Serialize)]
@@ -25,6 +30,7 @@ enum Event<'a> {
     Ready,
     Finishing,
     Phrase { sequence: u32, text: &'a str },
+    Draft { text: &'a str },
     Done,
     Error { reason: Failure },
 }
@@ -53,8 +59,13 @@ impl Failure {
 
 enum DecoderEvent {
     Prepared,
-    RecorderConfigured { raw_flag: bool },
-    Phrase { sequence: u32, text: String },
+    RecorderConfigured {
+        raw_flag: bool,
+    },
+    Progress {
+        phrase: Option<(u32, String)>,
+        draft: Option<String>,
+    },
     Done,
     Error(Failure),
 }
@@ -73,7 +84,7 @@ impl DecoderEvents {
 
 enum DecodeRequest {
     StartCapture,
-    Phrase(Vec<f32>),
+    Audio(AudioChunk),
 }
 
 enum End {
@@ -116,8 +127,8 @@ fn supervise(
     }
 
     let dir = dir.map_err(|_| Failure::ModelMissing)?;
-    let (send, input) = mpsc::sync_channel(QUEUED_PHRASES);
-    let (result, receive) = mpsc::sync_channel(QUEUED_PHRASES);
+    let (send, input) = mpsc::sync_channel(QUEUED_AUDIO);
+    let (result, receive) = mpsc::sync_channel(QUEUED_RESULTS);
     let (mut decoder, wake) = io::pipe().map_err(|_| Failure::RecognitionFailed)?;
     let lang = lang.to_owned();
     std::thread::Builder::new()
@@ -139,13 +150,13 @@ fn supervise(
     let mut prepared = false;
     let mut send = Some(send);
     let mut phrases = Phrases::default();
-    let mut final_phrase = None;
-    let mut enqueued_phrase = false;
+    let mut final_chunks = VecDeque::new();
+    let mut enqueued_audio = false;
     loop {
         let wait_ms = match &capture {
             Some(source) => source.pcm.wait_ms(POLL_MS),
             // Removing a request from a full queue does not produce an event.
-            None if final_phrase.is_some() => POLL_MS,
+            None if !final_chunks.is_empty() => POLL_MS,
             None => -1,
         };
         let activity = control.wait(capture.as_ref(), output, Some(&mut decoder), wait_ms)?;
@@ -165,6 +176,7 @@ fn supervise(
         let at_limit = capture.as_ref().is_some_and(|source| source.pcm.at_limit());
         if activity.request == Request::Stop || at_limit {
             if let Some(source) = capture.take() {
+                output.discard_unwritten_drafts();
                 let tail = source.stop(
                     !at_limit,
                     || {
@@ -173,12 +185,8 @@ fn supervise(
                             .map(|activity| activity.request)
                     },
                     |frame| {
-                        capture_frame(
-                            &mut phrases,
-                            send.as_ref().expect("capture has a decoder"),
-                            &mut enqueued_phrase,
-                            frame,
-                        )
+                        final_chunks.extend(phrases.push(frame));
+                        Ok(())
                     },
                 )?;
                 let Some(tail) = tail else {
@@ -188,14 +196,14 @@ fn supervise(
                     output.publish(Event::Finishing)?;
                 }
                 phrases.extend_tail(&tail);
-                final_phrase = phrases.finish();
-                if final_phrase.is_none() {
-                    if !enqueued_phrase {
+                final_chunks.extend(phrases.finish());
+                if final_chunks.is_empty() {
+                    if !enqueued_audio {
                         return finish_silent_capture(&receive);
                     }
                     send.take();
                 }
-            } else if send.is_some() && final_phrase.is_none() {
+            } else if send.is_some() && final_chunks.is_empty() {
                 // Stop during model preparation. The recorder was never opened.
                 return Ok(End::Finished);
             }
@@ -207,25 +215,19 @@ fn supervise(
                 capture_frame(
                     &mut phrases,
                     send.as_ref().expect("capture has a decoder"),
-                    &mut enqueued_phrase,
+                    &mut enqueued_audio,
                     source.pcm.frame(),
                 )?;
             }
             source.pcm.check_alive()?;
         }
-        if let Some(phrase) = final_phrase.take() {
-            let sender = send.as_ref().expect("final phrase has a decoder");
-            match sender.try_send(DecodeRequest::Phrase(phrase)) {
-                Ok(()) => {
-                    send.take();
-                }
-                Err(mpsc::TrySendError::Full(DecodeRequest::Phrase(phrase))) => {
-                    final_phrase = Some(phrase);
-                }
-                Err(_) => {
-                    return Err(Failure::RecognitionFailed);
-                }
-            }
+        if !final_chunks.is_empty()
+            && send_final_chunks(
+                &mut final_chunks,
+                send.as_ref().expect("final audio has a decoder"),
+            )?
+        {
+            send.take();
         }
         output.flush()?;
 
@@ -250,11 +252,16 @@ fn supervise(
                     Request::None => capture = Some(Recorder::start(raw_flag)?),
                 }
             }
-            Ok(DecoderEvent::Phrase { sequence, text }) => {
-                output.publish(Event::Phrase {
-                    sequence,
-                    text: &text,
-                })?;
+            Ok(DecoderEvent::Progress { phrase, draft }) => {
+                if let Some((sequence, text)) = phrase {
+                    output.publish(Event::Phrase {
+                        sequence,
+                        text: &text,
+                    })?;
+                }
+                if let Some(text) = draft.filter(|_| capture.is_some()) {
+                    output.publish(Event::Draft { text: &text })?;
+                }
             }
             Ok(DecoderEvent::Done) => return Ok(End::Finished),
             Ok(DecoderEvent::Error(reason)) => return Err(reason),
@@ -276,16 +283,34 @@ fn finish_silent_capture(receive: &Receiver<DecoderEvent>) -> Result<End, Failur
 fn capture_frame(
     phrases: &mut Phrases,
     sender: &SyncSender<DecodeRequest>,
-    enqueued_phrase: &mut bool,
+    enqueued_audio: &mut bool,
     frame: &[u8; pcm::FRAME_BYTES],
 ) -> Result<(), Failure> {
-    if let Some(phrase) = phrases.push(frame) {
+    if let Some(chunk) = phrases.push(frame) {
         sender
-            .try_send(DecodeRequest::Phrase(phrase))
+            .try_send(DecodeRequest::Audio(chunk))
             .map_err(|_| Failure::RecognitionFailed)?;
-        *enqueued_phrase = true;
+        *enqueued_audio = true;
     }
     Ok(())
+}
+
+fn send_final_chunks(
+    chunks: &mut VecDeque<AudioChunk>,
+    sender: &SyncSender<DecodeRequest>,
+) -> Result<bool, Failure> {
+    // The recorder has stopped. Keep its bounded snapshot in order while the decoder catches up.
+    while let Some(chunk) = chunks.pop_front() {
+        match sender.try_send(DecodeRequest::Audio(chunk)) {
+            Ok(()) => (),
+            Err(mpsc::TrySendError::Full(DecodeRequest::Audio(chunk))) => {
+                chunks.push_front(chunk);
+                return Ok(false);
+            }
+            Err(_) => return Err(Failure::RecognitionFailed),
+        }
+    }
+    Ok(true)
 }
 
 fn decode(
@@ -309,26 +334,42 @@ fn decode(
     }
     let models = pack.load().map_err(|_| Failure::ModelDamaged)?;
     let mut sequence = 0;
+    let mut live = None;
+    let mut progress = Progress::default();
     for request in input {
-        let DecodeRequest::Phrase(samples) = request else {
+        let DecodeRequest::Audio(chunk) = request else {
             return Err(Failure::RecognitionFailed);
         };
-        let words = tinyasr::Transcription::new(&models, &samples, &[lang], tinyasr::DEFAULT_BEAM);
-        let text = render(words.flatten());
-        if text
-            .chars()
-            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
-        {
+        let session = live.get_or_insert_with(|| {
+            tinyasr::Session::new(&models, &[lang], tinyasr::Options::default())
+        });
+        let mut text = String::new();
+        let draft = progress.observe(session.push(&chunk.samples), !chunk.end, &mut text);
+        let draft = if chunk.end {
+            let _ = progress.observe(session.finish(), false, &mut text);
+            live = None;
+            progress.next_phrase()
+        } else {
+            draft
+        };
+        if text.chars().any(disallowed_text) {
             return Err(Failure::RecognitionFailed);
         }
-        if !text.trim().is_empty() {
+        let phrase = (!text.trim().is_empty()).then(|| {
             sequence += 1;
-            if !events.send(DecoderEvent::Phrase { sequence, text }) {
-                break;
-            }
+            (sequence, text)
+        });
+        if (phrase.is_some() || draft.is_some())
+            && !events.send(DecoderEvent::Progress { phrase, draft })
+        {
+            break;
         }
     }
     Ok(())
+}
+
+fn disallowed_text(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')
 }
 
 const MAX_CAPTURE: Duration = Duration::from_secs(MAX_SECONDS);

@@ -1,7 +1,7 @@
 //! Directed relation evidence from past context. A grammar distribution and
 //! the conditional lexical residual have different denominators.
 use super::super::phase_field::PhaseCell;
-use super::centres::{Adjust, Centres};
+use super::centres::{Adjust, CentreProjection, Centres};
 use super::format::{cyrillic, Reader, Result};
 use super::Mode;
 
@@ -707,12 +707,32 @@ impl<'a> Relations<'a> {
         Ok(())
     }
 
+    pub(super) fn read_projection(&self, bytes: &[u8]) -> Result<CentreProjection> {
+        self.field
+            .as_ref()
+            .ok_or("missing trained readout")?
+            .read_projection(bytes)
+    }
+
+    #[cfg(test)]
     pub(super) fn context(
         &self,
         s: &str,
         mode: Mode,
         conditional: Option<&super::centres::Rows>,
         capture_leaders: bool,
+        fallback: impl Fn(&str) -> Vec<usize>,
+    ) -> Result<Context> {
+        self.context_using(s, mode, conditional, capture_leaders, None, fallback)
+    }
+
+    pub(super) fn context_using(
+        &self,
+        s: &str,
+        mode: Mode,
+        conditional: Option<&super::centres::Rows>,
+        capture_leaders: bool,
+        projection: Option<&CentreProjection>,
         fallback: impl Fn(&str) -> Vec<usize>,
     ) -> Result<Context> {
         self.validate_mode(mode)?;
@@ -770,7 +790,7 @@ impl<'a> Relations<'a> {
             let adjust = if cues.is_empty() {
                 None
             } else {
-                let adjusted = field.evaluate(&cues, mode, &mut grammar, conditional);
+                let adjusted = field.evaluate(&cues, mode, &mut grammar, conditional, projection);
                 if let Some(model) = next {
                     model.mix(&features, &mut grammar);
                 }

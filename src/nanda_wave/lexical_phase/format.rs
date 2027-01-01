@@ -1,6 +1,6 @@
-#[cfg(test)]
-use crate::lexical_surface_atoms::visit_surface_atoms;
-use crate::lexical_surface_atoms::{surface_atom_projection, EncodedSurfaceField};
+use crate::lexical_surface_atoms::{
+    surface_atom_projection, visit_surface_atoms, EncodedSurfaceField,
+};
 use crate::stable_hash::mix64_golden;
 
 pub(super) const MAGIC: &[u8; 8] = b"LAYLPH02";
@@ -119,15 +119,34 @@ pub(super) fn normalize_surface(text: &str) -> Option<String> {
     Some(normalized)
 }
 
+fn center_keys_for_atom(position: u64, bytes: &[u8]) -> [u64; 2] {
+    [
+        atom_key(0x4c31_504f_5349_5449, position, bytes),
+        atom_key(0x4c31_5245_4c41_5845, 0, bytes),
+    ]
+}
+
 pub(super) fn atom_center_keys(field: &EncodedSurfaceField) -> Vec<u64> {
     let mut keys = Vec::new();
     for atom in field.atoms() {
-        keys.push(atom_key(0x4c31_504f_5349_5449, atom.position, &atom.bytes));
-        keys.push(atom_key(0x4c31_5245_4c41_5845, 0, &atom.bytes));
+        keys.extend(center_keys_for_atom(atom.position, &atom.bytes));
     }
     keys.sort_unstable();
     keys.dedup();
     keys
+}
+
+pub(super) fn atom_count_and_center_keys(normalized_surface: &str) -> (usize, Vec<u64>) {
+    let mut atom_count = 0usize;
+    // Reserve room for byte windows and the boundary and short-token atoms.
+    let mut keys = Vec::with_capacity(normalized_surface.len() * 2 + 16);
+    visit_surface_atoms(normalized_surface, |position, bytes| {
+        atom_count += 1;
+        keys.extend(center_keys_for_atom(position, bytes));
+    });
+    keys.sort_unstable();
+    keys.dedup();
+    (atom_count.min(usize::from(u16::MAX)), keys)
 }
 
 pub(super) fn surface_phase(field: &EncodedSurfaceField) -> ([i8; PHASE_CELLS], u16) {
@@ -166,9 +185,7 @@ pub(super) type SurfaceFeatureCheckpoint = ([i16; PHASE_CELLS], usize, usize);
 impl SurfaceFeatureAccumulator {
     pub(super) fn push_atom(&mut self, position: u64, bytes: &[u8]) {
         self.atom_count = self.atom_count.saturating_add(1);
-        self.keys
-            .push(atom_key(0x4c31_504f_5349_5449, position, bytes));
-        self.keys.push(atom_key(0x4c31_5245_4c41_5845, 0, bytes));
+        self.keys.extend(center_keys_for_atom(position, bytes));
         for trit in surface_atom_projection(position, bytes) {
             let cell = usize::from(trit.lane) % PHASE_CELLS;
             self.sums[cell] = self.sums[cell].saturating_add(i16::from(trit.value));
@@ -354,20 +371,29 @@ pub(super) fn read_terminal(
     })
 }
 
+fn center_bytes(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<&[u8]> {
+    if index >= header.center_count {
+        return None;
+    }
+    let offset = header.centers_offset as usize + index as usize * CENTER_BYTES;
+    bytes.get(offset..offset + CENTER_BYTES)
+}
+
+pub(super) fn read_center_key(bytes: &[u8], header: ArtifactHeader, index: u32) -> Option<u64> {
+    read_u64(center_bytes(bytes, header, index)?, 0).ok()
+}
+
 pub(super) fn read_center(
     bytes: &[u8],
     header: ArtifactHeader,
     index: u32,
 ) -> Option<CenterRecord> {
-    if index >= header.center_count {
-        return None;
-    }
-    let offset = header.centers_offset as usize + index as usize * CENTER_BYTES;
+    let record = center_bytes(bytes, header, index)?;
     Some(CenterRecord {
-        key: read_u64(bytes, offset).ok()?,
-        posting_start: read_u32(bytes, offset + 8).ok()?,
-        posting_len: read_u16(bytes, offset + 12).ok()?,
-        support: read_u16(bytes, offset + 14).ok()?,
+        key: read_u64(record, 0).ok()?,
+        posting_start: read_u32(record, 8).ok()?,
+        posting_len: read_u16(record, 12).ok()?,
+        support: read_u16(record, 14).ok()?,
     })
 }
 
@@ -471,7 +497,26 @@ mod tests {
 
             assert_eq!((phase, atom_count), expected_phase, "surface={surface}");
             assert_eq!(keys, expected_keys, "surface={surface}");
+            assert_eq!(
+                atom_count_and_center_keys(surface),
+                (usize::from(expected_phase.1), expected_keys),
+                "surface={surface}"
+            );
         }
+    }
+
+    #[test]
+    fn center_key_read_requires_complete_record() {
+        let key = 0x1234_5678_89ab_cdefu64;
+        let mut bytes = [0; CENTER_BYTES];
+        bytes[..8].copy_from_slice(&key.to_le_bytes());
+        let header = ArtifactHeader {
+            center_count: 1,
+            ..ArtifactHeader::default()
+        };
+        assert_eq!(read_center_key(&bytes, header, 0), Some(key));
+        assert_eq!(read_center_key(&bytes[..CENTER_BYTES - 1], header, 0), None);
+        assert_eq!(read_center_key(&bytes, header, 1), None);
     }
 
     #[test]

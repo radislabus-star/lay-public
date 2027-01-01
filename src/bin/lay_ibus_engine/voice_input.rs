@@ -7,10 +7,13 @@ mod field;
 mod worker;
 
 use crate::bridge::LayImeBridge;
+use crate::context_admission::AdmissionToken;
 use crate::engine::LayIbusEngine;
 use crate::protocol::{is_key_press, BUS_NAME, BUS_PATH, KEY_LEFT_ALT};
-use field::Target;
+use crate::window_interaction::SurroundingTextSnapshot;
+use field::{GestureRecipient, Target};
 use lay::config::LayConfig;
+use lay::desktop::LayoutBackend;
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::process::ChildStdin;
@@ -110,13 +113,24 @@ struct History {
     changed_us: u64,
 }
 
+pub(crate) struct VoiceResetSource {
+    token: AdmissionToken,
+    revocation: u64,
+}
+
+struct ResetRefill {
+    token: AdmissionToken,
+    controls: u64,
+    surrounding_revision: u64,
+}
+
 struct Attempt {
     when: u64,
     peer: String,
     gesture: String,
     pointer: u64,
     stop: bool,
-    target: Option<Result<Target>>,
+    recipient: Option<Result<GestureRecipient>>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -139,7 +153,10 @@ impl Phase {
 pub(crate) struct Control {
     history: History,
     controls: u64,
+    reset_refill: Option<ResetRefill>,
     pending: Option<Attempt>,
+    registry: Arc<super::native_document::VoiceRegistry>,
+    preview: Option<field::Preview>,
     last_attempt: u64,
     serial: u64,
     revision: u64,
@@ -162,6 +179,10 @@ impl std::fmt::Debug for Control {
 
 impl Control {
     fn state(&mut self, cfg: &LayConfig) -> String {
+        if !cfg.voice_enabled {
+            // A concurrent stale prepare can only retain its own old Arc.
+            self.registry = Arc::default();
+        }
         self.revision += 1;
         let phase = match self.phase {
             Phase::Idle => "idle",
@@ -184,6 +205,7 @@ impl Control {
     }
     fn revoke(&mut self, reason: &'static str) {
         self.pending = None;
+        self.reset_refill = None;
         self.history.revoked = self.history.revoked.wrapping_add(1);
         self.history.changed_us = now_us();
         if self.phase.active() {
@@ -191,6 +213,39 @@ impl Control {
                 let _ = pipe.write_all(b"cancel\n");
             }
             self.reject(reason);
+        }
+    }
+    fn arm_reset_refill(&mut self, token: AdmissionToken, surrounding_revision: u64) {
+        if !self.running {
+            self.reset_refill = Some(ResetRefill {
+                token,
+                controls: self.controls,
+                surrounding_revision,
+            });
+        }
+    }
+    fn take_reset_refill(
+        &mut self,
+        current: Option<&AdmissionToken>,
+        surrounding_revision: u64,
+    ) -> bool {
+        self.reset_refill.take().is_some_and(|reset| {
+            !self.running
+                && surrounding_revision == reset.surrounding_revision
+                && current.is_some_and(|token| {
+                    token.follows_voice_controls(
+                        &reset.token,
+                        self.controls.wrapping_sub(reset.controls),
+                    )
+                })
+        })
+    }
+    fn motion(&mut self, document: bool) {
+        self.history.changed_us = now_us();
+        if document {
+            self.history.document += 1;
+        } else {
+            self.history.caret += 1;
         }
     }
     fn reject(&mut self, reason: &'static str) {
@@ -257,6 +312,26 @@ impl Control {
     }
 }
 
+fn voice_document_moved(
+    cached: Option<&SurroundingTextSnapshot>,
+    incoming: Option<&SurroundingTextSnapshot>,
+    observed_before: bool,
+    has_current_public_owner: impl FnOnce() -> bool,
+) -> bool {
+    let Some(incoming) = incoming else {
+        return true;
+    };
+    if let Some(cached) = cached {
+        return cached != incoming;
+    }
+    // The first authorized IBus receipt fills an empty cache. Voice capture
+    // still requires an exact match against the independent, watched AT-SPI field.
+    observed_before
+        || incoming.has_selection()
+        || incoming.text.chars().count() < incoming.cursor_pos as usize
+        || !has_current_public_owner()
+}
+
 impl LayIbusEngine {
     fn voice_history(&self, change: impl FnOnce(&mut Control)) {
         let state = self.shared.lock().expect("ime state").voice.clone();
@@ -266,16 +341,15 @@ impl LayIbusEngine {
     pub(crate) fn voice_revoke(&self) {
         self.voice_history(|ctl| ctl.revoke(LOST));
     }
-    pub(crate) fn voice_key(&self, key: u32, state: u32) {
-        // Leave the key on its normal route, including Esc and Double Shift.
-        if is_key_press(state) && !matches!(key, 0xffe3 | KEY_LEFT_ALT) {
+    pub(crate) fn voice_key(&self, key: u32, state: u32) -> bool {
+        // Keep ordinary key processing, including Esc and Double Shift.
+        let revoked = is_key_press(state) && !matches!(key, 0xffe3 | KEY_LEFT_ALT);
+        if revoked {
             self.voice_revoke();
         }
+        revoked
     }
-    pub(crate) fn voice_control_settled(
-        &self,
-        before: Option<&crate::context_admission::AdmissionToken>,
-    ) {
+    pub(crate) fn voice_control_settled(&self, before: Option<&AdmissionToken>) {
         let Some((before, after)) = before.zip(self.live_context_token()) else {
             self.voice_revoke();
             return;
@@ -286,16 +360,85 @@ impl LayIbusEngine {
             self.voice_revoke();
         }
     }
-    pub(crate) fn voice_motion(&self, document: bool) {
+    fn public_voice_context_token(&self) -> Option<AdmissionToken> {
+        if !self.config.voice_enabled
+            || self.config.active_layout_backend() != LayoutBackend::Gnome
+            || self.atomic.active
+            || self.atomic.speculation
+            || !self.content_allows_text_assistance()
+        {
+            return None;
+        }
+        self.live_context_token().filter(|token| {
+            self.shared
+                .lock()
+                .is_ok_and(|state| state.active_path.as_deref() == Some(token.owner_path()))
+        })
+    }
+
+    pub(crate) fn voice_begin_reset(&self) -> Option<VoiceResetSource> {
+        let mut source = None;
         self.voice_history(|ctl| {
-            let history = &mut ctl.history;
-            history.changed_us = now_us();
-            if document {
-                history.document += 1;
-            } else {
-                history.caret += 1;
+            ctl.revoke(LOST);
+            if !ctl.running {
+                source = self.context_token.clone().map(|token| VoiceResetSource {
+                    token,
+                    revocation: ctl.history.revoked,
+                });
             }
         });
+        source
+    }
+
+    pub(crate) fn voice_reset_observed(&self, source: Option<VoiceResetSource>) {
+        let client = &self.client_context;
+        if !self.context_admission_required || client.surrounding_text_snapshot.is_some() {
+            return;
+        }
+        let Some((source, token)) = source.zip(self.public_voice_context_token()) else {
+            return;
+        };
+        // The ingress observer may have retired source before Reset enters
+        // the engine. Require proof that only Reset retired that activation.
+        if token.shares_input_activation(&source.token)
+            && self.context_admission.as_ref().is_some_and(|admission| {
+                admission.exact_replay_reset_provenance_is_current(&source.token)
+            })
+        {
+            self.voice_history(|ctl| {
+                if ctl.history.revoked == source.revocation {
+                    ctl.arm_reset_refill(token, client.surrounding_observation_revision);
+                }
+            });
+        }
+    }
+
+    pub(crate) fn voice_surrounding_text(&self, snapshot: Option<&SurroundingTextSnapshot>) {
+        let client = &self.client_context;
+        let cached = client.surrounding_text_snapshot.as_ref();
+        let current = if cached.is_none() {
+            self.public_voice_context_token()
+        } else {
+            None
+        };
+        self.voice_history(|ctl| {
+            // Consume even a malformed or changed callback. A later loss of
+            // this cache cannot borrow the same Reset a second time.
+            let refilled =
+                ctl.take_reset_refill(current.as_ref(), client.surrounding_observation_revision);
+            if voice_document_moved(
+                cached,
+                snapshot,
+                client.surrounding_text_callback_observed && !refilled,
+                || current.is_some(),
+            ) {
+                ctl.motion(true);
+            }
+        });
+    }
+
+    pub(crate) fn voice_motion(&self, document: bool) {
+        self.voice_history(|ctl| ctl.motion(document));
     }
 }
 
@@ -456,6 +599,7 @@ impl Host {
         }
         ctl.serial += 1;
         let serial = ctl.serial;
+        ctl.reset_refill = None;
         ctl.running = true;
         ctl.rect = target.rect;
         ctl.clearance = target.clearance;
@@ -482,7 +626,7 @@ impl Host {
         if !cfg.voice_enabled {
             return Err("disabled");
         }
-        let target = bounded(400, self.capture(history)).await?;
+        let target = bounded(400, self.capture(history, None)).await?;
         self.launch(target, cfg, when)
     }
     async fn gesture(&self, sender: &str, action: &str, when: u64) -> Result<()> {
@@ -518,10 +662,10 @@ impl Host {
             if changed >= when || (!stop && history.changed_us >= when) {
                 return Err(LOST);
             }
-            let target = if stop {
+            let recipient = if stop {
                 None
             } else {
-                Some(self.capture(history).await)
+                Some(self.gesture_recipient(history).await)
             };
             let mut ctl = self.lock();
             if ctl.last_attempt != when || (!stop && ctl.history != history) {
@@ -547,7 +691,7 @@ impl Host {
                 gesture: trigger.to_owned(),
                 pointer,
                 stop,
-                target,
+                recipient,
             });
             return Ok(());
         }
@@ -566,7 +710,17 @@ impl Host {
             }
             ctl.stop();
         } else {
-            let target = match attempt.target.ok_or(LOST)? {
+            {
+                let ctl = self.lock();
+                if ctl.last_attempt != when || ctl.running {
+                    return Err(LOST);
+                }
+            }
+            let captured = match attempt.recipient.ok_or(LOST)? {
+                Ok(recipient) => self.capture(recipient.history, Some(recipient)).await,
+                Err(reason) => Err(reason),
+            };
+            let target = match captured {
                 Ok(target) => target,
                 Err(reason) => {
                     {
@@ -579,6 +733,9 @@ impl Host {
                     return Err(reason);
                 }
             };
+            if self.pointer().await?.0 != attempt.pointer {
+                return Err(LOST);
+            }
             self.launch(target, &cfg, when)?;
         }
         self.publish().await;
@@ -661,3 +818,138 @@ impl LayImeBridge {
 #[cfg(test)]
 #[path = "voice_input/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod surrounding_tests {
+    use super::*;
+    use crate::context_admission::{
+        ConnectionGeneration, ContextAdmissionReducer, ContextKey, EngineOwner, EnginePath,
+        EngineProfile, GlobalEngineMode, GlobalProfile, HeaderKey, KeyWordEffect, SettledWordState,
+        WordCompleteness,
+    };
+
+    const CONNECTION: ConnectionGeneration = ConnectionGeneration(1);
+
+    fn reset_context() -> (ContextAdmissionReducer<u64>, EngineOwner, AdmissionToken) {
+        let mut reducer = ContextAdmissionReducer::new(
+            CONNECTION,
+            GlobalEngineMode::Verified,
+            GlobalProfile::Lay(EngineProfile::new("lay-us").unwrap()),
+        );
+        let owner = reducer
+            .establish_source(
+                EnginePath::new("/engine/voice").unwrap(),
+                ContextKey::new(CONNECTION, "/context/voice").unwrap(),
+                WordCompleteness::KnownStart,
+                0,
+            )
+            .unwrap();
+        reducer.observed_word_reset();
+        let token = reducer.admission_token().unwrap();
+        (reducer, owner, token)
+    }
+
+    #[test]
+    fn voice_reset_refill_accepts_one_callback_after_exact_control_retirement() {
+        let (mut reducer, owner, reset) = reset_context();
+        let ctrl =
+            HeaderKey::new(CONNECTION, ":1.42", 224, "/engine/voice", "ProcessKeyEvent").unwrap();
+        assert!(reducer.observe_key_start(&owner, ctrl.clone(), KeyWordEffect::PossibleMutation));
+        let mut retired = reset.word_scope();
+        retired.revoke_for_input_gap();
+        assert!(reducer.settle_key(&owner, &ctrl, SettledWordState::from_scope(0, &retired)));
+        let current = reducer.admission_token().unwrap();
+        let empty = SurroundingTextSnapshot::new(String::new(), 0, 0);
+        let mut ctl = Control::default();
+
+        ctl.arm_reset_refill(reset.clone(), 10);
+        assert!(!ctl.take_reset_refill(Some(&current), 10));
+
+        ctl.arm_reset_refill(reset, 10);
+        ctl.controls += 1;
+        let first = ctl.take_reset_refill(Some(&current), 10);
+        assert!(first);
+        assert!(!voice_document_moved(None, Some(&empty), !first, || true));
+        let later = ctl.take_reset_refill(Some(&current), 10);
+        assert!(!later);
+        assert!(voice_document_moved(None, Some(&empty), !later, || true));
+    }
+
+    #[test]
+    fn voice_reset_refill_is_lost_on_capture_revision_change_or_returned_focus() {
+        let (mut reducer, _, reset) = reset_context();
+        let mut ctl = Control::default();
+        ctl.arm_reset_refill(reset.clone(), 10);
+        ctl.running = true;
+        assert!(!ctl.take_reset_refill(Some(&reset), 10));
+        ctl.arm_reset_refill(reset.clone(), 10);
+        ctl.running = false;
+        assert!(!ctl.take_reset_refill(Some(&reset), 10));
+
+        ctl.arm_reset_refill(reset.clone(), 10);
+        assert!(!ctl.take_reset_refill(Some(&reset), 11));
+        assert!(!ctl.take_reset_refill(Some(&reset), 10));
+
+        ctl.arm_reset_refill(reset.clone(), 10);
+        ctl.revoke(LOST);
+        assert!(!ctl.take_reset_refill(Some(&reset), 10));
+
+        for context in ["/context/other", "/context/voice"] {
+            reducer
+                .establish_source(
+                    EnginePath::new("/engine/voice").unwrap(),
+                    ContextKey::new(CONNECTION, context).unwrap(),
+                    WordCompleteness::KnownStart,
+                    0,
+                )
+                .unwrap();
+            ctl.arm_reset_refill(reset.clone(), 10);
+            assert!(!ctl.take_reset_refill(reducer.admission_token().as_ref(), 10));
+        }
+    }
+
+    #[test]
+    fn voice_initial_surrounding_receipt_requires_a_current_public_owner() {
+        let snapshot = SurroundingTextSnapshot::new("abc".into(), 1, 1);
+        let selection = SurroundingTextSnapshot::new("abc".into(), 1, 2);
+        let invalid = SurroundingTextSnapshot::new("abc".into(), 4, 4);
+        assert!(!voice_document_moved(None, Some(&snapshot), false, || true));
+        assert!(voice_document_moved(None, Some(&snapshot), false, || false));
+        assert!(voice_document_moved(None, Some(&snapshot), true, || true));
+        assert!(voice_document_moved(None, Some(&selection), false, || true));
+        assert!(voice_document_moved(None, Some(&invalid), false, || true));
+        assert!(voice_document_moved(None, None, false, || true));
+    }
+
+    #[test]
+    fn voice_surrounding_changes_count_even_when_the_document_returns_to_its_old_value() {
+        let before = SurroundingTextSnapshot::new("abc".into(), 1, 1);
+        let changed = SurroundingTextSnapshot::new("adc".into(), 1, 1);
+        let moved = SurroundingTextSnapshot::new("abc".into(), 2, 2);
+        assert!(!voice_document_moved(
+            Some(&before),
+            Some(&before),
+            true,
+            || true
+        ));
+        assert!(voice_document_moved(
+            Some(&before),
+            Some(&changed),
+            true,
+            || true
+        ));
+        assert!(voice_document_moved(
+            Some(&changed),
+            Some(&before),
+            true,
+            || true
+        ));
+        assert!(voice_document_moved(
+            Some(&before),
+            Some(&moved),
+            true,
+            || true
+        ));
+        assert!(voice_document_moved(Some(&before), None, true, || true));
+    }
+}

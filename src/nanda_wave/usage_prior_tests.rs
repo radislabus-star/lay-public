@@ -2066,6 +2066,41 @@ fn worker_refresh_publishes_foreign_hot_and_invalidates_completed_readouts() {
     );
     assert!(usage_refresh_baseline(&cache, false).is_none());
     assert!(usage_refresh_baseline(&cache, true).is_some());
+
+    cache.loaded_at = Some(Instant::now() - Duration::from_secs(2));
+    let retained = usage_refresh_baseline(&cache, false).expect("stale clean baseline");
+    let identical = worker_refresh_foreign_hot_fixture();
+    assert!(equivalent_default_usage(&retained, &identical, true, true));
+    assert!(!equivalent_default_usage(
+        &retained, &identical, false, true
+    ));
+    assert!(!equivalent_default_usage(
+        &retained, &identical, true, false
+    ));
+    let mut tiny_change = (*identical).clone();
+    tiny_change.apply_event(&worker_refresh_confirmed_event_fixture());
+    assert!(!equivalent_default_usage(
+        &retained,
+        &tiny_change,
+        true,
+        true
+    ));
+
+    let readout_revision = super::super::candidate_gate::live_completion_cache_revision_for_tests();
+    let replacement = Arc::clone(&identical);
+    assert!(publish_usage_refresh_with_policy(&mut cache, &retained, identical, true).is_ok());
+    assert!(Arc::ptr_eq(&cache.hot, &replacement));
+    assert!(!Arc::ptr_eq(&cache.hot, &retained));
+    assert!(usage_refresh_baseline(&cache, false).is_none());
+    assert_eq!(
+        super::super::candidate_gate::live_completion_cache_revision_for_tests(),
+        readout_revision,
+        "an equal refresh from the default profile preserves completed scores"
+    );
+    let identical = worker_refresh_foreign_hot_fixture();
+    assert!(equivalent_default_usage(&retained, &identical, true, true));
+    assert!(publish_usage_refresh_with_policy(&mut cache, &retained, identical, true).is_err());
+    assert!(Arc::ptr_eq(&cache.hot, &replacement));
 }
 
 #[test]
@@ -2299,7 +2334,7 @@ fn wait_for_usage_peer(mut ready: impl FnMut() -> bool) {
 #[test]
 fn td538_two_processes_keep_both_sides_of_a_rotation() {
     use std::fs;
-    use std::os::unix::fs::DirBuilderExt;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     use std::process::Command;
 
     const CHILD: &str = "LAY_TEST_USAGE_PRUNE_CHILD";
@@ -2340,16 +2375,37 @@ fn td538_two_processes_keep_both_sides_of_a_rotation() {
             + &format!("{{}}{}\n", " ".repeat(97)).repeat(5109);
         assert_eq!(initial.len(), 511900);
         crate::private_file::write_private_text(&path, &initial).unwrap();
+        // Keep the child libtest report out of the parent libtest stream.
+        let log_path = root.join("child.log");
+        let child_log = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&log_path)
+            .unwrap();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "nanda_wave::usage_prior::tests::td538_two_processes_keep_both_sides_of_a_rotation",
+                "--color=never",
+                "--format=pretty",
             ])
             .env(CHILD, flag)
             .current_dir(&root)
+            .stdout(child_log.try_clone().unwrap())
+            .stderr(child_log)
             .spawn()
             .unwrap();
-        wait_for_usage_peer(|| root.join("prepared").exists());
+        let read_child_log = || String::from_utf8_lossy(&fs::read(&log_path).unwrap()).into_owned();
+        let prepared = root.join("prepared");
+        wait_for_usage_peer(|| prepared.exists() || child.try_wait().unwrap().is_some());
+        if !prepared.exists() {
+            let status = child.wait().unwrap();
+            panic!(
+                "usage writer {flag} exited before preparation ({status})\n{}",
+                read_child_log()
+            );
+        }
         // Probe the stable inode while the peer is stopped. On the old
         // writer append first, proving the exact loss without timing guesses.
         let lock =
@@ -2372,7 +2428,14 @@ fn td538_two_processes_keep_both_sides_of_a_rotation() {
             fs::write(root.join("resume"), []).unwrap();
         }
         wait_for_usage_peer(|| child.try_wait().unwrap().is_some());
-        assert!(child.wait().unwrap().success());
+        let status = child.wait().unwrap();
+        let log = read_child_log();
+        assert!(status.success(), "usage writer {flag} {status}\n{log}");
+        assert!(
+            log.lines().any(|line| line
+                .starts_with("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured;")),
+            "usage writer {flag} did not run the exact test\n{log}"
+        );
         let final_text = fs::read_to_string(&path).unwrap();
         let want = format!("{}{first}{second}", &initial[1000..]);
         fs::remove_dir_all(&root).unwrap();

@@ -756,6 +756,14 @@ impl LayIbusEngine {
             }) {
                 return Some(Ok(InlinePublication::Submitted));
             }
+            // Keep the old view stationary while a new prefix is pending.
+            // Empty publications still withdraw unplaceable or departed views.
+            if geometry_of.is_some()
+                && self.composition.preedit_display_only_pending
+                && !text.is_empty()
+            {
+                return Some(Ok(InlinePublication::Submitted));
+            }
             let same_offer = geometry_of.filter(|_| {
                 !text.is_empty() && view.frame.text == text && !view.publication_failed
             });
